@@ -11,6 +11,11 @@ NANO an ordinary library update (entries filed or revised, results added).
 
 ## [Unreleased]
 
+## [1.3.0.0.17] - 2026-11-29
+
+- seed 71 merchant-league Phase 4 entry; rusqlite 0.43.0 and SQLite licence rows
+- Added `2026-11-29-merchant-league-phase-4-public-xrpl-testnet-and-hardening-seed`: merchant-league Phase 4: public XRPL Testnet, drand quicknet, and hardening architecture (seed 71)
+
 ## [1.3.0.0.16] - 2026-11-29
 
 - seeds 68-70, CAL forensic readout, merchant-league v0.3.0, blst 0.3.17 licence row, and site/handbook/SHIP_GATE refresh

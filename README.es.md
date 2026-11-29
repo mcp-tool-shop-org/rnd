@@ -87,6 +87,7 @@ Códigos de salida: `0` correcto · `1` archivos de biblioteca no válidos · `2
 | `experiments/<name>/` | Configuraciones, entradas fijas, `results.json` y recibos de resultados | personas y agentes |
 | `experiments/<name>/collect.json` | Registros recopilados de un repositorio de herramientas en confirmaciones fijas (`rnd collect`) | personas |
 | `instruments/*.md` | Herramientas y protocolos del estudio que el asiento puede utilizar (`kind: instrument`) | Solo asiento de I+D (diferencia revisada) |
+| `licences/registry.json` | Licencias de modelos, conjuntos de datos y dependencias auditadas en origen (verificadas por `licences/snapshot.py`) | Asiento de I+D (diferencia revisada) |
 | `catalogs/<name>/source.json` | De dónde proviene un catálogo | personas |
 | `catalogs/<name>/catalog.json` | Instantánea fija de `rnd catalog sync` | generado; nunca editar manualmente |
 | `catalogs/<name>/review.json` | Ajuste y notas del estudio por familia y artículo | personas |

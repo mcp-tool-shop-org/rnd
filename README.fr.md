@@ -87,6 +87,7 @@ Codes de sortie : `0` ok · `1` fichiers de bibliothèque non valides · `2` err
 | `experiments/<name>/` | Configurations, entrées fixées, `results.json` et reçus de résultats | personnes et agents |
 | `experiments/<name>/collect.json` | Enregistrements collectés à partir d'un dépôt d'outils à des commits fixés (`rnd collect`) | personnes |
 | `instruments/*.md` | Outils et protocoles du studio que le siège peut utiliser (`kind: instrument`) | siège R&D uniquement (différentiel examiné) |
+| `licences/registry.json` | Licences de modèles, jeux de données et dépendances auditées à la source (vérifiées par `licences/snapshot.py`) | Siège R&D (différentiel examiné) |
 | `catalogs/<name>/source.json` | D'où provient un catalogue | personnes |
 | `catalogs/<name>/catalog.json` | Instantané fixé à partir de `rnd catalog sync` | généré ; ne jamais modifier manuellement |
 | `catalogs/<name>/review.json` | Adaptation et notes du studio par famille et par élément | personnes |

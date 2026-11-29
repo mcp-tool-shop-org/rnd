@@ -121,6 +121,7 @@ code, a message and a hint; `--debug` adds the traceback.
 | `experiments/<name>/` | Harnesses, pinned inputs, `results.json`, and result receipts | people and agents |
 | `experiments/<name>/collect.json` | Records collected from a tool repository at pinned commits (`rnd collect`) | people |
 | `instruments/*.md` | Studio tools and protocols the seat can call (`kind: instrument`) | R&D seat only (reviewed diff) |
+| `licences/registry.json` | Source-audited model, dataset, and dependency licences (checked by `licences/snapshot.py`) | R&D seat (reviewed diff) |
 | `catalogs/<name>/source.json` | Where a catalogue comes from | people |
 | `catalogs/<name>/catalog.json` | Pinned snapshot from `rnd catalog sync` | generated; never hand-edit |
 | `catalogs/<name>/review.json` | Studio fit and notes per family and item | people |

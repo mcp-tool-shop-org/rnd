@@ -100,6 +100,7 @@ pip install mcptoolshop-rnd
 | `experiments/<name>/` | हर्नेसेस, पिन किए गए इनपुट, `results.json`, और परिणाम रसीदें | लोग और एजेंट |
 | `experiments/<name>/collect.json` | एक उपकरण रिपॉजिटरी से पिन किए गए कमिट पर एकत्र किए गए रिकॉर्ड (`rnd collect`) | लोग |
 | `instruments/*.md` | स्टूडियो उपकरण और प्रोटोकॉल जिनका उपयोग सीट कर सकती है (`kind: instrument`) | केवल अनुसंधान और विकास सीट (समीक्षित अंतर) |
+| `licences/registry.json` | स्रोत पर ऑडिट किए गए मॉडल, डेटासेट और निर्भरता लाइसेंस (`licences/snapshot.py` द्वारा जाँचे गए) | अनुसंधान और विकास सीट (समीक्षित अंतर) |
 | `catalogs/<name>/source.json` | कैटलॉग कहां से आता है | लोग |
 | `catalogs/<name>/catalog.json` | `rnd catalog sync` से पिन किया गया स्नैपशॉट | उत्पन्न; कभी भी हाथ से संपादित नहीं किया जाता |
 | `catalogs/<name>/review.json` | स्टूडियो फिट और प्रत्येक परिवार और आइटम के लिए नोट्स | लोग |

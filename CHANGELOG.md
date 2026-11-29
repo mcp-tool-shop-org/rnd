@@ -11,6 +11,13 @@ NANO an ordinary library update (entries filed or revised, results added).
 
 ## [Unreleased]
 
+## [1.3.0.0.16] - 2026-11-29
+
+- seeds 68-70, CAL forensic readout, merchant-league v0.3.0, blst 0.3.17 licence row, and site/handbook/SHIP_GATE refresh
+- Added `2026-11-29-merchant-league-v0-3-0-game-mode-phases-0-3-and-eval-gaps-clos`: merchant-league v0.3.0: Game Mode Phases 0–3 built and Nov 26 benchmark gaps closed
+- Added `2026-11-29-troubleshooting-a-three-way-thinking-judge-seed-70-and-cal-for`: Troubleshooting a three-way thinking judge: seed 70, CAL forensic readout, and two-stage readout
+- Added `2026-11-29-useful-background-work-for-cloud-tpus-and-gpus-seeds-68-and-69`: Useful background work for cloud TPUs and GPUs (seeds 68 and 69)
+
 ## [1.3.0.0.15] - 2026-11-26
 
 - correct the judge-arm item count in the when-to-reason entry

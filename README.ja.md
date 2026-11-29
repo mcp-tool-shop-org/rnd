@@ -87,6 +87,7 @@ Pythonでは、`mcptoolshop_rnd`をインポートします。この名前は常
 | `experiments/<name>/` | ハーネス、固定された入力、`results.json`、および結果のレシート | 人々とエージェント |
 | `experiments/<name>/collect.json` | 固定されたコミットでツールリポジトリから収集されたレコード（`rnd collect`） | 人々 |
 | `instruments/*.md` | シートが使用できるスタジオツールとプロトコル（`kind: instrument`） | R&Dシートのみ（レビューされた差分） |
+| `licences/registry.json` | ソースで確認されたモデル・データセット・依存ライブラリのライセンス（`licences/snapshot.py` で検証） | R&Dシート（レビューされた差分） |
 | `catalogs/<name>/source.json` | カタログの出所 | 人々 |
 | `catalogs/<name>/catalog.json` | `rnd catalog sync`からの固定スナップショット | 生成されたもの。手動で編集することはできません。 |
 | `catalogs/<name>/review.json` | スタジオへの適合性と、ファミリーおよびアイテムごとのメモ | 人々 |

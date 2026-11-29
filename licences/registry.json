@@ -3790,6 +3790,62 @@
       "restriction_search": "Standard Apache-2.0 text (11,357 bytes) with no custom clauses and no root NOTICE file. Only standard Apache-2.0 §4 redistribution and notice conditions apply; no restriction on evaluation or code use found.",
       "snapshot_sha256": "0ffddef9e48f8a09aed5caf2d44f7ba1c1be2d9b8e0a6f693b1635b2d5566645",
       "snapshot_file": "2026-11-29/blst-apache-2-0.txt"
+    },
+    {
+      "id": "rusqlite-mit",
+      "owner": "The rusqlite developers (rusqlite/rusqlite)",
+      "kind": "licence",
+      "covers": [
+        "rusqlite 0.43.0 and libsqlite3-sys 0.40.0 on crates.io (tag v0.43.0, commit 43326c07c018323d9c0ed0b7cd68c35f5b9a3c28, features = [\"bundled\"], excluding bundled-sqlcipher), selected for mcp-tool-shop-org/merchant-league Phase 4 single-writer SQLite WAL coordinator durability (RUSTSEC-2026-0459 clean: libsqlite3-sys >= 0.39.0 bundles SQLite >= 3.54.0)"
+      ],
+      "url": "https://raw.githubusercontent.com/rusqlite/rusqlite/v0.43.0/LICENSE",
+      "page_date": "MIT License; Copyright (c) 2014 The rusqlite developers (tag v0.43.0)",
+      "read_date": "2026-11-29",
+      "clauses": [
+        "Copyright (c) 2014 The rusqlite developers",
+        "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software."
+      ],
+      "uses": {
+        "assets": "n/a",
+        "training": "n/a",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "MIT: include the copyright line ('Copyright (c) 2014 The rusqlite developers') and MIT permission notice in shipped binaries' third-party notices",
+        "Use bundled plain SQLite only (never bundled-sqlcipher, which carries RUSTSEC-2026-0459 via sqlcipher-src =419.0.6 / SQLite 3.53.4); SQLite C amalgamation itself is public domain (see sqlite-public-domain)"
+      ],
+      "notes": "Read at source on 2026-11-29 against rusqlite tag v0.43.0 (commit 43326c07c018323d9c0ed0b7cd68c35f5b9a3c28): root LICENSE (MIT), Cargo.toml (version 0.43.0, license MIT, rust-version 1.89.0), libsqlite3-sys/Cargo.toml (version 0.40.0, license MIT, rust-version 1.88.0), and rustsec/advisory-db RUSTSEC-2026-0459 (patched >= 0.39.0).",
+      "restriction_search": "Standard MIT licence text; no custom clauses or usage restrictions found. Standard copyright and permission notice inclusion applies.",
+      "snapshot_sha256": "284f5d7703c1ca32be96e3040fa60c692139c4b483688948e707f31d64656f6f",
+      "snapshot_file": "2026-11-29/rusqlite-mit.txt"
+    },
+    {
+      "id": "sqlite-public-domain",
+      "owner": "SQLite authors / Hwaci (sqlite.org)",
+      "kind": "licence",
+      "covers": [
+        "SQLite C amalgamation (>= 3.54.0, bundled inside libsqlite3-sys >= 0.39.0 / 0.40.0 with rusqlite 0.43.0 bundled feature)"
+      ],
+      "url": "https://sqlite.org/copyright.html",
+      "page_date": "SQLite Copyright (public domain dedication, read 2026-11-29)",
+      "read_date": "2026-11-29",
+      "clauses": [
+        "All of the code and documentation in SQLite has been dedicated to the public domain by the authors.",
+        "Anyone is free to copy, modify, publish, use, compile, sell, or distribute the original SQLite code, either in source code form or as a compiled binary, for any purpose, commercial or non-commercial, and by any means."
+      ],
+      "uses": {
+        "assets": "n/a",
+        "training": "allowed",
+        "evaluation": "allowed",
+        "code": "allowed"
+      },
+      "conditions": [],
+      "notes": "Read at source on 2026-11-29 from sqlite.org/copyright.html for bundled SQLite inside libsqlite3-sys 0.40.0 (merchant-league Phase 4).",
+      "restriction_search": "Dedicated to the public domain; no copyright notice or redistribution restriction applies to original SQLite code.",
+      "snapshot_sha256": "2349aeaf2ef429de8181994cff5bd4bbea787f4488c61f8dadbd59e9d1010039",
+      "snapshot_file": "2026-11-29/sqlite-public-domain.txt",
+      "archive_url": "http://web.archive.org/web/20261118021556/https://www.sqlite.org/copyright.html"
     }
   ]
 }

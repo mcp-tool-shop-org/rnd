@@ -3760,6 +3760,36 @@
         "The dataset is NVIDIA Confidential Information (Section 3), including results of benchmarking or performance data relating to it."
       ],
       "notes": "Gated: access needs a logged-in Hugging Face account that accepts the agreement. Read from the agreement text embedded on the dataset card (the card links LICENSE.pdf, not fetched). Section 1 also says the grant is non-exclusive, revocable, non-transferable and non-sublicensable; Sections 4.1, 4.4 and 4.5 bar surveillance and law-enforcement use, identifying or profiling individuals, sensitive-attribute inference and biometric processing; export controls apply (Section 13.3). 'assets' is barred by Section 4.6; 'training' and 'evaluation' carry the purpose limit above. Report 67 of the Deep Research seeds (2026-11-26) omitted these terms. No download has been made."
+    },
+    {
+      "id": "blst-apache-2-0",
+      "owner": "Supranational LLC (supranational/blst)",
+      "kind": "licence",
+      "covers": [
+        "blst 0.3.17 on crates.io (supranational/blst commit 54e6e55674722fc2797ebb4bbb71b26d881eb4b8, bindings/rust), used by mcp-tool-shop-org/merchant-league (crates/league-core, features = [\"portable\", \"no-threads\"]) for offline BLS12-381 drand quicknet beacon signature verification (#29)"
+      ],
+      "url": "https://raw.githubusercontent.com/supranational/blst/54e6e55674722fc2797ebb4bbb71b26d881eb4b8/LICENSE",
+      "page_date": "Apache License, Version 2.0, January 2004 (commit 54e6e55674722fc2797ebb4bbb71b26d881eb4b8)",
+      "read_date": "2026-11-29",
+      "clauses": [
+        "Apache License Version 2.0, January 2004",
+        "You must give any other recipients of the Work or Derivative Works a copy of this License",
+        "You must retain, in the Source form of any Derivative Works that You distribute, all copyright, patent, trademark, and attribution notices from the Source form of the Work"
+      ],
+      "uses": {
+        "assets": "n/a",
+        "training": "n/a",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "Apache-2.0 §4: include a copy of the Apache-2.0 licence text and retain the copyright line ('Copyright Supranational LLC', from bindings/rust/src/lib.rs) in any redistributed source or shipped binary third-party notices",
+        "No NOTICE file exists in the repository root at commit 54e6e55674722fc2797ebb4bbb71b26d881eb4b8 (checked via GitHub contents API, 2026-11-29); if modified files are redistributed, carry prominent change notices per §4(b)"
+      ],
+      "notes": "Read at source on 2026-11-29 against crates.io blst 0.3.17 Cargo.toml (license = \"Apache-2.0\"), .cargo_vcs_info.json (sha1 54e6e55674722fc2797ebb4bbb71b26d881eb4b8, path_in_vcs bindings/rust), src/lib.rs header ('Copyright Supranational LLC', SPDX-License-Identifier: Apache-2.0), and the pinned raw LICENSE file (11,357 bytes, standard Apache-2.0). Added for merchant-league v0.3.0 (#29).",
+      "restriction_search": "Standard Apache-2.0 text (11,357 bytes) with no custom clauses and no root NOTICE file. Only standard Apache-2.0 §4 redistribution and notice conditions apply; no restriction on evaluation or code use found.",
+      "snapshot_sha256": "0ffddef9e48f8a09aed5caf2d44f7ba1c1be2d9b8e0a6f693b1635b2d5566645",
+      "snapshot_file": "2026-11-29/blst-apache-2-0.txt"
     }
   ]
 }

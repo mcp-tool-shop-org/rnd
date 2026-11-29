@@ -88,6 +88,7 @@ pip install mcptoolshop-rnd
 | `experiments/<name>/` | 配置、固定的输入、`results.json` 和结果收据 | 人和代理 |
 | `experiments/<name>/collect.json` | 从工具仓库中收集的记录，记录在固定的提交点（`rnd collect`） | 人 |
 | `instruments/*.md` | 工作室工具和协议，席位可以调用（`kind: instrument`） | 仅供研发席位使用（已审核的差异） |
+| `licences/registry.json` | 经源码核验的模型、数据集与依赖许可证（由 `licences/snapshot.py` 检查） | 研发席位（已审核的差异） |
 | `catalogs/<name>/source.json` | 目录的来源 | 人 |
 | `catalogs/<name>/catalog.json` | 从 `rnd catalog sync` 固定的快照 | 生成；绝不手动编辑 |
 | `catalogs/<name>/review.json` | 工作室适配和每个系列和项目的说明 | 人 |

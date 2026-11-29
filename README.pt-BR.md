@@ -87,6 +87,7 @@ Códigos de saída: `0` ok · `1` arquivos de biblioteca inválidos · `2` erro 
 | `experiments/<name>/` | Mecanismos, entradas fixas, `results.json` e recibos de resultados | pessoas e agentes |
 | `experiments/<name>/collect.json` | Registros coletados de um repositório de ferramentas em commits fixos (`rnd collect`) | pessoas |
 | `instruments/*.md` | Ferramentas e protocolos de estúdio que o assento pode usar (`kind: instrument`) | Apenas o assento de P&D (diferença revisada) |
+| `licences/registry.json` | Licenças de modelos, conjuntos de dados e dependências auditadas na fonte (verificadas por `licences/snapshot.py`) | Assento de P&D (diferença revisada) |
 | `catalogs/<name>/source.json` | De onde vem um catálogo | pessoas |
 | `catalogs/<name>/catalog.json` | Instantâneo fixo de `rnd catalog sync` | gerado; nunca edite manualmente |
 | `catalogs/<name>/review.json` | Ajuste e notas do estúdio por família e item | pessoas |

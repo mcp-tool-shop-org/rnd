@@ -87,6 +87,7 @@ Codici di uscita: `0` ok · `1` file della libreria non validi · `2` errore di 
 | `experiments/<name>/` | Strumenti, input fissati, `results.json` e ricevute dei risultati | persone e agenti |
 | `experiments/<name>/collect.json` | Record raccolti da un repository di strumenti a commit fissati (`rnd collect`) | persone |
 | `instruments/*.md` | Strumenti e protocolli dello studio che il sistema può utilizzare (`kind: instrument`) | Solo per il sistema di R&S (diff revisionato) |
+| `licences/registry.json` | Licenze di modelli, dataset e dipendenze verificate alla fonte (controllate da `licences/snapshot.py`) | Sistema di R&S (diff revisionato) |
 | `catalogs/<name>/source.json` | Da dove proviene un catalogo | persone |
 | `catalogs/<name>/catalog.json` | Snapshot fissato da `rnd catalog sync` | generato; non modificare manualmente |
 | `catalogs/<name>/review.json` | Adattamento e note dello studio per famiglia e elemento | persone |

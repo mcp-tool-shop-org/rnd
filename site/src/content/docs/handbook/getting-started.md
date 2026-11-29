@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Clone and run, or install the command from PyPI; first searches and the wrappers.
+description: Clone and run, or install the command from PyPI; first searches, probing, digests, and wrappers.
 sidebar:
   order: 1
 ---
@@ -39,13 +39,15 @@ if both are installed it can replace the alias. The `rnd` command and
 ## First searches
 
 The index (`rnd.db`) builds itself the first time you search, and rebuilds when
-any entry or catalogue file changes.
+any entry, question, or catalogue file changes.
 
 ```bash
-python -m rnd search cuda graphs          # entries and catalogue items
+python -m rnd search cuda graphs          # entries, questions, and catalogue items
+python -m rnd search --exact PAIR         # exact case-sensitive token match
 python -m rnd search pitch --entries-only # entries only
 python -m rnd list --relevance act        # what needs doing, newest first
 python -m rnd show 2026-10-07-cuda-graphs # one entry, with its backlinks
+python -m rnd digest --since 2026-11-20   # entries, claims, and questions changed since a date/tag
 python -m rnd stats                       # counts by kind, field, tier, confidence
 ```
 
@@ -56,11 +58,25 @@ Words are matched as words, so punctuation in a query is safe. For FTS5 syntax
 
 Before researching anything, look in this order:
 
-1. `rnd search <words>`: the bench may already hold it.
+1. `rnd search <words>`: the bench may already hold it (including open questions under `questions/`).
 2. `rnd readouts <words>`: the verified knowledge bases may cover it. Add `--any`
    to match any word rather than all of them.
-3. `rnd tools`: the instruments that can research the gap (study swarms,
+3. `rnd probe <url>`: inspect GitHub, Hugging Face, PyPI, or npm licence, release,
+   and telemetry signals directly from upstream APIs before starting a trial.
+4. `rnd tools`: the instruments that can research the gap (study swarms,
    evidence packs, local models, rented GPUs).
+
+## Filing, linking, and checking
+
+```bash
+python -m rnd new "Paper title" --kind paper --field evaluation --tag judges
+python -m rnd new-question "Does X hold on Y?" --field evaluation
+python -m rnd claims assign <entry-id>    # add deterministic c-<hex> claim IDs
+python -m rnd similar <entry-id>          # check closest claims across other entries (read-only)
+python -m rnd sync --check                # verify numbers bound to experiments/*/results.json
+python -m rnd change "Add study of XYZ"   # write a changelog fragment under changes/
+python -m rnd check                       # validate every file (exit 1 on errors)
+```
 
 ## Pointing at readouts
 

@@ -21,7 +21,7 @@ export const config: SiteConfig = {
     previews: [
       { label: 'Search', code: 'python -m rnd search cuda graphs' },
       { label: 'Probe', code: 'python -m rnd probe https://github.com/NVIDIA/NeMo-Relay' },
-      { label: 'Digest', code: 'python -m rnd digest --since 2026-11-20' },
+      { label: 'Digest', code: 'python -m rnd digest --since 2026-12-01' },
     ],
   },
 
@@ -85,7 +85,7 @@ export const config: SiteConfig = {
         },
         {
           title: 'Track changes and ask the index',
-          code: 'python -m rnd digest --since 2026-11-20\npython -m rnd list --relevance act\npython -m rnd stats --json',
+          code: 'python -m rnd digest --since 2026-12-01\npython -m rnd list --relevance act\npython -m rnd stats --json',
         },
         {
           title: 'Fragment bump and verify',

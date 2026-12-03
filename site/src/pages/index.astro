@@ -6,7 +6,7 @@ import Section from '@mcptoolshop/site-theme/components/Section.astro';
 import CodeCardGrid from '@mcptoolshop/site-theme/components/CodeCardGrid.astro';
 import { config } from '../site-config';
 
-// The landing page: the weekly watch and the research briefs directory.
+// The landing page: the weekly watch, research briefs directory, handbook entry, and CLI quickstart.
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const docs = await getCollection('docs');
 const briefs = docs
@@ -16,6 +16,7 @@ const briefs = docs
 const watches = docs
   .filter((d) => d.id.startsWith('watch/') && d.data.date)
   .sort((a, b) => (b.data.date ?? '').localeCompare(a.data.date ?? ''));
+const handbookPages = docs.filter((d) => d.id.startsWith('handbook/'));
 const watch = watches[0];
 const pastWatches = watches.slice(1);
 const useIt = config.sections.find((s) => s.id === 'use-it');
@@ -34,20 +35,37 @@ const useIt = config.sections.find((s) => s.id === 'use-it');
   nav={[
     { href: '#watch', label: 'The watch' },
     { href: '#briefs', label: 'Research briefs' },
+    { href: `${base}/handbook/`, label: 'Handbook' },
     { href: '#use-it', label: 'Use it' },
   ]}
 >
   <header class="pt-16">
-    <p class="text-sm font-medium uppercase tracking-widest text-dim">The bench · studio research notes</p>
+    <p class="text-sm font-medium uppercase tracking-widest text-dim">
+      The bench · {briefs.length} briefs · {watches.length} watch logs · {handbookPages.length} handbook guides
+    </p>
     <h1 class="mt-3 max-w-3xl text-4xl font-semibold tracking-tight md:text-5xl">
       What we measured, and what it means.
     </h1>
     <p class="mt-4 max-w-2xl text-lg text-muted">
-      The studio's research notes and briefs.
+      The studio's open research bench: tiered-source Markdown entries, source-audited licences,
+      rig experiments, and plain-language briefs feeding <a class="text-accent underline" href="https://github.com/mcp-tool-shop-org/readouts">readouts</a>.
     </p>
+    <div class="mt-6 flex flex-wrap gap-3">
+      {watch && (
+        <a href={`${base}/${watch.id}/`} class="inline-flex rounded-xl border border-edge bg-surface-raised/60 px-5 py-2.5 text-sm font-medium text-heading hover:bg-surface-raised">
+          Latest watch ({watch.data.date})
+        </a>
+      )}
+      <a href={`${base}/handbook/`} class="inline-flex rounded-xl border border-edge px-5 py-2.5 text-sm font-medium text-heading hover:bg-surface-raised/50">
+        Read the Handbook
+      </a>
+      <a href={`${base}/briefs/`} class="inline-flex rounded-xl border border-edge px-5 py-2.5 text-sm font-medium text-muted hover:text-heading hover:bg-surface-raised/50">
+        Browse all briefs
+      </a>
+    </div>
   </header>
 
-  <Section id="watch" title="The watch" subtitle="Every Monday: what changed in the tools and models the studio runs on, what it means for our work, and what we did about it.">
+  <Section id="watch" title="The watch" subtitle="What changed in the tools, dependencies, and live benchmarks the studio runs on, what it means for our work, and what we did about it.">
     {watch ? (
       <div class="mt-6 rounded-2xl border border-edge p-6">
         <p class="text-xs uppercase tracking-wider text-dim">{watch.data.date}</p>

@@ -11,6 +11,10 @@ NANO an ordinary library update (entries filed or revised, results added).
 
 ## [Unreleased]
 
+## [1.3.0.0.18] - 2026-12-03
+
+- seed 72 COMPACT!, merchant-league v0.4.0-v0.5.0 live Testnet qualification, Colab pilots & multi-pool ceilings, dogfood swarm v2 readout, and 2026-12-03 landing page/watch/briefs refresh
+
 ## [1.3.0.0.17] - 2026-11-29
 
 - seed 71 merchant-league Phase 4 entry; rusqlite 0.43.0 and SQLite licence rows

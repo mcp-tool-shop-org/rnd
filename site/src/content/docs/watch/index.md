@@ -1,0 +1,17 @@
+---
+title: The weekly watch
+description: What changed in the tools, dependencies, and live benchmarks the studio runs on, what it means for our work, and what we did about it.
+sidebar:
+  order: -99999999
+---
+
+Each watch log records what changed across the upstream runtimes, dependencies, licences, and live studio benchmarks we depend on, what we acted on immediately, and what we measured on our own bench that week.
+
+## Watch logs
+
+- **[Week of 3 December 2026](./2026-12-03/)** — Live XRPL Testnet qualification (`merchant-league` `v0.4.0`–`v0.5.0`), Seed 72 (`COMPACT!`) cognitive-science cut & 2,000-seed sweep, Colab multi-pool pilots, dogfood swarm v2 readout, and lockfile catches (`pin-project-lite`, `ws`, Starlight `v0.39`).
+- **[Week of 2 November 2026](./2026-11-02/)** — Claude Code headless exit fixes, NeMo Relay `0.11.0`, PyTorch `2.15.0`, and CUDA `13.4` cuBLAS watchlist.
+- **[Week of 26 October 2026](./2026-10-26/)** — Studio toolchain and upstream watch log.
+- **[Week of 13 October 2026](./2026-10-13/)** — First weekly watch log.
+
+For deep dives on individual questions, see the [research brief directory](../briefs/).

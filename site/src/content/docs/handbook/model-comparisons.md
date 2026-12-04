@@ -92,7 +92,7 @@ Each run records:
 Records go to the study's own store with a shared schema, never into another study's frozen store. Shape them so a later study can reuse them: for example, effort against difficulty for each model.
 
 **The generation record (provenance evidence).** Every model call that produces text the experiment keeps
-(writer, critic, judge or candidate) is also logged in the [dataminer](/rnd/handbook/ab-dataminer/)'s record format,
+(writer, critic, judge or candidate) is also logged in the [dataminer](../ab-dataminer/)'s record format,
 `generations.jsonl`, with:
 - one `result` row per call: `arm` (the model's registry name), `prompt` (the call id), `tokens`, and the top-K
   log-probabilities per step (`top`, K = 5 by default);

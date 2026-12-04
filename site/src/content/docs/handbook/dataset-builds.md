@@ -84,7 +84,7 @@ Pairs built by editing one side from the other carry the edit as a label. Prefer
 Train, validation, a frozen exam, a never-tuned final set, the held-out family, the natural set. The split is a file, committed before the batch, and an item moves between splits only by a dated amendment that says why.
 
 **The generation record (provenance evidence).** Every model call that produces text the experiment keeps
-(writer, critic, judge or candidate) is also logged in the [dataminer](/rnd/handbook/ab-dataminer/)'s record format,
+(writer, critic, judge or candidate) is also logged in the [dataminer](../ab-dataminer/)'s record format,
 `generations.jsonl`, with:
 - one `result` row per call: `arm` (the model's registry name), `prompt` (the call id), `tokens`, and the top-K
   log-probabilities per step (`top`, K = 5 by default);

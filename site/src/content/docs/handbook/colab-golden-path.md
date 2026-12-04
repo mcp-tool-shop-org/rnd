@@ -109,7 +109,9 @@ We price **per job** (hours × rate), not per hour. A faster card at a higher ra
 
 ## The golden path
 
-![The eight-step Colab golden path in two rows of four. Steps 1 to 4 come before any paid card opens: 1, design the study, one card for the study, priced at the central estimate and the 90th percentile; 2, a CPU stub at 0.08 units an hour on the exact setup and path; 3, the launch request with input and script hashes, cap, wall and diff; 4, approval, where someone else checks the diff and that the cap is above the 90th-percentile price. Steps 5 to 8 run and book: 5, the window runs under the VM gate, wall and cap, and an exit trap stops the VM; 6, close and book from the fetched files at the window's own rate times its own time; 7, one outcome record, matched to the ledger row; 8, review, where accepted runs become data and a failure becomes a finding.](/rnd/charts/colab-golden-path-eight-steps.svg)
+![Process map of the eight-step Colab golden path: pre-spend gates (steps 1–4) and guarded execution, booking, and review (steps 5–8).](/rnd/charts/colab-golden-path-eight-steps.svg)
+
+*Pre-spend checks (steps 1–4) and guarded execution, booking, and review (steps 5–8), detailed below.*
 
 1. **Design the study first.** Write down the question it answers and the card it uses. The card never changes partway
    through a study, because text and timings differ across cards and results from two cards are never pooled. Price

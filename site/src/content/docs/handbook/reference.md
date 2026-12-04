@@ -133,9 +133,9 @@ python -m rnd sql "SELECT entry_id, text FROM claims WHERE confidence = 'dispute
 
 ### `abmine analyze <record>`
 
-ab_dataminer: where and how much the arms of an A/B run of one model differ, from a JSON-lines record of greedy generations with top-K logprobs. No GPU, no server, and no library needed. See [Mining an A/B run](/rnd/handbook/ab-dataminer/).
+ab_dataminer: where and how much the arms of an A/B run of one model differ, from a JSON-lines record of greedy generations with top-K logprobs. No GPU, no server, and no library needed. See [Mining an A/B run](../ab-dataminer/).
 
-| Flag | Meaning |
+| option | effect |
 |---|---|
 | `--arm A` | limit to these arms, in this order (repeatable); the first is the reference of each pair |
 | `--reference R` | an arm to break ties at the other arms' forks, and the chosen-token MAE against it |
@@ -385,20 +385,15 @@ error: NOT_FOUND: no entry 'cuda-graph'
   hint: did you mean: 2026-10-07-cuda-graphs
 ```
 
-Codes include `NO_LIBRARY`, `NOT_FOUND`, `EXISTS`, `BAD_ID`, `INDEX_INVALID`, `SQL_ERROR`,
-`READOUTS_MISSING`, `READOUTS_INDEX_INVALID`, `BAD_VERSION`, `BAD_LEVEL`, `BAD_CHANGELOG`,
-`GIT_FAILED`, `INTERNAL` and `INTERRUPTED`, plus the catalogue sync codes. The 1.2
-commands add `BAD_CHANGE` and `BAD_FRAGMENT` (changelog fragments); `BAD_BINDING`,
-`BAD_RESULTS`, `MISSING_KEY`, `BAD_FORMAT`, `BAD_VALUE` and `SYNC_MISMATCH` (bound
-numbers); `CLAIM_NOT_FOUND`, `CLAIM_MISMATCH`, `DUPLICATE_CLAIM_ID`,
-`MULTIPLE_CLAIMS_HEADINGS` and `SELF_RELATION` (claim ids and links);
-`BAD_STATUS` and `BAD_ANSWERED_BY`
-(questions); `INSTRUMENTS_PROTECTED` (a command that summarises outside content
-was pointed at `instruments/`); `UNREADABLE`, `UNKNOWN_REF` and `BAD_SINCE`
-(`similar` and `digest`); `NEW_EXPERIMENT`, `BASELINE_INVALID`, `BASELINE_GROWS`,
-`PROBE_*`, `WATCH*`, `RUNS_USAGE`, `OUTCOME_*`, `NO_RECORD`, `RECORD_INVALID`,
-`RUN_EXISTS`, `NO_EXPERIMENT`, `COLLECT_*`, `RAW_*`, `STORE_LOCAL`, `NO_STORE_ROOT`,
-`BLOB_CLASH`, `NO_HARDLINK`, `COPY_HASH`, `NOT_A_STORE`, `BAD_REASON`, `RUN_CHANGED`,
-`PRIVATE_EXISTS`, `NO_RUNS`, `BAD_NAME`, `NO_SOURCE`, `NO_FILES` and `INVALID`
-(experiments, runs, collection, probing, watching, data packs and raw stores); and
-`MISSING_EXTRA` (a command needs an optional package that is not installed).
+| area | codes |
+|---|---|
+| library, index & CLI | `NO_LIBRARY`, `NOT_FOUND`, `EXISTS`, `BAD_ID`, `INDEX_INVALID`, `SQL_ERROR`, `UNREADABLE`, `INSTRUMENTS_PROTECTED` (a command that summarises outside content or writes state was pointed at `instruments/`), `MISSING_EXTRA` (an optional package is not installed), `INTERNAL`, `INTERRUPTED` |
+| readouts | `READOUTS_MISSING`, `READOUTS_INDEX_INVALID` |
+| release & changelog fragments | `BAD_VERSION`, `BAD_LEVEL`, `BAD_CHANGELOG`, `BAD_CHANGE`, `BAD_FRAGMENT` |
+| git, `similar` & `digest` | `GIT_FAILED`, `UNKNOWN_REF`, `BAD_SINCE` |
+| bound numbers (`sync`) | `BAD_BINDING`, `BAD_RESULTS`, `MISSING_KEY`, `BAD_FORMAT`, `BAD_VALUE`, `SYNC_MISMATCH` |
+| claims & questions | `CLAIM_NOT_FOUND`, `CLAIM_MISMATCH`, `DUPLICATE_CLAIM_ID`, `MULTIPLE_CLAIMS_HEADINGS`, `SELF_RELATION`, `BAD_STATUS`, `BAD_ANSWERED_BY` |
+| catalogues, `probe` & `watch` | catalogue sync codes, `PROBE_*`, `WATCH*` |
+| `abmine` | `ABMINE_RECORD`, `ABMINE_EMPTY`, `ABMINE_LOG`, `ABMINE_ARM` |
+| experiments, `runs` & `collect` | `NEW_EXPERIMENT`, `BASELINE_INVALID`, `BASELINE_GROWS`, `RUNS_USAGE`, `OUTCOME_*`, `NO_RECORD`, `RECORD_INVALID`, `RUN_EXISTS`, `NO_EXPERIMENT`, `COLLECT_*` |
+| `datapack` & `raw` stores | `BAD_NAME`, `NO_SOURCE`, `NO_FILES`, `INVALID`, `RAW_*`, `STORE_LOCAL`, `NO_STORE_ROOT`, `BLOB_CLASH`, `NO_HARDLINK`, `COPY_HASH`, `NOT_A_STORE`, `BAD_REASON`, `RUN_CHANGED`, `PRIVATE_EXISTS`, `NO_RUNS` |

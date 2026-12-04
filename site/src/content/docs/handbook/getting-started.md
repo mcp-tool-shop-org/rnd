@@ -29,7 +29,8 @@ rnd --library path/to/rnd search cuda
 The package holds the tool, not the library; the entries live in the clone.
 `rnd` finds a library from `--library`, then `$RND_ROOT`, then the nearest folder
 at or above the current one with `entries/` and `instruments/`. Outside a
-library every command except `rnd readouts` stops with `NO_LIBRARY`.
+library every command except `rnd readouts`, `rnd abmine`, and `rnd raw`
+(when `--public` or `$RND_DATA` is set) stops with `NO_LIBRARY`.
 
 The import name that always works is `mcptoolshop_rnd`. `rnd` is a
 compatibility alias for it; an unrelated PyPI package is also called `rnd`, and

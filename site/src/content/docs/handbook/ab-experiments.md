@@ -9,7 +9,7 @@ An A/B experiment compares two setups that differ in one thing, on the same task
 
 For agent experiments, the [agent-ab-harness instrument](https://github.com/mcp-tool-shop-org/rnd/blob/main/instruments/agent-ab-harness.md) runs the arms.
 
-For runs that compare backends, builds or settings of one model, [`rnd abmine`](/rnd/handbook/ab-dataminer/) mines the record: where the arms fork, Δz per step, drift and tie-breaks.
+For runs that compare backends, builds or settings of one model, [`rnd abmine`](../ab-dataminer/) mines the record: where the arms fork, Δz per step, drift and tie-breaks.
 
 ## 0. Licences first
 
@@ -83,7 +83,7 @@ Check each of these, and write down how each is held equal:
 5. **Plan or paid runs** wait for the Director's go.
 
 **The generation record (provenance evidence).** Every model call that produces text the experiment keeps
-(writer, critic, judge or candidate) is also logged in the [dataminer](/rnd/handbook/ab-dataminer/)'s record format,
+(writer, critic, judge or candidate) is also logged in the [dataminer](../ab-dataminer/)'s record format,
 `generations.jsonl`, with:
 - one `result` row per call: `arm` (the model's registry name), `prompt` (the call id), `tokens`, and the top-K
   log-probabilities per step (`top`, K = 5 by default);

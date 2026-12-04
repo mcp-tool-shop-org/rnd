@@ -3,17 +3,24 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import tailwindcss from '@tailwindcss/vite';
 
+const site = 'https://mcp-tool-shop-org.github.io';
 const base = '/rnd';
+const ogImage = `${site}${base}/rss-logo.png`;
 
 // https://astro.build/config
 export default defineConfig({
-  site: 'https://mcp-tool-shop-org.github.io',
+  site,
   base,
   trailingSlash: 'always',
   integrations: [
     starlight({
       title: 'Research and Development',
       description: "The studio's research bench: entries, experiments, instruments and catalogues.",
+      head: [
+        { tag: 'meta', attrs: { property: 'og:image', content: ogImage } },
+        { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary' } },
+        { tag: 'meta', attrs: { name: 'twitter:image', content: ogImage } },
+      ],
       logo: {
         src: './src/assets/logo.png',
         alt: 'Research and Development',

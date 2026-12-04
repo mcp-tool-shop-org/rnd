@@ -67,3 +67,30 @@ Paste this whole brief in. Everything you need is in it. You have no other knowl
   without the Director's go.
 - **Data that isn't public stays out of the brief.** Section 4 holds only what may leave the studio: ids, counts and
   aggregates, never item text.
+
+## Visual templates
+
+When an outside-model brief asks for figures, point it to a layout template matched to the data shape rather than leaving chart structure unspecified:
+
+| template | when to use | asset |
+|---|---|---|
+| Bar share | Numerator-over-denominator comparisons against a baseline | [`bar-share.svg`](/rnd/handbook/visuals/bar-share.svg) |
+| Process map | Sequential workflow stages, with dashed borders for unmeasured or planned steps | [`process-map.svg`](/rnd/handbook/visuals/process-map.svg) |
+| Ranking coverage | Group medians paired with top-N recall bars | [`ranking-coverage.svg`](/rnd/handbook/visuals/ranking-coverage.svg) |
+| Slot grid | Small discrete counts grouped by condition and outcome | [`slot-grid.svg`](/rnd/handbook/visuals/slot-grid.svg) |
+| Three-label line | Boundary transitions showing which items stayed vs. flipped across runs | [`three-label-line.svg`](/rnd/handbook/visuals/three-label-line.svg) |
+
+<details>
+<summary>Preview all five visual template SVGs</summary>
+
+![Minimal bar-share template showing numerator bars against denominator tracks](/rnd/handbook/visuals/bar-share.svg)
+
+![Minimal process-map template with solid measured stages and a dashed planned stage](/rnd/handbook/visuals/process-map.svg)
+
+![Minimal ranking-coverage template pairing group medians with top-N recall bars](/rnd/handbook/visuals/ranking-coverage.svg)
+
+![Minimal slot-grid template grouping small discrete counts by condition and outcome](/rnd/handbook/visuals/slot-grid.svg)
+
+![Minimal three-label line template showing unchanged counts and cross-boundary flips](/rnd/handbook/visuals/three-label-line.svg)
+
+</details>

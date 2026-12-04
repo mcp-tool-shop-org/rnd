@@ -195,8 +195,9 @@ class CollectTests(unittest.TestCase):
         self.assertIn("forbidden number", str(caught.exception))
 
     def test_the_guard_catches_home_and_environment_fields(self):
+        u_seg = "Users"
         nix_u = "/home/" + "someone/x"
-        win_u = "C:" + "/Users/alice/x"
+        win_u = f"C:/{u_seg}/alice/x"
         for text in (f'{{"p": "{nix_u}"}}', '{"environment": {}}', '{"p": "E:\\\\AI\\\\x"}',
                      f'{{"p": "{win_u}"}}', f'{{"p": "file:///{win_u}"}}'):
             with self.assertRaises(collect.CollectError):

@@ -63,6 +63,16 @@
       "partLabel": "rnd"
     },
     {
+      "doors": 1,
+      "importedBy": [],
+      "importedByTests": [
+        "tests"
+      ],
+      "kind": "part",
+      "name": "scripts",
+      "partLabel": "scripts"
+    },
+    {
       "kind": "place",
       "readers": [
         "experiments"
@@ -86,26 +96,49 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 0,
-      "assigned": 0,
-      "changed": 1,
+      "added": 3,
+      "assigned": 4,
+      "changed": 45,
       "moved": 0,
-      "parts": 1,
+      "parts": 6,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
+        "kind": "import-added",
+        "sentence": "tests now imports scripts.",
+        "subjects": [
+          "tests",
+          "scripts"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": ".gitignore is now read by tests/test_layout.py.",
+        "subjects": [
+          ".gitignore",
+          "tests/test_layout.py"
+        ]
+      },
+      {
+        "kind": "part",
+        "sentence": "scripts is a new part, drawn from `scripts/**`.",
+        "subjects": [
+          "scripts"
+        ]
+      },
+      {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-12-04; 1 file changed content.",
+        "sentence": "3 files added, 4 given a part and 45 changed content, across 6 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "e2c43274fdcdb07af800b8c4185ff2596d8cec64",
-      "generatedAt": "2026-12-04T02:43:20.831Z"
+      "commit": "344b39cfa15fd59814b46ee6bf90e7b226711bad",
+      "generatedAt": "2026-12-04T02:46:25.008Z"
     },
-    "unchanged": true
+    "unchanged": false
   },
   "changesTogether": [
     {
@@ -124,9 +157,39 @@
       "shared": 15
     },
     {
+      "a": "mcptoolshop_rnd/localbuilders/runner.py",
+      "b": "tests/test_localbuilders.py",
+      "either": 7,
+      "partLabels": [
+        "mcptoolshop_rnd",
+        "tests"
+      ],
+      "parts": [
+        "mcptoolshop_rnd",
+        "tests"
+      ],
+      "relation": "b-imports-a",
+      "shared": 6
+    },
+    {
       "a": "mcptoolshop_rnd/localbuilders/contain.py",
       "b": "mcptoolshop_rnd/localbuilders/runner.py",
-      "either": 5,
+      "either": 6,
+      "partLabels": [
+        "mcptoolshop_rnd",
+        "mcptoolshop_rnd"
+      ],
+      "parts": [
+        "mcptoolshop_rnd",
+        "mcptoolshop_rnd"
+      ],
+      "relation": "inside",
+      "shared": 5
+    },
+    {
+      "a": "mcptoolshop_rnd/localbuilders/runner.py",
+      "b": "mcptoolshop_rnd/localbuilders/score.py",
+      "either": 6,
       "partLabels": [
         "mcptoolshop_rnd",
         "mcptoolshop_rnd"
@@ -141,37 +204,7 @@
     {
       "a": "mcptoolshop_rnd/localbuilders/contain.py",
       "b": "tests/test_localbuilders.py",
-      "either": 6,
-      "partLabels": [
-        "mcptoolshop_rnd",
-        "tests"
-      ],
-      "parts": [
-        "mcptoolshop_rnd",
-        "tests"
-      ],
-      "relation": "b-imports-a",
-      "shared": 5
-    },
-    {
-      "a": "mcptoolshop_rnd/localbuilders/runner.py",
-      "b": "tests/test_localbuilders.py",
-      "either": 6,
-      "partLabels": [
-        "mcptoolshop_rnd",
-        "tests"
-      ],
-      "parts": [
-        "mcptoolshop_rnd",
-        "tests"
-      ],
-      "relation": "b-imports-a",
-      "shared": 5
-    },
-    {
-      "a": "mcptoolshop_rnd/localbuilders/proxy.py",
-      "b": "tests/test_localbuilders.py",
-      "either": 8,
+      "either": 7,
       "partLabels": [
         "mcptoolshop_rnd",
         "tests"
@@ -185,14 +218,14 @@
     }
   ],
   "changesTogetherNote": [
-    "2 files changed together with their own tests, as expected.",
+    "3 files changed together with their own tests, as expected.",
     "Confidence is low: fewer than 25 source files reach 10 revisions in the window.",
-    "Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do."
+    "Window: 180 days; a pair counts from 3 shared commits, since 7 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
-  "changesTogetherWithTests": 2,
-  "commit": "344b39cfa15fd59814b46ee6bf90e7b226711bad",
+  "changesTogetherWithTests": 3,
+  "commit": "38fccafcff396a3c302be02969514f1cffa89123",
   "defaultBranch": "main",
-  "derived": "16 parts, mostly Python (152 files), shell (30), Astro (2), CSS (2), HTML (2), TypeScript (2), JavaScript (1) and PowerShell (1). Work enters through 4 doors; the busiest is CI, which reaches 6 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
+  "derived": "17 parts, mostly Python (152 files), shell (30), Astro (3), TypeScript (3), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 4 doors; the busiest is CI, which reaches 7 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
     {
       "checks": [
@@ -236,6 +269,11 @@
         },
         {
           "boundary": "rnd",
+          "depth": 1,
+          "files": 1
+        },
+        {
+          "boundary": "scripts",
           "depth": 1,
           "files": 1
         }
@@ -307,7 +345,7 @@
         {
           "boundary": "site",
           "depth": 0,
-          "files": 6
+          "files": 8
         }
       ],
       "runs": [
@@ -510,16 +548,15 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-04T02:46:25.008Z",
+  "generatedAt": "2026-12-04T03:13:11.440Z",
   "limits": [
     "12 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 9 more.",
-    "30 writes and 39 reads use paths built at run time and are not named here.",
+    "31 writes and 41 reads use paths built at run time and are not named here.",
     "7 writes go to places this repository does not track, so they are not listed as generated.",
-    "39 writes and 137 reads go to a path their caller passes, not to this repository.",
+    "37 writes and 142 reads go to a path their caller passes, not to this repository.",
     "18 reads go to the directory the command is run in, not to this repository.",
     "2 reads go to the directory the command is run in or a path their caller passes, not to this repository.",
     "2 reads go to the home directory (.claude/), not to this repository.",
-    "4 files belong to no part: scripts/colab/collect_windows.py, scripts/colab/probe.py, scripts/colab/rates.sh and 1 more.",
     "Statistics confidence is low: fewer than 25 source files reach 10 revisions in the window."
   ],
   "mainDoor": ".github/workflows/ci.yml",
@@ -538,10 +575,11 @@
     "questions": "questions",
     "rnd": "rnd",
     "root": "the repository root",
+    "scripts": "scripts",
     "site": "site",
     "tests": "tests"
   },
-  "parts": 16,
+  "parts": 17,
   "readers": [
     {
       "readers": [],
@@ -563,10 +601,11 @@
   "testedBy": {
     "experiments": 7,
     "mcptoolshop_rnd": 23,
-    "rnd": 9
+    "rnd": 9,
+    "scripts": 2
   },
-  "testedCodeParts": 3,
-  "unnamedWrites": 30,
+  "testedCodeParts": 4,
+  "unnamedWrites": 31,
   "unread": [
     {
       "into": true,

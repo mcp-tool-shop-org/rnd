@@ -1,0 +1,23 @@
+---
+import type { HighlightNode } from '../lib/highlight';
+
+interface Props {
+  nodes: HighlightNode[];
+}
+
+const { nodes } = Astro.props;
+---
+{nodes.map((node) => {
+  if (node.type === 'text') return node.text;
+  if (node.type === 'strong') return <strong><Astro.self nodes={node.children} /></strong>;
+  if (node.type === 'em') return <em><Astro.self nodes={node.children} /></em>;
+  if (node.type === 'code') return <code><Astro.self nodes={node.children} /></code>;
+  if (node.type === 'a') {
+    return (
+      <a href={node.href} class="text-accent underline">
+        <Astro.self nodes={node.children} />
+      </a>
+    );
+  }
+  return null;
+})}

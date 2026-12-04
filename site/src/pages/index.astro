@@ -4,6 +4,8 @@ import { getCollection } from 'astro:content';
 import BaseLayout from '@mcptoolshop/site-theme/components/BaseLayout.astro';
 import Section from '@mcptoolshop/site-theme/components/Section.astro';
 import CodeCardGrid from '@mcptoolshop/site-theme/components/CodeCardGrid.astro';
+import HighlightNodes from '../components/HighlightNodes.astro';
+import { parseHighlight } from '../lib/highlight';
 import { config } from '../site-config';
 
 // The landing page: the weekly watch, research briefs directory, handbook entry, and CLI quickstart.
@@ -14,7 +16,7 @@ const briefs = docs
   .sort((a, b) => (b.data.date ?? '').localeCompare(a.data.date ?? '') || a.data.title.localeCompare(b.data.title));
 // The weekly watch: what changed in the tools and models we run, newest first.
 const watches = docs
-  .filter((d) => d.id.startsWith('watch/') && d.data.date)
+  .filter((d) => d.id.startsWith('watch/') && d.id !== 'watch' && d.id !== 'watch/index' && d.data.date)
   .sort((a, b) => (b.data.date ?? '').localeCompare(a.data.date ?? ''));
 const handbookPages = docs.filter((d) => d.id === 'handbook' || d.id.startsWith('handbook/'));
 const watch = watches[0];
@@ -71,7 +73,7 @@ const useIt = config.sections.find((s) => s.id === 'use-it');
         <p class="text-xs uppercase tracking-wider text-dim">{watch.data.date}</p>
         <h3 class="mt-1 text-lg font-semibold text-heading">{watch.data.title}</h3>
         <ul class="mt-3 list-disc space-y-2 pl-5 text-body">
-          {(watch.data.highlights ?? []).map((h) => <li set:html={h} />)}
+          {(watch.data.highlights ?? []).map((h) => <li><HighlightNodes nodes={parseHighlight(h)} /></li>)}
         </ul>
         <a href={`${base}/${watch.id}/`} class="mt-6 inline-flex rounded-xl border border-edge px-5 py-2.5 text-sm font-medium text-heading hover:bg-surface-raised/50">
           Read this week's watch
@@ -91,7 +93,7 @@ const useIt = config.sections.find((s) => s.id === 'use-it');
     <div class="mt-6 grid gap-4 md:grid-cols-2">
       {briefs.map((b) => (
         <a href={`${base}/${b.id}/`} class="block min-w-0 rounded-2xl border border-edge p-5 hover:bg-surface-raised/50">
-          <p class="text-xs uppercase tracking-wider text-dim">{b.data.status ?? ''}{b.data.date ? ` · ${b.data.date}` : ''}</p>
+          <p class="text-xs uppercase tracking-wider text-dim">{[b.data.status, b.data.date].filter(Boolean).join(' · ')}</p>
           <h3 class="mt-1 text-lg font-semibold text-heading">{b.data.title}</h3>
           <p class="mt-2 text-sm text-muted">{b.data.description}</p>
         </a>

@@ -65,7 +65,26 @@ def svg_size(path: Path) -> tuple[float, float]:
     box = head and re.search(r'viewBox="\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"', head.group(0))
     if not box:
         sys.exit(f"render_chart_pngs: {path.name} has no viewBox")
-    return float(box.group(1)), float(box.group(2))
+    try:
+        w, h = float(box.group(1)), float(box.group(2))
+    except ValueError:
+        sys.exit(f"render_chart_pngs: {path.name} has invalid viewBox dimensions")
+    if w <= 0 or h <= 0:
+        sys.exit(f"render_chart_pngs: {path.name} has non-positive viewBox size ({w}x{h})")
+    return w, h
+
+
+def _format_output(stdout: str | bytes | None, stderr: str | bytes | None) -> str:
+    for stream in (stderr, stdout):
+        if isinstance(stream, bytes):
+            text = stream.decode("utf-8", errors="replace").strip()
+        elif isinstance(stream, str):
+            text = stream.strip()
+        else:
+            text = ""
+        if text:
+            return text
+    return ""
 
 
 def png_size(path: Path) -> tuple[int, int]:
@@ -99,13 +118,21 @@ def render(browser: str, svg: Path, png: Path) -> tuple[int, int]:
                     check=True, capture_output=True, text=True, timeout=120,
                 )
             except subprocess.CalledProcessError as exc:
-                detail = (exc.stderr or exc.stdout or "").strip()
+                detail = _format_output(exc.stdout, exc.stderr)
                 msg = f"render_chart_pngs: browser exited {exc.returncode} rendering {svg.name}"
                 if detail:
                     msg = f"{msg}: {detail}"
                 sys.exit(msg)
+            except subprocess.TimeoutExpired as exc:
+                detail = _format_output(exc.stdout, exc.stderr)
+                msg = f"render_chart_pngs: browser timed out after {exc.timeout}s rendering {svg.name}"
+                if detail:
+                    msg = f"{msg}: {detail}"
+                sys.exit(msg)
+            except OSError as exc:
+                sys.exit(f"render_chart_pngs: failed to launch browser rendering {svg.name}: {exc}")
         if not tmp_png.is_file():
-            detail = (proc.stderr or proc.stdout or "").strip()
+            detail = _format_output(proc.stdout, proc.stderr)
             msg = f"render_chart_pngs: browser produced no output for {svg.name}"
             if detail:
                 msg = f"{msg}: {detail}"
@@ -119,6 +146,18 @@ def render(browser: str, svg: Path, png: Path) -> tuple[int, int]:
         tmp_png.unlink(missing_ok=True)
 
 
+def write_manifest(manifest: dict[str, object]) -> None:
+    payload = json.dumps(dict(sorted(manifest.items())), indent=2) + "\n"
+    fd, tmp_name = tempfile.mkstemp(dir=MANIFEST.parent, prefix=f".{MANIFEST.name}.", suffix=".tmp")
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(payload)
+        os.replace(tmp_path, MANIFEST)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--all", action="store_true", help="re-render every chart, not only missing or stale ones")
@@ -126,23 +165,43 @@ def main() -> int:
     browser = find_browser()
     if not browser:
         sys.exit("render_chart_pngs: no Edge or Chrome found; set CHART_BROWSER to its path")
-    manifest = json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
+    if MANIFEST.exists():
+        try:
+            raw_manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            sys.exit(f"render_chart_pngs: invalid manifest {MANIFEST.name}: {exc}")
+        if not isinstance(raw_manifest, dict):
+            sys.exit(f"render_chart_pngs: invalid manifest {MANIFEST.name}: expected JSON object")
+        manifest: dict[str, object] = raw_manifest
+    else:
+        manifest = {}
     svgs = sorted(CHARTS.glob("*.svg"))
     rendered = 0
-    for svg in svgs:
-        png = svg.with_suffix(".png")
-        digest = svg_sha256(svg)
-        entry = manifest.get(svg.name)
-        current = entry and png.exists() and entry.get("svg_sha256") == digest and entry.get("png_sha256") == sha256(png)
-        if not args.all and current:
-            continue
-        pw, ph = render(browser, svg, png)
-        manifest[svg.name] = {"png": png.name, "png_sha256": sha256(png), "svg_sha256": digest, "width": pw, "height": ph}
-        rendered += 1
-        print(f"rendered {png.name} {pw}x{ph}")
-    for name in [n for n in manifest if not (CHARTS / n).exists()]:
-        del manifest[name]
-    MANIFEST.write_text(json.dumps(dict(sorted(manifest.items())), indent=2) + "\n", encoding="utf-8", newline="\n")
+    dirty = False
+    try:
+        for svg in svgs:
+            png = svg.with_suffix(".png")
+            digest = svg_sha256(svg)
+            entry = manifest.get(svg.name)
+            current = (
+                isinstance(entry, dict)
+                and png.exists()
+                and entry.get("svg_sha256") == digest
+                and entry.get("png_sha256") == sha256(png)
+            )
+            if not args.all and current:
+                continue
+            pw, ph = render(browser, svg, png)
+            manifest[svg.name] = {"png": png.name, "png_sha256": sha256(png), "svg_sha256": digest, "width": pw, "height": ph}
+            dirty = True
+            rendered += 1
+            print(f"rendered {png.name} {pw}x{ph}")
+        for name in [n for n in manifest if not (CHARTS / n).exists()]:
+            del manifest[name]
+            dirty = True
+    finally:
+        if dirty:
+            write_manifest(manifest)
     print(f"render_chart_pngs: {rendered} rendered, {len(svgs)} charts in the manifest")
     return 0
 

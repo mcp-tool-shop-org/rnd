@@ -3,10 +3,13 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import tailwindcss from '@tailwindcss/vite';
 
+const base = '/rnd';
+
 // https://astro.build/config
 export default defineConfig({
   site: 'https://mcp-tool-shop-org.github.io',
-  base: '/rnd',
+  base,
+  trailingSlash: 'always',
   integrations: [
     starlight({
       title: 'Research and Development',
@@ -14,7 +17,6 @@ export default defineConfig({
       logo: {
         src: './src/assets/logo.png',
         alt: 'Research and Development',
-        href: '/rnd/',
         replacesTitle: false,
       },
       disable404Route: true,

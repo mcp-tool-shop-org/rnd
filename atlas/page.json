@@ -96,9 +96,9 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 3,
-      "assigned": 4,
-      "changed": 45,
+      "added": 0,
+      "assigned": 0,
+      "changed": 54,
       "moved": 0,
       "parts": 6,
       "removed": 0,
@@ -106,37 +106,38 @@
     },
     "items": [
       {
-        "kind": "import-added",
-        "sentence": "tests now imports scripts.",
+        "kind": "landing",
+        "sentence": "CHANGELOG.md is now also read by tests/test_rnd.py.",
         "subjects": [
-          "tests",
-          "scripts"
+          "CHANGELOG.md",
+          "tests/test_rnd.py"
         ]
       },
       {
         "kind": "landing",
-        "sentence": ".gitignore is now read by tests/test_layout.py.",
+        "sentence": "mcptoolshop_rnd/__init__.py is now also read by tests/test_rnd.py.",
         "subjects": [
-          ".gitignore",
-          "tests/test_layout.py"
+          "mcptoolshop_rnd/__init__.py",
+          "tests/test_rnd.py"
         ]
       },
       {
-        "kind": "part",
-        "sentence": "scripts is a new part, drawn from `scripts/**`.",
+        "kind": "landing",
+        "sentence": "scripts/colab/probe.py is now read by tests/test_localbuilders.py.",
         "subjects": [
-          "scripts"
+          "scripts/colab/probe.py",
+          "tests/test_localbuilders.py"
         ]
       },
       {
         "kind": "counts",
-        "sentence": "3 files added, 4 given a part and 45 changed content, across 6 parts.",
+        "sentence": "54 files changed content, across 6 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "344b39cfa15fd59814b46ee6bf90e7b226711bad",
-      "generatedAt": "2026-12-04T02:46:25.008Z"
+      "commit": "38fccafcff396a3c302be02969514f1cffa89123",
+      "generatedAt": "2026-12-04T03:13:11.440Z"
     },
     "unchanged": false
   },
@@ -157,24 +158,9 @@
       "shared": 15
     },
     {
-      "a": "mcptoolshop_rnd/localbuilders/runner.py",
-      "b": "tests/test_localbuilders.py",
-      "either": 7,
-      "partLabels": [
-        "mcptoolshop_rnd",
-        "tests"
-      ],
-      "parts": [
-        "mcptoolshop_rnd",
-        "tests"
-      ],
-      "relation": "b-imports-a",
-      "shared": 6
-    },
-    {
-      "a": "mcptoolshop_rnd/localbuilders/contain.py",
-      "b": "mcptoolshop_rnd/localbuilders/runner.py",
-      "either": 6,
+      "a": "mcptoolshop_rnd/model.py",
+      "b": "mcptoolshop_rnd/numbers.py",
+      "either": 5,
       "partLabels": [
         "mcptoolshop_rnd",
         "mcptoolshop_rnd"
@@ -187,9 +173,9 @@
       "shared": 5
     },
     {
-      "a": "mcptoolshop_rnd/localbuilders/runner.py",
-      "b": "mcptoolshop_rnd/localbuilders/score.py",
-      "either": 6,
+      "a": "mcptoolshop_rnd/model.py",
+      "b": "mcptoolshop_rnd/questions.py",
+      "either": 5,
       "partLabels": [
         "mcptoolshop_rnd",
         "mcptoolshop_rnd"
@@ -202,28 +188,43 @@
       "shared": 5
     },
     {
-      "a": "mcptoolshop_rnd/localbuilders/contain.py",
-      "b": "tests/test_localbuilders.py",
-      "either": 7,
+      "a": "mcptoolshop_rnd/model.py",
+      "b": "mcptoolshop_rnd/release.py",
+      "either": 5,
       "partLabels": [
         "mcptoolshop_rnd",
-        "tests"
+        "mcptoolshop_rnd"
       ],
       "parts": [
         "mcptoolshop_rnd",
-        "tests"
+        "mcptoolshop_rnd"
       ],
-      "relation": "b-imports-a",
+      "relation": "inside",
+      "shared": 5
+    },
+    {
+      "a": "mcptoolshop_rnd/numbers.py",
+      "b": "mcptoolshop_rnd/questions.py",
+      "either": 5,
+      "partLabels": [
+        "mcptoolshop_rnd",
+        "mcptoolshop_rnd"
+      ],
+      "parts": [
+        "mcptoolshop_rnd",
+        "mcptoolshop_rnd"
+      ],
+      "relation": "inside",
       "shared": 5
     }
   ],
   "changesTogetherNote": [
-    "3 files changed together with their own tests, as expected.",
+    "4 files changed together with their own tests, as expected.",
     "Confidence is low: fewer than 25 source files reach 10 revisions in the window.",
     "Window: 180 days; a pair counts from 3 shared commits, since 7 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
-  "changesTogetherWithTests": 3,
-  "commit": "38fccafcff396a3c302be02969514f1cffa89123",
+  "changesTogetherWithTests": 4,
+  "commit": "367c2d9e4f9e985f0831a3d365b4e31ed41096c7",
   "defaultBranch": "main",
   "derived": "17 parts, mostly Python (152 files), shell (30), Astro (3), TypeScript (3), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 4 doors; the busiest is CI, which reaches 7 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -275,7 +276,7 @@
         {
           "boundary": "scripts",
           "depth": 1,
-          "files": 1
+          "files": 2
         }
       ],
       "runs": [
@@ -392,18 +393,22 @@
   ],
   "duplicates": [
     {
+      "contract": true,
       "files": [
         "experiments/npu-probe/probe.py",
-        "mcptoolshop_rnd/localbuilders/probe.py"
+        "mcptoolshop_rnd/localbuilders/probe.py",
+        "scripts/colab/probe.py"
       ],
       "name": "main",
       "partLabels": [
         "experiments",
-        "mcptoolshop_rnd"
+        "mcptoolshop_rnd",
+        "scripts"
       ],
       "parts": [
         "experiments",
-        "mcptoolshop_rnd"
+        "mcptoolshop_rnd",
+        "scripts"
       ]
     }
   ],
@@ -548,14 +553,14 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-04T03:13:11.440Z",
+  "generatedAt": "2026-12-04T03:48:48.612Z",
   "limits": [
-    "12 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 9 more.",
+    "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
     "31 writes and 41 reads use paths built at run time and are not named here.",
     "7 writes go to places this repository does not track, so they are not listed as generated.",
-    "37 writes and 142 reads go to a path their caller passes, not to this repository.",
+    "37 writes and 140 reads go to a path their caller passes, not to this repository.",
     "18 reads go to the directory the command is run in, not to this repository.",
-    "2 reads go to the directory the command is run in or a path their caller passes, not to this repository.",
+    "3 reads go to the directory the command is run in or a path their caller passes, not to this repository.",
     "2 reads go to the home directory (.claude/), not to this repository.",
     "Statistics confidence is low: fewer than 25 source files reach 10 revisions in the window."
   ],

@@ -1,6 +1,6 @@
 # rnd: how it works
 
-Mapped at 2026-12-04 from commit 38fccaf by Atlas 1.27.0.
+Mapped at 2026-12-04 from commit 367c2d9 by Atlas 1.27.0.
 
 ## What this is
 
@@ -8,12 +8,12 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 
 17 parts, mostly Python (152 files), shell (30), Astro (3), TypeScript (3), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 4 doors; the busiest is CI, which reaches 7 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-04 (344b39c)
+## What changed since 2026-12-04 (38fccaf)
 
-- tests now imports scripts.
-- .gitignore is now read by tests/test_layout.py.
-- scripts is a new part, drawn from `scripts/**`.
-- 3 files added, 4 given a part and 45 changed content, across 6 parts.
+- CHANGELOG.md is now also read by tests/test_rnd.py.
+- mcptoolshop_rnd/__init__.py is now also read by tests/test_rnd.py.
+- scripts/colab/probe.py is now read by tests/test_localbuilders.py.
+- 54 files changed content, across 6 parts.
 
 ## What comes in
 
@@ -25,7 +25,7 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 ## What happens through CI
 
 1. The workflow runs verify.sh in the repository root and tests/ in tests; it checks mcptoolshop_rnd/ in mcptoolshop_rnd.
-2. That reaches experiments (7 files), licences (1 file), rnd (1 file) and scripts (1 file).
+2. That reaches experiments (7 files), licences (1 file), rnd (1 file) and scripts (2 files).
 3. It writes to experiments/charts/ and site/public/charts/.
 4. It uploads coverage to Codecov.
 
@@ -57,12 +57,12 @@ the repository root holds only shell files, which this map does not read, so wha
 ## What tends to change together
 
 - **experiments/atlas-mcp-utility/run.py** and **tests/test_atlas_mcp_utility_run.py** changed together in 15 of 15 commits.
-- **mcptoolshop_rnd/localbuilders/runner.py** and **tests/test_localbuilders.py** changed together in 6 of 7 commits, and the tests part imports the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/localbuilders/contain.py** and **mcptoolshop_rnd/localbuilders/runner.py** changed together in 5 of 6 commits, inside the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/localbuilders/runner.py** and **mcptoolshop_rnd/localbuilders/score.py** changed together in 5 of 6 commits, inside the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/localbuilders/contain.py** and **tests/test_localbuilders.py** changed together in 5 of 7 commits, and the tests part imports the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/model.py** and **mcptoolshop_rnd/numbers.py** changed together in 5 of 5 commits, inside the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/model.py** and **mcptoolshop_rnd/questions.py** changed together in 5 of 5 commits, inside the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/model.py** and **mcptoolshop_rnd/release.py** changed together in 5 of 5 commits, inside the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/numbers.py** and **mcptoolshop_rnd/questions.py** changed together in 5 of 5 commits, inside the mcptoolshop_rnd part.
 
-3 files changed together with their own tests, as expected.
+4 files changed together with their own tests, as expected.
 
 Confidence is low: fewer than 25 source files reach 10 revisions in the window.
 
@@ -91,7 +91,7 @@ the repository root holds only shell files, which this map does not read, so whe
 
 These are candidates from names and call order, not a judgement.
 
-- **main** is exported by experiments/npu-probe/probe.py (experiments) and mcptoolshop_rnd/localbuilders/probe.py (mcptoolshop_rnd); the two look alike.
+- **main** is exported by 3 parts (experiments, mcptoolshop_rnd and scripts); with the same name in this many parts it is most likely a shared contract, not a copy.
 
 ## Generated, never hand-edited
 
@@ -125,12 +125,12 @@ Read those in order to follow one run of rnd end to end. This path follows rnd (
 
 ## What this map cannot see
 
-- 12 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 9 more.
+- 13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.
 - 31 writes and 41 reads use paths built at run time and are not named here.
 - 7 writes go to places this repository does not track, so they are not listed as generated.
-- 37 writes and 142 reads go to a path their caller passes, not to this repository.
+- 37 writes and 140 reads go to a path their caller passes, not to this repository.
 - 18 reads go to the directory the command is run in, not to this repository.
-- 2 reads go to the directory the command is run in or a path their caller passes, not to this repository.
+- 3 reads go to the directory the command is run in or a path their caller passes, not to this repository.
 - 2 reads go to the home directory (.claude/), not to this repository.
 - Statistics confidence is low: fewer than 25 source files reach 10 revisions in the window.
 

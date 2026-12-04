@@ -143,6 +143,51 @@ ab_dataminer: where and how much the arms of an A/B run of one model differ, fro
 
 Errors: `ABMINE_RECORD` (unreadable or not JSON lines), `ABMINE_EMPTY` (no result rows), `ABMINE_LOG`, `ABMINE_ARM` (an arm not in the record).
 
+### `probe <url…>`
+
+Inspect a GitHub repository, Hugging Face model, PyPI project, or npm package
+against upstream metadata and `rnd.db` (rebuilding the index if a source file
+changed). Reports licence, licence link, latest release, release/update dates,
+archived/gated status, GitHub code hits for `telemetry`, and matching entries or
+catalogue items. Supports `--json`. Errors: `PROBE_UNSUPPORTED_URL`,
+`PROBE_GH_FAILED`.
+
+```bash
+python -m rnd probe https://github.com/NVIDIA/NeMo-Relay
+```
+
+### `watch`
+
+Check the watchlist's upstream sources (releases, commits, models, feeds, pages)
+for items new since the last run.
+
+| option | effect |
+|---|---|
+| `--list PATH` | watchlist JSON (default: `docs/watchlist.json` in the library) |
+| `--state PATH` | seen-items state file (default: `$RND_WATCH_STATE`, else `~/.rnd/watch-state.json`) |
+| `--only ID` | check one source id (repeatable) |
+| `--no-save` | report without saving updated state |
+| `--json` | machine-readable output |
+
+State writes atomically through a `.tmp` file beside `--state`, and refuses if
+that path sits under `instruments/` (`INSTRUMENTS_PROTECTED`). Errors:
+`WATCH_UNKNOWN_SOURCE`, `WATCHLIST_UNREADABLE`, `WATCHLIST_INVALID`,
+`WATCH_STATE_UNREADABLE`.
+
+### `ledger <experiment>`
+
+Report an experiment's spending per cost unit (`cap`, `left`, `by_basis`,
+`reconciled`, `outside_cap`, and `phases`), computed from its recorded runs in
+`rnd.db`. Supports `--json`. Exits `2` (`NO_EXPERIMENT`) if no experiment record
+matches `<experiment>`.
+
+### `where <sha256-or-path>`
+
+Look up where a file's bytes live across `rnd.db` (`files`, `manifest_files`,
+`copies`) by 8+ hex SHA-256 prefix or by path inside a manifest or
+`experiments/`. Reports byte size, tier, licence, manifest names, and store copy
+locations. Supports `--json`; exits `2` (`NOT_FOUND`) when nothing matches.
+
 ## Writing
 
 ### `new "<title>"`
@@ -243,12 +288,86 @@ Work with a mirrored catalogue (default `nvidia-skills`).
 
 `catalog.json` is generated. Edit `review.json` to change fit or notes.
 
+### `new-experiment <name>`
+
+Scaffold `experiments/<name>/` with `README.md`, `experiment.json`, `data/`,
+`results/`, `scripts/`, and a gitignored `staging/` folder. Options: `--title`
+(defaults to `<name>`) and `--template` (a handbook page name, e.g.
+`model-comparisons`). Exits `2` (`NEW_EXPERIMENT`) if the name is invalid, the
+folder already exists, or the template is unknown.
+
+### `runs [list|record]`
+
+List recorded runs from `rnd.db`, or record one from a window's `outcome.json`
+into `experiments/<name>/experiment.json` (see [Where data lives](../data-layout/)).
+
+| action / option | effect |
+|---|---|
+| `list` (default) | filter with `--experiment`, `--venue rig\|colab\|runpod\|api`, `--cost-unit`, `--outcome`, `--pin SUBSTR` (repeatable), `--json` |
+| `record` | requires `--experiment NAME` and `--from OUTCOME_JSON`; optional `--venue`, `--cost-unit`, `--date YYYY-MM-DD`, `--id`, `--projected-cost`, `--raw-manifest`, `--pin KEY=VALUE` (repeatable), `--replace` |
+
+Errors: `RUNS_USAGE`, `OUTCOME_UNREADABLE` (exit `2`); `OUTCOME_SHAPE`,
+`OUTCOME_CONFLICT`, `OUTCOME_MISSING`, `NO_RECORD`, `RECORD_INVALID`,
+`RUN_EXISTS` (exit `1`).
+
+### `collect [name]`
+
+List collected experiments (`experiments/<name>/collect.json`) when `<name>` is
+omitted, or run `experiments/<name>/extract.py` (or the module named in
+`collect.json`) against pinned commits in a source clone (`--clone`, default
+`../<sibling>`) to write trimmed public records under `experiments/<name>/`.
+Pass `--check` to recompute without writing and exit `1` on drift, or `--json`
+for machine-readable output. Errors: `COLLECT_NO_SPEC`, `COLLECT_BAD_SPEC`,
+`COLLECT_NO_MODULE`, `COLLECT_NOT_PUBLIC`, `COLLECT_SOURCE_UNREADABLE`,
+`COLLECT_SOURCE_CHANGED`, `COLLECT_NO_FUNCTION`, `COLLECT_TRIM_REFUSED`,
+`COLLECT_NO_PROVENANCE`, `COLLECT_BAD_NAME`, `COLLECT_NO_CLONE`.
+
+### `datapack list|build|verify [name]`
+
+Work with bulk data packs hosted outside the library clone.
+
+| action | effect |
+|---|---|
+| `list` | list data packs from `datapacks/<name>/datapack.json` (plus `hosted.json` if present); supports `--json` |
+| `build <name> --source DIR` | read `datapacks/<name>/spec.json`, hash matching files under `--source`, and write `datapacks/<name>/datapack.json` |
+| `verify <name> --copy DIR` | verify a downloaded copy at `--copy` against `datapacks/<name>/datapack.json`; exits `1` on mismatch; supports `--json` |
+
+Errors: `USAGE`, `BAD_NAME`, `NO_SOURCE`, `NO_FILES`, `INVALID`, `UNREADABLE`.
+
+### `raw ingest|private|verify|relicense [source]`
+
+Manage external raw-data stores (`--public`, default `$RND_DATA` or `../rnd-data`;
+`--private`, default `$RND_DATA_PRIVATE` or `../rnd-data-private`).
+
+| action | effect |
+|---|---|
+| `ingest <folder> --prefix PREFIX` | ingest run outputs into `rnd-data` and `rnd-data-private` (files over 256 KB go to `blobs/` in `$RND_DATA_STORE_D` / `store.local.json`) |
+| `private <folder> --as NAME` | ingest private files under `private/<NAME>` in `rnd-data-private` |
+| `verify` | verify manifests and stores (`--run ID`, `--deep`, `--public-only`, `--json`); exits `1` if problems are found |
+| `relicense --rules FILE --prefix PREFIX` | reapply `--rules` licence rules to existing manifests |
+
+Additional options: `--reasons FILE`, `--rules FILE`, `--exclude GLOB`
+(repeatable), `--link` (hard-link blobs; marks linked source files read-only),
+`--update` (replace an already-ingested run whose source changed), and
+`--dry-run` (plan and count without writing). Errors: `RAW_USAGE`,
+`REASONS_SHAPE` (exit `2`); `STORE_LOCAL`, `NO_STORE_ROOT`, `RULES_*`,
+`BLOB_CLASH`, `NO_HARDLINK`, `COPY_HASH`, `NOT_A_STORE`, `BAD_REASON`,
+`RUN_CHANGED`, `PRIVATE_EXISTS`, `NO_RUNS`, `RAW_IO` (exit `1`).
+
+### `layout baseline`
+
+Write `docs/layout.json` recording files and experiment folders over the size
+limits, experiments without `experiment.json`, and `private_allow` entries
+(keeping existing reasons). Pass `--allow-growth` when intentionally expanding
+the baseline in a reviewed change. Exits `1` on `BASELINE_INVALID` or
+`BASELINE_GROWS`.
+
 ## Exit codes
 
 | code | meaning |
 |---|---|
 | `0` | ok |
-| `1` | invalid library files (`check`, `build`) |
+| `1` | invalid library files or check failure (`check`, `build`, `sync --check`, `collect --check`, `datapack verify`, `raw`, `runs record`, `layout baseline`) |
 | `2` | usage error, or the thing asked for was not found |
 | `3` | runtime failure: an external tool failed, or an unexpected error |
 
@@ -271,5 +390,10 @@ numbers); `CLAIM_NOT_FOUND`, `CLAIM_MISMATCH`, `DUPLICATE_CLAIM_ID`,
 `BAD_STATUS` and `BAD_ANSWERED_BY`
 (questions); `INSTRUMENTS_PROTECTED` (a command that summarises outside content
 was pointed at `instruments/`); `UNREADABLE`, `UNKNOWN_REF` and `BAD_SINCE`
-(`similar` and `digest`); and `MISSING_EXTRA` (a command needs an optional
-package that is not installed).
+(`similar` and `digest`); `NEW_EXPERIMENT`, `BASELINE_INVALID`, `BASELINE_GROWS`,
+`PROBE_*`, `WATCH*`, `RUNS_USAGE`, `OUTCOME_*`, `NO_RECORD`, `RECORD_INVALID`,
+`RUN_EXISTS`, `NO_EXPERIMENT`, `COLLECT_*`, `RAW_*`, `STORE_LOCAL`, `NO_STORE_ROOT`,
+`BLOB_CLASH`, `NO_HARDLINK`, `COPY_HASH`, `NOT_A_STORE`, `BAD_REASON`, `RUN_CHANGED`,
+`PRIVATE_EXISTS`, `NO_RUNS`, `BAD_NAME`, `NO_SOURCE`, `NO_FILES` and `INVALID`
+(experiments, runs, collection, probing, watching, data packs and raw stores); and
+`MISSING_EXTRA` (a command needs an optional package that is not installed).

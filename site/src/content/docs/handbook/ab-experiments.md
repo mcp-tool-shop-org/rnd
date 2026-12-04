@@ -2,7 +2,7 @@
 title: A/B experiments
 description: A design template for comparing two setups of an agent or a model, and the checks a design passes before anything runs.
 sidebar:
-  order: 4
+  order: 8
 ---
 
 An A/B experiment compares two setups that differ in one thing, on the same tasks, and decides something. Most of its value is settled before the first run: a design that measures the wrong thing produces a clean, confident, useless answer. Fill in every section below, have an outside model review the design, and get the Director's approval. Then build.

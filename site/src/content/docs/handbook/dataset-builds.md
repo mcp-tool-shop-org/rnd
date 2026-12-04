@@ -2,7 +2,7 @@
 title: Dataset builds
 description: A design template for a generated training set that teaches a role, with variety floors and fingerprint controls as the gates, and the checks a design passes before anything is written or paid for.
 sidebar:
-  order: 6
+  order: 12
 ---
 
 A dataset build makes items that teach a role one quality at a time, through a generator that enforces the method in code. Its value is settled before the first paid call: a set that passes every gate and teaches the generator's habits instead of the role is clean, confident and useless. Fill in every section, have an outside model review the design, and get the Director's approval. Then build.

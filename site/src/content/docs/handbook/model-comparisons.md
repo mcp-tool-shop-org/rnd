@@ -2,7 +2,7 @@
 title: Model comparisons
 description: A design template for ranking several models on a kind of job, and the checks a design passes before anything runs.
 sidebar:
-  order: 5
+  order: 11
 ---
 
 A model comparison runs several models on the same tasks and decides which one gets a kind of job. It differs from an [A/B experiment](../ab-experiments/) in three ways:

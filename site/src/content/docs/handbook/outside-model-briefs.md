@@ -2,7 +2,7 @@
 title: Briefing an outside model
 description: How to brief a model that knows nothing about the studio (AI Studio, a browser assistant, a fresh chat), so it works from our data and invents nothing.
 sidebar:
-  order: 9
+  order: 16
 ---
 
 An outside model has no access to our repos, receipts or rulings. Asked to "visualize the study", it will fill every

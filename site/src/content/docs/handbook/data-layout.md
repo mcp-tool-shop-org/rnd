@@ -2,7 +2,7 @@
 title: Where data lives
 description: The five kinds of data the library handles, what may sit in the public clone, and each experiment's machine-readable record.
 sidebar:
-  order: 10
+  order: 7
 ---
 
 The library has to stay small enough to clone and check, while the experiments behind it produce gigabytes. So

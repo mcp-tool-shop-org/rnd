@@ -2,7 +2,7 @@
 title: "Colab golden path, for any plan"
 description: "How we run paid GPU jobs on Google Colab without surprises: the window, the eight-step path, the guards that proved themselves, a worked example, and what changes on each Colab plan."
 sidebar:
-  order: 8
+  order: 14
 ---
 
 This page is the short version, written for anyone on any Colab plan. Our own tooling, templates and the full history behind each rule are in [Rented GPU windows](../rented-gpu-windows/).

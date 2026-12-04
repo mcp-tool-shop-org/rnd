@@ -2,7 +2,7 @@
 title: Rented GPU windows (Claude + Colab)
 description: The golden path for running model work on Colab from Claude Code, with the templates we use. Built over two nights of the Stage 1 writer pilot.
 sidebar:
-  order: 8
+  order: 15
 ---
 
 A **window** is one rented Colab session that does one job: convert a model, run a wave of writing, critique a batch.

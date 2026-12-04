@@ -10,13 +10,13 @@ import { config } from '../site-config';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const docs = await getCollection('docs');
 const briefs = docs
-  .filter((d) => d.id.startsWith('briefs/') && d.id !== 'briefs' && d.id !== 'briefs/index')
+  .filter((d) => d.id.startsWith('briefs/') && d.id !== 'briefs/index')
   .sort((a, b) => (b.data.date ?? '').localeCompare(a.data.date ?? '') || a.data.title.localeCompare(b.data.title));
 // The weekly watch: what changed in the tools and models we run, newest first.
 const watches = docs
   .filter((d) => d.id.startsWith('watch/') && d.data.date)
   .sort((a, b) => (b.data.date ?? '').localeCompare(a.data.date ?? ''));
-const handbookPages = docs.filter((d) => d.id.startsWith('handbook/'));
+const handbookPages = docs.filter((d) => d.id === 'handbook' || d.id.startsWith('handbook/'));
 const watch = watches[0];
 const pastWatches = watches.slice(1);
 const useIt = config.sections.find((s) => s.id === 'use-it');

@@ -18,10 +18,17 @@ on:
       - "codecov.yml"
       - "site/public/charts/**"
       - "site/scripts/**"
+      - "experiments/**"
+      - "licences/**"
+      - "rnd.sh"
+      - "rnd.cmd"
       - ".github/workflows/**"
   pull_request:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -33,7 +40,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      id-token: write  # Codecov upload over OIDC; no stored token
     strategy:
       matrix:
         python-version: ["3.10", "3.12"]
@@ -41,6 +47,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -61,15 +69,15 @@ jobs:
           python -m coverage report --fail-under=90
           python -m coverage xml
 
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      - name: Save coverage for Codecov
         if: matrix.python-version == '3.12'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          version: v11.3.1
-          use_oidc: true
-          fail_ci_if_error: false
-          disable_search: true
-          files: coverage.xml
+          name: coverage-xml
+          path: coverage.xml
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
 
       - name: Package (build, twine check, install smoke)
         if: matrix.python-version == '3.12'
@@ -83,6 +91,9 @@ jobs:
           # the unrelated PyPI `rnd` replaces our shim: the command and the real package must still work
           echo "raise ImportError('unrelated rnd')" > "$(/tmp/pkg/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/rnd/__init__.py"
           (cd /tmp && /tmp/pkg/bin/rnd --version && /tmp/pkg/bin/python -m mcptoolshop_rnd --version)
+          python -m venv /tmp/pkg-sdist && /tmp/pkg-sdist/bin/pip install -q dist/*.tar.gz
+          (cd /tmp && /tmp/pkg-sdist/bin/rnd --version && ! /tmp/pkg-sdist/bin/rnd stats)
+          /tmp/pkg-sdist/bin/rnd --library "$GITHUB_WORKSPACE" --db /tmp/pkg-sdist.db search cuda --limit 1
           python -m pip install pip-audit==2.10.1
           python -m pip_audit --strict .   # the project's declared dependencies (none today)
 
@@ -94,3 +105,30 @@ jobs:
       - name: Atlas check
         if: matrix.python-version == '3.12'
         run: npx --yes @dogfood-lab/atlas@1.26.0 check
+
+  codecov:
+    needs: ci
+    if: ${{ !cancelled() && needs.ci.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write  # Codecov upload over OIDC; isolated from PR code execution
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download coverage
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: coverage-xml
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          version: v11.3.1
+          use_oidc: true
+          fail_ci_if_error: false
+          disable_search: true
+          files: coverage.xml

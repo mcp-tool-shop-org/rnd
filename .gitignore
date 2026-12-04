@@ -24,3 +24,13 @@ dist/
 
 # Experiment staging: bulk files built into data packs, never committed
 experiments/*/staging/
+
+# Local secrets, certificates, and non-dot virtualenvs
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+venv/

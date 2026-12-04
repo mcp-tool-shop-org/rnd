@@ -58,6 +58,7 @@ class WithoutTheShimTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn(mcptoolshop_rnd.__version__, r.stdout)
         target = re.search(r'^rnd = "([\w.]+):(\w+)"', PYPROJECT, re.M)
+        self.assertIsNotNone(target, "pyproject.toml must define the rnd console script")
         r = run_py(self.tmp, "-c", f"import importlib, sys; m = importlib.import_module({target.group(1)!r}); "
                                    f"sys.exit(getattr(m, {target.group(2)!r})(['--version']))")
         self.assertEqual(r.returncode, 0, r.stderr)

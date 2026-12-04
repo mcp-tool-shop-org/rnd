@@ -124,7 +124,7 @@ class Matching(unittest.TestCase):
                 Path(d, name + ".jsonl").write_text(row, encoding="utf-8")
             r = subprocess.run([sys.executable, "-I", str(SCRIPT), "--fresh", str(Path(d, "fresh.jsonl")),
                                 "--ref", f"A={Path(d, 'r1.jsonl')}", "--ref", f"B={Path(d, 'r2.jsonl')}"],
-                               capture_output=True, text=True)
+                               capture_output=True, text=True, timeout=30)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("REFUSED", r.stderr)
 

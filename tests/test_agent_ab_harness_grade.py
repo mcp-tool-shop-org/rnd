@@ -172,10 +172,6 @@ class NormalForm(unittest.TestCase):
         self.assertTrue(grade.grade(task, as_text(answer))["correct"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class GraderFixes(unittest.TestCase):
     def test_a_workflow_file_matches_by_its_name(self):
         rule = {"kind": "path", "field": "file", "expect": ".github/workflows/ci.yml"}
@@ -202,3 +198,7 @@ class GraderFixes(unittest.TestCase):
     def test_an_empty_key_gives_no_recall_rather_than_a_crash(self):
         rule = {"kind": "set_recall_precision", "field": "files", "expect": []}
         self.assertIsNone(grade.secondary(rule, {"files": ["a"]})["recall"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -300,7 +300,7 @@ def main():
         ),
     )
     ap.add_argument("--src", required=True, help="Existing source receipts/colab directory to read (never modified)")
-    ap.add_argument("--out", required=True, help="Non-empty output directory for scrubbed windows.csv and MANIFEST.tsv")
+    ap.add_argument("--out", required=True, help="Destination directory path for scrubbed windows.csv and MANIFEST.tsv (created if absent)")
     ap.add_argument(
         "--terms",
         default=default_terms,
@@ -535,9 +535,13 @@ def main():
         with open(dest, "w", encoding="utf-8", newline="\n") as f:
             f.write(txt)
 
-    print("window\tclass\treason")
+    table_rows = [("window", "class", "reason")]
     for d, c, why in reasons:
-        print("%s\t%s\t%s" % (d, c or "(blank)", why or "-"))
+        table_rows.append((d, c or "(blank)", why or "-"))
+    w_width = max(len(row[0]) for row in table_rows)
+    c_width = max(len(row[1]) for row in table_rows)
+    for w_col, c_col, r_col in table_rows:
+        print(f"{w_col:<{w_width}}  {c_col:<{c_width}}  {r_col}")
     tot = {}
     blanks = []
     for r in rows:
@@ -546,8 +550,9 @@ def main():
             blanks.append(r["window"])
         else:
             tot[c] = tot.get(c, 0) + float(r["spent_units"])
-    print("\nSPENT BY CLASS:", {k: round(v, 2) for k, v in sorted(tot.items())})
-    print("BLANK SPENT:", ", ".join(blanks))
+    spent_summary = ", ".join(f"{k}={round(v, 2)}" for k, v in sorted(tot.items())) or "(none)"
+    print(f"\nSPENT BY CLASS: {spent_summary}")
+    print(f"BLANK SPENT: {', '.join(blanks) if blanks else '(none)'}")
     print("\nwindows rows=%d copied=%d hashed_only=%d (files=%d) bytes_hashed=%d"
           % (len(rows), ncopied, nhash, len(files), total))
 

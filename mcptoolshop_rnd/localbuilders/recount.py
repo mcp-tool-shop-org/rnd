@@ -85,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
         description="Re-measure a generations JSONL file's thinking token counts without rerunning anything.",
         epilog=(
             "Outputs a JSON summary with keys: calls, null_before, null_after, changed, "
-            "thinking_tokens, output_tokens. Never overwrites <out.jsonl>."
+            "thinking_tokens, output_tokens. Never overwrites dest."
         ),
     )
     parser.add_argument("src", type=Path, help="Input generations JSONL file")

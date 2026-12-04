@@ -790,7 +790,7 @@ def main(argv: list[str] | None = None) -> int:
     input_path = Path(args.input)
     try:
         raw_text = input_path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise PreflightError(f"failed to read preflight input {input_path}: {exc}") from exc
     try:
         data = json.loads(raw_text)

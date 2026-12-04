@@ -8,6 +8,7 @@ Implements:
 - contain.py: unprivileged builder user, iptables owner rules and VM setup (F9)
 - probe.py: section-8 containment probe verifying every refusal as builder (F9)
 - preflight.py: J2 context sizing, top-5 logprobs check and non-exiting VRAM fit report (F5, F6, F13)
+- recount.py: re-measure thinking token counts from saved generations JSONL files without rerunning
 """
 from __future__ import annotations
 

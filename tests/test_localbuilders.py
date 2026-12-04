@@ -5012,6 +5012,110 @@ class StageCLIFixesTests(unittest.TestCase):
         self.assertIn("show_usage", rates_text)
 
 
+class StageDFixesTests(unittest.TestCase):
+    """Targeted tests for Wave 11 Stage D visual, docs, and brand polish findings."""
+
+    def test_f4889c519_preflight_non_utf8_input_raises_preflight_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            bad_bytes = Path(d) / "non_utf8.json"
+            bad_bytes.write_bytes(b"\xff\xfe\xfd\x80")
+            with self.assertRaises(preflight.PreflightError) as ctx:
+                preflight.main(["--input", str(bad_bytes)])
+            self.assertIn("failed to read preflight input", str(ctx.exception))
+
+            err_buf = io.StringIO()
+            with contextlib.redirect_stderr(err_buf):
+                rc = preflight._cli_main(["--input", str(bad_bytes)])
+            self.assertEqual(rc, 1)
+            self.assertIn("ERROR: preflight failed:", err_buf.getvalue())
+            self.assertIn("Hint:", err_buf.getvalue())
+            self.assertNotIn("Traceback", err_buf.getvalue())
+
+    def test_f5e38f503_and_fde2ed49a_collect_windows_out_help_and_aligned_summary(self):
+        mod_path = REPO_ROOT / "scripts" / "colab" / "collect_windows.py"
+        spec = importlib.util.spec_from_file_location("collect_windows_staged_tested", mod_path)
+        assert spec and spec.loader
+        cw = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cw)
+
+        help_buf = io.StringIO()
+        with (
+            mock.patch.object(sys, "argv", ["collect_windows.py", "--help"]),
+            contextlib.redirect_stdout(help_buf),
+            self.assertRaises(SystemExit) as ctx_help,
+        ):
+            cw.main()
+        self.assertEqual(ctx_help.exception.code, 0)
+        normalized_help = " ".join(help_buf.getvalue().split())
+        self.assertIn(
+            "Destination directory path for scrubbed windows.csv and MANIFEST.tsv (created if absent)",
+            normalized_help,
+        )
+        self.assertNotIn("Non-empty output directory", normalized_help)
+
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            terms_file = tmp / "terms.json"
+            terms_file.write_text(json.dumps({"SecretUser": "<user>"}), encoding="utf-8")
+            src = tmp / "src"
+            src.mkdir()
+
+            w_short = src / "window1-20261101"
+            w_short.mkdir()
+            (w_short / "pin-result.json").write_text(json.dumps({"ok": True}), encoding="utf-8")
+            (w_short / "outcome.json").write_text(
+                json.dumps({"outcome": "results", "why": "ok", "spent": 1.25}),
+                encoding="utf-8",
+            )
+
+            w_long = src / "window2b-longname-20261102"
+            w_long.mkdir()
+            (w_long / "pin-result.json").write_text(json.dumps({"ok": False}), encoding="utf-8")
+            (w_long / "outcome.json").write_text(
+                json.dumps({"outcome": "tooling-fault", "why": "missing module", "spent": 0.5}),
+                encoding="utf-8",
+            )
+
+            out_dir = tmp / "out"
+            out_buf = io.StringIO()
+            with (
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    ["collect_windows.py", "--src", str(src), "--out", str(out_dir), "--terms", str(terms_file)],
+                ),
+                contextlib.redirect_stdout(out_buf),
+            ):
+                cw.main()
+
+            stdout = out_buf.getvalue()
+            lines = stdout.splitlines()
+            table_lines = lines[:3]
+            self.assertNotIn("\t", "\n".join(table_lines))
+            reason_cols = [line.index(tok) for line, tok in zip(table_lines, ("reason", "ok", "missing module"))]
+            self.assertEqual(len(set(reason_cols)), 1, f"reason column not aligned: {table_lines!r}")
+            self.assertIn("SPENT BY CLASS: results=1.25, tooling-fault=0.5", stdout)
+            self.assertIn("BLANK SPENT: (none)", stdout)
+
+    def test_f5fcf5ffd_recount_help_epilog_matches_dest(self):
+        out_help = io.StringIO()
+        with contextlib.redirect_stdout(out_help), self.assertRaises(SystemExit) as ctx_help:
+            recount.main(["--help"])
+        self.assertEqual(ctx_help.exception.code, 0)
+        help_text = out_help.getvalue()
+        self.assertIn("Never overwrites dest.", help_text)
+        self.assertNotIn("<out.jsonl>", help_text)
+
+    def test_ffbfce0b4_localbuilders_docstring_lists_recount_without_changing_all(self):
+        import mcptoolshop_rnd.localbuilders as lb
+
+        self.assertIn("- recount.py:", lb.__doc__ or "")
+        self.assertEqual(
+            lb.__all__,
+            ["contain", "preflight", "probe", "proxy", "runner", "score", "workspace"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
 

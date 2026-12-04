@@ -100,20 +100,33 @@ jobs:
       - name: Package (build, twine check, install smoke)
         if: matrix.python-version == '3.12'
         run: |
+          echo "== build and twine check"
           python -m pip install --disable-pip-version-check build==1.6.1 twine==7.0.0
           python -m build -o dist
           python -m twine check --strict dist/*
+          echo "== wheel install smoke"
           python -m venv /tmp/pkg && /tmp/pkg/bin/pip install --disable-pip-version-check --no-index --no-deps -q dist/*.whl
-          (cd /tmp && /tmp/pkg/bin/rnd --version && ! /tmp/pkg/bin/rnd stats)
-          /tmp/pkg/bin/rnd --library "$GITHUB_WORKSPACE" --db /tmp/pkg.db search cuda --limit 1
+          (cd /tmp && /tmp/pkg/bin/rnd --version) || { echo "::error::wheel smoke: 'rnd --version' failed"; exit 1; }
+          if (cd /tmp && /tmp/pkg/bin/rnd stats >/dev/null 2>&1); then
+            echo "::error::wheel smoke: 'rnd stats' unexpectedly exited 0 outside a library checkout"
+            exit 1
+          fi
+          /tmp/pkg/bin/rnd --library "$GITHUB_WORKSPACE" --db /tmp/pkg.db search cuda --limit 1 || { echo "::error::wheel smoke: 'rnd search cuda' failed"; exit 1; }
+          echo "== shadowed rnd shim smoke"
           # the unrelated PyPI `rnd` replaces our shim: the command and the real package must still work
           echo "raise ImportError('unrelated rnd')" > "$(/tmp/pkg/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/rnd/__init__.py"
-          (cd /tmp && /tmp/pkg/bin/rnd --version && /tmp/pkg/bin/python -m mcptoolshop_rnd --version)
+          (cd /tmp && /tmp/pkg/bin/rnd --version && /tmp/pkg/bin/python -m mcptoolshop_rnd --version) || { echo "::error::shadowed-shim smoke: 'rnd' or 'python -m mcptoolshop_rnd' failed"; exit 1; }
+          echo "== sdist install smoke"
           python -m venv /tmp/pkg-sdist
           /tmp/pkg-sdist/bin/pip install --disable-pip-version-check -q "setuptools>=77"
           /tmp/pkg-sdist/bin/pip install --disable-pip-version-check --no-build-isolation --no-index --no-deps -q dist/*.tar.gz
-          (cd /tmp && /tmp/pkg-sdist/bin/rnd --version && ! /tmp/pkg-sdist/bin/rnd stats)
-          /tmp/pkg-sdist/bin/rnd --library "$GITHUB_WORKSPACE" --db /tmp/pkg-sdist.db search cuda --limit 1
+          (cd /tmp && /tmp/pkg-sdist/bin/rnd --version) || { echo "::error::sdist smoke: 'rnd --version' failed"; exit 1; }
+          if (cd /tmp && /tmp/pkg-sdist/bin/rnd stats >/dev/null 2>&1); then
+            echo "::error::sdist smoke: 'rnd stats' unexpectedly exited 0 outside a library checkout"
+            exit 1
+          fi
+          /tmp/pkg-sdist/bin/rnd --library "$GITHUB_WORKSPACE" --db /tmp/pkg-sdist.db search cuda --limit 1 || { echo "::error::sdist smoke: 'rnd search cuda' failed"; exit 1; }
+          echo "== pip-audit"
           python -m pip install --disable-pip-version-check pip-audit==2.10.1
           python -m pip_audit --strict .   # the project's declared dependencies (none today)
 

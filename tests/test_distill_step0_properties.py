@@ -177,8 +177,12 @@ class TestTally(unittest.TestCase):
         in_gold = [ln for ln in lines if ln["claim_id"] in gold]
         self.assertEqual(sum(c[0] + c[5] for c in cells.values()), len(in_gold))
         self.assertEqual(sum(c[5] for c in cells.values()), sum(ln.get("status") == "unusable" for ln in in_gold))
-        for n, right, fa, neg, ab, _ in cells.values():
-            self.assertTrue(0 <= right <= n and 0 <= fa <= neg <= n and 0 <= ab <= n)
+        for cell, counts in cells.items():
+            n, right, fa, neg, ab, _ = counts
+            self.assertTrue(
+                0 <= right <= n and 0 <= fa <= neg <= n and 0 <= ab <= n,
+                f"invalid tally for cell {cell!r}: {counts!r}",
+            )
 
     @PROFILE
     @given(ladder_run(), st.sampled_from(CELLS))

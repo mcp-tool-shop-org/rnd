@@ -53,8 +53,12 @@ class E4bChartTests(unittest.TestCase):
         # LF on every OS, and no drift between the committed SVGs and what the results draw.
         for name, data in self.raw.items():
             self.assertNotIn(b"\r\n", data, name)
-            self.assertEqual(data, (CHARTS / name).read_bytes(), name)
-            self.assertEqual(data, (SITE / name).read_bytes(), name)
+            charts_raw = (CHARTS / name).read_bytes()
+            site_raw = (SITE / name).read_bytes()
+            self.assertNotIn(b"\r\n", charts_raw, f"experiments/charts/{name}")
+            self.assertNotIn(b"\r\n", site_raw, f"site/public/charts/{name}")
+            self.assertEqual(self.svg[name], charts_raw.decode("utf-8"), name)
+            self.assertEqual(self.svg[name], site_raw.decode("utf-8"), name)
 
     def test_manifest_sha256_matches_the_result_bytes(self):
         manifest = json.loads((CHARTS / "manifest.json").read_text(encoding="utf-8"))

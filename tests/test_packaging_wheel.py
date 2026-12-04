@@ -5,6 +5,7 @@ import configparser
 import email.parser
 import fnmatch
 import importlib.util
+import os
 import shutil
 import subprocess
 import sys
@@ -23,6 +24,119 @@ ROOT = Path(__file__).resolve().parents[1]
 PYPROJECT_PATH = ROOT / "pyproject.toml"
 
 
+def _strip_toml_comment(line: str) -> str:
+    quote = None
+    escaped = False
+    for idx, ch in enumerate(line):
+        if escaped:
+            escaped = False
+            continue
+        if quote == '"' and ch == "\\":
+            escaped = True
+            continue
+        if ch in ('"', "'"):
+            if quote is None:
+                quote = ch
+            elif quote == ch:
+                quote = None
+        elif ch == "#" and quote is None:
+            return line[:idx].strip()
+    return line.strip()
+
+
+def _split_top_level(text: str, sep: str = ",") -> list[str]:
+    items: list[str] = []
+    buf: list[str] = []
+    quote = None
+    escaped = False
+    depth = 0
+    for ch in text:
+        if escaped:
+            buf.append(ch)
+            escaped = False
+            continue
+        if quote == '"' and ch == "\\":
+            buf.append(ch)
+            escaped = True
+            continue
+        if ch in ('"', "'"):
+            if quote is None:
+                quote = ch
+            elif quote == ch:
+                quote = None
+            buf.append(ch)
+            continue
+        if quote is None:
+            if ch in "[{":
+                depth += 1
+            elif ch in "]}":
+                depth -= 1
+                if depth < 0:
+                    raise ValueError(f"Unbalanced brackets in TOML value: {text!r}")
+            elif ch == sep and depth == 0:
+                part = "".join(buf).strip()
+                if part:
+                    items.append(part)
+                buf = []
+                continue
+        buf.append(ch)
+    if quote is not None or depth != 0:
+        raise ValueError(f"Unclosed quote or bracket in TOML value: {text!r}")
+    tail = "".join(buf).strip()
+    if tail:
+        items.append(tail)
+    return items
+
+
+def _parse_toml_value(val: str):
+    val = val.strip()
+    if val == "true":
+        return True
+    if val == "false":
+        return False
+    if val.startswith("[") and val.endswith("]"):
+        inner = val[1:-1].strip()
+        return [_parse_toml_value(item) for item in _split_top_level(inner)] if inner else []
+    if val.startswith("{") and val.endswith("}"):
+        inner = val[1:-1].strip()
+        table = {}
+        if inner:
+            for pair in _split_top_level(inner):
+                if "=" not in pair:
+                    raise ValueError(f"Malformed inline table entry: {pair!r}")
+                k, v = pair.split("=", 1)
+                table[k.strip().strip('"').strip("'")] = _parse_toml_value(v)
+        return table
+    try:
+        return ast.literal_eval(val)
+    except (SyntaxError, ValueError) as exc:
+        raise ValueError(f"Malformed TOML value: {val!r}") from exc
+
+
+def _bracket_delta(text: str) -> int:
+    quote = None
+    escaped = False
+    delta = 0
+    for ch in text:
+        if escaped:
+            escaped = False
+            continue
+        if quote == '"' and ch == "\\":
+            escaped = True
+            continue
+        if ch in ('"', "'"):
+            if quote is None:
+                quote = ch
+            elif quote == ch:
+                quote = None
+        elif quote is None:
+            if ch in "[{":
+                delta += 1
+            elif ch in "]}":
+                delta -= 1
+    return delta
+
+
 def _parse_pyproject(path: Path) -> dict:
     raw = path.read_text(encoding="utf-8")
     if tomllib is not None:
@@ -31,29 +145,39 @@ def _parse_pyproject(path: Path) -> dict:
     current = data
     lines = iter(raw.splitlines())
     for line in lines:
-        stripped = line.split("#", 1)[0].strip()
+        stripped = _strip_toml_comment(line)
         if not stripped:
             continue
-        if stripped.startswith("[") and stripped.endswith("]"):
+        if stripped.startswith("["):
+            if not stripped.endswith("]") or len(stripped) <= 2:
+                raise ValueError(f"Malformed TOML section header: {stripped!r}")
             current = data
             for part in stripped[1:-1].split("."):
-                current = current.setdefault(part.strip().strip('"'), {})
+                key_part = part.strip().strip('"').strip("'")
+                if not key_part:
+                    raise ValueError(f"Empty TOML section key in: {stripped!r}")
+                current = current.setdefault(key_part, {})
         elif "=" in stripped:
             key, val = stripped.split("=", 1)
-            key = key.strip().strip('"')
+            key = key.strip().strip('"').strip("'")
             val = val.strip()
-            if val.startswith("[") and not val.endswith("]"):
+            balance = _bracket_delta(val)
+            if balance > 0:
                 parts = [val]
                 for cont in lines:
-                    cont_s = cont.split("#", 1)[0].strip()
+                    cont_s = _strip_toml_comment(cont)
+                    if not cont_s:
+                        continue
                     parts.append(cont_s)
-                    if cont_s.endswith("]"):
+                    balance += _bracket_delta(cont_s)
+                    if balance <= 0:
                         break
+                if balance != 0:
+                    raise ValueError(f"Unclosed multiline TOML value for key {key!r}")
                 val = " ".join(parts)
-            try:
-                current[key] = ast.literal_eval(val)
-            except (SyntaxError, ValueError):
-                pass
+            current[key] = _parse_toml_value(val)
+        else:
+            raise ValueError(f"Malformed TOML line: {stripped!r}")
     return data
 
 
@@ -108,7 +232,11 @@ class Packaging(unittest.TestCase):
                 text=True,
                 timeout=60,
             )
-            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(
+                r.returncode,
+                0,
+                f"build_wheel/build_sdist failed (rc={r.returncode}):\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}",
+            )
             wheels = list(dist.glob("*.whl"))
             sdists = list(dist.glob("*.tar.gz"))
             self.assertEqual(len(wheels), 1)
@@ -144,6 +272,124 @@ class Packaging(unittest.TestCase):
                 "rnd/__init__.py",
             ):
                 self.assertIn(expected, sdist_names)
+
+
+class PackagingAndCiContracts(unittest.TestCase):
+    def test_pyproject_metadata_is_complete_and_zero_dependency(self):
+        project = PYPROJECT_DATA["project"]
+        self.assertEqual(project["dependencies"], [])
+        self.assertEqual(project["requires-python"], ">=3.10")
+        self.assertNotIn("studio's", project["description"].lower())
+        classifiers = set(project["classifiers"])
+        for required in (
+            "Programming Language :: Python :: 3 :: Only",
+            "Programming Language :: Python :: 3.10",
+            "Programming Language :: Python :: 3.11",
+            "Programming Language :: Python :: 3.12",
+            "Programming Language :: Python :: 3.13",
+            "Topic :: Database",
+            "Topic :: Utilities",
+        ):
+            self.assertIn(required, classifiers)
+        urls = project["urls"]
+        self.assertEqual(urls["Documentation"], urls["Homepage"])
+
+    def test_parse_pyproject_fails_loudly_on_malformed_toml(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "bad.toml"
+            bad.write_text("[project]\nname = [unclosed\n", encoding="utf-8")
+            with self.assertRaises(Exception):
+                _parse_pyproject(bad)
+
+    def test_release_and_ci_workflows_have_actionable_diagnostics(self):
+        release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+
+        self.assertIn("workflow_dispatch", release)
+        self.assertIn("vMAJOR.MINOR.PATCH.MICRO.NANO", release)
+        self.assertIn("steps.guard.outputs.ok == 'false'", release)
+        self.assertIn("mcptoolshop_rnd/__init__.py", release)
+        self.assertIn("refs/tags/", release)
+        self.assertIn("::error::", release)
+        self.assertIn("GitHub release for tag", release)
+
+        for wf_name, text in (("release.yml", release), ("ci.yml", ci)):
+            for marker in (
+                "== wheel install smoke",
+                "== shadowed rnd shim smoke",
+                "== sdist install smoke",
+                "unexpectedly exited 0 outside a library checkout",
+            ):
+                self.assertIn(marker, text, f"{wf_name} missing {marker!r}")
+
+    def test_shell_wrappers_keep_lf_and_preflight_diagnostics(self):
+        rnd_sh_bytes = (ROOT / "rnd.sh").read_bytes()
+        verify_sh_bytes = (ROOT / "verify.sh").read_bytes()
+        self.assertNotIn(b"\r\n", rnd_sh_bytes, "rnd.sh must use LF")
+        self.assertNotIn(b"\r\n", verify_sh_bytes, "verify.sh must use LF")
+
+        rnd_sh = rnd_sh_bytes.decode("utf-8")
+        self.assertIn("exit 127", rnd_sh)
+        self.assertIn("Python >=3.10 not found", rnd_sh)
+        self.assertIn("PYTHON=/path/to/python3", rnd_sh)
+
+        verify_sh = verify_sh_bytes.decode("utf-8")
+        self.assertIn("exit 127", verify_sh)
+        self.assertIn("Python >=3.10 not found", verify_sh)
+        self.assertIn('pip install hypothesis "setuptools>=77"', verify_sh)
+        for label in (
+            "-- smoke: mcptoolshop_rnd --version",
+            "-- smoke: rnd --version",
+            "-- smoke: search cuda --limit 1",
+            "-- smoke: tools --json",
+            "-- smoke: stats",
+        ):
+            self.assertIn(label, verify_sh)
+
+        if os.name == "posix":
+            r = subprocess.run(
+                ["sh", str(ROOT / "rnd.sh"), "--version"],
+                env={"PATH": os.environ.get("PATH", ""), "PYTHON": "/nonexistent/python-missing-xyz"},
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(r.returncode, 127)
+            self.assertIn("Python >=3.10 not found", r.stderr)
+
+    def test_rnd_cmd_handles_missing_python_and_runs_with_valid_python(self):
+        rnd_cmd_bytes = (ROOT / "rnd.cmd").read_bytes()
+        self.assertIn(b"\r\n", rnd_cmd_bytes, "rnd.cmd must keep CRLF")
+        rnd_cmd = rnd_cmd_bytes.decode("utf-8")
+        self.assertIn("py -3", rnd_cmd)
+        self.assertIn(">&2 echo rnd.cmd: error:", rnd_cmd)
+
+        if os.name == "nt":
+            env_missing = {k: v for k, v in os.environ.items() if k.upper() not in ("PYTHON", "PYTHONPATH")}
+            env_missing["PYTHON"] = r"C:\nonexistent\python-missing-xyz.exe"
+            r_miss = subprocess.run(
+                ["cmd", "/c", str(ROOT / "rnd.cmd"), "--version"],
+                env=env_missing,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertNotEqual(r_miss.returncode, 0)
+            self.assertIn("rnd.cmd: error:", r_miss.stderr)
+
+            env_ok = {k: v for k, v in os.environ.items() if k.upper() not in ("PYTHON", "PYTHONPATH")}
+            env_ok["PYTHON"] = sys.executable
+            r_ok = subprocess.run(
+                ["cmd", "/c", str(ROOT / "rnd.cmd"), "--version"],
+                env=env_ok,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(r_ok.returncode, 0, r_ok.stderr)
 
 
 if __name__ == "__main__":

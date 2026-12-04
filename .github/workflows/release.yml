@@ -46,13 +46,17 @@ jobs:
 
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
+      EVENT_NAME: ${{ github.event_name }}
     steps:
-      # A tag that is not a tool version is not a tool release: skip it, without failing.
+      # A tag that is not a tool version is not a tool release: skip automatic release events, fail fast on manual dispatch.
       - name: Only tool version tags publish
         id: guard
         run: |
           if [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+){4}$ ]]; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "::error::Invalid tag '$TAG': expected tool version format vMAJOR.MINOR.PATCH.MICRO.NANO (e.g. v1.3.0.0.18)."
+            exit 1
           else
             echo "skipping $TAG: not a tool version tag"
             echo "ok=false" >> "$GITHUB_OUTPUT"
@@ -63,9 +67,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version tag: $TAG"; exit 1; }
-          draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft) || { echo "no GitHub release for $TAG"; exit 1; }
-          test "$draft" = "false" || { echo "the release for $TAG is a draft"; exit 1; }
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::Invalid release tag '$TAG': expected tool version format vMAJOR.MINOR.PATCH.MICRO.NANO."
+            exit 1
+          }
+          draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft) || {
+            echo "::error::No GitHub release found for tag '$TAG'. Create and publish a non-draft GitHub release for '$TAG' before publishing to PyPI."
+            exit 1
+          }
+          test "$draft" = "false" || {
+            echo "::error::GitHub release for tag '$TAG' is still a draft. Publish the draft release on GitHub and re-run workflow_dispatch."
+            exit 1
+          }
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.guard.outputs.ok == 'true'
@@ -90,32 +103,47 @@ jobs:
         if: steps.guard.outputs.ok == 'true'
         run: |
           v=$(python -c "import mcptoolshop_rnd; print(mcptoolshop_rnd.__version__)")
-          test "v$v" = "$TAG" || { echo "tag $TAG != package v$v"; exit 1; }
+          if [ "v$v" != "$TAG" ]; then
+            echo "::error::Tag '$TAG' does not match mcptoolshop_rnd.__version__ ('v$v'). Update __version__ in mcptoolshop_rnd/__init__.py and cut a new tag/release."
+            exit 1
+          fi
 
       - name: Build and check
         if: steps.guard.outputs.ok == 'true'
         run: |
+          echo "== build and twine check"
           python -m pip install --disable-pip-version-check build==1.6.1 twine==7.0.0
           python -m build
           python -m twine check --strict dist/*
+          echo "== wheel install smoke"
           python -m venv /tmp/pkg-wheel && /tmp/pkg-wheel/bin/pip install --disable-pip-version-check --no-index --no-deps -q dist/*.whl
-          (cd /tmp && /tmp/pkg-wheel/bin/rnd --version && ! /tmp/pkg-wheel/bin/rnd stats)
-          /tmp/pkg-wheel/bin/rnd --library "$GITHUB_WORKSPACE" --db /tmp/pkg-wheel.db search cuda --limit 1
+          (cd /tmp && /tmp/pkg-wheel/bin/rnd --version) || { echo "::error::wheel smoke: 'rnd --version' failed"; exit 1; }
+          if (cd /tmp && /tmp/pkg-wheel/bin/rnd stats >/dev/null 2>&1); then
+            echo "::error::wheel smoke: 'rnd stats' unexpectedly exited 0 outside a library checkout"
+            exit 1
+          fi
+          /tmp/pkg-wheel/bin/rnd --library "$GITHUB_WORKSPACE" --db /tmp/pkg-wheel.db search cuda --limit 1 || { echo "::error::wheel smoke: 'rnd search cuda' failed"; exit 1; }
+          echo "== shadowed rnd shim smoke"
           # the unrelated PyPI `rnd` replaces our shim: the command and the real package must still work
           echo "raise ImportError('unrelated rnd')" > "$(/tmp/pkg-wheel/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/rnd/__init__.py"
-          (cd /tmp && /tmp/pkg-wheel/bin/rnd --version && /tmp/pkg-wheel/bin/python -m mcptoolshop_rnd --version)
+          (cd /tmp && /tmp/pkg-wheel/bin/rnd --version && /tmp/pkg-wheel/bin/python -m mcptoolshop_rnd --version) || { echo "::error::shadowed-shim smoke: 'rnd' or 'python -m mcptoolshop_rnd' failed"; exit 1; }
+          echo "== sdist install smoke"
           python -m venv /tmp/pkg-sdist
           /tmp/pkg-sdist/bin/pip install --disable-pip-version-check -q "setuptools>=77"
           /tmp/pkg-sdist/bin/pip install --disable-pip-version-check --no-build-isolation --no-index --no-deps -q dist/*.tar.gz
-          (cd /tmp && /tmp/pkg-sdist/bin/rnd --version && ! /tmp/pkg-sdist/bin/rnd stats)
-          /tmp/pkg-sdist/bin/rnd --library "$GITHUB_WORKSPACE" --db /tmp/pkg-sdist.db search cuda --limit 1
+          (cd /tmp && /tmp/pkg-sdist/bin/rnd --version) || { echo "::error::sdist smoke: 'rnd --version' failed"; exit 1; }
+          if (cd /tmp && /tmp/pkg-sdist/bin/rnd stats >/dev/null 2>&1); then
+            echo "::error::sdist smoke: 'rnd stats' unexpectedly exited 0 outside a library checkout"
+            exit 1
+          fi
+          /tmp/pkg-sdist/bin/rnd --library "$GITHUB_WORKSPACE" --db /tmp/pkg-sdist.db search cuda --limit 1 || { echo "::error::sdist smoke: 'rnd search cuda' failed"; exit 1; }
 
       - name: Publish to PyPI
         if: steps.guard.outputs.ok == 'true'
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
       - name: Summarize skipped release tag
-        if: always() && steps.guard.outputs.ok != 'true'
+        if: always() && steps.guard.outputs.ok == 'false'
         run: |
           {
             echo "### Release skipped"
@@ -131,7 +159,7 @@ jobs:
               echo "- Verified, built, smoke-tested wheel and sdist, and published \`mcptoolshop-rnd\` \`${TAG}\` via PyPI OIDC."
             else
               echo "- Release failed for \`${TAG}\`. Remediation:"
-              echo "  - If failure occurred before \`Publish to PyPI\`, fix the issue on \`main\` or re-run via \`workflow_dispatch\` once resolved."
+              echo "  - If failure occurred before \`Publish to PyPI\`: workflow-file fixes on \`main\` can re-run \`workflow_dispatch\` for \`${TAG}\`, whereas code, test, or \`__version__\` mismatches in the tagged commit (\`refs/tags/${TAG}\`) require cutting a new tag and release."
               echo "  - If OIDC publishing failed, verify the \`pypi\` environment and PyPI Trusted Publisher settings (repo, workflow \`release.yml\`, environment \`pypi\`)."
               echo "  - If a broken upload reached PyPI, yank it on pypi.org (Manage -> Releases -> Yank), fix the defect, and publish the next patch version."
             fi

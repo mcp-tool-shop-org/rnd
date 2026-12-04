@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mcptoolshop-rnd"
 dynamic = ["version"]
-description = "The studio's research bench: a Markdown research library with a rebuildable SQLite index, driven by the rnd command."
+description = "Zero-dependency CLI for managing and searching Markdown research libraries with a rebuildable SQLite FTS5 index."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -19,15 +19,21 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Database",
     "Topic :: Scientific/Engineering",
     "Topic :: Text Processing :: Markup :: Markdown",
+    "Topic :: Utilities",
 ]
 dependencies = []
 
 [project.urls]
 Homepage = "https://mcp-tool-shop-org.github.io/rnd/"
+Documentation = "https://mcp-tool-shop-org.github.io/rnd/"
 Repository = "https://github.com/mcp-tool-shop-org/rnd"
 Changelog = "https://github.com/mcp-tool-shop-org/rnd/blob/main/CHANGELOG.md"
 Issues = "https://github.com/mcp-tool-shop-org/rnd/issues"

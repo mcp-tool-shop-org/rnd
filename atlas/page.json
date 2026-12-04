@@ -6,6 +6,8 @@
     "changes/",
     "datapacks/",
     "docs/",
+    "entries/",
+    "instruments/",
     "questions/"
   ],
   "breaks": [
@@ -71,59 +73,86 @@
       ]
     },
     {
-      "into": true,
       "kind": "place",
       "readers": [
-        "experiments",
-        "mcptoolshop_rnd"
+        "experiments"
       ],
-      "target": "entries/",
-      "tests": 2,
+      "target": "experiments/e4b/results/",
+      "tests": 1,
       "writers": [
-        "mcptoolshop_rnd"
+        "experiments"
       ]
     }
   ],
   "changes": {
     "fileCounts": {
-      "added": 3,
-      "changed": 18,
+      "added": 44,
+      "changed": 88,
       "moved": 0,
-      "parts": 7,
+      "parts": 11,
       "removed": 1
     },
     "items": [
       {
+        "kind": "door",
+        "sentence": "CI's push trigger now also names `experiments/**`, `licences/**`, `rnd.cmd` and `rnd.sh`.",
+        "subjects": [
+          ".github/workflows/ci.yml"
+        ]
+      },
+      {
         "kind": "landing",
-        "sentence": "questions/ is now read by experiments/natural-errors/build.py.",
+        "sentence": "CHANGELOG.md is now also read by tests/test_rnd_1_3_a.py.",
         "subjects": [
-          "questions/",
-          "experiments/natural-errors/build.py"
+          "CHANGELOG.md",
+          "tests/test_rnd_1_3_a.py"
         ]
       },
       {
-        "kind": "part",
-        "sentence": "changes is a new part, drawn from `changes/**`.",
+        "kind": "landing",
+        "sentence": "LICENSE is now also read by tests/test_packaging_wheel.py.",
         "subjects": [
-          "changes"
+          "LICENSE",
+          "tests/test_packaging_wheel.py"
         ]
       },
       {
-        "kind": "part",
-        "sentence": "questions is a new part, drawn from `questions/**`.",
+        "kind": "landing",
+        "sentence": "README.md is now also read by tests/test_packaging_wheel.py and tests/test_rnd_1_3_a.py.",
         "subjects": [
-          "questions"
+          "README.md",
+          "tests/test_packaging_wheel.py",
+          "tests/test_rnd_1_3_a.py"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "And 10 more new writers and readers of places.",
+        "subjects": []
+      },
+      {
+        "kind": "origin",
+        "sentence": "entries was mixed and is now authored.",
+        "subjects": [
+          "entries"
+        ]
+      },
+      {
+        "kind": "origin",
+        "sentence": "instruments was generated and is now authored.",
+        "subjects": [
+          "instruments"
         ]
       },
       {
         "kind": "counts",
-        "sentence": "3 files added, 1 removed and 18 changed content, across 7 parts.",
+        "sentence": "44 files added, 1 removed and 88 changed content, across 11 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "0a19b51c4271e7beb0f385d774ec147f87fc3d0b",
-      "generatedAt": "2026-11-20T02:02:17.713Z"
+      "commit": "0c14743c213299b8d29b146fcd10d8c49fc9f455",
+      "generatedAt": "2026-11-20T03:56:36.901Z"
     },
     "unchanged": false
   },
@@ -144,9 +173,24 @@
       "shared": 15
     },
     {
-      "a": "mcptoolshop_rnd/localbuilders/proxy.py",
+      "a": "mcptoolshop_rnd/localbuilders/contain.py",
+      "b": "mcptoolshop_rnd/localbuilders/runner.py",
+      "either": 5,
+      "partLabels": [
+        "mcptoolshop_rnd",
+        "mcptoolshop_rnd"
+      ],
+      "parts": [
+        "mcptoolshop_rnd",
+        "mcptoolshop_rnd"
+      ],
+      "relation": "inside",
+      "shared": 5
+    },
+    {
+      "a": "mcptoolshop_rnd/localbuilders/contain.py",
       "b": "tests/test_localbuilders.py",
-      "either": 7,
+      "either": 6,
       "partLabels": [
         "mcptoolshop_rnd",
         "tests"
@@ -156,12 +200,27 @@
         "tests"
       ],
       "relation": "b-imports-a",
-      "shared": 4
+      "shared": 5
     },
     {
-      "a": "mcptoolshop_rnd/layout.py",
-      "b": "tests/test_runs.py",
-      "either": 9,
+      "a": "mcptoolshop_rnd/localbuilders/runner.py",
+      "b": "tests/test_localbuilders.py",
+      "either": 6,
+      "partLabels": [
+        "mcptoolshop_rnd",
+        "tests"
+      ],
+      "parts": [
+        "mcptoolshop_rnd",
+        "tests"
+      ],
+      "relation": "b-imports-a",
+      "shared": 5
+    },
+    {
+      "a": "mcptoolshop_rnd/localbuilders/proxy.py",
+      "b": "tests/test_localbuilders.py",
+      "either": 8,
       "partLabels": [
         "mcptoolshop_rnd",
         "tests"
@@ -180,9 +239,9 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 2,
-  "commit": "0c14743c213299b8d29b146fcd10d8c49fc9f455",
+  "commit": "4c74ff2b61af6b00705101e30f887d81fd821cdf",
   "defaultBranch": "main",
-  "derived": "16 parts, mostly Python (148 files), shell (30), CSS (2), HTML (2), TypeScript (2), Astro (1), JavaScript (1) and PowerShell (1). Work enters through 4 doors; the busiest is CI, which reaches 6 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
+  "derived": "16 parts, mostly Python (152 files), shell (30), Astro (2), CSS (2), HTML (2), TypeScript (2), JavaScript (1) and PowerShell (1). Work enters through 4 doors; the busiest is CI, which reaches 6 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
     {
       "checks": [
@@ -193,9 +252,7 @@
       "file": ".github/workflows/ci.yml",
       "id": ".github/workflows/ci.yml",
       "landings": [
-        "entries/",
         "experiments/charts/",
-        "instruments/",
         "site/public/charts/"
       ],
       "name": "CI",
@@ -204,7 +261,7 @@
         {
           "boundary": "mcptoolshop_rnd",
           "depth": 0,
-          "files": 28
+          "files": 30
         },
         {
           "boundary": "root",
@@ -214,7 +271,7 @@
         {
           "boundary": "tests",
           "depth": 0,
-          "files": 29
+          "files": 31
         },
         {
           "boundary": "experiments",
@@ -244,7 +301,7 @@
       "stages": [],
       "triggers": [
         "on a pull request to main",
-        "on a push to main touching 15 paths",
+        "on a push to main touching 19 paths",
         "or by hand"
       ]
     },
@@ -263,7 +320,7 @@
         {
           "boundary": "mcptoolshop_rnd",
           "depth": 0,
-          "files": 28
+          "files": 30
         },
         {
           "boundary": "root",
@@ -299,7 +356,7 @@
         {
           "boundary": "site",
           "depth": 0,
-          "files": 5
+          "files": 6
         }
       ],
       "runs": [
@@ -324,17 +381,14 @@
       "file": "pyproject.toml",
       "id": "pyproject.toml#rnd",
       "kind": "command",
-      "landings": [
-        "entries/",
-        "instruments/"
-      ],
+      "landings": [],
       "name": "rnd",
       "pushes": false,
       "reach": [
         {
           "boundary": "mcptoolshop_rnd",
           "depth": 0,
-          "files": 18
+          "files": 20
         }
       ],
       "runs": [
@@ -380,16 +434,6 @@
   ],
   "engine": "1.26.0",
   "generated": [
-    {
-      "into": true,
-      "place": "entries/",
-      "sources": [
-        "entries/_template.md"
-      ],
-      "writers": [
-        "mcptoolshop_rnd/cli.py"
-      ]
-    },
     {
       "into": true,
       "place": "experiments/charts/",
@@ -495,12 +539,6 @@
       ]
     },
     {
-      "place": "instruments/",
-      "writers": [
-        "mcptoolshop_rnd/cli.py"
-      ]
-    },
-    {
       "block": true,
       "place": "licences/registry.json",
       "writers": [
@@ -521,13 +559,13 @@
       ]
     }
   ],
-  "generatedAt": "2026-11-20T03:56:36.901Z",
+  "generatedAt": "2026-12-04T02:38:20.842Z",
   "limits": [
     "12 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 9 more.",
-    "27 writes and 36 reads use paths built at run time and are not named here.",
+    "30 writes and 39 reads use paths built at run time and are not named here.",
     "7 writes go to places this repository does not track, so they are not listed as generated.",
-    "44 writes and 138 reads go to a path their caller passes, not to this repository.",
-    "14 reads go to the directory the command is run in, not to this repository.",
+    "39 writes and 137 reads go to a path their caller passes, not to this repository.",
+    "18 reads go to the directory the command is run in, not to this repository.",
     "2 reads go to the directory the command is run in or a path their caller passes, not to this repository.",
     "2 reads go to the home directory (.claude/), not to this repository.",
     "4 files belong to no part: scripts/colab/collect_windows.py, scripts/colab/probe.py, scripts/colab/rates.sh and 1 more.",
@@ -555,21 +593,8 @@
   "parts": 16,
   "readers": [
     {
-      "readers": [
-        "experiments/embeddinggemma-2/harness/build_corpus.py"
-      ],
-      "target": "entries/",
-      "tests": 2
-    },
-    {
       "readers": [],
       "target": "experiments/charts/"
-    },
-    {
-      "readers": [
-        "experiments/embeddinggemma-2/harness/build_corpus.py"
-      ],
-      "target": "instruments/"
     }
   ],
   "repo": "mcp-tool-shop-org/rnd",
@@ -577,20 +602,20 @@
   "startDoor": "pyproject.toml#rnd",
   "startHere": [
     "mcptoolshop_rnd/cli.py",
-    "entries/",
-    "experiments/embeddinggemma-2/harness/build_corpus.py"
+    "mcptoolshop_rnd/catalog.py",
+    "mcptoolshop_rnd/frontmatter.py"
   ],
   "startReason": "This path follows rnd (a command people run) from its entry, since CI runs only tests and checks.",
   "summary": "The studio research bench: Markdown entries with tiered sources and checked claims, rig experiments, an instrument registry and rated catalogues, indexed and searched by the rnd CLI (Python, standard library only).",
   "summaryFrom": "person",
-  "testFiles": 62,
+  "testFiles": 64,
   "testedBy": {
     "experiments": 7,
-    "mcptoolshop_rnd": 21,
-    "rnd": 1
+    "mcptoolshop_rnd": 23,
+    "rnd": 9
   },
   "testedCodeParts": 3,
-  "unnamedWrites": 27,
+  "unnamedWrites": 30,
   "unread": [
     {
       "into": true,
@@ -737,5 +762,5 @@
     "the repository root holds only shell files, which this map does not read, so whether a test touches it cannot be seen.",
     "5 test files run in no workflow: experiments/cuda-graphs/test_graphed_heads.py, experiments/data-designer/tests/test_lockdown.py, experiments/interlock-relay/stage1/test_analyze.py and 2 more."
   ],
-  "written": 19
+  "written": 17
 }

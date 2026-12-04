@@ -809,9 +809,9 @@ class HardeningTests(unittest.TestCase):
         os.chmod(copied_pub, stat.S_IREAD)
         priv_copy = self.private / "runs/ro--r1/blind_ro.txt"
         os.chmod(priv_copy, stat.S_IREAD)
-        os.chmod(src / "r1/outcome.json", stat.S_IWRITE)
+        os.chmod(src / "r1/outcome.json", stat.S_IREAD | stat.S_IWRITE)
         (src / "r1/outcome.json").write_text('{"ok": 2}\n', encoding="utf-8")
-        os.chmod(src / "r1/blind_ro.txt", stat.S_IWRITE)
+        os.chmod(src / "r1/blind_ro.txt", stat.S_IREAD | stat.S_IWRITE)
         (src / "r1/blind_ro.txt").unlink()
         rawdata.ingest_tree(src, self.public, self.private, "ro", lambda r: "blind" if "blind" in r else None, update=True)
         self.assertFalse(priv_copy.exists())

@@ -926,5 +926,171 @@ class ReleaseUnitTests(unittest.TestCase):
         self.assertEqual(release._title(root, "entries/bad.md"), "")
 
 
+class CheckAndQueryFilterTests(CliBase):
+    def test_check_json_and_errors_only(self):
+        # Clean library -> ok: True, zero errors & warnings, silent stderr on --json
+        code, out, err = self.run_cli("check", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(err, "")
+        payload = json.loads(out)
+        self.assertEqual(payload["ok"], True)
+        self.assertEqual(payload["entries"], 4)
+        self.assertEqual(payload["datapacks"], 0)
+        self.assertEqual(payload["errors"], 0)
+        self.assertEqual(payload["warnings"], 0)
+        self.assertEqual(payload["problems"], [])
+
+        # Warnings only -> ok: True, --errors-only suppresses warnings in problems and stderr while keeping counts
+        (self.root / "catalogs/demo/catalog.json").unlink()
+        code, out, err = self.run_cli("check", "--json")
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        warn_payload = json.loads(out)
+        self.assertTrue(warn_payload["ok"])
+        self.assertEqual(warn_payload["errors"], 0)
+        self.assertEqual(warn_payload["warnings"], 1)
+        self.assertEqual(len(warn_payload["problems"]), 1)
+        self.assertEqual(warn_payload["problems"][0]["level"], "warning")
+
+        code, out, err = self.run_cli("check", "--json", "--errors-only")
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        eo_warn = json.loads(out)
+        self.assertTrue(eo_warn["ok"])
+        self.assertEqual(eo_warn["errors"], 0)
+        self.assertEqual(eo_warn["warnings"], 1)
+        self.assertEqual(eo_warn["problems"], [])
+
+        # Both errors and warnings -> exit 1, --errors-only drops warnings but preserves counts
+        write(self.root, "entries/2026/broken.md", "---\ntitle: missing date\n---\n\n## Sources\n\n- [rig] bench\n")
+        code, out, err = self.run_cli("check", "--json")
+        self.assertEqual(code, 1)
+        self.assertEqual(err, "")
+        mixed = json.loads(out)
+        self.assertFalse(mixed["ok"])
+        self.assertGreaterEqual(mixed["errors"], 1)
+        self.assertEqual(mixed["warnings"], 1)
+        levels = {p["level"] for p in mixed["problems"]}
+        self.assertEqual(levels, {"error", "warning"})
+
+        code, out, err = self.run_cli("check", "--json", "--errors-only")
+        self.assertEqual(code, 1)
+        self.assertEqual(err, "")
+        mixed_eo = json.loads(out)
+        self.assertFalse(mixed_eo["ok"])
+        self.assertEqual(mixed_eo["errors"], mixed["errors"])
+        self.assertEqual(mixed_eo["warnings"], 1)
+        self.assertTrue(all(p["level"] == "error" for p in mixed_eo["problems"]))
+        self.assertEqual(len(mixed_eo["problems"]), mixed["errors"])
+
+        # Text mode with --errors-only suppresses warnings on stderr while keeping summary counts
+        code, out, err = self.run_cli("check", "--errors-only")
+        self.assertEqual(code, 1)
+        self.assertIn("error:", err)
+        self.assertNotIn("warning:", err)
+        self.assertIn("1 warnings", out)
+
+    def test_list_questions_and_claims_filters_and_validation(self):
+        # Seed additional entries across dates, fields, and kinds
+        write(
+            self.root,
+            "entries/2026/2026-01-10-mid.md",
+            ENTRY.replace("2026-01-02-sample", "2026-01-10-mid")
+            .replace("date: 2026-01-02", "date: 2026-01-10")
+            .replace("fields: [gpu-computing, systems-performance]", "fields: [audio]")
+            .replace("- [verified] Graphs replay with one call. (via: NVIDIA docs, 2026-01-02)",
+                     "- [verified] [c-mid00001] Audio throughput scales linearly. (via: bench, 2026-01-10)")
+            .replace("- [unverified] It helps decode more than diffusion.",
+                     "- [unverified] [c-mid00002] Streaming buffer needs 4ms."),
+        )
+        write(
+            self.root,
+            "entries/2026/2026-01-20-late.md",
+            ENTRY.replace("2026-01-02-sample", "2026-01-20-late")
+            .replace("date: 2026-01-02", "date: 2026-01-20")
+            .replace("fields: [gpu-computing, systems-performance]", "fields: [audio]")
+            .replace("- [verified] Graphs replay with one call. (via: NVIDIA docs, 2026-01-02)",
+                     "- [verified] [c-late0001] Updated streaming claim. (via: bench, 2026-01-20) (supersedes: c-mid00001)")
+            .replace("- [unverified] It helps decode more than diffusion.\n", ""),
+        )
+        self.assertEqual(self.run_cli("reconcile", "2026-01-20-late")[0], 0)
+
+        # list --since / --until / --limit
+        code, out, err = self.run_cli("list", "--since", "2026-01-03", "--until", "2026-01-15", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["2026-01-10-mid"])
+
+        code, out, err = self.run_cli("list", "--since", "2026-01-02", "--until", "2026-01-15", "--json")
+        self.assertEqual(code, 0, err)
+        ids_to_15 = {r["id"] for r in json.loads(out)}
+        self.assertIn("2026-01-10-mid", ids_to_15)
+        self.assertIn("2026-01-03-other", ids_to_15)
+        self.assertNotIn("2026-01-20-late", ids_to_15)
+
+        code, out, err = self.run_cli("list", "--limit", "2", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(json.loads(out)), 2)
+
+        # Seed 4 questions where newest two lack tag 'cuda' and older two have tag 'cuda'
+        for qid, qdate, tags in (
+            ("q-new-other", "2026-01-25", ["kv-cache"]),
+            ("q-mid-other", "2026-01-20", ["audio"]),
+            ("q-old-cuda-1", "2026-01-15", ["cuda", "latency"]),
+            ("q-old-cuda-2", "2026-01-05", ["cuda"]),
+        ):
+            self.assertEqual(
+                self.run_cli(
+                    "new-question", f"Question {qid}?", "--id", qid, "--date", qdate,
+                    "--field", "gpu-computing", *(arg for t in tags for arg in ("--tag", t)),
+                )[0],
+                0,
+            )
+
+        # --tag filters before --limit (so newest 2 non-matching questions do not starve limit=2)
+        code, out, err = self.run_cli("questions", "--tag", "cuda", "--limit", "2", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["q-old-cuda-1", "q-old-cuda-2"])
+
+        code, out, err = self.run_cli("questions", "--since", "2026-01-15", "--until", "2026-01-22", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["q-mid-other", "q-old-cuda-1"])
+
+        # claims --entry, --field, --since, --until, --limit, and --unlinked (including unreconciled target)
+        code, out, err = self.run_cli("claims", "--entry", "2026-01-10-mid", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["c-mid00001", "c-mid00002"])
+
+        code, out, err = self.run_cli("claims", "--field", "audio", "--since", "2026-01-10", "--until", "2026-01-20", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["c-late0001", "c-mid00001", "c-mid00002"])
+
+        # After reconcile: c-late0001 and c-mid00001 are linked, so ONLY c-mid00002 is unlinked in audio!
+        code, out, err = self.run_cli("claims", "--field", "audio", "--unlinked", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["c-mid00002"])
+
+        code, out, err = self.run_cli("claims", "--unlinked", "--limit", "2", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(json.loads(out)), 2)
+
+        # Validation errors: BAD_DATE and BAD_LIMIT across list, questions, claims
+        for cmd in ("list", "questions", "claims"):
+            for bad_args in (
+                ("--since", "bad-date"),
+                ("--since", ""),
+                ("--until", "2026-02-30"),
+                ("--since", "2026-02-10", "--until", "2026-02-01"),
+            ):
+                code, _, err = self.run_cli(cmd, *bad_args)
+                self.assertEqual(code, 2, (cmd, bad_args))
+                self.assertIn("BAD_DATE", err, (cmd, bad_args))
+                self.assertIn("hint:", err, (cmd, bad_args))
+            for bad_lim in ("0", "-3"):
+                code, _, err = self.run_cli(cmd, "--limit", bad_lim)
+                self.assertEqual(code, 2, (cmd, bad_lim))
+                self.assertIn("BAD_LIMIT", err, (cmd, bad_lim))
+                self.assertIn("hint:", err, (cmd, bad_lim))
+
+
 if __name__ == "__main__":
     unittest.main()

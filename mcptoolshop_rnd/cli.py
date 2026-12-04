@@ -200,11 +200,26 @@ def cmd_check(args):
     problems.extend(model.Problem("error", f"datapacks/{name}", msg) for name, msg in datapack.check_all(ROOT))
     problems.extend(model.Problem(level, where, msg)
                     for level, where, msg in layout.check(ROOT, registry_ids=layout.registry_ids(ROOT)))
-    report(problems)
     errors = sum(p.level == "error" for p in problems)
     warnings = len(problems) - errors
     packs = len(datapack.manifests(ROOT))
-    print(f"checked {len(entries)} entries{f' and {packs} data packs' if packs else ''}: {errors} errors, {warnings} warnings")
+    errors_only = bool(getattr(args, "errors_only", False))
+    shown_problems = [p for p in problems if p.level == "error"] if errors_only else problems
+    payload = {
+        "ok": errors == 0,
+        "entries": len(entries),
+        "datapacks": packs,
+        "errors": errors,
+        "warnings": warnings,
+        "problems": [{"level": p.level, "path": p.path, "message": p.message} for p in shown_problems],
+    }
+
+    def text(d):
+        report(shown_problems)
+        packs_txt = f" and {d['datapacks']} data packs" if d["datapacks"] else ""
+        print(f"checked {d['entries']} entries{packs_txt}: {d['errors']} errors, {d['warnings']} warnings")
+
+    emit(args, payload, text)
     return 1 if errors else 0
 
 
@@ -383,7 +398,46 @@ def cmd_show(args):
     return 0
 
 
+def _parse_query_filters(args):
+    since = getattr(args, "since", None)
+    until = getattr(args, "until", None)
+    limit = getattr(args, "limit", None)
+    for flag, val in (("--since", since), ("--until", until)):
+        if val is None:
+            continue
+        if not model.DATE_RE.match(val):
+            return None, None, None, fail(
+                "BAD_DATE",
+                f"{flag} {val!r} must be YYYY-MM-DD",
+                f"pass {flag} as YYYY-MM-DD, e.g. 2026-02-03",
+            )
+        try:
+            date.fromisoformat(val)
+        except ValueError:
+            return None, None, None, fail(
+                "BAD_DATE",
+                f"{flag} {val!r} is not a valid calendar date",
+                f"pass a valid YYYY-MM-DD calendar date for {flag}",
+            )
+    if since is not None and until is not None and since > until:
+        return None, None, None, fail(
+            "BAD_DATE",
+            f"--since ({since}) must be on or before --until ({until})",
+            "adjust --since and --until so --since <= --until",
+        )
+    if limit is not None and limit < 1:
+        return None, None, None, fail(
+            "BAD_LIMIT",
+            "--limit must be at least 1",
+            "pass a positive integer, e.g. --limit 20",
+        )
+    return since, until, limit, 0
+
+
 def cmd_list(args):
+    since, until, limit, rc = _parse_query_filters(args)
+    if rc:
+        return rc
     sql, params = "SELECT id, title, kind, relevance, date, status FROM entries WHERE 1=1", []
     for col, val in (("kind", args.kind), ("relevance", args.relevance), ("status", args.status)):
         if val:
@@ -395,7 +449,16 @@ def cmd_list(args):
     if args.tag:
         sql += " AND id IN (SELECT entry_id FROM entry_tags WHERE tag = ?)"
         params.append(args.tag)
+    if since is not None:
+        sql += " AND date >= ?"
+        params.append(since)
+    if until is not None:
+        sql += " AND date <= ?"
+        params.append(until)
     sql += " ORDER BY date DESC, id"
+    if limit is not None:
+        sql += " LIMIT ?"
+        params.append(limit)
     with open_db(args) as con:
         rows = [dict(r) for r in con.execute(sql, params)]
 
@@ -747,11 +810,15 @@ def cmd_sync(args):
 
 
 def cmd_claims(args):
+    entry_opt = getattr(args, "entry_filter", None)
     if args.action == "assign":
-        if not args.entry:
+        if args.entry and entry_opt and args.entry != entry_opt:
+            return fail("USAGE", "pass the entry once (either positionally or with --entry)", "rnd claims assign <entry>")
+        target = args.entry or entry_opt
+        if not target:
             return fail("USAGE", "assign needs an entry id or path", "rnd claims assign <entry>")
         try:
-            eid, rel, assigned = model.assign_claim_ids(ROOT, args.entry)
+            eid, rel, assigned = model.assign_claim_ids(ROOT, target)
         except model.ReconcileError as exc:
             return fail(exc.code, str(exc), exc.hint, exc.exit_code)
         data = {"entry": eid, "path": rel, "assigned": assigned}
@@ -760,13 +827,39 @@ def cmd_claims(args):
             + (f" ({', '.join(d['assigned'])})" if d["assigned"] else " (none needed)")))
         return 0
 
+    if args.entry and entry_opt and args.entry != entry_opt:
+        return fail("USAGE", "pass at most one entry filter", "rnd claims --entry <entry_id>")
+    entry_id = entry_opt or args.entry
+    since, until, limit, rc = _parse_query_filters(args)
+    if rc:
+        return rc
+
     sql = ("SELECT c.id, c.entry_id, c.ord, c.state, c.text, c.via, c.relations "
            "FROM claims c JOIN entries e ON e.id = c.entry_id WHERE 1=1")
     params = []
     if args.state:
         sql += " AND c.state = ?"
         params.append(args.state)
+    if entry_id:
+        sql += " AND c.entry_id = ?"
+        params.append(entry_id)
+    if getattr(args, "field", None):
+        sql += " AND EXISTS (SELECT 1 FROM entry_fields ef WHERE ef.entry_id = c.entry_id AND ef.field = ?)"
+        params.append(args.field)
+    if getattr(args, "unlinked", False):
+        sql += (" AND (c.relations IS NULL OR c.relations IN ('', '{}'))"
+                " AND (c.id IS NULL OR c.id = '' OR NOT EXISTS ("
+                "SELECT 1 FROM claim_relations cr WHERE cr.src_id = c.id OR cr.dst_id = c.id))")
+    if since is not None:
+        sql += " AND e.date >= ?"
+        params.append(since)
+    if until is not None:
+        sql += " AND e.date <= ?"
+        params.append(until)
     sql += " ORDER BY e.date DESC, c.entry_id, c.ord"
+    if limit is not None:
+        sql += " LIMIT ?"
+        params.append(limit)
     rows = []
     with open_db(args) as con:
         for r in con.execute(sql, params):
@@ -801,7 +894,16 @@ def cmd_reconcile(args):
 
 def cmd_similar(args):
     try:
-        rep = similar.find_similar(ROOT, args.entry, limit=args.limit, db_path=args.db)
+        rep = similar.find_similar(
+            ROOT,
+            args.entry,
+            limit=args.limit,
+            db_path=args.db,
+            text=getattr(args, "text", None),
+            claim=getattr(args, "claim", None),
+            states=getattr(args, "state", None),
+            fields=getattr(args, "field", None),
+        )
     except similar.SimilarError as exc:
         return fail(exc.code, str(exc), exc.hint, exc.exit_code)
     emit(args, rep, lambda r: print(similar.render_similar(r)))
@@ -810,7 +912,13 @@ def cmd_similar(args):
 
 def cmd_digest(args):
     try:
-        rep = digest.compute_digest(ROOT, args.since)
+        rep = digest.compute_digest(
+            ROOT,
+            args.since,
+            until_spec=getattr(args, "until", None),
+            fields=getattr(args, "field", None),
+            kinds=getattr(args, "kind", None),
+        )
     except digest.DigestError as exc:
         return fail(exc.code, str(exc), exc.hint, exc.exit_code)
     for w in rep.get("warnings", []):
@@ -838,6 +946,9 @@ def cmd_new_question(args):
 
 
 def cmd_questions(args):
+    since, until, limit, rc = _parse_query_filters(args)
+    if rc:
+        return rc
     sql, params = "SELECT id, title, status, date, path, fields, tags, answered_by FROM questions WHERE 1=1", []
     if args.status:
         sql += " AND status = ?"
@@ -845,7 +956,14 @@ def cmd_questions(args):
     if args.field:
         sql += " AND id IN (SELECT question_id FROM question_fields WHERE field = ?)"
         params.append(args.field)
+    if since is not None:
+        sql += " AND date >= ?"
+        params.append(since)
+    if until is not None:
+        sql += " AND date <= ?"
+        params.append(until)
     sql += " ORDER BY date DESC, id"
+    tag_filter = getattr(args, "tag", None)
     rows = []
     with open_db(args) as con:
         for r in con.execute(sql, params):
@@ -853,7 +971,11 @@ def cmd_questions(args):
             d["fields"] = json.loads(d["fields"] or "[]")
             d["tags"] = json.loads(d["tags"] or "[]")
             d["answered_by"] = json.loads(d["answered_by"] or "[]")
+            if tag_filter and tag_filter not in d["tags"]:
+                continue
             rows.append(d)
+            if limit is not None and len(rows) >= limit:
+                break
 
     def text(rs):
         id_w = _col_width(rs, "id", default=44, ceiling=72)
@@ -1481,7 +1603,8 @@ def build_parser():
         return sp
 
     add("build", cmd_build, "rebuild rnd.db from entries/, instruments/, questions/ and catalogs/", json_flag=False)
-    add("check", cmd_check, "validate every file (entries, fragments, bound numbers, questions, packs, layout)", json_flag=False)
+    s = add("check", cmd_check, "validate every file (entries, fragments, bound numbers, questions, packs, layout)")
+    s.add_argument("--errors-only", action="store_true", help="suppress warnings and report errors only")
 
     s = add("search", cmd_search, "full-text search across entries, questions and catalogues")
     s.add_argument("query", nargs="+", help="search terms (quoted unless --raw is set)")
@@ -1504,6 +1627,9 @@ def build_parser():
     s.add_argument("--status", choices=model.STATUS, help="filter by entry status")
     s.add_argument("--field", help="filter by research field")
     s.add_argument("--tag", help="filter by tag")
+    s.add_argument("--since", metavar="YYYY-MM-DD", help="filter entries dated on or after YYYY-MM-DD")
+    s.add_argument("--until", metavar="YYYY-MM-DD", help="filter entries dated on or before YYYY-MM-DD")
+    s.add_argument("--limit", type=int, help="maximum entries to return")
 
     s = add("tools", cmd_tools, "list the studio instruments this seat can use")
     s.add_argument("--status", choices=model.INSTRUMENT_STATUS, help="filter instruments by status")
@@ -1533,26 +1659,48 @@ def build_parser():
     s = add("questions", cmd_questions, "list question files under questions/")
     s.add_argument("--status", choices=questions.STATUSES, help="filter by question status")
     s.add_argument("--field", help="filter by research field")
+    s.add_argument("--tag", help="filter by topic tag")
+    s.add_argument("--since", metavar="YYYY-MM-DD", help="filter questions dated on or after YYYY-MM-DD")
+    s.add_argument("--until", metavar="YYYY-MM-DD", help="filter questions dated on or before YYYY-MM-DD")
+    s.add_argument("--limit", type=int, help="maximum questions to return")
 
     s = add("claims", cmd_claims, "list claims with id/state/relations, or assign stable claim ids to an entry")
     s.add_argument("action", nargs="?", choices=("list", "assign"), default="list",
                    help="sub-action: list (default) or assign")
     s.add_argument("entry", nargs="?", help="assign: entry id or file path")
     s.add_argument("--state", choices=model.CONFIDENCE, help="list: filter by claim state")
+    s.add_argument("--entry", dest="entry_filter", help="list: filter by entry id")
+    s.add_argument("--field", help="list: filter by entry research field")
+    s.add_argument("--unlinked", action="store_true", help="list: show only unlinked claims")
+    s.add_argument("--since", metavar="YYYY-MM-DD", help="list: filter entries dated on or after YYYY-MM-DD")
+    s.add_argument("--until", metavar="YYYY-MM-DD", help="list: filter entries dated on or before YYYY-MM-DD")
+    s.add_argument("--limit", type=int, help="list: maximum claims to return")
 
     s = add("reconcile", cmd_reconcile,
             "propagate supersedes/contradicts/supports links from an entry to the cited claims in target entries")
     s.add_argument("entry", help="entry id or file path")
 
     s = add("similar", cmd_similar,
-            "list claims in other entries closest to each claim of one entry (read-only FTS5)")
-    s.add_argument("entry", help="entry id or file path")
+            "list claims in other entries closest to each claim of one entry or ad-hoc text (read-only FTS5)")
+    s.add_argument("entry", nargs="?", help="entry id or file path (omit when using --text)")
+    s.add_argument("--text", help="ad-hoc claim text to search without an entry file")
+    s.add_argument("--claim", help="filter to one claim in entry (by c-... id or 0-based ordinal)")
+    s.add_argument("--state", action="append", choices=model.CONFIDENCE,
+                   help="filter candidate hits by claim state (repeatable)")
+    s.add_argument("--field", action="append",
+                   help="filter candidate hits by entry research field (repeatable)")
     s.add_argument("--limit", type=int, default=5, help="closest claims per claim (default: 5)")
 
     s = add("digest", cmd_digest,
-            "summarize entries, claims and questions changed since a git ref or YYYY-MM-DD date (read-only)")
+            "summarize entries, claims and questions changed across a git ref or YYYY-MM-DD range (read-only)")
     s.add_argument("--since", required=True, metavar="REF_OR_DATE",
                    help="git ref (tag, branch, commit SHA) or YYYY-MM-DD date (first-parent commit on HEAD at or before that day)")
+    s.add_argument("--until", metavar="REF_OR_DATE",
+                   help="optional end git ref or YYYY-MM-DD date (default: current working tree)")
+    s.add_argument("--field", action="append",
+                   help="filter entries, claims and questions by research field (repeatable, matches any)")
+    s.add_argument("--kind", action="append", choices=model.KINDS,
+                   help="filter by kind (repeatable; entries match kind and questions are included only when 'question' is given)")
 
     s = add("sync", cmd_sync, "rewrite bound numbers in Markdown files from experiments/<id>/results.json")
     s.add_argument("paths", nargs="*", help="files or folders to sync (default: entries, questions, briefs, experiments)")

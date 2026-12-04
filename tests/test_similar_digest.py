@@ -365,6 +365,115 @@ class SimilarCommandTests(CliBase):
         self.assertEqual(calls, 2)
         self.assertIn("2026-01-02-sample", out)
 
+    def test_similar_text_claim_state_and_field_filters_without_and_with_db(self):
+        from mcptoolshop_rnd import similar
+
+        id_s0, _ = self._seed_claims_library()
+        # Add an audio-field entry with mixed claim states
+        write(
+            self.root,
+            "entries/2026/2026-01-12-audio.md",
+            ENTRY.replace("2026-01-02-sample", "2026-01-12-audio")
+            .replace("date: 2026-01-02", "date: 2026-01-12")
+            .replace("fields: [gpu-computing, systems-performance]", "fields: [audio]")
+            .replace(
+                "- [verified] Graphs replay with one call. (via: NVIDIA docs, 2026-01-02)",
+                "- [verified] [c-aud00001] CUDA graphs cut launch jitter in streaming audio. (via: bench, 2026-01-12)",
+            )
+            .replace(
+                "- [unverified] It helps decode more than diffusion.",
+                "- [wrong] [c-aud00002] CUDA graphs never help audio decode latency. (via: audit, 2026-01-12)",
+            ),
+        )
+        # Add a multi-claim entry to test --claim selectors
+        write(
+            self.root,
+            "entries/2026/2026-01-18-multi.md",
+            "---\nid: 2026-01-18-multi\ntitle: Multi claim\ndate: 2026-01-18\nkind: finding\n"
+            "relevance: act\nfields: [gpu-computing]\n---\n\n## Claims\n\n"
+            "- [verified] [c-mul00001] Streaming audio jitter drops with CUDA graphs. (via: bench, 2026-01-18)\n"
+            "- [unverified] Unrelated memory bandwidth bottleneck claim.\n",
+        )
+
+        # 1. Without rnd.db (in-memory FTS5 including entry_fields): --text, --state, --field
+        db_file = self.root / "rnd.db"
+        self.assertFalse(db_file.exists())
+        code, out, err = self.run_cli("similar", "--text", "CUDA graphs launch jitter audio", "--field", "audio")
+        self.assertEqual(code, 0, err)
+        self.assertFalse(db_file.exists(), "similar --text must never write rnd.db")
+        self.assertIn("Ad-hoc claim query", out)
+        self.assertIn("2026-01-12-audio", out)
+        self.assertNotIn("2026-01-02-sample", out)
+
+        code, out_j, err = self.run_cli(
+            "similar", "--text", "CUDA graphs launch audio", "--state", "wrong", "--field", "audio", "--json",
+        )
+        self.assertEqual(code, 0, err)
+        rep = json.loads(out_j)
+        self.assertIsNone(rep["entry"])
+        self.assertEqual(rep["text"], "CUDA graphs launch audio")
+        self.assertEqual(rep["reconcile_command"], "rnd reconcile <entry>")
+        self.assertEqual([h["id"] for h in rep["claims"][0]["hits"]], ["c-aud00002"])
+
+        # Empty text query returning no hits renders cleanly in --text mode
+        code, out_empty, err = self.run_cli("similar", "--text", "?", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertIn("no matching claims", similar.render_similar(json.loads(out_empty)))
+
+        # 2. Build rnd.db and verify identical results via ?mode=ro + repeatable --state / --field
+        self.assertEqual(self.run_cli("build")[0], 0)
+        db_before = db_file.read_bytes()
+        code, out_db, err = self.run_cli(
+            "similar", "--text", "CUDA graphs launch audio",
+            "--state", "verified", "--state", "wrong",
+            "--field", "audio", "--field", "gpu-computing", "--json",
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(db_file.read_bytes(), db_before)
+        hit_ids = {h["id"] for h in json.loads(out_db)["claims"][0]["hits"]}
+        self.assertIn("c-aud00001", hit_ids)
+        self.assertIn("c-aud00002", hit_ids)
+
+        # 3. --claim selector by id, ordinal, #ord, entry#ord, and provisional id
+        for sel in ("c-mul00001", "0", "#0", "2026-01-18-multi#0"):
+            code, out_c, err = self.run_cli("similar", "2026-01-18-multi", "--claim", sel, "--json")
+            self.assertEqual(code, 0, (sel, err))
+            c_rep = json.loads(out_c)
+            self.assertEqual(len(c_rep["claims"]), 1, sel)
+            self.assertEqual(c_rep["claims"][0]["ord"], 0, sel)
+            self.assertEqual(c_rep["claims"][0]["id"], "c-mul00001", sel)
+
+        prov_1 = model.make_claim_id("2026-01-18-multi", "Unrelated memory bandwidth bottleneck claim.")
+        code, out_p, err = self.run_cli("similar", "2026-01-18-multi", "--claim", prov_1, "--json")
+        self.assertEqual(code, 0, err)
+        p_rep = json.loads(out_p)
+        self.assertEqual([c["ord"] for c in p_rep["claims"]], [1])
+
+        # Positional compatibility + string state/field filters
+        pos_rep = similar.find_similar(self.root, "2026-01-18-multi", 2, db_file)
+        self.assertEqual(pos_rep["limit"], 2)
+        str_rep = similar.find_similar(self.root, text="CUDA graphs launch audio", states="wrong", fields="audio")
+        self.assertEqual([h["id"] for h in str_rep["claims"][0]["hits"]], ["c-aud00002"])
+        self.assertEqual(id_s0[:2], "c-")
+
+        # 4. Usage and error cases
+        for bad_args in (
+            ("similar",),
+            ("similar", "2026-01-18-multi", "--text", "both"),
+            ("similar", "--text", "abc", "--claim", "0"),
+            ("similar", "--text", "   "),
+            ("similar", "2026-01-18-multi", "--claim", ""),
+            ("similar", "2026-01-18-multi", "--claim", "99"),
+            ("similar", "2026-01-18-multi", "--claim", "c-doesnotexist"),
+        ):
+            code, _, err = self.run_cli(*bad_args)
+            self.assertEqual(code, 2, bad_args)
+            self.assertIn("hint:", err, bad_args)
+
+        with self.assertRaises(similar.SimilarError) as ctx:
+            similar.find_similar(self.root, text="cuda", states=["bogus"])
+        self.assertEqual(ctx.exception.code, "USAGE")
+
 
 class DigestCommandTests(CliBase):
     def _git(self, *args, commit_date=None, cwd=None):
@@ -823,6 +932,105 @@ class DigestCommandTests(CliBase):
         self.assertIn("Changed 82.0% figure.", dig_txt)
         self.assertNotIn("<!--", dig_txt)
         self.assertIn("<!-- rnd:experiments/demo/results.json#accuracy:.1% -->", dig_rep["claims_added"][0]["text"])
+
+
+class DigestRangeAndFilterTests(DigestCommandTests):
+    def test_digest_until_and_field_kind_filters(self):
+        from mcptoolshop_rnd import digest
+
+        id_s0, id_o0 = self._setup_git_history()
+        self._git("tag", "-a", "v0.2.0", "-m", "v0.2.0", commit_date="2026-01-15T14:00:00+00:00")
+
+        # Add a third commit at 2026-01-20 with a different field/kind AND an uncommitted worktree entry.
+        write(
+            self.root,
+            "entries/2026/2026-01-20-audio-decision.md",
+            "---\nid: 2026-01-20-audio-decision\ntitle: Audio decision\ndate: 2026-01-20\n"
+            "kind: decision\nrelevance: act\nfields: [audio]\ntags: []\n---\n\n"
+            "## Claims\n\n- [verified] Audio path chosen. (via: bench, 2026-01-20)\n",
+        )
+        write(
+            self.root,
+            "questions/2026-01-20-q-audio.md",
+            "---\nid: 2026-01-20-q-audio\ntitle: Audio question?\ndate: 2026-01-20\n"
+            "status: open\nfields: [audio]\ntags: []\nanswered_by: []\n---\n\n## Question\n\nQ\n",
+        )
+        self._git("add", "-A")
+        self._git("commit", "-q", "-m", "third", commit_date="2026-01-20T12:00:00+00:00")
+        write(
+            self.root,
+            "entries/2026/2026-01-25-worktree-only.md",
+            ENTRY.replace("2026-01-02-sample", "2026-01-25-worktree-only").replace("2026-01-02", "2026-01-25"),
+        )
+
+        # Bounded range v0.1.0 -> v0.2.0 ignores third commit and uncommitted worktree entry
+        empty_tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, empty_tmp, True)
+        with mock.patch.dict(os.environ, {"TMP": str(empty_tmp), "TEMP": str(empty_tmp), "TMPDIR": str(empty_tmp)}), \
+                mock.patch.object(tempfile, "tempdir", str(empty_tmp)):
+            code, out, err = self.run_cli("digest", "--since", "v0.1.0", "--until", "v0.2.0", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(list(empty_tmp.iterdir()), [])
+        rep = json.loads(out)
+        self.assertEqual(rep["until"], "v0.2.0")
+        self.assertEqual(rep["until_date"], "2026-01-15")
+        self.assertTrue(rep["until_commit"])
+        self.assertEqual([e["id"] for e in rep["entries_added"]], ["2026-01-15-followup"])
+        self.assertEqual([q["id"] for q in rep["questions_opened"]], ["2026-01-15-q-new"])
+
+        code, txt, err = self.run_cli("digest", "--since", "v0.1.0", "--until", "2026-01-15")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Digest: v0.1.0 (", txt)
+        self.assertIn(" -> 2026-01-15 (", txt)
+
+        # --field audio against HEAD isolates audio entry and audio question
+        code, out_aud, err = self.run_cli("digest", "--since", "v0.1.0", "--until", "HEAD", "--field", "audio", "--json")
+        self.assertEqual(code, 0, err)
+        aud_rep = json.loads(out_aud)
+        self.assertEqual([e["id"] for e in aud_rep["entries_added"]], ["2026-01-20-audio-decision"])
+        self.assertEqual([q["id"] for q in aud_rep["questions_opened"]], ["2026-01-20-q-audio"])
+        self.assertEqual(aud_rep["counts"]["claims_state_changed"], 0)
+
+        # --kind decision isolates decision entries and excludes questions; --kind question includes questions only
+        code, out_dec, err = self.run_cli(
+            "digest", "--since", "v0.1.0", "--until", "HEAD", "--kind", "decision", "--json",
+        )
+        self.assertEqual(code, 0, err)
+        dec_rep = json.loads(out_dec)
+        self.assertEqual([e["id"] for e in dec_rep["entries_added"]], ["2026-01-20-audio-decision"])
+        self.assertEqual(dec_rep["questions_opened"], [])
+        self.assertEqual(dec_rep["questions_answered"], [])
+        self.assertEqual(dec_rep["questions_parked"], [])
+
+        code, out_q, err = self.run_cli(
+            "digest", "--since", "v0.1.0", "--until", "HEAD", "--kind", "question", "--field", "audio", "--json",
+        )
+        self.assertEqual(code, 0, err)
+        q_rep = json.loads(out_q)
+        self.assertEqual(q_rep["entries_added"], [])
+        self.assertEqual([q["id"] for q in q_rep["questions_opened"]], ["2026-01-20-q-audio"])
+
+        # Direct compute_digest compatibility with string filter & until_spec
+        direct = digest.compute_digest(self.root, "v0.1.0", "v0.2.0", fields="gpu-computing", kinds=["finding"])
+        self.assertEqual(direct["until"], "v0.2.0")
+        self.assertEqual([e["id"] for e in direct["entries_added"]], ["2026-01-15-followup"])
+        self.assertEqual(direct["questions_opened"], [])
+        self.assertEqual({c["id"] for c in direct["claims_state_changed"]}, {id_s0, id_o0, "c-keep0001"})
+
+        # Bad --until ref fails cleanly with UNKNOWN_REF
+        code, _, err = self.run_cli("digest", "--since", "v0.1.0", "--until", "missing-ref")
+        self.assertEqual(code, 2)
+        self.assertIn("UNKNOWN_REF", err)
+
+        # Broken file in --until commit is reported with side="until"
+        write(self.root, "entries/2026/2026-01-26-bad-until.md", "---\nunclosed: until\n")
+        self._git("add", "-A")
+        self._git("commit", "-q", "-m", "bad-until", commit_date="2026-01-26T12:00:00+00:00")
+        code, out_bad, err_bad = self.run_cli("digest", "--since", "v0.1.0", "--until", "HEAD", "--json")
+        self.assertEqual(code, 0)
+        bad_rep = json.loads(out_bad)
+        self.assertTrue(any(s["side"] == "until" and "2026-01-26-bad-until.md" in s["path"] for s in bad_rep["skipped"]))
+        self.assertIn("warning: until entries/2026/2026-01-26-bad-until.md:", err_bad)
 
 
 if __name__ == "__main__":

@@ -798,6 +798,38 @@ class PartAFollowupTests(CliBase):
         self.assertEqual(doc_b.read_bytes(), b_before)
         self.assertEqual(list((self.root / "experiments/demo").glob(".*.tmp")), [])
 
+    def test_check_json_datapack_count_and_claims_entry_conflicts(self):
+        write(self.root, "experiments/demo/data/a.txt", "ok\n")
+        write(self.root, "datapacks/demo/datapack.json", json.dumps({
+            "schema": "rnd-datapack/v1", "name": "demo", "version": "1",
+            "title": "Demo", "description": "Demo",
+            "host": {"kind": "none"},
+            "totals": {"files": 1, "bytes": 3},
+            "files": [{"path": "data/a.txt", "bytes": 3,
+                       "sha256": "204037664f6171739d7a4fa2bf9e2e2fb3df24cb6e7f7679e8d3d4a02c5cb870",
+                       "licence": "MIT"}],
+            "manifest_sha256": "0" * 64,
+        }))
+        code, out, err = self.run_cli("check", "--json", "--errors-only")
+        self.assertEqual(code, 1)
+        self.assertEqual(err, "")
+        rep = json.loads(out)
+        self.assertEqual(rep["datapacks"], 1)
+        self.assertFalse(rep["ok"])
+        self.assertTrue(all(p["level"] == "error" for p in rep["problems"]))
+
+        # Conflicting positional entry and --entry fails cleanly with USAGE.
+        code, _, err = self.run_cli("claims", "assign", "2026-01-02-sample", "--entry", "2026-01-03-other")
+        self.assertEqual(code, 2)
+        self.assertIn("USAGE", err)
+        code, _, err = self.run_cli("claims", "list", "2026-01-02-sample", "--entry", "2026-01-03-other")
+        self.assertEqual(code, 2)
+        self.assertIn("USAGE", err)
+        # Matching --entry on assign works.
+        code, out, err = self.run_cli("claims", "assign", "--entry", "2026-01-02-sample", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["entry"], "2026-01-02-sample")
+
 
 if __name__ == "__main__":
     unittest.main()

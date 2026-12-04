@@ -117,12 +117,18 @@ def _open_memory_claims_fts(entries: list[model.Entry]) -> sqlite3.Connection:
         con.executescript(
             """
             CREATE TABLE entries (id TEXT PRIMARY KEY, date TEXT, kind TEXT);
+            CREATE TABLE entry_fields (entry_id TEXT, field TEXT);
             CREATE TABLE claims (entry_id TEXT, ord INTEGER, id TEXT, state TEXT, text TEXT, relations TEXT);
             CREATE VIRTUAL TABLE claims_fts USING fts5(entry_id UNINDEXED, ord UNINDEXED, text, tokenize='porter unicode61');
             """
         )
         for e in entries:
             con.execute("INSERT INTO entries VALUES (?,?,?)", (e.id, e.date, e.kind))
+            if e.fields:
+                con.executemany(
+                    "INSERT INTO entry_fields VALUES (?,?)",
+                    [(e.id, f) for f in e.fields],
+                )
             if e.claims:
                 con.executemany(
                     "INSERT INTO claims VALUES (?,?,?,?,?,?)",
@@ -154,9 +160,9 @@ def _open_claims_fts_with_entries(
             con.row_factory = sqlite3.Row
             qc = con.execute("PRAGMA quick_check(1)").fetchone()
             tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            has_tables = {"entries", "claims", "claims_fts", "meta"} <= tables
+            has_tables = {"entries", "entry_fields", "claims", "claims_fts", "meta"} <= tables
             if qc and qc[0] == "ok" and has_tables:
-                for tbl in ("claims_fts", "claims", "entries"):
+                for tbl in ("claims_fts", "claims", "entries", "entry_fields"):
                     con.execute(f"SELECT 1 FROM {tbl} LIMIT 1").fetchone()
                 fp = con.execute("SELECT value FROM meta WHERE key='fingerprint'").fetchone()
                 if fp and fp[0] == store.fingerprint(root):
@@ -178,7 +184,65 @@ def _open_claims_fts_readonly(root: Path, db_path=None):
     return con, provisional
 
 
-def _query_similar(con: sqlite3.Connection, entry: model.Entry, provisional: dict[tuple[str, int], str], limit: int) -> dict:
+def _normalize_list(values) -> list[str]:
+    if not values:
+        return []
+    if isinstance(values, str):
+        s = values.strip()
+        return [s] if s else []
+    seen: set[str] = set()
+    out: list[str] = []
+    for v in values:
+        s = str(v).strip()
+        if s and s not in seen:
+            seen.add(s)
+            out.append(s)
+    return out
+
+
+def _select_entry_claims(
+    entry: model.Entry, provisional: dict[tuple[str, int], str], claim_spec: str | None
+) -> list[tuple[int, dict]]:
+    if claim_spec is None:
+        return list(enumerate(entry.claims))
+    sel = str(claim_spec).strip()
+    if not sel:
+        raise SimilarError("USAGE", "--claim must not be empty", "pass a claim id (c-...) or 0-based ordinal", exit_code=2)
+    for ord_idx, c in enumerate(entry.claims):
+        if c["id"] and c["id"] == sel:
+            return [(ord_idx, c)]
+    for ord_idx, c in enumerate(entry.claims):
+        if provisional.get((entry.id, ord_idx)) == sel:
+            return [(ord_idx, c)]
+    if sel.startswith(f"{entry.id}#"):
+        raw_ord = sel[len(entry.id) + 1:]
+    elif sel.startswith("#"):
+        raw_ord = sel[1:]
+    else:
+        raw_ord = sel
+    if raw_ord.isdigit():
+        ord_idx = int(raw_ord)
+        if 0 <= ord_idx < len(entry.claims):
+            return [(ord_idx, entry.claims[ord_idx])]
+    hint = (
+        f"pass a claim id (c-...) or 0-based ordinal (0..{len(entry.claims) - 1}) in {entry.id}"
+        if entry.claims
+        else f"{entry.id} has no claims"
+    )
+    raise SimilarError("NOT_FOUND", f"no claim {claim_spec!r} in {entry.id}", hint, exit_code=2)
+
+
+def _query_similar(
+    con: sqlite3.Connection,
+    entry: model.Entry | None,
+    provisional: dict[tuple[str, int], str],
+    limit: int,
+    *,
+    text: str | None = None,
+    claim: str | None = None,
+    states=None,
+    fields=None,
+) -> dict:
     owner_cache: dict[str, str] = {}
 
     def owner_of(cid: str) -> str:
@@ -187,22 +251,46 @@ def _query_similar(con: sqlite3.Connection, entry: model.Entry, provisional: dic
             owner_cache[cid] = row["entry_id"] if row else ""
         return owner_cache[cid]
 
+    state_list = _normalize_list(states)
+    field_list = _normalize_list(fields)
+    if text is not None:
+        query_claims = [(0, {"id": "", "state": "unverified", "text": text})]
+        entry_id_filter = None
+    else:
+        assert entry is not None
+        query_claims = _select_entry_claims(entry, provisional, claim)
+        entry_id_filter = entry.id
+
     claim_results = []
     first_link_id = ""
-    for ord_idx, c in enumerate(entry.claims):
+    for ord_idx, c in query_claims:
         fts_q = claim_fts_query(c["text"])
         hits = []
         if fts_q:
+            where = ["claims_fts MATCH ?", "e.kind != 'instrument'"]
+            sql_params: list[object] = [fts_q]
+            if entry_id_filter is not None:
+                where.append("c.entry_id != ?")
+                sql_params.append(entry_id_filter)
+            if state_list:
+                marks = ",".join("?" for _ in state_list)
+                where.append(f"c.state IN ({marks})")
+                sql_params.extend(state_list)
+            if field_list:
+                marks = ",".join("?" for _ in field_list)
+                where.append(f"e.id IN (SELECT entry_id FROM entry_fields WHERE field IN ({marks}))")
+                sql_params.extend(field_list)
+            sql_params.append(limit)
             rows = con.execute(
                 "SELECT c.entry_id, c.ord, c.id, c.state, e.date, c.text, c.relations, "
                 "-bm25(claims_fts) AS raw_score "
                 "FROM claims_fts "
                 "JOIN claims c ON c.entry_id = claims_fts.entry_id AND c.ord = CAST(claims_fts.ord AS INTEGER) "
                 "JOIN entries e ON e.id = c.entry_id "
-                "WHERE claims_fts MATCH ? AND c.entry_id != ? AND e.kind != 'instrument' "
+                f"WHERE {' AND '.join(where)} "
                 "ORDER BY bm25(claims_fts) ASC, e.date DESC, c.entry_id ASC, c.ord ASC "
                 "LIMIT ?",
-                (fts_q, entry.id, limit),
+                sql_params,
             ).fetchall()
             for r in rows:
                 rels = json.loads(r["relations"] or "{}")
@@ -242,6 +330,21 @@ def _query_similar(con: sqlite3.Connection, entry: model.Entry, provisional: dic
         })
 
     sample_id = first_link_id or "<id>"
+    if text is not None:
+        return {
+            "entry": None,
+            "path": None,
+            "date": None,
+            "text": text,
+            "limit": limit,
+            "claims": claim_results,
+            "relation_clauses": {
+                "supersedes": f"(supersedes: {sample_id})",
+                "contradicts": f"(contradicts: {sample_id})",
+                "supports": f"(supports: {sample_id})",
+            },
+            "reconcile_command": "rnd reconcile <entry>",
+        }
     return {
         "entry": entry.id,
         "path": entry.path,
@@ -257,15 +360,80 @@ def _query_similar(con: sqlite3.Connection, entry: model.Entry, provisional: dic
     }
 
 
-def find_similar(root, target: str, limit: int = 5, db_path=None) -> dict:
-    """Return closest claims in other entries for every claim in `target`. Never writes or blocks."""
+def find_similar(
+    root,
+    target: str | None = None,
+    limit: int = 5,
+    db_path=None,
+    *,
+    text: str | None = None,
+    claim: str | None = None,
+    states=None,
+    fields=None,
+) -> dict:
+    """Return closest claims in other entries for `target` (or ad-hoc `text`). Never writes or blocks."""
     if limit < 1:
         raise SimilarError("USAGE", "--limit must be at least 1", "pass a positive integer, e.g. --limit 5", exit_code=2)
+    if target is None and text is None:
+        raise SimilarError(
+            "USAGE",
+            "pass an entry id/path or --text",
+            'rnd similar <entry>  or  rnd similar --text "..."',
+            exit_code=2,
+        )
+    if target is not None and text is not None:
+        raise SimilarError(
+            "USAGE",
+            "cannot combine an entry with --text",
+            "pass either an entry id/path or --text, not both",
+            exit_code=2,
+        )
+    if text is not None and claim is not None:
+        raise SimilarError(
+            "USAGE",
+            "--claim cannot be used with --text",
+            "drop --claim when searching with --text",
+            exit_code=2,
+        )
+    if text is not None and not str(text).strip():
+        raise SimilarError(
+            "USAGE",
+            "--text must not be empty",
+            "pass non-empty claim text to --text",
+            exit_code=2,
+        )
+    if claim is not None and not str(claim).strip():
+        raise SimilarError(
+            "USAGE",
+            "--claim must not be empty",
+            "pass a claim id (c-...) or 0-based ordinal",
+            exit_code=2,
+        )
+    state_list = _normalize_list(states)
+    bad_states = [s for s in state_list if s not in model.CONFIDENCE]
+    if bad_states:
+        raise SimilarError(
+            "USAGE",
+            f"unknown claim state(s): {', '.join(bad_states)}",
+            f"pass --state from: {', '.join(model.CONFIDENCE)}",
+            exit_code=2,
+        )
+    field_list = _normalize_list(fields)
+
     root_path = Path(root)
-    entry = _resolve_readable_entry(root_path, target)
+    entry = _resolve_readable_entry(root_path, target) if target is not None else None
     con, provisional, entries, from_disk = _open_claims_fts_with_entries(root_path, db_path=db_path)
     try:
-        return _query_similar(con, entry, provisional, limit)
+        return _query_similar(
+            con,
+            entry,
+            provisional,
+            limit,
+            text=text,
+            claim=claim,
+            states=state_list,
+            fields=field_list,
+        )
     except sqlite3.DatabaseError:
         if not from_disk:
             raise
@@ -274,22 +442,38 @@ def find_similar(root, target: str, limit: int = 5, db_path=None) -> dict:
 
     mem_con = _open_memory_claims_fts(entries)
     try:
-        return _query_similar(mem_con, entry, provisional, limit)
+        return _query_similar(
+            mem_con,
+            entry,
+            provisional,
+            limit,
+            text=text,
+            claim=claim,
+            states=state_list,
+            fields=field_list,
+        )
     finally:
         mem_con.close()
 
 
 def render_similar(rep: dict) -> str:
     """Format `find_similar` output for humans."""
-    lines = [f"{rep['entry']} ({rep['date']}) — {len(rep['claims'])} claim(s), top {rep['limit']} per claim"]
+    is_text = rep.get("entry") is None
+    if is_text:
+        lines = [f"Ad-hoc claim query — top {rep['limit']}"]
+    else:
+        lines = [f"{rep['entry']} ({rep['date']}) — {len(rep['claims'])} claim(s), top {rep['limit']} per claim"]
     if not rep["claims"]:
         lines.append("  no claims in this entry")
     for c in rep["claims"]:
         cid = c["id"] or f"#{c['ord']}"
         lines.append("")
-        lines.append(f"Claim {cid} [{c['state']}]: {model.strip_binding_comments(c['text'])}")
+        if is_text:
+            lines.append(f"Query: {model.strip_binding_comments(c['text'])}")
+        else:
+            lines.append(f"Claim {cid} [{c['state']}]: {model.strip_binding_comments(c['text'])}")
         if not c["hits"]:
-            lines.append("  no similar claims in other entries")
+            lines.append("  no matching claims" if is_text else "  no similar claims in other entries")
             continue
         for h in c["hits"]:
             ref = h["id"] if h["id"] else f"{h['entry_id']}#{h['ord']} (id if linked: {h['link_id']})"

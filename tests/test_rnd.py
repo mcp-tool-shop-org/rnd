@@ -164,6 +164,20 @@ class FrontmatterTests(unittest.TestCase):
         with self.assertRaises(frontmatter.FrontmatterError):
             frontmatter._split_commas("'unclosed")
 
+        # Scalar and inline-list errors from multi-line frontmatter report 1-based line numbers.
+        line_cases = [
+            '---\na: ok\nb: ok\nc: "unclosed\n---\n',
+            "---\na: ok\nb: ok\nc: [one, two\n---\n",
+            '---\na: ok\nb: ok\nc: "closed" trailing\n---\n',
+            '---\na: ok\nb: ok\nc: ["x" junk]\n---\n',
+            '---\na: ok\nitems:\n  - "unclosed\n---\n',
+        ]
+        expected_lines = ("line 3:", "line 3:", "line 3:", "line 3:", "line 3:")
+        for doc, needle in zip(line_cases, expected_lines):
+            with self.assertRaises(frontmatter.FrontmatterError, msg=doc) as ctx:
+                frontmatter.read(doc)
+            self.assertIn(needle, str(ctx.exception), doc)
+
 
 class ModelTests(unittest.TestCase):
     def setUp(self):
@@ -303,6 +317,13 @@ class StoreTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 store.build(self.root, nested_db)
         self.assertEqual(list((self.root / "sub #1%").glob("*.db.tmp")), [])
+
+        dir_db = self.root / "dir_as_db"
+        dir_db.mkdir()
+        with self.assertRaises(IsADirectoryError):
+            store.build(self.root, dir_db)
+        with self.assertRaises(IsADirectoryError):
+            store.connect(self.root, dir_db)
 
     def test_read_search_misses_skips_non_dict_and_bad_bytes(self):
         mp = store.misses_path(self.root, self.db)
@@ -468,6 +489,40 @@ class ReleaseTests(unittest.TestCase):
         text = (root / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertLess(text.index("[Unreleased]"), text.index("[1.0.0.0.1]"))
         self.assertLess(text.index("[1.0.0.0.1]"), text.index("[1.0.0]"))
+
+    def test_release_errors_distinguish_missing_changelog_and_carry_hints(self):
+        from mcptoolshop_rnd import release
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+
+        with self.assertRaises(release.ReleaseError) as ctx:
+            release._updated_changelog_text(root, "## [1.0.0]\n")
+        self.assertEqual(ctx.exception.code, "BAD_CHANGELOG")
+        self.assertIn("missing CHANGELOG.md", str(ctx.exception))
+        self.assertTrue(ctx.exception.hint)
+
+        write(root, "CHANGELOG.md", "# Changelog\n")
+        with self.assertRaises(release.ReleaseError) as ctx:
+            release._updated_changelog_text(root, "## [1.0.0]\n")
+        self.assertIn("has no '## [Unreleased]'", str(ctx.exception))
+        self.assertTrue(ctx.exception.hint)
+
+        for fn in (
+            lambda: release.parse("1.0.x"),
+            lambda: release.bump("1.0.0", "pico"),
+            lambda: release.read_version(root),
+            lambda: release.add_fragment(root, "x", level="pico"),
+            lambda: release.add_fragment(root, "x", today="bad-date"),
+            lambda: release.add_fragment(root, "x", today="2026-02-30"),
+        ):
+            with self.assertRaises(release.ReleaseError) as ctx:
+                fn()
+            self.assertTrue(ctx.exception.hint, ctx.exception.code)
+
+        write(root, "mcptoolshop_rnd/__init__.py", "no version here\n")
+        with self.assertRaises(release.ReleaseError) as ctx:
+            release.read_version(root)
+        self.assertTrue(ctx.exception.hint)
 
 
 class ShimAndMainTests(unittest.TestCase):

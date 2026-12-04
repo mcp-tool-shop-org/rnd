@@ -210,14 +210,26 @@ def format_bound_value(data: dict, rel_file: str, key: str, fmt: str, md_path: s
         hint = f"add {key!r} to {rel_file} or update the binding" + (f" in {md_path}" if md_path else "")
         raise NumbersError("MISSING_KEY", f"{prefix}{rel_file} has no key {key!r}", hint) from None
     if not isinstance(val, (int, float)) or isinstance(val, bool):
-        raise NumbersError("BAD_VALUE", f"{rel_file}#{key} must be a number, got {type(val).__name__}")
+        raise NumbersError(
+            "BAD_VALUE",
+            f"{rel_file}#{key} must be a number, got {type(val).__name__}",
+            f"bind a numeric key from {rel_file} instead of {key!r}",
+        )
     try:
         expected = format(val, fmt)
     except (ValueError, TypeError) as exc:
-        raise NumbersError("BAD_FORMAT", f"invalid format {fmt!r} for {rel_file}#{key}: {exc}") from None
+        raise NumbersError(
+            "BAD_FORMAT",
+            f"invalid format {fmt!r} for {rel_file}#{key}: {exc}",
+            "use a Python format spec matching the value type, e.g. '.1%', '.2f', or ',d'",
+        ) from None
     m = LITERAL_BEFORE_RE.search(expected)
     if not m or m.group(1) != expected:
-        raise NumbersError("BAD_FORMAT", f"formatted value {expected!r} from {fmt!r} is not a plain numeric literal")
+        raise NumbersError(
+            "BAD_FORMAT",
+            f"formatted value {expected!r} from {fmt!r} is not a plain numeric literal",
+            "use a format spec that produces a plain number or percentage without extra text, e.g. '.1%', '.2f', or ',d'",
+        )
     return expected
 
 
@@ -281,7 +293,12 @@ def _resolve_sync_paths(root: Path, raw_paths: list[str] | None) -> list[Path]:
         if not cand.exists():
             raise NumbersError("NOT_FOUND", f"no file or folder {raw!r}", "pass paths inside the library", exit_code=2)
         if not cand.is_relative_to(root_res):
-            raise NumbersError("OUTSIDE_LIBRARY", f"{raw!r} is outside the library", exit_code=2)
+            raise NumbersError(
+                "OUTSIDE_LIBRARY",
+                f"{raw!r} is outside the library",
+                "pass paths inside the library (entries/, questions/, briefs/, or experiments/)",
+                exit_code=2,
+            )
         if cand.is_dir():
             for p in sorted(cand.rglob("*.md")):
                 if p.resolve() not in seen:
@@ -329,13 +346,15 @@ def sync_files(root: Path, paths: list[str] | None = None, check: bool = False) 
                 rel_file, key, fmt = parse_spec(b["raw_spec"])
                 data, err = load_results_file(root, rel_file, cache)
                 if err:
-                    raise NumbersError("BAD_RESULTS", err)
-                expected = format_bound_value(data, rel_file, key, fmt)
+                    raise NumbersError(
+                        "BAD_RESULTS",
+                        err,
+                        f"create or fix {rel_file} as valid public-safe JSON",
+                    )
+                expected = format_bound_value(data, rel_file, key, fmt, md_path=rel)
             except NumbersError as exc:
-                hint = exc.hint or (
-                    f"add {key!r} to {rel_file} or update the binding in {rel}" if exc.code == "MISSING_KEY" else ""
-                )
-                raise NumbersError(exc.code, f"{rel}: {exc}", hint, exc.exit_code) from None
+                msg = str(exc) if str(exc).startswith(f"{rel}: ") else f"{rel}: {exc}"
+                raise NumbersError(exc.code, msg, exc.hint, exc.exit_code) from None
             if b["literal"] != expected:
                 changed.append({
                     "path": rel,
@@ -356,7 +375,11 @@ def sync_files(root: Path, paths: list[str] | None = None, check: bool = False) 
             new_text = text
             for start, end, was_lit, expected in sorted(replacements, reverse=True):
                 if new_text[start:end] != was_lit:
-                    raise NumbersError("SYNC_MISMATCH", f"{rel}: expected {was_lit!r} at bound offset before write")
+                    raise NumbersError(
+                        "SYNC_MISMATCH",
+                        f"{rel}: expected {was_lit!r} at bound offset before write",
+                        "check for overlapping or malformed <!-- rnd:... --> bindings in this file",
+                    )
                 new_text = new_text[:start] + expected + new_text[end:]
             pending_writes.append((path, new_text))
 
@@ -447,16 +470,21 @@ def check_all(root: Path, entries: list[model.Entry] | None = None) -> list[mode
             try:
                 rel_file, key, fmt = parse_spec(b["raw_spec"])
             except NumbersError as exc:
-                problems.append(model.Problem("error", rel, str(exc)))
+                msg = f"{exc} ({exc.hint})" if exc.hint else str(exc)
+                problems.append(model.Problem("error", rel, msg))
                 continue
             data, err = load_results_file(root, rel_file, cache)
             if err:
                 problems.append(model.Problem("error", rel, err))
                 continue
             try:
-                expected = format_bound_value(data, rel_file, key, fmt)
+                expected = format_bound_value(data, rel_file, key, fmt, md_path=rel)
             except NumbersError as exc:
-                problems.append(model.Problem("error", rel, str(exc)))
+                err_msg = str(exc)
+                if err_msg.startswith(f"{rel}: "):
+                    err_msg = err_msg[len(rel) + 2:]
+                msg = f"{err_msg} ({exc.hint})" if exc.hint else err_msg
+                problems.append(model.Problem("error", rel, msg))
                 continue
             if b["literal"] != expected:
                 problems.append(model.Problem(
@@ -480,5 +508,5 @@ def check_all(root: Path, entries: list[model.Entry] | None = None) -> list[mode
                     problems.append(model.Problem(
                         "warning", e.path,
                         f"[verified] claim via experiment {matched[0]!r} has unbound number(s) "
-                        f"({', '.join(nums[:3])}): {preview!r}"))
+                        f"({', '.join(nums[:3])}): {preview!r} — bind via <!-- rnd:experiments/<id>/results.json#<key>:<fmt> -->"))
     return problems

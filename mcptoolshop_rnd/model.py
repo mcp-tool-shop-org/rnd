@@ -743,25 +743,48 @@ def _apply_claim_line_edits(path, edits_by_ord, root=None):
     return True
 
 
+def _raise_for_unreadable(rel, probs):
+    if rel.startswith("instruments/"):
+        raise ReconcileError(
+            "INSTRUMENTS_PROTECTED",
+            f"{rel} is an instrument file and cannot be modified by this command",
+            "instrument files are edited only by the R&D seat in a reviewed diff",
+            exit_code=2,
+        )
+    msg = probs[0].message if probs else "unreadable entry"
+    detail = msg if msg.startswith(f"{rel}: ") else f"{rel}: {msg}"
+    raise ReconcileError("UNREADABLE", detail, "fix the entry's encoding or frontmatter", exit_code=1)
+
+
 def resolve_entry(root, target):
-    """Locate an entry by id or file path. Raises ReconcileError on missing or instrument entry."""
+    """Locate an entry by id or file path. Raises ReconcileError on missing, unreadable, or instrument entry."""
     root = Path(root)
+    root_res = root.resolve()
     target_path = Path(target)
     if not target_path.is_absolute():
         candidate = (Path.cwd() / target_path).resolve()
         if not candidate.is_file():
-            candidate = (root / target_path).resolve()
+            candidate = (root_res / target_path).resolve()
     else:
         candidate = target_path.resolve()
 
+    target_posix = Path(target).as_posix()
     loaded = []
-    for path in entry_paths(root):
-        entry, probs = load(path, root)
-        if entry is not None:
-            loaded.append((entry, path.resolve()))
+    unreadable_by_stem = None
+    for path in entry_paths(root_res):
+        res = path.resolve()
+        rel = res.relative_to(root_res).as_posix()
+        entry, probs = load(res, root_res)
+        if entry is None:
+            if res == candidate or rel == target_posix:
+                _raise_for_unreadable(rel, probs)
+            if res.stem == target and unreadable_by_stem is None:
+                unreadable_by_stem = (rel, probs)
+            continue
+        loaded.append((entry, res))
 
     for entry, resolved in loaded:
-        if entry.id == target or entry.path == Path(target).as_posix() or resolved == candidate:
+        if entry.id == target or entry.path == target_posix or resolved == candidate:
             if entry.path.startswith("instruments/"):
                 raise ReconcileError(
                     "INSTRUMENTS_PROTECTED",
@@ -770,6 +793,22 @@ def resolve_entry(root, target):
                     exit_code=2,
                 )
             return entry, resolved, [e for e, _ in loaded]
+
+    if unreadable_by_stem is not None:
+        _raise_for_unreadable(*unreadable_by_stem)
+
+    if candidate.is_file():
+        rel = (
+            candidate.relative_to(root_res).as_posix()
+            if candidate.is_relative_to(root_res)
+            else candidate.name
+        )
+        if candidate.is_relative_to((root_res / "instruments").resolve()):
+            _raise_for_unreadable(rel, [])
+        load_root = root_res if candidate.is_relative_to(root_res) else candidate.parent
+        entry, probs = load(candidate, load_root)
+        if entry is None:
+            _raise_for_unreadable(rel, probs)
 
     raise ReconcileError("NOT_FOUND", f"no entry {target!r}", "pass an entry id or path under entries/", exit_code=2)
 
@@ -865,7 +904,7 @@ def reconcile_entry(root, target):
                     raise ReconcileError(
                         "CLAIM_NOT_FOUND",
                         f"claim id {tid!r} does not exist in the library",
-                        "check `rnd claims` or run `rnd claims assign <older-entry>` first",
+                        "check `rnd claims` or run `rnd claims assign <target-entry>` first",
                         exit_code=1,
                     )
                 dst_entry, dst_ord, dst_claim = found

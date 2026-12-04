@@ -26,9 +26,9 @@ RNDDATA_PRIVATE_SCHEMA = "rnd-data-private/v1"
 
 
 class RecordError(Exception):
-    def __init__(self, code, message, hint=""):
+    def __init__(self, code, message, hint="", exit_code=1):
         super().__init__(message)
-        self.code, self.hint = code, hint
+        self.code, self.hint, self.exit_code = code, hint, exit_code
 
 
 def _pins(value) -> dict:
@@ -37,7 +37,12 @@ def _pins(value) -> dict:
     if value is None:
         return {}
     if not isinstance(value, dict):
-        raise RecordError("OUTCOME_SHAPE", "outcome.json's pins must be an object")
+        raise RecordError(
+            "OUTCOME_SHAPE",
+            "outcome.json's pins must be an object",
+            'set pins to a JSON object like {"seed": "0"} or omit it',
+            exit_code=2,
+        )
     return dict(value)
 
 
@@ -51,10 +56,20 @@ def from_outcome(outcome: dict, **given) -> dict:
     `given` supplies what the outcome lacks (venue, cost_unit, date, id, projected_cost, raw_manifest_id, pins). A
     field present in both must agree: nothing is silently overridden."""
     if not isinstance(outcome, dict):
-        raise RecordError("OUTCOME_SHAPE", "outcome.json must be a JSON object")
+        raise RecordError(
+            "OUTCOME_SHAPE",
+            "outcome.json must be a JSON object",
+            "point --from at a valid outcome.json JSON object",
+            exit_code=2,
+        )
     if "run" in outcome:
         if not isinstance(outcome["run"], dict):
-            raise RecordError("OUTCOME_SHAPE", "outcome.json's run must be an object")
+            raise RecordError(
+                "OUTCOME_SHAPE",
+                "outcome.json's run must be an object",
+                "fix the 'run' field in outcome.json to be a JSON object",
+                exit_code=2,
+            )
         run = {k: v for k, v in outcome["run"].items() if k != "pins"}
         pins = _pins(outcome["run"].get("pins"))
     else:
@@ -74,12 +89,17 @@ def from_outcome(outcome: dict, **given) -> dict:
         if key == "pins":
             for k, v in value.items():
                 if k in pins and pins[k] != v:
-                    raise RecordError("OUTCOME_CONFLICT", f"pin {k!r} is {pins[k]!r} in outcome.json, {v!r} given")
+                    raise RecordError(
+                        "OUTCOME_CONFLICT",
+                        f"pin {k!r} is {pins[k]!r} in outcome.json, {v!r} given",
+                        "drop the --pin override, or fix outcome.json with its owner",
+                        exit_code=2,
+                    )
                 pins[k] = v
             continue
         if run.get(key) is not None and run[key] != value:
             raise RecordError("OUTCOME_CONFLICT", f"{key} is {run[key]!r} in outcome.json but {value!r} was given",
-                              "drop the option, or fix outcome.json with its owner")
+                              "drop the option, or fix outcome.json with its owner", exit_code=2)
         run[key] = value
     if isinstance(run.get("outcome"), str) and run["outcome"] in layout.ALIASES:
         run["outcome"] = layout.ALIASES[run["outcome"]]
@@ -90,7 +110,8 @@ def from_outcome(outcome: dict, **given) -> dict:
                if run.get(k) is None]
     if missing:
         raise RecordError("OUTCOME_MISSING", f"the run lacks {', '.join(missing)}",
-                          "pass it as an option (--venue, --cost-unit, --date, ...) or have outcome.json carry it")
+                          "pass it as an option (--venue, --cost-unit, --date, ...) or have outcome.json carry it",
+                          exit_code=2)
     return run
 
 
@@ -100,11 +121,24 @@ def record(root: Path, experiment: str, run: dict, replace: bool = False) -> str
     path = root / "experiments" / experiment / "experiment.json"
     if not path.is_file():
         raise RecordError("NO_RECORD", f"experiments/{experiment}/experiment.json doesn't exist",
-                          "`rnd new-experiment` makes one, or write the record for an older experiment first")
+                          "`rnd new-experiment` makes one, or write the record for an older experiment first",
+                          exit_code=2)
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise RecordError("RECORD_INVALID", f"{path.name} is not valid JSON ({exc})")
+        raw = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise RecordError(
+            "RECORD_INVALID",
+            f"{path.name} could not be read ({exc})",
+            "check file permissions and UTF-8 encoding; nothing was written",
+        ) from exc
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise RecordError(
+            "RECORD_INVALID",
+            f"{path.name} is not valid JSON ({exc})",
+            "fix the JSON syntax in experiment.json; nothing was written",
+        ) from exc
     if not isinstance(data, dict):
         raise RecordError("RECORD_INVALID", f"{path.name} must be a JSON object", "nothing was written")
     if "runs" not in data:

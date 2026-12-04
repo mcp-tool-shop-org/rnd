@@ -189,14 +189,18 @@ def new_question(
     if not title_clean:
         raise QuestionError("BAD_TITLE", "question title must not be empty", 'rnd new-question "What needs checking?"')
     if status not in STATUSES:
-        raise QuestionError("BAD_STATUS", f"'status' must be one of {', '.join(STATUSES)}; got {status!r}")
+        raise QuestionError(
+            "BAD_STATUS",
+            f"'status' must be one of {', '.join(STATUSES)}; got {status!r}",
+            f"pass --status with one of: {', '.join(STATUSES)}",
+        )
     day = today if today is not None else date.today().isoformat()
     if not model.DATE_RE.match(day):
-        raise QuestionError("BAD_DATE", f"'date' must be YYYY-MM-DD, got {day!r}")
+        raise QuestionError("BAD_DATE", f"'date' must be YYYY-MM-DD, got {day!r}", "pass --date as YYYY-MM-DD, e.g. 2026-11-19")
     try:
         date.fromisoformat(day)
     except ValueError:
-        raise QuestionError("BAD_DATE", f"'date' {day!r} is not a valid calendar date") from None
+        raise QuestionError("BAD_DATE", f"'date' {day!r} is not a valid calendar date", "pass a valid YYYY-MM-DD calendar date") from None
     slug = qid or f"{day}-{_slugify(title_clean) or 'question'}"
     if not model.ID_RE.match(slug):
         raise QuestionError("BAD_ID", f"id {slug!r} is not valid", "use lower-case letters, digits and '-'")

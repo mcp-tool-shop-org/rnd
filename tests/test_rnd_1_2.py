@@ -403,6 +403,64 @@ class BoundNumberTests(CliBase):
         self.assertEqual(code, 0)
         self.assertIn("0 errors, 0 warnings", out)
 
+    def test_numbers_error_hints_and_unbound_syntax_warning(self):
+        self._setup_demo_experiment({"flag": True, "label": "abc"})
+        # 1. format_bound_value, _resolve_sync_paths, and sync_files all carry actionable hints.
+        for bad_call in (
+            lambda: numbers.format_bound_value({"flag": True}, "experiments/demo/results.json", "flag", "d"),
+            lambda: numbers.format_bound_value({"accuracy": 0.5}, "experiments/demo/results.json", "accuracy", "d"),
+            lambda: numbers.format_bound_value({"accuracy": 0.5}, "experiments/demo/results.json", "accuracy", "'.1f'"),
+            lambda: numbers._resolve_sync_paths(self.root, [str(self.root.parent)]),
+        ):
+            with self.assertRaises(numbers.NumbersError) as ctx:
+                bad_call()
+            self.assertTrue(ctx.exception.hint, ctx.exception.code)
+
+        # sync_files BAD_RESULTS and MISSING_KEY (single rel prefix, hint names md_path) and SYNC_MISMATCH.
+        write(self.root, "experiments/demo/README.md", "1<!-- rnd:experiments/missing/results.json#x:d -->\n")
+        with self.assertRaises(numbers.NumbersError) as ctx:
+            numbers.sync_files(self.root, paths=["experiments/demo/README.md"])
+        self.assertEqual(ctx.exception.code, "BAD_RESULTS")
+        self.assertTrue(ctx.exception.hint)
+
+        write(self.root, "experiments/demo/README.md", "1<!-- rnd:experiments/demo/results.json#nope:d -->\n")
+        with self.assertRaises(numbers.NumbersError) as ctx:
+            numbers.sync_files(self.root, paths=["experiments/demo/README.md"])
+        self.assertEqual(ctx.exception.code, "MISSING_KEY")
+        self.assertIn("experiments/demo/README.md", ctx.exception.hint)
+        self.assertFalse(str(ctx.exception).startswith("experiments/demo/README.md: experiments/demo/README.md:"))
+
+        write(self.root, "experiments/demo/README.md", "1<!-- rnd:experiments/demo/results.json#count:,d -->\n")
+        with mock.patch.object(numbers, "find_bindings", return_value=[{
+            "raw_spec": "experiments/demo/results.json#count:,d",
+            "literal": "999",
+            "lit_start": 0,
+            "lit_end": 1,
+            "comment_start": 1,
+        }]):
+            with self.assertRaises(numbers.NumbersError) as ctx:
+                numbers.sync_files(self.root, paths=["experiments/demo/README.md"])
+            self.assertEqual(ctx.exception.code, "SYNC_MISMATCH")
+            self.assertTrue(ctx.exception.hint)
+
+        # 2. check_all appends exc.hint and includes binding syntax in unbound-number warnings.
+        write(self.root, "experiments/demo/README.md",
+              "1<!-- rnd:experiments/demo/results.json#nope:d --> "
+              "2<!-- rnd:bad/path#x:d -->\n")
+        write(
+            self.root,
+            "entries/2026/2026-01-12-unbound.md",
+            ENTRY.replace("2026-01-02-sample", "2026-01-12-unbound").replace(
+                "- [verified] Graphs replay with one call. (via: NVIDIA docs, 2026-01-02)",
+                "- [verified] Kev-4B scored 84.2% on split. (via: experiments/demo/results.json, 2026-11-19)",
+            ),
+        )
+        code, _, err = self.run_cli("check")
+        self.assertEqual(code, 1)
+        self.assertIn("add 'nope' to experiments/demo/results.json", err)
+        self.assertIn("use 'experiments/<id>/results.json#<key>:<format>'", err)
+        self.assertIn("<!-- rnd:experiments/<id>/results.json#<key>:<fmt> -->", err)
+
 
 class ClaimsAndReconcileTests(CliBase):
     def test_claims_assign_is_deterministic_idempotent_and_protects_instruments(self):
@@ -512,6 +570,8 @@ class ClaimsAndReconcileTests(CliBase):
         code, _, err = self.run_cli("reconcile", "2026-01-16-badlink")
         self.assertEqual(code, 1)
         self.assertIn("CLAIM_NOT_FOUND", err)
+        self.assertIn("<target-entry>", err)
+        self.assertNotIn("<older-entry>", err)
 
         # Self-relation refuses cleanly with SELF_RELATION.
         write(

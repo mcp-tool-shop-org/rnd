@@ -117,6 +117,7 @@ class SimilarCommandTests(CliBase):
         code_j, out_j, err_j = self.run_cli("similar", "2026-01-20-draft", "--limit", "3", "--json")
         self.assertEqual(code_j, 0, err_j)
         rep = json.loads(out_j)
+        self.assertEqual(rep["reconcile_command"], "rnd reconcile 2026-01-20-draft")
         for c in rep["claims"]:
             self.assertTrue(all(h["entry_id"] != "2026-01-20-draft" for h in c["hits"]))
             self.assertTrue(all(h["entry_id"] != "tool-x" for h in c["hits"]))

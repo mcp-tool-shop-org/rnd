@@ -253,7 +253,7 @@ def _query_similar(con: sqlite3.Connection, entry: model.Entry, provisional: dic
             "contradicts": f"(contradicts: {sample_id})",
             "supports": f"(supports: {sample_id})",
         },
-        "reconcile_command": f"python -m rnd reconcile {entry.id}",
+        "reconcile_command": f"rnd reconcile {entry.id}",
     }
 
 

@@ -206,6 +206,73 @@ class ReadCommandTests(CliBase):
             self.assertEqual(code, 2)
             self.assertIn("USAGE", err)
 
+    def test_sql_headers_empty_notice_search_flags_catalog_missing_and_db_dir(self):
+        code, out, err = self.run_cli("sql", "SELECT id, kind FROM entries ORDER BY id LIMIT 1", "--header")
+        self.assertEqual(code, 0, err)
+        lines = out.splitlines()
+        self.assertEqual(lines[0], "id | kind")
+        self.assertTrue(lines[1].startswith("2026-01-02-sample | finding"))
+
+        code, out, err = self.run_cli("sql", "SELECT id FROM entries WHERE 1=0")
+        self.assertEqual(code, 0)
+        self.assertEqual(out, "")
+        self.assertIn("0 rows", err)
+
+        code, out, err = self.run_cli("sql", "SELECT id FROM entries WHERE 1=0", "--header")
+        self.assertEqual(code, 0)
+        self.assertEqual(out.strip(), "id")
+        self.assertIn("0 rows", err)
+
+        code, out, err = self.run_cli("sql", "SELECT id FROM entries WHERE 1=0", "--json")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out), [])
+        self.assertEqual(err, "")
+
+        # Incompatible search flags fail cleanly without recording a false miss.
+        miss_file = self.root / "rnd.misses.jsonl"
+        code, _, err = self.run_cli("search", "cuda", "--entries-only", "--catalog-only")
+        self.assertEqual(code, 2)
+        self.assertIn("not allowed with", err)
+        for flag_args in (("--kind", "finding"), ("--field", "gpu-computing")):
+            code, _, err = self.run_cli("search", "cuda", "--catalog-only", *flag_args)
+            self.assertEqual(code, 2)
+            self.assertIn("USAGE", err)
+        self.assertFalse(miss_file.exists())
+
+        # Missing catalogue in lanes/families/list fails with NO_CATALOG and lists available ones.
+        for action in ("lanes", "families", "list"):
+            code, _, err = self.run_cli("catalog", action, "unknown-cat")
+            self.assertEqual(code, 2, action)
+            self.assertIn("NO_CATALOG", err, action)
+            self.assertIn("available catalogues: demo", err, action)
+
+        # --db pointing to an existing directory returns DB_ERROR (exit 2), not INTERNAL.
+        db_dir = self.root / "db_as_dir"
+        db_dir.mkdir()
+        for cmd_args in (("--db", str(db_dir), "build"), ("--db", str(db_dir), "list")):
+            code, _, err = self.run_cli(*cmd_args)
+            self.assertEqual(code, 2, cmd_args)
+            self.assertIn("DB_ERROR", err, cmd_args)
+            self.assertIn("hint:", err, cmd_args)
+
+        # datapack build --json emits structured JSON.
+        write(self.root, "experiments/demo/data/a.txt", "hello")
+        write(self.root, "datapacks/demo/spec.json", json.dumps({
+            "title": "Demo pack",
+            "description": "Demo",
+            "include": ["data/*.txt"],
+            "exclude": [],
+            "licences": [{"applies_to": "data/*.txt", "licence": "MIT"}],
+            "host": {"kind": "none"},
+            "version": "1",
+        }))
+        code, out, err = self.run_cli("datapack", "build", "demo", "--source", "experiments/demo", "--json")
+        self.assertEqual(code, 0, err)
+        dp_payload = json.loads(out)
+        self.assertEqual(dp_payload["name"], "demo")
+        self.assertEqual(dp_payload["files"], 1)
+        self.assertEqual(dp_payload["path"], "datapacks/demo/datapack.json")
+
     def test_show_handles_dashes_in_title_and_missing_or_unreadable_files_on_fallback_index(self):
         write(
             self.root,
@@ -328,6 +395,18 @@ class NewCommandTests(CliBase):
         code, _, err = self.run_cli("new", "x", "--id", "Bad ID")
         self.assertIn("BAD_ID", err)
 
+        # Missing or unreadable entries/_template.md returns TEMPLATE_MISSING cleanly.
+        tpl = self.root / "entries" / "_template.md"
+        tpl.write_bytes(b"\xff\xfe")
+        code, _, err = self.run_cli("new", "Bad Template Bytes")
+        self.assertEqual(code, 1)
+        self.assertIn("TEMPLATE_MISSING", err)
+        tpl.unlink()
+        code, _, err = self.run_cli("new", "Missing Template")
+        self.assertEqual(code, 1)
+        self.assertIn("TEMPLATE_MISSING", err)
+        self.assertIn("hint:", err)
+
     def test_new_validates_date_and_escapes_yaml_title(self):
         for bad_date in ("../..", "2026-1-2", "2026-02-30", ""):
             code, _, err = self.run_cli("new", "Safe title", "--date", bad_date, "--id", "safe-id")
@@ -409,6 +488,19 @@ class CatalogSyncTests(CliBase):
         self.assertEqual(by_name["tilegym-cutile-python"]["path"], "skills/tilegym-cutile-python/SKILL.md")
         self.assertEqual(len(snap["unparsed"]), 1)
         self.assertIn("built rnd.db", out)
+
+    def test_sync_json_emits_valid_json_and_routes_logs_to_stderr(self):
+        write(self.root, "catalogs/demo/source.json", json.dumps({
+            "repo": "x/y", "families": ["nemo-rl"], "groupings_file": "lanes.json", "prefer_prefix": "skills/"}))
+        with mock.patch.object(catalog, "_gh", side_effect=self.fake_gh):
+            code, out, err = self.run_cli("catalog", "sync", "demo", "--json")
+        self.assertEqual(code, 0, err)
+        payload = json.loads(out)
+        self.assertEqual(payload["catalog"], "demo")
+        self.assertEqual(payload["items"], 3)
+        self.assertEqual(payload["unparsed"], 1)
+        self.assertEqual(payload["counts"]["entries"], 4)
+        self.assertIn("wrote catalogs/demo/catalog.json", err)
 
     def test_sync_errors(self):
         code, _, err = self.run_cli("catalog", "sync", "nope")
@@ -538,6 +630,31 @@ class RawStandaloneTests(unittest.TestCase):
             self.assertEqual(code, 0, err)
             self.assertIn("ingested:", out)
 
+            # Action-specific hints and non-UTF-8 --reasons/--rules handling.
+            code, _, err = self.run_cli("raw", "private", "--public", str(public), "--private", str(private))
+            self.assertEqual(code, 2)
+            self.assertIn("rnd raw private <folder> --as <name>", err)
+
+            code, _, err = self.run_cli("raw", "ingest", str(src), "--public", str(public), "--private", str(private))
+            self.assertEqual(code, 2)
+            self.assertIn("hint:", err)
+
+            code, _, err = self.run_cli("raw", "private", str(priv_src), "--public", str(public), "--private", str(private))
+            self.assertEqual(code, 2)
+            self.assertIn("rnd raw private <folder> --as <name>", err)
+
+            bad_bytes = base / "bad.json"
+            bad_bytes.write_bytes(b"\xff\xfe")
+            for extra_flag, expected_code in (("--reasons", "RAW_IO"), ("--rules", "RULES_UNREADABLE")):
+                code, _, err = self.run_cli(
+                    "raw", "ingest", str(src), "--prefix", "standalone",
+                    extra_flag, str(bad_bytes),
+                    "--public", str(public), "--private", str(private),
+                )
+                self.assertEqual(code, 1, extra_flag)
+                self.assertIn(expected_code, err, extra_flag)
+                self.assertNotIn("INTERNAL", err, extra_flag)
+
 
 class LibraryDiscoveryTests(CliBase):
     def test_find_root_order(self):
@@ -565,9 +682,35 @@ class LibraryDiscoveryTests(CliBase):
         code, _, err = self.run_cli("--library", str(empty), "list")
         self.assertEqual(code, 2)
         self.assertIn("NO_LIBRARY", err)
-        with mock.patch.object(cli, "ROOT", None):
+        self.assertIn(str(empty.resolve()), err)
+        self.assertIn("--library", err)
+        with mock.patch.object(cli, "ROOT", empty.resolve()), \
+                mock.patch.dict("os.environ", {"RND_ROOT": str(empty)}, clear=False):
+            code, _, err = self.run_cli("stats")
+        self.assertEqual(code, 2)
+        self.assertIn("NO_LIBRARY", err)
+        self.assertIn(str(empty.resolve()), err)
+        self.assertIn("$RND_ROOT", err)
+        with mock.patch.object(cli, "ROOT", None), mock.patch.dict("os.environ", {}, clear=False):
+            os.environ.pop("RND_ROOT", None)
             code, _, err = self.run_cli("stats")
         self.assertIn("NO_LIBRARY", err)
+
+    def test_parser_help_epilog_and_argument_descriptions(self):
+        import argparse
+        parser = cli.build_parser()
+        top_help = parser.format_help()
+        for needle in ("exit codes:", "environment variables:", "RND_ROOT", "RND_DB", "RND_NO_USAGE",
+                       "RND_DATA", "RND_DATA_PRIVATE", "RND_READOUTS", "RND_WATCH_STATE"):
+            self.assertIn(needle, top_help)
+        sub_action = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+        for name, sp in sub_action.choices.items():
+            for action in sp._actions:
+                if action.dest == "help":
+                    continue
+                self.assertTrue(bool(action.help), f"{name} arg {action.dest!r} missing help")
+        self.assertNotIn("older", sub_action.choices["reconcile"].format_help().lower())
+        self.assertNotIn("E:/AI/readouts", sub_action.choices["readouts"].format_help())
 
 
 class ReleaseUnitTests(unittest.TestCase):

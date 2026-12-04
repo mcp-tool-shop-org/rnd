@@ -119,8 +119,39 @@ class PartAFollowupTests(CliBase):
         q_bytes, q_probs_bytes = questions.load(bad_q_p, self.root)
         self.assertIsNone(q_bytes)
         self.assertIn("unreadable:", q_probs_bytes[0].message)
+
+        # resolve_entry / claims assign / reconcile report UNREADABLE (exit 1) instead of NOT_FOUND.
+        bad_fm_p = write(self.root, "entries/2026/2026-01-24-malformed.md", "---\nunclosed: true\n")
+        for target in (str(bad_fm_p), "2026-01-24-malformed", str(bad_entry_p), "bad-bytes"):
+            for cmd_args in (("claims", "assign", target), ("reconcile", target)):
+                code, _, err = self.run_cli(*cmd_args)
+                self.assertEqual(code, 1, (cmd_args, err))
+                self.assertIn("UNREADABLE", err, (cmd_args, err))
+                self.assertIn("fix the entry's encoding or frontmatter", err, (cmd_args, err))
+        ext_bad = write(self.root, "draft-bad.md", "---\nunclosed: draft\n")
+        code, _, err = self.run_cli("reconcile", str(ext_bad))
+        self.assertEqual(code, 1)
+        self.assertIn("UNREADABLE", err)
+        bad_inst = write(self.root, "instruments/bad-inst.md", "---\nunclosed: inst\n")
+        code, _, err = self.run_cli("claims", "assign", str(bad_inst))
+        self.assertEqual(code, 2)
+        self.assertIn("INSTRUMENTS_PROTECTED", err)
+        bad_fm_p.unlink()
+        ext_bad.unlink()
+        bad_inst.unlink()
         bad_entry_p.unlink()
         bad_q_p.unlink()
+
+        # questions.new_question includes hints on BAD_STATUS and BAD_DATE.
+        for bad_kwargs, expected_code in (
+            ({"status": "maybe"}, "BAD_STATUS"),
+            ({"today": "not-a-date"}, "BAD_DATE"),
+            ({"today": "2026-02-30"}, "BAD_DATE"),
+        ):
+            with self.assertRaises(questions.QuestionError) as ctx:
+                questions.new_question(self.root, "Hint check?", **bad_kwargs)
+            self.assertEqual(ctx.exception.code, expected_code)
+            self.assertTrue(ctx.exception.hint, expected_code)
 
     def test_unclosed_code_fence_reported_by_name_as_error(self):
         p_backtick = write(

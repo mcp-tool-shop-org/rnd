@@ -106,7 +106,7 @@ def _parse_map(lines, i, indent):
                     and _continues(rest):
                 rest += " " + lines[i].strip()
                 i += 1
-            out[key] = _scalar(rest)
+            out[key] = _scalar(rest, line_no=header_line)
 
 
 def _find_closing_quote(text, start=0):
@@ -172,7 +172,7 @@ def _parse_list(lines, i, indent):
             item, i = _parse_map(lines, i, indent + 2)
             out.append(item)
             continue
-        out.append(_scalar(content))
+        out.append(_scalar(content, line_no=i + 1))
         i += 1
 
 
@@ -237,12 +237,16 @@ def _unquote(value):
     return value
 
 
-def _check_trailing_comment(trailing):
+def _line_prefix(line_no):
+    return f"line {line_no}: " if line_no is not None else ""
+
+
+def _check_trailing_comment(trailing, line_no=None):
     if trailing.strip() and not (trailing[:1].isspace() and trailing.lstrip().startswith("#")):
-        raise FrontmatterError(f"unexpected trailing tokens: {trailing.strip()!r}")
+        raise FrontmatterError(f"{_line_prefix(line_no)}unexpected trailing tokens: {trailing.strip()!r}")
 
 
-def _scalar(value):
+def _scalar(value, line_no=None):
     value = value.strip()
     if not value:
         return ""
@@ -250,23 +254,23 @@ def _scalar(value):
     if first in ("'", '"'):
         end = _find_closing_quote(value, 0)
         if end == -1:
-            raise FrontmatterError(f"unclosed quoted scalar: {value!r}")
-        _check_trailing_comment(value[end + 1:])
+            raise FrontmatterError(f"{_line_prefix(line_no)}unclosed quoted scalar: {value!r}")
+        _check_trailing_comment(value[end + 1:], line_no=line_no)
         return _unquote(value[:end + 1])
     if first == "[":
         end = _find_closing_bracket(value, 0)
         if end == -1:
-            raise FrontmatterError(f"unclosed inline list: {value!r}")
-        _check_trailing_comment(value[end + 1:])
+            raise FrontmatterError(f"{_line_prefix(line_no)}unclosed inline list: {value!r}")
+        _check_trailing_comment(value[end + 1:], line_no=line_no)
         inner = value[1:end].strip()
         if not inner:
             return []
         items = []
-        for raw_part in _split_commas(inner):
+        for raw_part in _split_commas(inner, line_no=line_no):
             part = raw_part.strip()
             if part[:1] in ("'", '"'):
                 q_end = _find_closing_quote(part, 0)
-                _check_trailing_comment(part[q_end + 1:])
+                _check_trailing_comment(part[q_end + 1:], line_no=line_no)
                 items.append(_unquote(part[:q_end + 1]))
             else:
                 items.append(part)
@@ -276,7 +280,7 @@ def _scalar(value):
     return value
 
 
-def _split_commas(text):
+def _split_commas(text, line_no=None):
     parts = []
     start = 0
     idx = 0
@@ -285,7 +289,7 @@ def _split_commas(text):
         if ch in ("'", '"'):
             end_q = _find_closing_quote(text, idx)
             if end_q == -1:
-                raise FrontmatterError(f"unclosed quote in inline list: {text!r}")
+                raise FrontmatterError(f"{_line_prefix(line_no)}unclosed quote in inline list: {text!r}")
             idx = end_q + 1
             continue
         if ch == ",":

@@ -2,6 +2,7 @@
 
 from collections import Counter
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -116,6 +117,8 @@ def build(root, db_path=None):
     """Rebuild the index. Returns (counts, problems). Errors leave the old DB in place."""
     db_path = Path(db_path or default_db(root))
     _guard_not_instruments(root, db_path)
+    if db_path.exists() and db_path.is_dir():
+        raise IsADirectoryError(errno.EISDIR, "index path is a directory", str(db_path))
     entries, problems = model.load_all(root)
     known_claim_ids = {c["id"] for e in entries for c in e.claims if c["id"]}
     claim_owner = {c["id"]: e.id for e in entries for c in e.claims if c["id"]}
@@ -214,6 +217,8 @@ def connect(root, db_path=None, rebuild=True):
     """Open the index, rebuilding first when any source file changed or the DB is invalid."""
     db_path = Path(db_path or default_db(root))
     _guard_not_instruments(root, db_path)
+    if db_path.exists() and db_path.is_dir():
+        raise IsADirectoryError(errno.EISDIR, "index path is a directory", str(db_path))
     problems = []
     if rebuild:
         valid_existing, existing_fp = _probe_db(db_path)

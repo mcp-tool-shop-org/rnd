@@ -37,13 +37,21 @@ class ReleaseError(Exception):
 def parse(version):
     parts = version.split(".")
     if not 1 <= len(parts) <= 5 or not all(p.isascii() and p.isdigit() for p in parts):
-        raise ReleaseError("BAD_VERSION", f"version {version!r} is not 1 to 5 dot-separated numbers")
+        raise ReleaseError(
+            "BAD_VERSION",
+            f"version {version!r} is not 1 to 5 dot-separated numbers",
+            "set __version__ in mcptoolshop_rnd/__init__.py to e.g. '1.0.0'",
+        )
     return [int(p) for p in parts] + [0] * (5 - len(parts))
 
 
 def bump(version, level="nano"):
     if level not in LEVELS:
-        raise ReleaseError("BAD_LEVEL", f"level {level!r} is not one of {', '.join(LEVELS)}")
+        raise ReleaseError(
+            "BAD_LEVEL",
+            f"level {level!r} is not one of {', '.join(LEVELS)}",
+            f"pass one of: {', '.join(LEVELS)}",
+        )
     v = parse(version)
     i = LEVELS.index(level)
     v[i] += 1
@@ -52,10 +60,22 @@ def bump(version, level="nano"):
 
 
 def read_version(root):
-    text = (Path(root) / "mcptoolshop_rnd" / "__init__.py").read_text(encoding="utf-8")
+    p = Path(root) / "mcptoolshop_rnd" / "__init__.py"
+    try:
+        text = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ReleaseError(
+            "BAD_VERSION",
+            f"cannot read mcptoolshop_rnd/__init__.py: {exc}",
+            "ensure mcptoolshop_rnd/__init__.py exists and is UTF-8 encoded",
+        ) from exc
     m = VERSION_RE.search(text)
     if not m:
-        raise ReleaseError("BAD_VERSION", "mcptoolshop_rnd/__init__.py has no __version__ line")
+        raise ReleaseError(
+            "BAD_VERSION",
+            "mcptoolshop_rnd/__init__.py has no __version__ line",
+            'add `__version__ = "1.0.0"` to mcptoolshop_rnd/__init__.py',
+        )
     return m.group(1)
 
 
@@ -162,7 +182,11 @@ def _git(root, *args, timeout=GIT_TIMEOUT_SECONDS):
     except OSError as exc:
         raise ReleaseError("GIT_FAILED", f"git could not run: {exc}", "install git, or bump by hand") from exc
     if out.returncode != 0:
-        raise ReleaseError("GIT_FAILED", out.stderr.strip() or f"git {' '.join(args)} failed")
+        raise ReleaseError(
+            "GIT_FAILED",
+            out.stderr.strip() or f"git {' '.join(args)} failed",
+            "check git status and repository tags, or bump by hand",
+        )
     return out.stdout
 
 
@@ -235,11 +259,19 @@ def changelog_section(root, version, changed, notes=(), today=None):
 def _updated_changelog_text(root, section):
     p = Path(root) / "CHANGELOG.md"
     if not p.is_file():
-        raise ReleaseError("BAD_CHANGELOG", "CHANGELOG.md has no '## [Unreleased]' heading")
+        raise ReleaseError(
+            "BAD_CHANGELOG",
+            "missing CHANGELOG.md",
+            "create CHANGELOG.md with a '## [Unreleased]' heading",
+        )
     text = p.read_text(encoding="utf-8")
     marker = "## [Unreleased]"
     if marker not in text:
-        raise ReleaseError("BAD_CHANGELOG", "CHANGELOG.md has no '## [Unreleased]' heading")
+        raise ReleaseError(
+            "BAD_CHANGELOG",
+            "CHANGELOG.md has no '## [Unreleased]' heading",
+            "add a '## [Unreleased]' heading to CHANGELOG.md",
+        )
     head, tail = text.split(marker, 1)
     rest = tail.lstrip("\n")
     return head + marker + "\n\n" + section + ("\n" + rest if rest else "")
@@ -340,17 +372,21 @@ def apply_bump(root, new, section):
 def add_fragment(root, text, level="nano", today=None):
     """Write one changelog fragment under changes/ using a 32-bit random hex token to prevent branch collisions."""
     if level not in LEVELS:
-        raise ReleaseError("BAD_LEVEL", f"level {level!r} is not one of {', '.join(LEVELS)}")
+        raise ReleaseError(
+            "BAD_LEVEL",
+            f"level {level!r} is not one of {', '.join(LEVELS)}",
+            f"pass --level with one of: {', '.join(LEVELS)}",
+        )
     body = " ".join((text or "").strip().splitlines()).strip()
     if not body:
         raise ReleaseError("BAD_CHANGE", "change text must not be empty", 'pass a short summary: rnd change "what changed"')
     day = today if today is not None else date.today().isoformat()
     if not DATE_RE.match(day):
-        raise ReleaseError("BAD_DATE", f"date {day!r} must be YYYY-MM-DD")
+        raise ReleaseError("BAD_DATE", f"date {day!r} must be YYYY-MM-DD", "pass a valid date like 2026-02-03")
     try:
         date.fromisoformat(day)
     except ValueError:
-        raise ReleaseError("BAD_DATE", f"date {day!r} is not a valid calendar date") from None
+        raise ReleaseError("BAD_DATE", f"date {day!r} is not a valid calendar date", "pass a valid YYYY-MM-DD calendar date") from None
     slug = re.sub(r"-+", "-", SLUG_RE.sub("-", body.lower())).strip("-")[:32] or "change"
     changes_dir = Path(root) / CHANGES_DIR
     changes_dir.mkdir(parents=True, exist_ok=True)

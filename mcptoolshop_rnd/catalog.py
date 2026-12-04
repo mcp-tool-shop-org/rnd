@@ -81,36 +81,47 @@ def family_of(name, prefixes):
     return best or name.split("-", 1)[0]
 
 
+def _read_error_detail(path: Path, exc: CatalogError) -> str:
+    if exc.__cause__ is not None:
+        return str(exc.__cause__)
+    prefix = f"{path}: "
+    msg = str(exc)
+    return msg[len(prefix):] if msg.startswith(prefix) else msg
+
+
 def load(cat_dir):
     """Return (catalog_meta, items, problems) with review fit merged in."""
     problems = []
+    source_path = cat_dir / "source.json"
     try:
-        source = _read_json(cat_dir / "source.json", {})
+        source = _read_json(source_path, {})
         if not isinstance(source, dict):
             problems.append(f"catalogs/{cat_dir.name}/source.json: must be a JSON object")
             source = {}
     except CatalogError as exc:
-        problems.append(f"catalogs/{cat_dir.name}/source.json: {exc}")
+        problems.append(f"catalogs/{cat_dir.name}/source.json: {_read_error_detail(source_path, exc)}")
         source = {}
+    snap_path = cat_dir / "catalog.json"
     try:
-        snap = _read_json(cat_dir / "catalog.json")
+        snap = _read_json(snap_path)
     except CatalogError as exc:
-        problems.append(f"catalogs/{cat_dir.name}/catalog.json: {exc}")
+        problems.append(f"catalogs/{cat_dir.name}/catalog.json: {_read_error_detail(snap_path, exc)}")
         return None, [], problems
     if snap is None:
         return None, [], problems + [f"catalogs/{cat_dir.name}: no catalog.json yet — run `rnd catalog sync {cat_dir.name}`"]
     if not isinstance(snap, dict):
         problems.append(f"catalogs/{cat_dir.name}/catalog.json: must be a JSON object")
         return None, [], problems
+    review_path = cat_dir / "review.json"
     try:
-        review = _read_json(cat_dir / "review.json", {})
+        review = _read_json(review_path, {})
         if review is None:
             review = {}
         elif not isinstance(review, dict):
             problems.append(f"catalogs/{cat_dir.name}/review.json: must be a JSON object")
             review = {}
     except CatalogError as exc:
-        problems.append(f"catalogs/{cat_dir.name}/review.json: {exc}")
+        problems.append(f"catalogs/{cat_dir.name}/review.json: {_read_error_detail(review_path, exc)}")
         review = {}
 
     fam_review = review.get("families", {})
@@ -182,7 +193,9 @@ def _gh(args):
         raise CatalogError("GH_FAILED", f"gh {' '.join(args[:2])} timed out after {TIMEOUT}s",
                            "check network access and retry")
     if res.returncode != 0:
-        raise CatalogError("GH_FAILED", f"gh {' '.join(args[:2])} failed: {res.stderr.strip()[:300]}",
+        said = (res.stderr or res.stdout or "").strip()
+        detail = said.splitlines()[-1][:300] if said else "no output"
+        raise CatalogError("GH_FAILED", f"gh {' '.join(args[:2])} failed: {detail}",
                            "check `gh auth status` and network access")
     return res.stdout
 

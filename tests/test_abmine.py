@@ -389,6 +389,40 @@ class Cli(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("ABMINE_ARM", err)
 
+    def test_abmine_error_contract_and_load_record_file_io(self):
+        # F-de7b07b3: AbmineError supports 1-arg and 3-arg (code, message, hint) construction
+        e1 = abmine.AbmineError("legacy message")
+        self.assertEqual((e1.code, e1.message, e1.hint, str(e1)), ("ABMINE_ERROR", "legacy message", "", "legacy message"))
+
+        e3 = abmine.AbmineError("ABMINE_CUSTOM", "bad input", "fix it")
+        self.assertEqual((e3.code, e3.message, e3.hint, str(e3)), ("ABMINE_CUSTOM", "bad input", "fix it", "bad input"))
+
+        # Structured code and hint populated at raise sites
+        with self.assertRaises(abmine.AbmineError) as ctx:
+            abmine.load_records(["{bad"])
+        self.assertEqual(ctx.exception.code, "ABMINE_RECORD")
+        self.assertTrue(ctx.exception.hint)
+
+        with self.assertRaises(abmine.AbmineError) as ctx:
+            abmine.render_qwen3("Hi", False, "wrong")
+        self.assertEqual(ctx.exception.code, "ABMINE_TEMPLATE_MISMATCH")
+        self.assertTrue(ctx.exception.hint)
+
+        # load_record_file wraps missing file (OSError) and bad UTF-8 (UnicodeDecodeError)
+        with tempfile.TemporaryDirectory() as d:
+            missing = Path(d) / "missing.jsonl"
+            with self.assertRaises(abmine.AbmineError) as ctx:
+                abmine.load_record_file(missing)
+            self.assertEqual(ctx.exception.code, "ABMINE_RECORD")
+            self.assertTrue(ctx.exception.hint)
+
+            bad_utf8 = Path(d) / "bad.jsonl"
+            bad_utf8.write_bytes(b"\xff\xfe\xfd")
+            with self.assertRaises(abmine.AbmineError) as ctx:
+                abmine.load_record_file(bad_utf8)
+            self.assertEqual(ctx.exception.code, "ABMINE_RECORD")
+            self.assertTrue(ctx.exception.hint)
+
 
 if __name__ == "__main__":
     unittest.main()

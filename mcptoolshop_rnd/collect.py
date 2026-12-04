@@ -105,12 +105,20 @@ def experiments(root: Path) -> list[Path]:
 def load_spec(exp_dir: Path) -> dict:
     path = exp_dir / SPEC
     try:
-        spec = json.loads(path.read_text(encoding="utf-8"))
+        raw_text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         raise CollectError("COLLECT_NO_SPEC", f"{path.as_posix()} does not exist",
                            "add experiments/<name>/collect.json (see `rnd collect --help`)") from None
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise CollectError("COLLECT_BAD_SPEC", f"{SPEC} is not JSON: {exc}") from None
+    except (OSError, UnicodeDecodeError) as exc:
+        raise CollectError("COLLECT_SPEC_UNREADABLE",
+                           f"experiments/{exp_dir.name}/{SPEC} could not be read: {exc}",
+                           f"check file permissions and UTF-8 encoding of {path.as_posix()}") from exc
+    try:
+        spec = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise CollectError("COLLECT_BAD_SPEC",
+                           f"experiments/{exp_dir.name}/{SPEC} is not valid JSON: {exc}",
+                           f"fix the JSON syntax in {path.as_posix()}") from exc
     problems = spec_problems(spec)
     if problems:
         raise CollectError("COLLECT_BAD_SPEC", f"{exp_dir.name}/{SPEC}: {problems[0]}",
@@ -182,21 +190,40 @@ def load_module(exp_dir: Path, spec: dict):
     if module_spec is None or module_spec.loader is None:
         raise CollectError("COLLECT_NO_MODULE", f"{path.as_posix()} cannot be loaded as a Python module")
     module = importlib.util.module_from_spec(module_spec)
-    module_spec.loader.exec_module(module)
+    try:
+        module_spec.loader.exec_module(module)
+    except CollectError:
+        raise
+    except (Exception, SystemExit) as exc:
+        raise CollectError(
+            "COLLECT_MODULE_FAILED",
+            f"experiments/{exp_dir.name}/{mod_name} failed to load ({type(exc).__name__}: {exc})",
+            f"fix the syntax or import error in {path.as_posix()}",
+        ) from exc
     return module
 
 
-def guard_public(text: str, name: str, module=None) -> None:
+def guard_public(text: str, name: str, module=None, *, exp_name: str | None = None) -> None:
     found = [label for pattern, label in PRIVATE if pattern.search(text)]
     if found:
         raise CollectError("COLLECT_NOT_PUBLIC", f"{name} still carries {', '.join(found)}",
                            "trim that field in the experiment's module; the library is public")
     extra = getattr(module, "assert_public", None)
     if callable(extra):
+        mod_file = getattr(module, "__file__", None) or "extract module"
+        where = f"experiments/{exp_name}: {name}" if exp_name else name
         try:
             extra(text, name)
         except SystemExit as exc:
             raise CollectError("COLLECT_NOT_PUBLIC", str(exc)) from None
+        except CollectError:
+            raise
+        except Exception as exc:
+            raise CollectError(
+                "COLLECT_NOT_PUBLIC",
+                f"{where}: assert_public in {mod_file} failed ({type(exc).__name__}: {exc})",
+                f"fix assert_public in {mod_file} or trim the output before publishing",
+            ) from exc
 
 
 def render(record: dict) -> str:
@@ -213,14 +240,26 @@ def collect_one(exp_dir: Path, spec: dict, source: dict, clone: Path, module) ->
                            f"{source['path']} at {source['commit'][:7]} hashes to {digest[:12]}…, "
                            f"not the pinned {source['sha256'][:12]}…",
                            "a pinned source never changes; pin the new commit and its SHA-256 on purpose")
+    mod_name = spec.get("module", "extract.py")
     fn = getattr(module, source["fn"], None)
     if not callable(fn):
-        raise CollectError("COLLECT_NO_FUNCTION", f"{source['fn']} is not defined in {spec.get('module', 'extract.py')}")
+        raise CollectError("COLLECT_NO_FUNCTION", f"{source['fn']} is not defined in {mod_name}")
     ctx = Context(repo=spec["repo"], clone=clone, source=source["path"], commit=source["commit"])
     try:
         record = fn(raw, ctx)
     except SystemExit as exc:
-        raise CollectError("COLLECT_TRIM_REFUSED", f"{source['fn']} refused {source['path']}: {exc}") from None
+        raise CollectError(
+            "COLLECT_TRIM_REFUSED",
+            f"experiments/{exp_dir.name}: {mod_name}:{source['fn']} refused {source['path']}: {exc}",
+        ) from None
+    except CollectError:
+        raise
+    except Exception as exc:
+        raise CollectError(
+            "COLLECT_TRIM_FAILED",
+            f"experiments/{exp_dir.name}: {mod_name}:{source['fn']} failed on {source['path']} ({type(exc).__name__}: {exc})",
+            f"check {mod_name}:{source['fn']} against {source['path']} at {source['commit'][:7]}",
+        ) from exc
     if not isinstance(record, dict):
         raise CollectError("COLLECT_TRIM_REFUSED", f"{source['fn']} did not return a JSON object")
     prov = record.get("provenance")
@@ -230,7 +269,7 @@ def collect_one(exp_dir: Path, spec: dict, source: dict, clone: Path, module) ->
                            f"{source['fn']}'s record must carry provenance with repo {spec['repo']}, "
                            f"source {source['path']} and the sha256 of the bytes it read")
     text = render(record)
-    guard_public(text, source["out"], module)
+    guard_public(text, source["out"], module, exp_name=exp_dir.name)
     return source["out"], text
 
 

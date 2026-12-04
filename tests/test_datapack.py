@@ -202,6 +202,32 @@ class DatapackUnitTests(unittest.TestCase):
         self.assertNotIn("data/escape.json", collected)
         self.assertEqual(collected, ["data/answers.json", "data/labels.json"])
 
+    def test_verify_missing_copy_unreadable_file_and_string_globs(self):
+        from unittest import mock
+
+        m = self.build()
+        # F-05bb3e79: missing copy directory returns immediate manifest problem instead of flooding missing[]
+        rep = datapack.verify(m, self.tmp / "nonexistent-copy")
+        self.assertFalse(rep["ok"])
+        self.assertEqual(rep["missing"], [])
+        self.assertTrue(any("does not exist" in p for p in rep["manifest_problems"]))
+
+        # F-05bb3e79: OSError from sha256_file records problem instead of crashing
+        with mock.patch.object(datapack, "sha256_file", side_effect=PermissionError("locked")):
+            rep_err = datapack.verify(m, self.src)
+        self.assertFalse(rep_err["ok"])
+        self.assertTrue(any("cannot read" in p for p in rep_err["manifest_problems"]))
+
+        # F-05bb3e79: bare string include/exclude arguments are rejected cleanly
+        for bad_kw in (dict(include="data/*.json"), dict(exclude="data/skip*"), dict(include=[123])):
+            with self.assertRaises(datapack.DatapackError) as ctx:
+                self.build(**bad_kw)
+            self.assertEqual(ctx.exception.code, "BAD_GLOBS")
+            self.assertTrue(ctx.exception.hint)
+        with self.assertRaises(datapack.DatapackError) as ctx:
+            datapack.collect(self.src, "*.json")
+        self.assertEqual(ctx.exception.code, "BAD_GLOBS")
+
 
 class DatapackCliTests(CliBase):
     def setUp(self):

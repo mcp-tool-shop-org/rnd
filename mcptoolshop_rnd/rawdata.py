@@ -110,21 +110,40 @@ def sha256_file(path: Path) -> str:
 
 
 def store_root(public: Path, name: str = "d") -> Path:
-    env = os.environ.get(f"RND_DATA_STORE_{name.upper()}")
-    if env:
-        return Path(env)
+    env_var = f"RND_DATA_STORE_{name.upper()}"
+    env = os.environ.get(env_var)
+    if env is not None and env != "":
+        if not env.strip():
+            raise RawError("NO_STORE_ROOT", f"{env_var} is blank",
+                           f"set ${env_var} to an existing store directory, or unset it to use store.local.json")
+        root = Path(env)
+        if not root.is_dir():
+            raise RawError("NO_STORE_ROOT", f"store {name!r} root from ${env_var} is not an existing directory: {root}",
+                           f"mount the drive or update ${env_var} to point to the store root")
+        return root
     local = public / "store.local.json"
     if local.exists():
         try:
             roots = json.loads(local.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise RawError("STORE_LOCAL", f"store.local.json is not valid JSON ({exc})")
+            raise RawError("STORE_LOCAL", f"store.local.json is not valid JSON ({exc})",
+                           f'rewrite store.local.json as a JSON object like {{"{name}": "<root>"}}')
         if not isinstance(roots, dict):
-            raise RawError("STORE_LOCAL", "store.local.json must be a JSON object")
-        if roots.get(name):
-            return Path(roots[name])
+            raise RawError("STORE_LOCAL", "store.local.json must be a JSON object",
+                           f'write {{"{name}": "<root>"}} to store.local.json')
+        if name in roots and roots[name] is not None and roots[name] != "":
+            val = roots[name]
+            if not isinstance(val, str) or not val.strip():
+                raise RawError("STORE_LOCAL", f"store.local.json[{name!r}] must be a non-empty string path",
+                               f'set "{name}" in store.local.json to an existing directory path')
+            root = Path(val)
+            if not root.is_dir():
+                raise RawError("NO_STORE_ROOT",
+                               f"store {name!r} root from store.local.json is not an existing directory: {root}",
+                               f'mount the drive, update "{name}" in store.local.json, or override with ${env_var}')
+            return root
     raise RawError("NO_STORE_ROOT", f"no root for store {name!r} on this machine",
-                   f"set $RND_DATA_STORE_{name.upper()}, or write {{\"{name}\": \"<root>\"}} to rnd-data's store.local.json")
+                   f"set ${env_var}, or write {{\"{name}\": \"<root>\"}} to rnd-data's store.local.json")
 
 
 def blob_rel(sha: str) -> str:
@@ -397,6 +416,10 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
     or a reason from REASONS. Idempotent: a run whose manifest exists and matches is left alone; one that differs is
     refused, since its source changed after it was ingested, unless `update` replaces it."""
     _validate_name(prefix, "prefix")
+    source = Path(source)
+    if not source.is_dir():
+        raise RawError("NO_SOURCE", f"{source} is not an existing directory",
+                       "pass an existing source directory containing run outputs to ingest")
     for d, what in ((public, "store.json"), (private, "README.md")):
         if not (d / what).is_file():
             raise RawError("NOT_A_STORE", f"{d} is not an rnd-data checkout (no {what})")
@@ -589,6 +612,10 @@ def ingest_private(source: Path, private: Path, name: str, classify, *, pinned_t
     line, and its entry keeps the original's hash as source_sha256. Data files, and any file whose hash is pinned,
     are stored byte-exact."""
     _validate_name(name, "name")
+    source = Path(source)
+    if not source.is_dir():
+        raise RawError("NO_SOURCE", f"{source} is not an existing directory",
+                       "pass an existing source directory of private files to ingest")
     if not (private / "README.md").is_file():
         raise RawError("NOT_A_STORE", f"{private} is not an rnd-data-private checkout (no README.md)")
     pm = _load_private(private)
@@ -754,7 +781,7 @@ def _public_copy_problems(m: dict) -> list[str]:
         elif isinstance(c.get("sha256"), str) and c["sha256"] not in public_hashes:
             out.append(Problem("COPY_HASH_NOT_PUBLIC", f"{rid}/copies[{i}]",
                                f"{rid}: copies[{i}] carries a hash that isn't a public file's"))
-        if c.get("location") in private_locs:
+        if isinstance(c.get("location"), str) and c["location"] in private_locs:
             out.append(Problem("COPY_AT_PRIVATE_PATH", f"{rid}/copies[{i}]",
                                f"{rid}: copies[{i}] points at a private entry's path"))
     return out
@@ -775,6 +802,12 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
     report = {} if report is None else report
     checked, blobs_checked, n_manifests = set(), 0, 0
     skipped = {} if skipped is None else skipped
+    if not (public / "store.json").is_file():
+        report.update(_report(n_manifests, checked, blobs_checked))
+        return [Problem("NOT_A_STORE", "public", f"{public} is not an rnd-data checkout (no store.json)")]
+    if private is not None and not public_only and not (private / "README.md").is_file():
+        report.update(_report(n_manifests, checked, blobs_checked))
+        return [Problem("NOT_A_STORE", "private", f"{private} is not an rnd-data-private checkout (no README.md)")]
     targets = []
     manifests = sorted((public / "runs").glob("*/manifest.json")) if (public / "runs").is_dir() else []
     if run:
@@ -870,14 +903,21 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                     checked.add(loc)
                 if not p_res.is_file():
                     problems.append(Problem("MISSING", loc, f"{where}: missing"))
-                elif sha256_file(p_res) != c_sha:
-                    problems.append(Problem("HASH_DIFFERS", loc, f"{where}: hash differs"))
+                else:
+                    try:
+                        actual_sha = sha256_file(p_res)
+                    except OSError as exc:
+                        problems.append(Problem("UNREADABLE_FILE", loc, f"{where}: cannot read ({exc})"))
+                    else:
+                        if actual_sha != c_sha:
+                            problems.append(Problem("HASH_DIFFERS", loc, f"{where}: hash differs"))
                 continue
             try:
                 roots.setdefault(store_name, store_root(public, store_name))
             except RawError as exc:
                 report.update(_report(n_manifests, checked, blobs_checked))
-                return problems + [Problem(exc.code, store_name, str(exc))]
+                msg = f"{exc} (hint: {exc.hint})" if exc.hint else str(exc)
+                return problems + [Problem(exc.code, store_name, msg)]
             target_base = roots[store_name]
             p = target_base / loc
             try:
@@ -900,8 +940,14 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                 continue
             if st_size != sizes.get(c_sha, st_size):
                 problems.append(Problem("SIZE_DIFFERS", loc, f"{where}: size differs"))
-            elif deep and sha256_file(p_res) != c_sha:
-                problems.append(Problem("HASH_DIFFERS", loc, f"{where}: hash differs"))
+            elif deep:
+                try:
+                    actual_sha = sha256_file(p_res)
+                except OSError as exc:
+                    problems.append(Problem("UNREADABLE_FILE", loc, f"{where}: cannot read ({exc})"))
+                else:
+                    if actual_sha != c_sha:
+                        problems.append(Problem("HASH_DIFFERS", loc, f"{where}: hash differs"))
     report.update(_report(n_manifests, checked, blobs_checked))
     return problems
 

@@ -21,12 +21,13 @@ with the reason, and its state is left as it was, so nothing is skipped silently
 from __future__ import annotations
 
 import datetime as dt
+import http.client
 import json
 import re
+import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
-import subprocess
 import xml.etree.ElementTree as ET
 import xml.parsers.expat as expat
 from pathlib import Path
@@ -38,6 +39,7 @@ from .probe import (
     MAX_PAGE_BYTES,
     TIMEOUT,
     UA,
+    FetchResponseError,
     ProbeError,
     fetch_safe_bytes,
     gh_json,
@@ -64,8 +66,12 @@ def http_text(url: str, *, allow_http: bool = False, max_bytes: int | None = Non
     limit = min(MAX_HTTP_BYTES, max_bytes) if max_bytes is not None else MAX_HTTP_BYTES
     try:
         raw = fetch_safe_bytes(url, headers={"User-Agent": UA}, max_bytes=limit, allow_http=allow_http)
+    except FetchResponseError as exc:
+        raise WatchError("WATCH_BAD_PAYLOAD", str(exc),
+                         exc.hint or "the remote response was malformed or exceeded the download size limit") from exc
     except ValueError as exc:
-        raise WatchError("WATCH_INVALID_URL", str(exc)) from exc
+        raise WatchError("WATCH_INVALID_URL", str(exc),
+                         "use a public https:// URL (or allow_http for feed/page)") from exc
     return raw.decode("utf-8", errors="replace")
 
 
@@ -148,14 +154,23 @@ def load_state(path: Path) -> dict:
 
 def save_state(path: Path, state: dict) -> None:
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
         tmp.write_text(json.dumps(state, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
         tmp.replace(path)
+    except OSError as exc:
+        raise WatchError(
+            "WATCH_STATE_UNWRITABLE",
+            f"cannot write watch state {path}: {exc}",
+            "check directory permissions or pass --state / --no-save",
+        ) from exc
     finally:
         if tmp.exists():
-            tmp.unlink(missing_ok=True)
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 # ------------------------------------------------------------------ parsers (newest first, as each source lists)
@@ -301,6 +316,12 @@ def from_page(text: str, pattern: str, url: str) -> list[dict]:
         if found and found not in seen:
             seen.add(found)
             out.append({"key": found, "title": found, "date": None, "url": url})
+    if not out:
+        raise WatchError(
+            "WATCH_BAD_PAYLOAD",
+            f"page pattern matched 0 items at {url}",
+            "the page layout may have changed or returned an error page; verify the source pattern",
+        )
     return out
 
 
@@ -317,7 +338,8 @@ def fetch_items(source: dict, *, github=None, fetch=None) -> list[dict]:
     try:
         validate_url(url, allow_http=allow_http, resolve_dns=False)
     except ValueError as exc:
-        raise WatchError("WATCH_INVALID_URL", str(exc)) from exc
+        raise WatchError("WATCH_INVALID_URL", str(exc),
+                         "use a public https:// URL (or allow_http for feed/page)") from exc
     if fetch is None:
         max_bytes = {"huggingface": MAX_JSON_BYTES, "feed": MAX_FEED_BYTES, "page": MAX_PAGE_BYTES}.get(kind, MAX_HTTP_BYTES)
         text = http_text(url, allow_http=allow_http, max_bytes=max_bytes)
@@ -341,7 +363,17 @@ def check(sources: list[dict], state: dict, *, github=None, fetch=None, only=Non
                "latest": None, "latest_prerelease": None, "new": [], "baseline": False, "unknown": None}
         try:
             raw_items = fetch_items(s, github=github, fetch=fetch)
-        except (WatchError, ProbeError, urllib.error.URLError, TimeoutError, OSError, subprocess.TimeoutExpired,
+            if s["kind"] == "page" and not raw_items:
+                raise WatchError(
+                    "WATCH_BAD_PAYLOAD",
+                    f"page pattern matched 0 items at {s['url']}",
+                    "the page layout may have changed or returned an error page; verify the source pattern",
+                )
+        except (WatchError, ProbeError) as exc:
+            row["unknown"] = f"{type(exc).__name__}: {exc} ({exc.hint})" if exc.hint else f"{type(exc).__name__}: {exc}"
+            rows.append(row)
+            continue
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, subprocess.TimeoutExpired,
                 json.JSONDecodeError, UnicodeDecodeError, ET.ParseError, re.error) as exc:
             row["unknown"] = f"{type(exc).__name__}: {exc}"
             rows.append(row)

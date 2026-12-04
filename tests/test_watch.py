@@ -4,6 +4,7 @@ The parsers run on responses recorded from the live sources on 2026-10-13 (tests
 fields read), and the page test uses the pattern from the shipped watchlist, so a change to either is caught here.
 """
 
+import http.client
 import io
 import json
 import tempfile
@@ -280,6 +281,35 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(items[0]["title"], "RDF1")
         self.assertEqual(items[0]["date"], "2026-10-13")
 
+    def test_http_exception_hints_and_zero_match_page_rot(self):
+        # F-b871d4f7: IncompleteRead and BadStatusLine degrade gracefully to unknown while preserving state
+        _, state = watch.check(SOURCES, {}, github=self.github, fetch=self.fetch, now="t1")
+        for exc in (http.client.IncompleteRead(b"x", 5), http.client.BadStatusLine("HTTP/1.1 ???")):
+            self.feed = exc
+            rep, state2 = watch.check(SOURCES, state, github=self.github, fetch=self.fetch, now="t2")
+            self.assertIn(type(exc).__name__, rep["sources"][1]["unknown"])
+            self.assertEqual(rep["unknown"], ["blog"])
+            self.assertEqual(state2["blog"], state["blog"])
+
+        # F-89d050f9: WatchError and ProbeError hints survive into unknown diagnostics
+        self.feed = watch.WatchError("WATCH_BAD_PAYLOAD", "bad feed", "check the feed URL")
+        rep, _ = watch.check(SOURCES, state, github=self.github, fetch=self.fetch, now="t2")
+        self.assertIn("check the feed URL", rep["sources"][1]["unknown"])
+
+        # F-f255aad7: from_page zero matches flags WATCH_BAD_PAYLOAD instead of silent healthy empty
+        with self.assertRaises(watch.WatchError) as ctx:
+            watch.from_page("<html><body>502 Bad Gateway</body></html>", r"v(\d+\.\d+)", "https://example.test/notes")
+        self.assertEqual(ctx.exception.code, "WATCH_BAD_PAYLOAD")
+
+        page_src = [{"id": "notes", "kind": "page", "url": "https://example.test/notes",
+                     "pattern": r"v(\d+\.\d+)", "why": "w"}]
+        prior = {"notes": {"seen": ["1.0"], "checked": "t1"}}
+        rep, state3 = watch.check(page_src, prior, fetch=lambda _u: "<html><body>maintenance</body></html>", now="t2")
+        self.assertEqual(rep["unknown"], ["notes"])
+        self.assertIn("WATCH_BAD_PAYLOAD" if "WATCH_BAD_PAYLOAD" in rep["sources"][0]["unknown"] else "WatchError",
+                      rep["sources"][0]["unknown"])
+        self.assertEqual(state3["notes"], prior["notes"])
+
 
 class HttpGuardTests(unittest.TestCase):
     def test_http_text_blocks_ssrf_redirects_and_oversize(self):
@@ -329,6 +359,22 @@ class HttpGuardTests(unittest.TestCase):
             watch.fetch_items({"kind": "feed", "url": "https://example.test/feed.xml"})
             self.assertEqual(ht.call_args.kwargs.get("max_bytes"), watch.MAX_FEED_BYTES)
 
+        # F-66c8cd87: response size/header/redirect limits emit WATCH_BAD_PAYLOAD, not WATCH_INVALID_URL
+        with mock.patch("mcptoolshop_rnd.probe.socket.getaddrinfo",
+                        return_value=[(None, None, None, None, ("93.184.216.34", 443))]):
+            with mock.patch("mcptoolshop_rnd.probe.urllib.request.build_opener", return_value=FakeOpener()):
+                with mock.patch.object(watch, "MAX_HTTP_BYTES", 5):
+                    with self.assertRaises(watch.WatchError) as ctx:
+                        watch.http_text("https://example.com/feed")
+                    self.assertEqual(ctx.exception.code, "WATCH_BAD_PAYLOAD")
+                    self.assertTrue(ctx.exception.hint)
+            with mock.patch("mcptoolshop_rnd.probe.urllib.request.build_opener") as bo:
+                from mcptoolshop_rnd.probe import FetchResponseError
+                bo.return_value.open.side_effect = FetchResponseError("too many redirects (limit 5)", "redir hint")
+                with self.assertRaises(watch.WatchError) as ctx:
+                    watch.http_text("https://example.com/feed")
+                self.assertEqual(ctx.exception.code, "WATCH_BAD_PAYLOAD")
+
 
 class StateTests(unittest.TestCase):
     def test_missing_state_is_empty_and_save_round_trips(self):
@@ -354,8 +400,10 @@ class StateTests(unittest.TestCase):
             self.assertNotIn(b"\r\n", path.read_bytes())
             tmp_file = path.with_suffix(".json.tmp")
             with mock.patch.object(Path, "replace", side_effect=OSError("disk full")):
-                with self.assertRaises(OSError):
+                with self.assertRaises(watch.WatchError) as ctx:
                     watch.save_state(path, {"a": {"seen": ["2"], "checked": "t2"}})
+                self.assertEqual(ctx.exception.code, "WATCH_STATE_UNWRITABLE")
+                self.assertTrue(ctx.exception.hint)
             self.assertFalse(tmp_file.exists())
 
 

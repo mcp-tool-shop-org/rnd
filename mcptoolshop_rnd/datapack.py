@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import re
+from collections.abc import Iterable
 from datetime import date
 from pathlib import Path, PureWindowsPath
 
@@ -57,9 +58,31 @@ def manifest_hash(manifest: dict) -> str:
     return hashlib.sha256(canonical(body)).hexdigest()
 
 
+def _normalize_globs(globs, label: str, *, allow_none: bool = False) -> list[str]:
+    if globs is None and allow_none:
+        return []
+    if isinstance(globs, (str, bytes, dict)) or not isinstance(globs, Iterable):
+        raise DatapackError(
+            "BAD_GLOBS",
+            f"{label} must be a list of glob strings, not {type(globs).__name__}",
+            f'pass a list of strings like ["data/*.json"] for {label}',
+        )
+    out = []
+    for i, g in enumerate(globs):
+        if not isinstance(g, str) or not g:
+            raise DatapackError(
+                "BAD_GLOBS",
+                f"{label}[{i}] must be a non-empty glob string",
+                f'pass glob strings like "data/*.json" in {label}',
+            )
+        out.append(g)
+    return out
+
+
 def collect(source: Path, include: list[str], exclude: list[str] | None = None) -> list[Path]:
     """Files under `source` matching any include glob (relative, POSIX) and no exclude glob."""
-    exclude = exclude or []
+    include = _normalize_globs(include, "include", allow_none=False)
+    exclude = _normalize_globs(exclude, "exclude", allow_none=True)
     source_res = source.resolve()
     out = []
     for p in sorted(source.rglob("*")):
@@ -89,8 +112,12 @@ def build(source: Path, *, name: str, title: str, description: str, include: lis
     files = collect(source, include, exclude)
     if not files:
         raise DatapackError("NO_FILES", f"no files under {source} match {include}", "check the --include globs")
-    entries = [{"path": p.relative_to(source).as_posix(), "bytes": p.stat().st_size, "sha256": sha256_file(p)}
-               for p in files]
+    try:
+        entries = [{"path": p.relative_to(source).as_posix(), "bytes": p.stat().st_size, "sha256": sha256_file(p)}
+                   for p in files]
+    except OSError as exc:
+        raise DatapackError("UNREADABLE", f"cannot read file in {source}: {exc}",
+                            "check file permissions in the source directory") from exc
     manifest = {
         "schema": SCHEMA,
         "name": name,
@@ -205,6 +232,10 @@ def verify(manifest: dict, copy: Path) -> dict:
     problems = validate(manifest)
     if problems:
         return {"ok": False, "manifest_problems": problems, "files_ok": 0, "missing": [], "changed": []}
+    copy = Path(copy)
+    if not copy.is_dir():
+        return {"ok": False, "manifest_problems": [f"copy directory does not exist: {copy}"],
+                "files_ok": 0, "missing": [], "changed": []}
     copy_root = copy.resolve()
     missing, changed, ok_files = [], [], 0
     for f in manifest["files"]:
@@ -219,7 +250,14 @@ def verify(manifest: dict, copy: Path) -> dict:
             continue
         if not p_res.is_file():
             missing.append(f["path"])
-        elif p_res.stat().st_size != f["bytes"] or sha256_file(p_res) != f["sha256"]:
+            continue
+        try:
+            size_ok = p_res.stat().st_size == f["bytes"]
+            matches = size_ok and sha256_file(p_res) == f["sha256"]
+        except OSError as exc:
+            problems.append(f"cannot read {f['path']}: {exc}")
+            continue
+        if not matches:
             changed.append(f["path"])
         else:
             ok_files += 1

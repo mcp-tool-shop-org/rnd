@@ -57,14 +57,24 @@ def prefix_query(text, any_word=False):
 
 def search(root, text, limit=5, kb=None, any_word=False):
     """Return (results, problems). Results are grouped per KB in best-match order."""
+    if not isinstance(text, str):
+        raise ReadoutsError("READOUTS_BAD_QUERY", "search query must be a string", "pass text words to search")
+    kbs = knowledge_bases(root)
+    if kb is not None:
+        avail = sorted({str(entry.get("name") or entry.get("kb")) for entry in kbs})
+        if kb not in avail:
+            hint = f"available knowledge bases: {', '.join(avail)}" if avail else "no knowledge bases listed in index.json"
+            raise ReadoutsError("READOUTS_UNKNOWN_KB", f"unknown knowledge base {kb!r}", hint)
     query = prefix_query(text, any_word)
     if not query:
+        if text.strip():
+            return [], [f"query {text!r} contains no searchable tokens (letters, digits, '.', '+', or '#')"]
         return [], []
     root_res = Path(root).resolve()
     results, problems = [], []
-    for entry in knowledge_bases(root):
+    for entry in kbs:
         name = entry.get("name") or entry.get("kb")
-        if kb and name != kb:
+        if kb is not None and name != kb:
             continue
         fts, db_rel = entry.get("fts"), entry.get("db")
         if not isinstance(fts, str) or not fts or not re.fullmatch(r"\w+", fts) or not isinstance(db_rel, str) or not db_rel:

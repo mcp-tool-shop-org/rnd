@@ -5,6 +5,7 @@ the fields read), so the tests see the platform's real shapes, not shapes the co
 """
 
 import base64
+import http.client
 import io
 import json
 import shutil
@@ -328,6 +329,106 @@ class ProbeFlowTests(unittest.TestCase):
         self.assertIn("repository", probe.probe("https://github.com/a/b", github=lambda *_: [])["unknown"])
         self.assertIn("model", probe.probe("https://huggingface.co/a/b", fetch=lambda *_: [])["unknown"])
         self.assertIn("package", probe.probe("https://www.npmjs.com/package/x", fetch=lambda *_: (_ for _ in ()).throw(TimeoutError("t")))["unknown"])
+
+    def test_http_exception_hints_payload_codes_and_gh_diagnostics(self):
+        # F-b871d4f7: http.client.HTTPException (IncompleteRead / BadStatusLine) degrades to unknown
+        for exc in (http.client.IncompleteRead(b"part", 10), http.client.BadStatusLine("BAD")):
+            out = probe.probe("https://pypi.org/project/x", fetch=lambda _u, e=exc: (_ for _ in ()).throw(e))
+            self.assertIn(type(exc).__name__, out["unknown"]["project"])
+
+        # F-89d050f9: ProbeError.hint survives into report["unknown"]
+        out_hint = probe.probe(
+            "https://github.com/a/b",
+            github=lambda *_: (_ for _ in ()).throw(probe.ProbeError("PROBE_GH_FAILED", "no gh", "gh auth login")),
+        )
+        self.assertIn("gh auth login", out_hint["unknown"]["repository"])
+
+        # F-66c8cd87: payload/redirect/header limits emit PROBE_BAD_PAYLOAD, not PROBE_UNSUPPORTED_URL
+        class HeaderResp:
+            def __init__(self, body: bytes, headers=None, url="https://pypi.org/pypi/x/json", peer=("93.184.216.34", 443)):
+                self._buf = io.BytesIO(body)
+                self.headers = headers
+                self._url = url
+                sock = mock.Mock()
+                sock.getpeername.return_value = peer
+                raw = mock.Mock()
+                raw._sock = sock
+                fp = mock.Mock()
+                fp.raw = raw
+                self.fp = fp
+
+            def geturl(self):
+                return self._url
+
+            def read(self, n=-1):
+                return self._buf.read(n)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        class OpenerOf:
+            def __init__(self, resp):
+                self.resp = resp
+
+            def open(self, req, timeout=None):
+                return self.resp
+
+        with mock.patch.object(probe.socket, "getaddrinfo", return_value=[(None, None, None, None, ("93.184.216.34", 443))]):
+            for bad_resp in (
+                HeaderResp(b"{}", headers={"Content-Length": "abc"}),
+                HeaderResp(b"{}", headers={"Content-Length": str(probe.MAX_JSON_BYTES + 1)}),
+                HeaderResp(b"x" * 32),
+            ):
+                with mock.patch.object(probe, "MAX_JSON_BYTES", 8), \
+                        mock.patch.object(probe.urllib.request, "build_opener", return_value=OpenerOf(bad_resp)):
+                    with self.assertRaises(probe.ProbeError) as ctx:
+                        probe.http_json("https://pypi.org/pypi/x/json")
+                    self.assertEqual(ctx.exception.code, "PROBE_BAD_PAYLOAD")
+                    self.assertTrue(ctx.exception.hint)
+
+            # Redirect limit exceeded emits PROBE_BAD_PAYLOAD
+            with mock.patch.object(probe.urllib.request, "build_opener") as bo:
+                def raise_redir(req, timeout=None):
+                    raise probe.FetchResponseError("too many redirects (limit 5)", "redirect hint")
+                bo.return_value.open.side_effect = raise_redir
+                with self.assertRaises(probe.ProbeError) as ctx:
+                    probe.http_json("https://pypi.org/pypi/x/json")
+                self.assertEqual(ctx.exception.code, "PROBE_BAD_PAYLOAD")
+
+            # DNS rebinding peer IP remains PROBE_UNSUPPORTED_URL
+            rebound = HeaderResp(b"{}", peer=("127.0.0.1", 443))
+            with mock.patch.object(probe.urllib.request, "build_opener", return_value=OpenerOf(rebound)):
+                with self.assertRaises(probe.ProbeError) as ctx:
+                    probe.http_json("https://pypi.org/pypi/x/json")
+                self.assertEqual(ctx.exception.code, "PROBE_UNSUPPORTED_URL")
+
+        # F-c6a8b449: gh_json tailors hints, adds timeout hint, and wraps JSONDecodeError
+        for stderr, want_sub in (
+            ("gh: Not Found (HTTP 404)", "exists"),
+            ("gh: API rate limit exceeded (HTTP 403)", "rate limit"),
+            ("gh: To get started with GitHub CLI, please run: gh auth login", "gh auth login"),
+            ("error connecting to api.github.com: network timeout", "network"),
+        ):
+            failed = subprocess.CompletedProcess([], 1, stdout="", stderr=stderr)
+            with mock.patch.object(probe.subprocess, "run", return_value=failed):
+                with self.assertRaises(probe.ProbeError) as ctx:
+                    probe.gh_json("repos/a/b")
+                self.assertIn(want_sub, ctx.exception.hint.lower())
+
+        with mock.patch.object(probe.subprocess, "run", side_effect=subprocess.TimeoutExpired(["gh"], 20)):
+            with self.assertRaises(probe.ProbeError) as ctx:
+                probe.gh_json("repos/a/b")
+            self.assertTrue(ctx.exception.hint)
+
+        bad_json = subprocess.CompletedProcess([], 0, stdout="{broken", stderr="")
+        with mock.patch.object(probe.subprocess, "run", return_value=bad_json):
+            with self.assertRaises(probe.ProbeError) as ctx:
+                probe.gh_json("repos/a/b/releases")
+            self.assertEqual(ctx.exception.code, "PROBE_GH_FAILED")
+            self.assertIn("repos/a/b/releases", str(ctx.exception))
 
 
 class CliTests(unittest.TestCase):
@@ -657,6 +758,28 @@ class CatalogUnitTests(unittest.TestCase):
                 catalog.sync(self.tmp, "demo", log=lambda *_: None)
         self.assertFalse((self.cat_dir / "catalog.json.tmp").exists())
 
+    def test_gh_stdout_fallback_and_no_duplicate_path_in_load_problems(self):
+        # F-be2414e2: _gh falls back to stdout when stderr is empty
+        with mock.patch.object(catalog.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, stdout="API rate limit", stderr="")):
+            with self.assertRaises(catalog.CatalogError) as ctx:
+                catalog._gh(["api", "repos/x/y"])
+            self.assertIn("API rate limit", str(ctx.exception))
+
+        # F-be2414e2: catalog.load does not duplicate the full filesystem path in problems
+        (self.cat_dir / "source.json").write_text("{bad", encoding="utf-8")
+        (self.cat_dir / "catalog.json").write_text("{bad", encoding="utf-8")
+        _, _, problems = catalog.load(self.cat_dir)
+        for p in problems:
+            self.assertNotIn(str(self.cat_dir), p)
+            self.assertNotIn(self.cat_dir.as_posix(), p)
+        (self.cat_dir / "source.json").write_text('{"repo": "x/y"}', encoding="utf-8")
+        (self.cat_dir / "catalog.json").write_text(json.dumps({"items": [{"name": "a", "family": "f"}]}), encoding="utf-8")
+        (self.cat_dir / "review.json").write_text("{bad", encoding="utf-8")
+        _, _, rev_problems = catalog.load(self.cat_dir)
+        self.assertEqual(len(rev_problems), 1)
+        self.assertNotIn(str(self.cat_dir), rev_problems[0])
+        self.assertNotIn(self.cat_dir.as_posix(), rev_problems[0])
+
 
 class ReadoutsUnitTests(unittest.TestCase):
     def setUp(self):
@@ -763,6 +886,30 @@ class ReadoutsUnitTests(unittest.TestCase):
         ]}), encoding="utf-8")
         _, sym_probs = readouts.search(root, "widget")
         self.assertTrue(any("escapes readouts root" in p for p in sym_probs))
+
+    def test_unknown_kb_and_tokenless_queries(self):
+        # F-b70fa784: unknown --kb raises ReadoutsError listing available KBs; tokenless non-empty query explains why
+        root = self.tmp / "ro_filter"
+        self._make_db(root / "kb1.db", [("s1", "Alpha", "alpha beta")])
+        (root / "index.json").write_text(json.dumps({"knowledge_bases": [
+            {"name": "alpha-kb", "db": "kb1.db", "fts": "findings_fts"},
+            {"name": "beta-kb", "db": "kb1.db", "fts": "findings_fts"},
+        ]}), encoding="utf-8")
+
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.search(root, "alpha", kb="alpha-kbb")
+        self.assertEqual(ctx.exception.code, "READOUTS_UNKNOWN_KB")
+        self.assertIn("alpha-kb", ctx.exception.hint)
+        self.assertIn("beta-kb", ctx.exception.hint)
+
+        rows, problems = readouts.search(root, "!!! ---")
+        self.assertEqual(rows, [])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("no searchable tokens", problems[0])
+
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.search(self.tmp / "missing_ro", "!!!")
+        self.assertEqual(ctx.exception.code, "READOUTS_MISSING")
 
 
 if __name__ == "__main__":

@@ -253,6 +253,56 @@ class CollectTests(unittest.TestCase):
         self.assertFalse((self.exp / "results" / "first.json").exists())
         self.assertFalse((target_inst / "second.json").exists())
 
+    def test_load_spec_and_extract_module_error_context(self):
+        from unittest import mock
+
+        # F-a652d000: OSError/UnicodeDecodeError in load_spec get COLLECT_SPEC_UNREADABLE with exp name and hint
+        (self.exp / "collect.json").write_bytes(b"\xff\xfe")
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.load_spec(self.exp)
+        self.assertEqual(caught.exception.code, "COLLECT_SPEC_UNREADABLE")
+        self.assertIn("demo", str(caught.exception))
+        self.assertTrue(caught.exception.hint)
+
+        with mock.patch.object(Path, "read_text", side_effect=PermissionError("denied")):
+            with self.assertRaises(collect.CollectError) as caught:
+                collect.load_spec(self.exp)
+            self.assertEqual(caught.exception.code, "COLLECT_SPEC_UNREADABLE")
+            self.assertIn("demo", str(caught.exception))
+
+        # F-a652d000: SyntaxError in extract module wraps in COLLECT_MODULE_FAILED
+        self.write_spec(fn="keep")
+        (self.exp / "extract.py").write_text("def broken(:\n", encoding="utf-8")
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.run(self.lib, "demo")
+        self.assertEqual(caught.exception.code, "COLLECT_MODULE_FAILED")
+        self.assertIn("demo", str(caught.exception))
+        self.assertIn("extract.py", str(caught.exception))
+
+        # F-a652d000: unexpected KeyError inside trim function wraps in COLLECT_TRIM_FAILED with context
+        (self.exp / "extract.py").write_text(textwrap.dedent('''
+            def bad_trim(raw, ctx):
+                return {"missing": {}["nope"]}
+        '''), encoding="utf-8")
+        self.write_spec(fn="bad_trim")
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.run(self.lib, "demo")
+        self.assertEqual(caught.exception.code, "COLLECT_TRIM_FAILED")
+        self.assertIn("demo", str(caught.exception))
+        self.assertIn("bad_trim", str(caught.exception))
+        self.assertIn("receipts/demo-1.jsonl", str(caught.exception))
+
+        # F-a652d000: unexpected exception in assert_public wraps in COLLECT_NOT_PUBLIC
+        (self.exp / "extract.py").write_text(MODULE + textwrap.dedent('''
+            def assert_public(text, name):
+                raise RuntimeError("guard bug")
+        '''), encoding="utf-8")
+        self.write_spec(fn="keep")
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.run(self.lib, "demo")
+        self.assertEqual(caught.exception.code, "COLLECT_NOT_PUBLIC")
+        self.assertIn("assert_public", str(caught.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

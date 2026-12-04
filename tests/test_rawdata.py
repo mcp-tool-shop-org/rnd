@@ -928,3 +928,70 @@ class HardeningTests(unittest.TestCase):
         p = self.base / "stream.log"
         p.write_bytes(b"clean\r\n\xff/home/alice/x\r\nok\nC:/" + b"Users/bob/y\n")
         self.assertEqual(rawdata._lines_matching(p, layout.HOME_PATH_RE), [2, 4])
+
+    def test_store_root_validation_hint_preservation_and_unreadable_hash(self):
+        # F-1a0faf6c: missing/blank/non-string store roots fail clearly and verify() keeps exc.hint
+        src = self.base / "src_store"
+        write(src, "r1/outcome.json", '{"v": 1}\n')
+        (src / "r1" / "big.bin").write_bytes(b"b" * (rawdata.SMALL_LIMIT + 1))
+        rawdata.ingest_tree(src, self.public, self.private, "st", lambda r: None)
+
+        missing_root = self.base / "unmounted_drive"
+        with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(missing_root)}):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.store_root(self.public)
+            self.assertEqual(ctx.exception.code, "NO_STORE_ROOT")
+            self.assertIn("RND_DATA_STORE_D", ctx.exception.hint)
+            probs = rawdata.verify(self.public, self.private)
+            self.assertEqual(len(probs), 1)
+            self.assertEqual(getattr(probs[0], "rule", ""), "NO_STORE_ROOT")
+            self.assertIn("hint:", probs[0])
+            self.assertIn("RND_DATA_STORE_D", probs[0])
+
+        with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": "   "}):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.store_root(self.public)
+            self.assertEqual(ctx.exception.code, "NO_STORE_ROOT")
+
+        with mock.patch.dict(os.environ, {}, clear=True):
+            write(self.public, "store.local.json", json.dumps({"d": ["bad"]}))
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.store_root(self.public)
+            self.assertEqual(ctx.exception.code, "STORE_LOCAL")
+            self.assertTrue(ctx.exception.hint)
+            write(self.public, "store.local.json", json.dumps({"d": str(missing_root)}))
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.store_root(self.public)
+            self.assertEqual(ctx.exception.code, "NO_STORE_ROOT")
+            self.assertIn("store.local.json", ctx.exception.hint)
+
+        # F-41aae430: non-string unhashable location in copies must report BAD_MANIFEST, not TypeError
+        mp = self.public / "runs" / "st--r1" / "manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        m["copies"].append({"sha256": m["files"][0]["sha256"], "store": "rnd-data", "location": ["bad"]})
+        mp.write_text(json.dumps(m), encoding="utf-8")
+        probs = rawdata.verify(self.public, self.private)
+        self.assertIn("BAD_MANIFEST", {getattr(p, "rule", "") for p in probs})
+
+        # F-1b9274a5: OSError from sha256_file records UNREADABLE_FILE on both git copies and --deep blobs
+        m["copies"].pop()
+        mp.write_text(json.dumps(m), encoding="utf-8")
+        with mock.patch.object(rawdata, "sha256_file", side_effect=PermissionError("denied")):
+            probs = rawdata.verify(self.public, self.private, deep=True)
+        unreadable = [p for p in probs if getattr(p, "rule", "") == "UNREADABLE_FILE"]
+        self.assertEqual(len(unreadable), 2)
+        self.assertTrue(all("cannot read" in p for p in unreadable))
+
+        # F-79b8f962: missing source dir and non-store verify targets fail clearly
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_tree(self.base / "missing-src", self.public, self.private, "x", lambda r: None)
+        self.assertEqual(ctx.exception.code, "NO_SOURCE")
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_private(self.base / "missing-src", self.private, "x", lambda r: "blind")
+        self.assertEqual(ctx.exception.code, "NO_SOURCE")
+        empty_dir = self.base / "empty_dir"
+        empty_dir.mkdir()
+        probs_pub = rawdata.verify(empty_dir)
+        self.assertEqual([getattr(p, "rule", "") for p in probs_pub], ["NOT_A_STORE"])
+        probs_priv = rawdata.verify(self.public, empty_dir)
+        self.assertEqual([getattr(p, "rule", "") for p in probs_priv], ["NOT_A_STORE"])

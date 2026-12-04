@@ -45,7 +45,27 @@ SPIKE_FACTOR = 5.0  # a spike is at least this many times the prefix's median |Î
 
 
 class AbmineError(Exception):
-    pass
+    def __init__(
+        self,
+        code_or_message: str = "",
+        message: str | None = None,
+        hint: str = "",
+        *,
+        code: str | None = None,
+    ):
+        if message is None and code is None:
+            resolved_code = "ABMINE_ERROR"
+            resolved_message = code_or_message
+        elif message is None:
+            resolved_code = code
+            resolved_message = code_or_message
+        else:
+            resolved_code = code if code is not None else code_or_message
+            resolved_message = message
+        super().__init__(resolved_message)
+        self.code = resolved_code
+        self.message = resolved_message
+        self.hint = hint
 
 
 # ---------------------------------------------------------------- records
@@ -85,14 +105,26 @@ def load_records(lines) -> dict[str, dict[int, Gen]]:
         try:
             row = json.loads(line)
         except json.JSONDecodeError as e:
-            raise AbmineError(f"line {n} is not JSON: {e}") from e
+            raise AbmineError(
+                "ABMINE_RECORD",
+                f"line {n} is not JSON: {e}",
+                'each non-empty line in the record must be valid JSON (with kind "result" rows)',
+            ) from e
         if not isinstance(row, dict):
-            raise AbmineError(f"line {n}: row must be a JSON object")
+            raise AbmineError(
+                "ABMINE_RECORD",
+                f"line {n}: row must be a JSON object",
+                "each line in the record must be a JSON object",
+            )
         if row.get("kind") != "result":
             continue
         arm = _arm_of(row)
         if not arm or "prompt" not in row or row["prompt"] is None:
-            raise AbmineError(f"line {n}: a result row needs an arm (or block) and a prompt")
+            raise AbmineError(
+                "ABMINE_RECORD",
+                f"line {n}: a result row needs an arm (or block) and a prompt",
+                'include "arm" (or "block") and integer "prompt" on every result row',
+            )
         try:
             raw_prompt = row["prompt"]
             if isinstance(raw_prompt, bool):
@@ -119,7 +151,11 @@ def load_records(lines) -> dict[str, dict[int, Gen]]:
                 raise TypeError("tokens must be a list")
             tokens = [str(t) for t in raw_tokens]
         except (TypeError, ValueError) as e:
-            raise AbmineError(f"line {n}: malformed result fields: {e}") from e
+            raise AbmineError(
+                "ABMINE_RECORD",
+                f"line {n}: malformed result fields: {e}",
+                "ensure prompt is an int, tokens is a list, and top holds [token, logprob] pairs",
+            ) from e
         out.setdefault(arm, {})[prompt_id] = Gen(
             tokens=tokens, top=top,
             prompt_eval_count=row.get("prompt_eval_count"), eval_count=row.get("eval_count"),
@@ -128,8 +164,15 @@ def load_records(lines) -> dict[str, dict[int, Gen]]:
 
 
 def load_record_file(path: str | Path) -> dict[str, dict[int, Gen]]:
-    with open(path, encoding="utf-8") as f:
-        return load_records(f)
+    try:
+        with open(path, encoding="utf-8") as f:
+            return load_records(f)
+    except (OSError, UnicodeDecodeError) as exc:
+        raise AbmineError(
+            "ABMINE_RECORD",
+            f"cannot read record file {path}: {exc}",
+            'pass a readable UTF-8 JSON-lines record file with kind "result" rows',
+        ) from exc
 
 
 # ---------------------------------------------------------------- Î”z
@@ -398,7 +441,11 @@ def _check_segment(value: str, label: str) -> None:
         or value in (".", "..")
         or any(ch in value for ch in ("/", "\\", ":", "\x00"))
     ):
-        raise AbmineError(f"invalid model {label}: {value!r}")
+        raise AbmineError(
+            "ABMINE_BAD_MODEL",
+            f"invalid model {label}: {value!r}",
+            "pass a simple model name or tag without path separators or colons",
+        )
 
 
 def template_from_store(models_dir: str | Path, name: str, tag: str) -> str:
@@ -409,32 +456,44 @@ def template_from_store(models_dir: str | Path, name: str, tag: str) -> str:
     manifests_root = (base / "manifests").resolve()
     manifest_path = (manifests_root / "registry.ollama.ai" / "library" / name / tag).resolve()
     if not manifest_path.is_relative_to(manifests_root):
-        raise AbmineError(f"model manifest path escapes store: {name}:{tag}")
+        raise AbmineError(
+            "ABMINE_BAD_MODEL",
+            f"model manifest path escapes store: {name}:{tag}",
+            "check the Ollama models directory and model name/tag",
+        )
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise AbmineError(f"cannot read manifest for {name}:{tag}: {exc}") from exc
+        raise AbmineError(
+            "ABMINE_MANIFEST",
+            f"cannot read manifest for {name}:{tag}: {exc}",
+            "verify that the model exists in Ollama's manifests directory and is valid JSON",
+        ) from exc
     layers = manifest.get("layers") if isinstance(manifest, dict) else None
     if not isinstance(layers, list):
-        raise AbmineError(f"{name}:{tag} manifest has malformed layers")
+        raise AbmineError("ABMINE_MANIFEST", f"{name}:{tag} manifest has malformed layers", "expected a 'layers' list in the Ollama manifest")
     digests = [
         l.get("digest") for l in layers
         if isinstance(l, dict) and isinstance(l.get("mediaType"), str) and l["mediaType"].endswith(".template")
     ]
     if not digests:
-        raise AbmineError(f"{name}:{tag} has no template layer")
+        raise AbmineError("ABMINE_MANIFEST", f"{name}:{tag} has no template layer", "this model manifest does not declare a .template layer")
     digest = digests[0]
     if not isinstance(digest, str) or not _DIGEST_RE.match(digest):
-        raise AbmineError(f"{name}:{tag} has invalid template digest: {digest!r}")
+        raise AbmineError("ABMINE_MANIFEST", f"{name}:{tag} has invalid template digest: {digest!r}", "expected a sha256:<64-hex> digest")
     blobs_root = (base / "blobs").resolve()
     blob_path = (blobs_root / digest.replace(":", "-")).resolve()
     if not blob_path.is_relative_to(blobs_root):
-        raise AbmineError(f"template blob path escapes store: {digest!r}")
+        raise AbmineError("ABMINE_MANIFEST", f"template blob path escapes store: {digest!r}", "check the Ollama blobs directory")
     try:
         raw = blob_path.read_bytes()
         return raw.decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
-        raise AbmineError(f"cannot read template blob for {name}:{tag}: {exc}") from exc
+        raise AbmineError(
+            "ABMINE_MANIFEST",
+            f"cannot read template blob for {name}:{tag}: {exc}",
+            "verify the template blob exists and is valid UTF-8",
+        ) from exc
 
 
 def render_qwen3(content: str, think: bool, template: str) -> str:
@@ -443,8 +502,12 @@ def render_qwen3(content: str, think: bool, template: str) -> str:
     one, because this rendering is written from it."""
     got = hashlib.sha256(template.encode("utf-8")).hexdigest()
     if got != QWEN3_TEMPLATE_SHA256:
-        raise AbmineError(f"template sha256 {got} is not the pinned qwen3 template {QWEN3_TEMPLATE_SHA256}; "
-                          "re-derive render_qwen3 from the new template before probing")
+        raise AbmineError(
+            "ABMINE_TEMPLATE_MISMATCH",
+            f"template sha256 {got} is not the pinned qwen3 template {QWEN3_TEMPLATE_SHA256}; "
+            "re-derive render_qwen3 from the new template before probing",
+            "pass the pinned qwen3 template or update render_qwen3 after verifying the new template",
+        )
     flag = " /think" if think else " /no_think"
     tail = "" if think else "<think>\n\n</think>\n\n"
     return f"<|im_start|>user\n{content}{flag}<|im_end|>\n<|im_start|>assistant\n{tail}"
@@ -466,31 +529,32 @@ def probe(post: Callable[[dict], dict], model: str, rendered: str, gen: Gen, pos
     rows = []
     for pos in [0] + [p for p in positions if p != 0]:
         if isinstance(pos, bool) or not isinstance(pos, int):
-            raise AbmineError(f"position {pos!r} must be an integer")
+            raise AbmineError("ABMINE_BAD_POSITION", f"position {pos!r} must be an integer", "pass integer positions within 0..len(gen.tokens)")
         if pos < 0:
-            raise AbmineError(f"position {pos} cannot be negative")
+            raise AbmineError("ABMINE_BAD_POSITION", f"position {pos} cannot be negative", "pass positions >= 0")
         if pos > len(gen.tokens):
-            raise AbmineError(f"position {pos} is past the generation's {len(gen.tokens)} tokens")
+            raise AbmineError("ABMINE_BAD_POSITION", f"position {pos} is past the generation's {len(gen.tokens)} tokens",
+                              f"pass positions <= {len(gen.tokens)}")
         r = post(replay_body(model, rendered, gen.tokens[:pos], k, options))
         if not isinstance(r, dict):
-            raise AbmineError("probe reply must be a JSON object")
+            raise AbmineError("ABMINE_BAD_REPLY", "probe reply must be a JSON object", "check the /api/generate response shape")
         lps = r.get("logprobs") or []
         if lps and (not isinstance(lps, list) or not isinstance(lps[0], dict)):
-            raise AbmineError("probe reply has malformed logprobs")
+            raise AbmineError("ABMINE_BAD_REPLY", "probe reply has malformed logprobs", "call /api/generate with logprobs=True")
         raw_top = (lps[0].get("top_logprobs") or []) if lps else []
         if not isinstance(raw_top, list):
-            raise AbmineError("probe reply has malformed top_logprobs")
+            raise AbmineError("ABMINE_BAD_REPLY", "probe reply has malformed top_logprobs", "call /api/generate with top_logprobs=k")
         top = []
         for c in raw_top:
             if not isinstance(c, dict) or c.get("token") is None:
-                raise AbmineError("probe reply candidate is missing token")
+                raise AbmineError("ABMINE_BAD_REPLY", "probe reply candidate is missing token", "expected {token, logprob} objects in top_logprobs")
             lp_val = c.get("logprob")
             if isinstance(lp_val, bool):
-                raise AbmineError(f"probe reply candidate has invalid logprob: {lp_val!r}")
+                raise AbmineError("ABMINE_BAD_REPLY", f"probe reply candidate has invalid logprob: {lp_val!r}", "expected numeric logprob")
             try:
                 lp = float(lp_val)
             except (TypeError, ValueError) as exc:
-                raise AbmineError(f"probe reply candidate has invalid logprob: {lp_val!r}") from exc
+                raise AbmineError("ABMINE_BAD_REPLY", f"probe reply candidate has invalid logprob: {lp_val!r}", "expected numeric logprob") from exc
             top.append((str(c["token"]), lp))
         pec = r.get("prompt_eval_count")
         row = {"position": pos, "top": top, "prompt_eval_count": pec}
@@ -500,8 +564,12 @@ def probe(post: Callable[[dict], dict], model: str, rendered: str, gen: Gen, pos
             same_tokens = n > 0 and [t for t, _ in top[:n]] == [t for t, _ in want[:n]]
             same_lps = same_tokens and all(abs(a[1] - b[1]) <= tol for a, b in zip(top[:n], want[:n]))
             if pec != gen.prompt_eval_count or not same_lps:
-                raise AbmineError(f"the replay does not reproduce step 0 (prompt tokens {pec} vs {gen.prompt_eval_count}; "
-                                  f"top {top[:n]} vs {want[:n]}); nothing after it is trusted")
+                raise AbmineError(
+                    "ABMINE_REPLAY_MISMATCH",
+                    f"the replay does not reproduce step 0 (prompt tokens {pec} vs {gen.prompt_eval_count}; "
+                    f"top {top[:n]} vs {want[:n]}); nothing after it is trusted",
+                    "verify model, template, options, and prompt match the recorded generation",
+                )
             row["reproduces_step0"] = True
         elif gen.prompt_eval_count is not None:
             row["retokenized"] = pec != gen.prompt_eval_count + pos

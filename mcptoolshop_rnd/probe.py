@@ -15,6 +15,7 @@ A source that can't be reached is reported as unknown with the reason, never gue
 """
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import json
 import re
@@ -44,6 +45,14 @@ class ProbeError(Exception):
     def __init__(self, code, message, hint=""):
         super().__init__(message)
         self.code, self.hint = code, hint
+
+
+class FetchResponseError(ValueError):
+    """HTTP response limit, header, or redirect-count failure (distinct from URL validation)."""
+
+    def __init__(self, message: str, hint: str = ""):
+        super().__init__(message)
+        self.hint = hint
 
 
 def _is_global_ip(ip) -> bool:
@@ -120,7 +129,10 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         self._hops += 1
         if self._hops > self.max_redirects:
-            raise ValueError(f"too many redirects (limit {self.max_redirects})")
+            raise FetchResponseError(
+                f"too many redirects (limit {self.max_redirects})",
+                "the server redirected too many times; verify the target URL",
+            )
         target = urllib.parse.urljoin(req.full_url, newurl)
         validate_url(target, allow_http=self.allow_http, resolve_dns=True)
         return super().redirect_request(req, fp, code, msg, headers, target)
@@ -166,11 +178,20 @@ def _check_content_length(resp, url: str, max_bytes: int) -> None:
         try:
             cl_val = int(str(raw_cl).strip())
         except ValueError as exc:
-            raise ValueError(f"invalid Content-Length header from {url}: {raw_cl!r}") from exc
+            raise FetchResponseError(
+                f"invalid Content-Length header from {url}: {raw_cl!r}",
+                "the remote server returned a malformed Content-Length header",
+            ) from exc
         if cl_val < 0:
-            raise ValueError(f"invalid Content-Length header from {url}: {cl_val}")
+            raise FetchResponseError(
+                f"invalid Content-Length header from {url}: {cl_val}",
+                "the remote server returned a malformed Content-Length header",
+            )
         if cl_val > max_bytes:
-            raise ValueError(f"response from {url} exceeded {max_bytes} bytes")
+            raise FetchResponseError(
+                f"response from {url} exceeded {max_bytes} bytes",
+                f"the response exceeded the {max_bytes}-byte download limit",
+            )
 
 
 def fetch_safe_bytes(
@@ -201,7 +222,10 @@ def fetch_safe_bytes(
                 break
             total += len(chunk)
             if total > max_bytes:
-                raise ValueError(f"response from {url} exceeded {max_bytes} bytes")
+                raise FetchResponseError(
+                    f"response from {url} exceeded {max_bytes} bytes",
+                    f"the response exceeded the {max_bytes}-byte download limit",
+                )
             chunks.append(chunk)
     return b"".join(chunks)
 
@@ -228,12 +252,28 @@ def http_json(url: str) -> dict:
             max_bytes=min(MAX_HTTP_BYTES, MAX_JSON_BYTES),
             allow_http=False,
         )
+    except FetchResponseError as exc:
+        raise ProbeError("PROBE_BAD_PAYLOAD", str(exc),
+                         exc.hint or "the remote response was malformed or exceeded the download size limit") from exc
     except ValueError as exc:
-        raise ProbeError("PROBE_UNSUPPORTED_URL", str(exc)) from exc
+        raise ProbeError("PROBE_UNSUPPORTED_URL", str(exc), "pass a public https:// URL") from exc
     data = json.loads(raw.decode("utf-8"))
     if not isinstance(data, dict):
         raise ProbeError("PROBE_BAD_PAYLOAD", f"expected JSON object from {url}")
     return data
+
+
+def _gh_error_hint(said: str) -> str:
+    low = said.lower()
+    if any(k in low for k in ("auth", "login", "token", "credentials", "unauthorized", "http 401")):
+        return "log in to the GitHub CLI (`gh auth login`) or check `gh auth status`"
+    if "rate limit" in low or "http 429" in low or ("403" in low and "limit" in low):
+        return "GitHub API rate limit reached; wait and retry or check `gh api rate_limit`"
+    if "404" in low or "not found" in low:
+        return "check that the repository or endpoint exists and is accessible to your account"
+    if any(k in low for k in ("timed out", "timeout", "network", "connection", "could not resolve", "dns", "eof", "tls", "ssl")):
+        return "check network access and retry"
+    return "check `gh auth status`, repository permissions, and network access"
 
 
 def gh_json(path: str, *fields: str) -> dict | list:
@@ -252,12 +292,19 @@ def gh_json(path: str, *fields: str) -> dict | list:
         raise ProbeError("PROBE_GH_FAILED", "the GitHub CLI 'gh' is not on PATH",
                          "install and log in to the GitHub CLI (gh auth login)") from exc
     except subprocess.TimeoutExpired as exc:
-        raise ProbeError("PROBE_GH_FAILED", f"gh api {path} timed out after {TIMEOUT}s") from exc
+        raise ProbeError("PROBE_GH_FAILED", f"gh api {path} timed out after {TIMEOUT}s",
+                         "check network access and retry") from exc
     if got.returncode != 0:
         said = (got.stderr or got.stdout or "").strip()
         raise ProbeError("PROBE_GH_FAILED", said.splitlines()[-1] if said else f"gh api {path} failed",
-                         "install and log in to the GitHub CLI (gh auth login)")
-    decoded = json.loads(got.stdout) if got.stdout.strip() else None
+                         _gh_error_hint(said))
+    if not got.stdout.strip():
+        return {}
+    try:
+        decoded = json.loads(got.stdout)
+    except json.JSONDecodeError as exc:
+        raise ProbeError("PROBE_GH_FAILED", f"gh api {path} returned invalid JSON: {exc}",
+                         "check `gh auth status` or retry the GitHub API request") from exc
     return {} if decoded is None else decoded
 
 
@@ -266,8 +313,8 @@ def _safe(fn, *args):
     try:
         return fn(*args), None
     except ProbeError as exc:
-        return None, str(exc)
-    except (urllib.error.URLError, TimeoutError, OSError, subprocess.TimeoutExpired,
+        return None, f"{exc} ({exc.hint})" if exc.hint else str(exc)
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, subprocess.TimeoutExpired,
             json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
         return None, f"{type(exc).__name__}: {exc}"
 

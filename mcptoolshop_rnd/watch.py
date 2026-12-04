@@ -30,6 +30,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 import xml.parsers.expat as expat
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from .probe import (
@@ -364,59 +365,110 @@ def fetch_items(source: dict, *, github=None, fetch=None) -> list[dict]:
     return from_page(text, source["pattern"], url)
 
 
-def check(sources: list[dict], state: dict, *, github=None, fetch=None, only=None, now=None) -> tuple[dict, dict]:
-    """(report, new_state). The state passed in is not changed."""
+def _resolve_workers(workers: int | None, *, default: int) -> int:
+    if workers is None:
+        return default
+    if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
+        raise WatchError(
+            "WATCH_BAD_WORKERS",
+            f"workers must be a positive integer, got {workers!r}",
+            "pass workers >= 1 (e.g. workers=4) or omit workers for the default",
+        )
+    return workers
+
+
+def _check_one(
+    idx: int,
+    source: dict,
+    prior: object,
+    *,
+    github=None,
+    fetch=None,
+) -> tuple[int, dict, list[str] | None]:
+    row = {"id": source["id"], "kind": source["kind"], "url": source["url"], "why": source.get("why", ""),
+           "latest": None, "latest_prerelease": None, "new": [], "baseline": False, "unknown": None}
+    try:
+        raw_items = fetch_items(source, github=github, fetch=fetch)
+        if source["kind"] == "page" and not raw_items:
+            raise WatchError(
+                "WATCH_BAD_PAYLOAD",
+                f"page pattern matched 0 items at {source['url']}",
+                "the page layout may have changed or returned an error page; verify the source pattern",
+            )
+    except (WatchError, ProbeError) as exc:
+        row["unknown"] = f"{type(exc).__name__}: {exc} ({exc.hint})" if exc.hint else f"{type(exc).__name__}: {exc}"
+        return idx, row, None
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, subprocess.TimeoutExpired,
+            json.JSONDecodeError, UnicodeDecodeError, ET.ParseError, re.error) as exc:
+        row["unknown"] = f"{type(exc).__name__}: {exc}"
+        return idx, row, None
+    items, seen_fetch = [], set()
+    for item in raw_items:
+        key = item.get("key") if isinstance(item, dict) else None
+        if isinstance(key, str) and key and key not in seen_fetch:
+            seen_fetch.add(key)
+            items.append(item)
+    if items:
+        # A pre-release is not the latest version: report the newest stable item, and a newer pre-release apart.
+        stable = next((i for i in items if not i.get("prerelease")), items[0])
+        row["latest"] = {k: stable[k] for k in ("key", "title", "date", "url")}
+        if items[0] is not stable and items[0].get("prerelease"):
+            row["latest_prerelease"] = {k: items[0][k] for k in ("key", "title", "date", "url")}
+    if not isinstance(prior, dict):
+        prior = None
+    if prior is None:
+        row["baseline"] = True
+        seen_keys: list = []
+    else:
+        raw_seen = prior.get("seen") or []
+        seen_keys = [k for k in raw_seen if isinstance(k, str)] if isinstance(raw_seen, list) else []
+        known = set(seen_keys)
+        row["new"] = [i for i in items if i["key"] not in known]
+    seen_set = set(seen_keys)
+    fresh = [i["key"] for i in items if i["key"] not in seen_set]
+    return idx, row, (fresh + seen_keys)[:KEEP]
+
+
+def check(
+    sources: list[dict],
+    state: dict,
+    *,
+    github=None,
+    fetch=None,
+    only=None,
+    now=None,
+    workers: int | None = None,
+) -> tuple[dict, dict]:
+    """(report, new_state). The state passed in is not changed.
+
+    When `workers` is None, defaults to `1` if `github` or `fetch` seams are provided,
+    otherwise `min(4, max(1, len(selected)))`. Concurrent checks preserve input source order
+    and merge updated state strictly on the calling thread.
+    """
+    selected = [s for s in sources if not only or s["id"] in only]
+    default_workers = 1 if (github is not None or fetch is not None) else min(4, max(1, len(selected)))
+    effective_workers = _resolve_workers(workers, default=default_workers)
     now = now or dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
     new_state, rows = dict(state), []
-    for s in sources:
-        if only and s["id"] not in only:
-            continue
-        row = {"id": s["id"], "kind": s["kind"], "url": s["url"], "why": s.get("why", ""),
-               "latest": None, "latest_prerelease": None, "new": [], "baseline": False, "unknown": None}
-        try:
-            raw_items = fetch_items(s, github=github, fetch=fetch)
-            if s["kind"] == "page" and not raw_items:
-                raise WatchError(
-                    "WATCH_BAD_PAYLOAD",
-                    f"page pattern matched 0 items at {s['url']}",
-                    "the page layout may have changed or returned an error page; verify the source pattern",
-                )
-        except (WatchError, ProbeError) as exc:
-            row["unknown"] = f"{type(exc).__name__}: {exc} ({exc.hint})" if exc.hint else f"{type(exc).__name__}: {exc}"
-            rows.append(row)
-            continue
-        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, subprocess.TimeoutExpired,
-                json.JSONDecodeError, UnicodeDecodeError, ET.ParseError, re.error) as exc:
-            row["unknown"] = f"{type(exc).__name__}: {exc}"
-            rows.append(row)
-            continue
-        items, seen_fetch = [], set()
-        for item in raw_items:
-            key = item.get("key") if isinstance(item, dict) else None
-            if isinstance(key, str) and key and key not in seen_fetch:
-                seen_fetch.add(key)
-                items.append(item)
-        if items:
-            # A pre-release is not the latest version: report the newest stable item, and a newer pre-release apart.
-            stable = next((i for i in items if not i.get("prerelease")), items[0])
-            row["latest"] = {k: stable[k] for k in ("key", "title", "date", "url")}
-            if items[0] is not stable and items[0].get("prerelease"):
-                row["latest_prerelease"] = {k: items[0][k] for k in ("key", "title", "date", "url")}
-        prior = state.get(s["id"])
-        if not isinstance(prior, dict):
-            prior = None
-        if prior is None:
-            row["baseline"] = True
-            seen_keys: list = []
-        else:
-            raw_seen = prior.get("seen") or []
-            seen_keys = [k for k in raw_seen if isinstance(k, str)] if isinstance(raw_seen, list) else []
-            known = set(seen_keys)
-            row["new"] = [i for i in items if i["key"] not in known]
-        seen_set = set(seen_keys)
-        fresh = [i["key"] for i in items if i["key"] not in seen_set]
-        new_state[s["id"]] = {"seen": (fresh + seen_keys)[:KEEP], "checked": now}
+    if effective_workers > 1 and len(selected) > 1:
+        ordered: list[tuple[dict, list[str] | None]] = [({}, None)] * len(selected)
+        with ThreadPoolExecutor(max_workers=effective_workers) as pool:
+            futures = [
+                pool.submit(_check_one, idx, s, state.get(s["id"]), github=github, fetch=fetch)
+                for idx, s in enumerate(selected)
+            ]
+            for fut in as_completed(futures):
+                idx, row, updated_seen = fut.result()
+                ordered[idx] = (row, updated_seen)
+    else:
+        ordered = [
+            _check_one(idx, s, state.get(s["id"]), github=github, fetch=fetch)[1:]
+            for idx, s in enumerate(selected)
+        ]
+    for s, (row, updated_seen) in zip(selected, ordered):
         rows.append(row)
+        if updated_seen is not None:
+            new_state[s["id"]] = {"seen": updated_seen, "checked": now}
     report = {"checked": now, "sources": rows,
               "new_total": sum(len(r["new"]) for r in rows),
               "unknown": [r["id"] for r in rows if r["unknown"]]}

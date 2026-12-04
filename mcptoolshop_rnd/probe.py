@@ -24,6 +24,7 @@ import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 UA = "mcptoolshop-rnd-probe"
 TIMEOUT = 20
@@ -46,7 +47,7 @@ class ProbeError(Exception):
 
     def __init__(self, code, message, hint=""):
         super().__init__(message)
-        self.code, self.hint = code, hint
+        self.code, self.message, self.hint = code, message, hint
 
 
 class FetchResponseError(ValueError):
@@ -235,14 +236,16 @@ def fetch_safe_bytes(
 
 def kind_of(url: str) -> tuple[str, str]:
     """(kind, name) for a supported URL."""
-    for kind, pattern in (("github", GITHUB_RE), ("huggingface", HF_RE), ("pypi", PYPI_RE), ("npm", NPM_RE)):
-        m = pattern.match(url.strip())
-        if m:
-            name = "/".join(m.groups()) if kind == "github" else m.group(1)
-            parts = name.split("/")
-            if any(p in ("", ".", "..") or (p.startswith("@") and p[1:] in ("", ".", "..")) for p in parts):
-                break
-            return kind, name
+    if isinstance(url, str):
+        cleaned = url.strip()
+        for kind, pattern in (("github", GITHUB_RE), ("huggingface", HF_RE), ("pypi", PYPI_RE), ("npm", NPM_RE)):
+            m = pattern.match(cleaned)
+            if m:
+                name = "/".join(m.groups()) if kind == "github" else m.group(1)
+                parts = name.split("/")
+                if any(p in ("", ".", "..") or (p.startswith("@") and p[1:] in ("", ".", "..")) for p in parts):
+                    break
+                return kind, name
     raise ProbeError("PROBE_UNSUPPORTED_URL", f"{url} is not a GitHub repository, Hugging Face model, PyPI project "
                      "or npm package URL", "e.g. https://github.com/NVIDIA/NeMo-Relay or https://pypi.org/project/x")
 
@@ -447,40 +450,48 @@ def from_npm(doc: dict) -> dict:
 
 def probe(url: str, *, github=None, fetch=None, library=None) -> dict:
     """One URL's facts. `github`, `fetch` and `library` are seams; left out, the live ones are used."""
-    github = github or gh_json
-    fetch = fetch or http_json
+    parallel_github = github is None
+    github_fn = github or gh_json
+    fetch_fn = fetch or http_json
     kind, name = kind_of(url)
     report = {"url": url, "kind": kind, "name": name, "unknown": {}}
     if kind == "github":
-        repo, why = _safe(github, f"repos/{name}")
+        repo, why = _safe(github_fn, f"repos/{name}")
         if not isinstance(repo, dict):
             report["unknown"]["repository"] = why or f"unexpected GitHub repository payload type {type(repo).__name__}"
         else:
-            release, why_r = _safe(github, f"repos/{name}/releases/latest")
+            if parallel_github:
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    fut_rel = pool.submit(_safe, github_fn, f"repos/{name}/releases/latest")
+                    fut_code = pool.submit(_safe, github_fn, "search/code", f"q=telemetry repo:{name}", "per_page=5")
+                    release, why_r = fut_rel.result()
+                    code, why_c = fut_code.result()
+            else:
+                release, why_r = _safe(github_fn, f"repos/{name}/releases/latest")
+                code, why_c = _safe(github_fn, "search/code", f"q=telemetry repo:{name}", "per_page=5")
             if release is not None and not isinstance(release, dict):
                 release, why_r = None, f"unexpected GitHub release payload type {type(release).__name__}"
             if release is None:
                 report["unknown"]["release"] = why_r
-            code, why_c = _safe(github, "search/code", f"q=telemetry repo:{name}", "per_page=5")
             if code is not None and not isinstance(code, dict):
                 code, why_c = None, f"unexpected GitHub code search payload type {type(code).__name__}"
             if code is None:
                 report["unknown"]["telemetry"] = why_c
             report.update(from_github(repo, release, code))
     elif kind == "huggingface":
-        model, why = _safe(fetch, f"https://huggingface.co/api/models/{name}")
+        model, why = _safe(fetch_fn, f"https://huggingface.co/api/models/{name}")
         if not isinstance(model, dict):
             report["unknown"]["model"] = why or f"unexpected Hugging Face payload type {type(model).__name__}"
         else:
             report.update(from_huggingface(model))
     elif kind == "pypi":
-        doc, why = _safe(fetch, f"https://pypi.org/pypi/{name}/json")
+        doc, why = _safe(fetch_fn, f"https://pypi.org/pypi/{name}/json")
         if not isinstance(doc, dict):
             report["unknown"]["project"] = why or f"unexpected PyPI payload type {type(doc).__name__}"
         else:
             report.update(from_pypi(doc))
     else:
-        doc, why = _safe(fetch, f"https://registry.npmjs.org/{name.replace('/', '%2F')}")
+        doc, why = _safe(fetch_fn, f"https://registry.npmjs.org/{name.replace('/', '%2F')}")
         if not isinstance(doc, dict):
             report["unknown"]["package"] = why or f"unexpected npm payload type {type(doc).__name__}"
         else:
@@ -489,3 +500,68 @@ def probe(url: str, *, github=None, fetch=None, library=None) -> dict:
         short = name.split("/")[-1]
         report["library_hits"] = library(short)
     return report
+
+
+def _resolve_workers(workers: int | None, *, default: int) -> int:
+    if workers is None:
+        return default
+    if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
+        raise ProbeError(
+            "PROBE_BAD_WORKERS",
+            f"workers must be a positive integer, got {workers!r}",
+            "pass workers >= 1 (e.g. workers=4) or omit workers for the default",
+        )
+    return workers
+
+
+def _probe_one(idx: int, url: str, *, github=None, fetch=None) -> tuple[int, dict]:
+    try:
+        return idx, probe(url, github=github, fetch=fetch, library=None)
+    except ProbeError as exc:
+        return idx, {
+            "url": url,
+            "kind": "invalid",
+            "error": {"code": exc.code, "message": str(exc), "hint": exc.hint},
+        }
+
+
+def probe_many(
+    urls,
+    *,
+    github=None,
+    fetch=None,
+    library=None,
+    workers: int | None = None,
+) -> list[dict]:
+    """Probe multiple URLs concurrently while preserving input order.
+
+    When `workers` is None, defaults to `1` if `github` or `fetch` seams are provided,
+    otherwise `min(4, max(1, len(urls)))`. Any `library` lookup runs on the calling thread
+    after probing so SQLite connections are never shared across threads. Per-URL `ProbeError`
+    failures (such as unsupported URLs) are captured as
+    `{"url": u, "kind": "invalid", "error": {"code", "message", "hint"}}` without aborting
+    sibling URLs.
+    """
+    url_list = list(urls)
+    default_workers = 1 if (github is not None or fetch is not None) else min(4, max(1, len(url_list)))
+    effective_workers = _resolve_workers(workers, default=default_workers)
+    if not url_list:
+        return []
+    if effective_workers > 1 and len(url_list) > 1:
+        ordered: list[dict] = [{} for _ in url_list]
+        with ThreadPoolExecutor(max_workers=effective_workers) as pool:
+            futures = [
+                pool.submit(_probe_one, idx, u, github=github, fetch=fetch)
+                for idx, u in enumerate(url_list)
+            ]
+            for fut in as_completed(futures):
+                idx, rep = fut.result()
+                ordered[idx] = rep
+    else:
+        ordered = [_probe_one(idx, u, github=github, fetch=fetch)[1] for idx, u in enumerate(url_list)]
+    if library is not None:
+        for rep in ordered:
+            if rep.get("kind") != "invalid" and isinstance(rep.get("name"), str):
+                short = rep["name"].split("/")[-1]
+                rep["library_hits"] = library(short)
+    return ordered

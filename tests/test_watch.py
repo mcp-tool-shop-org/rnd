@@ -8,6 +8,7 @@ import http.client
 import io
 import json
 import tempfile
+import threading
 import unittest
 import urllib.error
 from contextlib import redirect_stdout
@@ -476,8 +477,146 @@ class CliTests(unittest.TestCase):
     def test_public_docstrings(self):
         for obj in (watch.WatchError, watch.http_text, watch.load_watchlist, watch.load_state,
                     watch.save_state, watch.from_releases, watch.from_commits, watch.from_hf_list,
-                    watch.from_feed, watch.from_page, watch.fetch_items):
+                    watch.from_feed, watch.from_page, watch.fetch_items, watch.check):
             self.assertTrue(bool(obj.__doc__), obj)
+
+
+class ConcurrencyTests(unittest.TestCase):
+    def test_invalid_workers_are_rejected(self):
+        for bad in (0, -1, -5, True, False, 1.5, "4"):
+            with self.assertRaises(watch.WatchError) as ctx:
+                watch.check([], {}, workers=bad)
+            self.assertEqual(ctx.exception.code, "WATCH_BAD_WORKERS")
+            self.assertTrue(ctx.exception.hint)
+
+    def test_default_workers_sequential_with_seams_and_bounded_live(self):
+        sources = [
+            {"id": f"s{i}", "kind": "feed", "url": f"https://example.test/feed{i}", "why": "w"}
+            for i in range(6)
+        ]
+        rss = text("feed-rss.xml")
+        main_tid = threading.get_ident()
+        seam_tids = []
+
+        def seam_fetch(url):
+            seam_tids.append(threading.get_ident())
+            return rss
+
+        rep, _ = watch.check(sources, {}, fetch=seam_fetch, now="t1")
+        self.assertEqual(len(rep["sources"]), 6)
+        self.assertTrue(all(tid == main_tid for tid in seam_tids))
+
+        # Live path (github=None, fetch=None) defaults to min(4, max(1, len(selected))).
+        lock = threading.Lock()
+        active = 0
+        peak_active = 0
+        barrier = threading.Barrier(4, timeout=2.0)
+        call_count = 0
+
+        def live_http(url, *, allow_http=False, max_bytes=None):
+            nonlocal active, peak_active, call_count
+            with lock:
+                idx = call_count
+                call_count += 1
+                active += 1
+                if active > peak_active:
+                    peak_active = active
+            try:
+                if idx < 4:
+                    barrier.wait()
+                return rss
+            finally:
+                with lock:
+                    active -= 1
+
+        with mock.patch.object(watch, "http_text", side_effect=live_http):
+            rep_live, state_live = watch.check(sources, {}, now="t1")
+        self.assertEqual([r["id"] for r in rep_live["sources"]], [f"s{i}" for i in range(6)])
+        self.assertEqual(peak_active, 4)
+        self.assertEqual(len(state_live), 6)
+
+    def test_parallel_workers_preserve_order_and_isolate_failures(self):
+        sources = [
+            {"id": "s0_gh", "kind": "github-releases", "url": "https://github.com/o/r0", "why": "w"},
+            {"id": "s1_ok", "kind": "feed", "url": "https://example.test/f1", "why": "w"},
+            {"id": "s2_err_http", "kind": "feed", "url": "https://example.test/f2", "why": "w"},
+            {"id": "s3_err_os", "kind": "page", "url": "https://example.test/p3", "pattern": r"v(\d+)", "why": "w"},
+            {"id": "s4_bad_url", "kind": "feed", "url": "http://example.test/insecure", "why": "w"},
+            {"id": "s5_late", "kind": "feed", "url": "https://example.test/f5", "why": "w"},
+        ]
+        prior = {
+            "s1_ok": {"seen": ["https://pypi.org/project/nemo-relay/0.10.0/"], "checked": "t0"},
+            "s2_err_http": {"seen": ["old-key"], "checked": "t0"},
+            "s3_err_os": {"seen": ["1"], "checked": "t0"},
+        }
+        prior_snapshot = json.loads(json.dumps(prior))
+        rss = text("feed-rss.xml")
+        barrier = threading.Barrier(4, timeout=2.0)
+        late_done = threading.Event()
+        worker_tids = set()
+        lock = threading.Lock()
+
+        def gh_seam(path, *fields):
+            with lock:
+                worker_tids.add(threading.get_ident())
+            barrier.wait()
+            # Force s0_gh to finish after s5_late to verify index-order merging.
+            late_done.wait(timeout=2.0)
+            return [{"tag_name": "v2.0", "published_at": "2026-10-13T00:00:00Z"}]
+
+        def fetch_seam(url):
+            with lock:
+                worker_tids.add(threading.get_ident())
+            if url.endswith("/f1"):
+                barrier.wait()
+                return rss
+            if url.endswith("/f2"):
+                barrier.wait()
+                raise http.client.IncompleteRead(b"part", 5)
+            if url.endswith("/p3"):
+                barrier.wait()
+                raise OSError("connection reset")
+            if url.endswith("/f5"):
+                try:
+                    return rss
+                finally:
+                    late_done.set()
+            raise AssertionError(f"unexpected url {url}")
+
+        rep_seq, state_seq = watch.check(
+            sources,
+            prior,
+            github=lambda *_: [{"tag_name": "v2.0", "published_at": "2026-10-13T00:00:00Z"}],
+            fetch=lambda u: (
+                rss if u.endswith(("/f1", "/f5"))
+                else (_ for _ in ()).throw(
+                    http.client.IncompleteRead(b"part", 5) if u.endswith("/f2") else OSError("connection reset")
+                )
+            ),
+            now="t1",
+            workers=1,
+        )
+        rep_par, state_par = watch.check(
+            sources,
+            prior,
+            github=gh_seam,
+            fetch=fetch_seam,
+            now="t1",
+            workers=4,
+        )
+
+        self.assertGreaterEqual(len(worker_tids), 2)
+        self.assertNotIn(threading.get_ident(), worker_tids)
+        self.assertEqual(rep_par, rep_seq)
+        self.assertEqual(state_par, state_seq)
+        self.assertEqual(prior, prior_snapshot)
+        self.assertEqual([r["id"] for r in rep_par["sources"]], [s["id"] for s in sources])
+        self.assertEqual(rep_par["unknown"], ["s2_err_http", "s3_err_os", "s4_bad_url"])
+        self.assertEqual(state_par["s2_err_http"], prior["s2_err_http"])
+        self.assertEqual(state_par["s3_err_os"], prior["s3_err_os"])
+        self.assertNotIn("s4_bad_url", state_par)
+        self.assertEqual(state_par["s0_gh"]["seen"], ["v2.0"])
+        self.assertEqual(rep_par["new_total"], 2)
 
 
 if __name__ == "__main__":

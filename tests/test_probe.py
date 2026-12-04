@@ -12,6 +12,7 @@ import shutil
 import sqlite3
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -928,7 +929,7 @@ class ReadoutsUnitTests(unittest.TestCase):
         # F-c0242fcf: public docstrings and structured error hints across probe, catalog, and readouts
         for obj in (
             probe.ProbeError, probe.fetch_safe_bytes, probe.http_json, probe.from_github,
-            probe.from_huggingface, probe.from_pypi, probe.from_npm,
+            probe.from_huggingface, probe.from_pypi, probe.from_npm, probe.probe, probe.probe_many,
             catalog.CatalogError, catalog.catalog_dirs, catalog.family_of, catalog.sync,
             readouts.ReadoutsError, readouts.root_dir, readouts.knowledge_bases,
         ):
@@ -939,6 +940,191 @@ class ReadoutsUnitTests(unittest.TestCase):
         with self.assertRaises(catalog.CatalogError) as ctx:
             catalog._validate_groupings_file("../bad.json")
         self.assertTrue(ctx.exception.hint)
+
+
+class ProbeConcurrencyTests(unittest.TestCase):
+    def test_probe_github_parallelizes_release_and_code_when_github_is_none(self):
+        barrier = threading.Barrier(2, timeout=2.0)
+        main_tid = threading.get_ident()
+        call_tids = {}
+        lock = threading.Lock()
+        repo_doc = fixture("github-repo.json")
+        rel_doc = fixture("github-release.json")
+        code_doc = fixture("github-code.json")
+
+        def live_gh(path, *fields):
+            with lock:
+                call_tids[path] = threading.get_ident()
+            if path == "repos/NVIDIA/NeMo-Relay":
+                return repo_doc
+            if path == "repos/NVIDIA/NeMo-Relay/releases/latest":
+                barrier.wait()
+                return rel_doc
+            if path == "search/code":
+                barrier.wait()
+                return code_doc
+            raise AssertionError(f"unexpected path {path}")
+
+        with mock.patch.object(probe, "gh_json", side_effect=live_gh):
+            out = probe.probe("https://github.com/NVIDIA/NeMo-Relay")
+
+        self.assertEqual(out["licence"], "Apache-2.0")
+        self.assertEqual(out["latest"], "0.10.0")
+        self.assertGreater(out["telemetry_hits"], 0)
+        self.assertEqual(call_tids["repos/NVIDIA/NeMo-Relay"], main_tid)
+        self.assertNotEqual(call_tids["repos/NVIDIA/NeMo-Relay/releases/latest"], main_tid)
+        self.assertNotEqual(call_tids["search/code"], main_tid)
+        self.assertNotEqual(call_tids["repos/NVIDIA/NeMo-Relay/releases/latest"], call_tids["search/code"])
+
+        # Custom github seam stays strictly sequential on the calling thread.
+        seam_tids = []
+
+        def seam_gh(path, *fields):
+            seam_tids.append(threading.get_ident())
+            if path == "repos/NVIDIA/NeMo-Relay":
+                return repo_doc
+            if path == "repos/NVIDIA/NeMo-Relay/releases/latest":
+                return rel_doc
+            return code_doc
+
+        out_seq = probe.probe("https://github.com/NVIDIA/NeMo-Relay", github=seam_gh)
+        self.assertEqual(out_seq, out)
+        self.assertEqual(seam_tids, [main_tid, main_tid, main_tid])
+
+    def test_probe_many_validates_workers_and_empty_inputs(self):
+        for bad in (0, -2, True, False, 1.5, "4"):
+            with self.assertRaises(probe.ProbeError) as ctx:
+                probe.probe_many([], workers=bad)
+            self.assertEqual(ctx.exception.code, "PROBE_BAD_WORKERS")
+            self.assertTrue(ctx.exception.hint)
+        self.assertEqual(probe.probe_many([]), [])
+
+    def test_probe_many_default_workers_seam_sequential_and_live_bounded(self):
+        urls = [f"https://pypi.org/project/pkg{i}" for i in range(6)]
+        pypi_doc = fixture("pypi.json")
+        main_tid = threading.get_ident()
+        seam_tids = []
+
+        def seam_fetch(url):
+            seam_tids.append(threading.get_ident())
+            return pypi_doc
+
+        res_seam = probe.probe_many(urls, fetch=seam_fetch)
+        self.assertEqual(len(res_seam), 6)
+        self.assertTrue(all(tid == main_tid for tid in seam_tids))
+
+        lock = threading.Lock()
+        active = 0
+        peak_active = 0
+        seen_count = 0
+        barrier = threading.Barrier(4, timeout=2.0)
+
+        def live_http_json(url):
+            nonlocal active, peak_active, seen_count
+            with lock:
+                idx = seen_count
+                seen_count += 1
+                active += 1
+                if active > peak_active:
+                    peak_active = active
+            try:
+                if idx < 4:
+                    barrier.wait()
+                return pypi_doc
+            finally:
+                with lock:
+                    active -= 1
+
+        with mock.patch.object(probe, "http_json", side_effect=live_http_json):
+            res_live = probe.probe_many(urls)
+        self.assertEqual([r["url"] for r in res_live], urls)
+        self.assertEqual(peak_active, 4)
+
+    def test_probe_many_preserves_order_isolates_errors_and_runs_sqlite_library_on_main_thread(self):
+        urls = [
+            "https://github.com/NVIDIA/NeMo-Relay",
+            "https://example.com/unsupported",
+            "https://pypi.org/project/nemo-relay",
+            "https://huggingface.co/nvidia/Some-Model",
+            "https://www.npmjs.com/package/nemo-relay",
+            123,
+        ]
+        barrier = threading.Barrier(4, timeout=2.0)
+        late_done = threading.Event()
+        worker_tids = set()
+        lock = threading.Lock()
+
+        answers_gh = {
+            "repos/NVIDIA/NeMo-Relay": fixture("github-repo.json"),
+            "repos/NVIDIA/NeMo-Relay/releases/latest": fixture("github-release.json"),
+            "search/code": fixture("github-code.json"),
+        }
+        pypi_doc = fixture("pypi.json")
+        hf_doc = fixture("hf-model.json")
+        npm_doc = fixture("npm.json")
+
+        def gh_seam(path, *fields):
+            with lock:
+                worker_tids.add(threading.get_ident())
+            if path == "repos/NVIDIA/NeMo-Relay":
+                barrier.wait()
+                # Force first URL to complete last so ordering must rely on input index.
+                late_done.wait(timeout=2.0)
+            return answers_gh[path]
+
+        def fetch_seam(url):
+            with lock:
+                worker_tids.add(threading.get_ident())
+            if "pypi.org" in url:
+                barrier.wait()
+                return pypi_doc
+            if "huggingface.co" in url:
+                barrier.wait()
+                return hf_doc
+            if "registry.npmjs.org" in url:
+                barrier.wait()
+                try:
+                    return npm_doc
+                finally:
+                    late_done.set()
+            raise AssertionError(f"unexpected url {url}")
+
+        # Real SQLite connection with check_same_thread=True verifies library() only runs on main thread.
+        con = sqlite3.connect(":memory:")
+        self.addCleanup(con.close)
+        con.row_factory = sqlite3.Row
+        con.executescript(store.SCHEMA)
+        con.execute(
+            "INSERT INTO entries (id, title, kind, relevance, date, path) VALUES (?,?,?,?,?,?)",
+            ("nemo-entry", "NeMo-Relay entry", "finding", "act", "2026-10-13", "nemo.md"),
+        )
+        con.execute(
+            "INSERT INTO entries_fts (id, title, tags, body) VALUES (?,?,?,?)",
+            ("nemo-entry", "NeMo-Relay entry", "relay", "NeMo-Relay and nemo-relay in library"),
+        )
+
+        main_tid = threading.get_ident()
+        lib_calls = []
+
+        def sqlite_library(short):
+            self.assertEqual(threading.get_ident(), main_tid)
+            lib_calls.append(short)
+            ents, items = store.search(con, short, limit=5, exact=True)
+            return [r["id"] for r in ents] + [f"{r['catalog']}:{r['name']}" for r in items]
+
+        reports = probe.probe_many(urls, github=gh_seam, fetch=fetch_seam, library=sqlite_library, workers=4)
+
+        self.assertGreaterEqual(len(worker_tids), 2)
+        self.assertNotIn(main_tid, worker_tids)
+        self.assertEqual([r["url"] for r in reports], urls)
+        self.assertEqual([r["kind"] for r in reports], ["github", "invalid", "pypi", "huggingface", "npm", "invalid"])
+        self.assertEqual(reports[0]["licence"], "Apache-2.0")
+        self.assertEqual(reports[0]["library_hits"], ["nemo-entry"])
+        self.assertEqual(reports[1]["error"]["code"], "PROBE_UNSUPPORTED_URL")
+        self.assertTrue(reports[1]["error"]["message"])
+        self.assertTrue(reports[1]["error"]["hint"])
+        self.assertEqual(reports[5]["error"]["code"], "PROBE_UNSUPPORTED_URL")
+        self.assertEqual(lib_calls, ["NeMo-Relay", "nemo-relay", "Some-Model", "nemo-relay"])
 
 
 if __name__ == "__main__":

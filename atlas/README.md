@@ -1,6 +1,6 @@
 # rnd: how it works
 
-Mapped at 2026-12-04 from commit e2c4327 by Atlas 1.26.0.
+Mapped at 2026-12-04 from commit 344b39c by Atlas 1.27.0.
 
 ## What this is
 
@@ -8,7 +8,7 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 
 16 parts, mostly Python (152 files), shell (30), Astro (2), CSS (2), HTML (2), TypeScript (2), JavaScript (1) and PowerShell (1). Work enters through 4 doors; the busiest is CI, which reaches 6 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-04 (4c74ff2)
+## What changed since 2026-12-04 (e2c4327)
 
 Nothing structural changed since 2026-12-04; 1 file changed content.
 
@@ -111,7 +111,7 @@ These are candidates from names and call order, not a judgement.
 
 ## Hand-authored
 
-People write .claude/, .github/, catalogs/, changes/, datapacks/, docs/, entries/, instruments/ and questions/; 30 writes with paths built at run time may land here.
+People write .claude/, .github/, changes/, docs/, entries/, instruments/ and questions/. The data in catalogs/ and datapacks/ is written by no code this map names; 30 writes with paths built at run time may land here.
 
 ## Where to start
 

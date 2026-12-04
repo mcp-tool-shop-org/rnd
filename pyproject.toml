@@ -44,3 +44,8 @@ include = ["mcptoolshop_rnd*", "rnd*"]
 
 [tool.setuptools.dynamic]
 version = { attr = "mcptoolshop_rnd.__version__" }
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+norecursedirs = ["fixtures", "experiments", "site", "atlas", "dist", "build", ".git"]

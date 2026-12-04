@@ -87,10 +87,12 @@
   "changes": {
     "fileCounts": {
       "added": 0,
+      "assigned": 0,
       "changed": 1,
       "moved": 0,
       "parts": 1,
-      "removed": 0
+      "removed": 0,
+      "unassigned": 0
     },
     "items": [
       {
@@ -100,8 +102,8 @@
       }
     ],
     "since": {
-      "commit": "4c74ff2b61af6b00705101e30f887d81fd821cdf",
-      "generatedAt": "2026-12-04T02:38:20.842Z"
+      "commit": "e2c43274fdcdb07af800b8c4185ff2596d8cec64",
+      "generatedAt": "2026-12-04T02:43:20.831Z"
     },
     "unchanged": true
   },
@@ -188,7 +190,7 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 2,
-  "commit": "e2c43274fdcdb07af800b8c4185ff2596d8cec64",
+  "commit": "344b39cfa15fd59814b46ee6bf90e7b226711bad",
   "defaultBranch": "main",
   "derived": "16 parts, mostly Python (152 files), shell (30), Astro (2), CSS (2), HTML (2), TypeScript (2), JavaScript (1) and PowerShell (1). Work enters through 4 doors; the busiest is CI, which reaches 6 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -381,7 +383,7 @@
       "to": "mcptoolshop_rnd"
     }
   ],
-  "engine": "1.26.0",
+  "engine": "1.27.0",
   "generated": [
     {
       "into": true,
@@ -508,7 +510,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-04T02:43:20.831Z",
+  "generatedAt": "2026-12-04T02:46:25.008Z",
   "limits": [
     "12 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 9 more.",
     "30 writes and 39 reads use paths built at run time and are not named here.",

@@ -19,9 +19,10 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import json
+import os
 import re
 from datetime import date
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 SCHEMA = "rnd-datapack/v1"
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
@@ -104,6 +105,18 @@ def build(source: Path, *, name: str, title: str, description: str, include: lis
     return manifest
 
 
+def _is_safe_relpath(p) -> bool:
+    if not isinstance(p, str) or not p or "\x00" in p or "\\" in p or ":" in p:
+        return False
+    if os.path.splitdrive(p)[0] or PureWindowsPath(p).drive or PureWindowsPath(p).is_absolute() or p.startswith("/"):
+        return False
+    return not any(part in ("", ".", "..") for part in p.split("/"))
+
+
+def _is_nonneg_int(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+
+
 def validate(m: dict, hashed: bool = True) -> list[str]:
     """Problems with a manifest's shape (not its files). Empty when it is well formed."""
     out = []
@@ -142,29 +155,38 @@ def validate(m: dict, hashed: bool = True) -> list[str]:
         out.append("files must list at least one file")
     else:
         seen = set()
+        valid_files = []
         for i, f in enumerate(files):
             if not isinstance(f, dict) or not isinstance(f.get("path"), str) \
                     or not re.fullmatch(r"[0-9a-f]{64}", str(f.get("sha256", ""))) \
-                    or not isinstance(f.get("bytes"), int) or f["bytes"] < 0:
+                    or not _is_nonneg_int(f.get("bytes")):
                 out.append(f"files[{i}] needs path, bytes and a sha256")
                 continue
-            if f["path"].startswith(("/", "../")) or "/../" in f["path"]:
+            if not _is_safe_relpath(f["path"]):
                 out.append(f"files[{i}] path must stay inside the pack: {f['path']}")
+                continue
             if f["path"] in seen:
                 out.append(f"files[{i}] repeats {f['path']}")
             seen.add(f["path"])
+            valid_files.append(f)
         for i, l in enumerate(lic if isinstance(lic, list) else []):
             if isinstance(l, dict) and isinstance(l.get("applies_to"), str) \
-                    and not any(fnmatch.fnmatch(f.get("path", ""), l["applies_to"]) for f in files if isinstance(f, dict)):
+                    and not any(fnmatch.fnmatch(f["path"], l["applies_to"]) for f in valid_files):
                 out.append(f"licences[{i}] applies_to {l['applies_to']!r} matches no file")
-        unlicensed = [f["path"] for f in files if isinstance(f, dict) and isinstance(f.get("path"), str)
-                      and not any(isinstance(l, dict) and fnmatch.fnmatch(f["path"], str(l.get("applies_to", "")))
-                                  for l in (lic if isinstance(lic, list) else []))]
+        unlicensed = [f["path"] for f in valid_files
+                      if not any(isinstance(l, dict) and isinstance(l.get("applies_to"), str)
+                                 and fnmatch.fnmatch(f["path"], l["applies_to"])
+                                 for l in (lic if isinstance(lic, list) else []))]
         if unlicensed:
             out.append(f"no licence covers: {', '.join(unlicensed[:5])}")
-        tot = m.get("totals", {})
-        if tot.get("files") != len(files) or tot.get("bytes") != sum(f.get("bytes", 0) for f in files if isinstance(f, dict)):
-            out.append("totals do not match the file list")
+        tot = m.get("totals")
+        if not isinstance(tot, dict):
+            out.append("totals must be an object")
+        else:
+            tf, tb = tot.get("files"), tot.get("bytes")
+            if not _is_nonneg_int(tf) or not _is_nonneg_int(tb) \
+                    or tf != len(files) or tb != sum(f["bytes"] for f in valid_files):
+                out.append("totals do not match the file list")
     if hashed:
         if m.get("manifest_sha256") != manifest_hash(m):
             out.append("manifest_sha256 does not match the manifest (edited after build?)")
@@ -174,12 +196,23 @@ def validate(m: dict, hashed: bool = True) -> list[str]:
 def verify(manifest: dict, copy: Path) -> dict:
     """Recompute every file under `copy` against the manifest. Returns a report; `ok` is the verdict."""
     problems = validate(manifest)
+    if problems:
+        return {"ok": False, "manifest_problems": problems, "files_ok": 0, "missing": [], "changed": []}
+    copy_root = copy.resolve()
     missing, changed, ok_files = [], [], 0
-    for f in manifest.get("files", []):
+    for f in manifest["files"]:
         p = copy / f["path"]
-        if not p.is_file():
+        try:
+            p_res = p.resolve()
+        except OSError:
             missing.append(f["path"])
-        elif p.stat().st_size != f["bytes"] or sha256_file(p) != f["sha256"]:
+            continue
+        if not p_res.is_relative_to(copy_root):
+            problems.append(f"files path escapes copy directory: {f['path']}")
+            continue
+        if not p_res.is_file():
+            missing.append(f["path"])
+        elif p_res.stat().st_size != f["bytes"] or sha256_file(p_res) != f["sha256"]:
             changed.append(f["path"])
         else:
             ok_files += 1
@@ -190,14 +223,20 @@ def verify(manifest: dict, copy: Path) -> dict:
 def load(path: Path) -> dict:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise DatapackError("UNREADABLE", f"cannot read {path}: {exc}")
 
 
 def write(manifest: dict, out_dir: Path) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / MANIFEST
-    path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+        tmp.replace(path)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
     return path
 
 
@@ -225,6 +264,9 @@ def check_all(root: Path) -> list[tuple[str, str]]:
                 h = load(hosted)
             except DatapackError as exc:
                 out.append((path.parent.name, str(exc)))
+                continue
+            if not isinstance(h, dict):
+                out.append((path.parent.name, "hosted.json must be a JSON object"))
                 continue
             if h.get("manifest_sha256") != m.get("manifest_sha256"):
                 out.append((path.parent.name, "hosted.json records a different manifest: rebuild and re-upload, or update it"))

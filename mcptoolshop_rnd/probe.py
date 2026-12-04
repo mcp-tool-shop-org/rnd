@@ -15,18 +15,24 @@ A source that can't be reached is reported as unknown with the reason, never gue
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
+import socket
 import subprocess
 import urllib.error
+import urllib.parse
 import urllib.request
 
 UA = "mcptoolshop-rnd-probe"
 TIMEOUT = 20
-GITHUB_RE = re.compile(r"^https?://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/?(?:[#?].*)?$")
-HF_RE = re.compile(r"^https?://huggingface\.co/((?!datasets/|spaces/)[\w.-]+/[\w.-]+)/?(?:[#?].*)?$")
-PYPI_RE = re.compile(r"^https?://pypi\.org/project/([\w.-]+)/?(?:[#?].*)?$")
-NPM_RE = re.compile(r"^https?://(?:www\.)?npmjs\.com/package/((?:@[\w.-]+/)?[\w.-]+)/?(?:[#?].*)?$")
+MAX_HTTP_BYTES = 16 * 1024 * 1024
+_SEG = r"(?!\.\.?(?:$|[/#?]))[\w.-]+"
+GITHUB_RE = re.compile(rf"^https?://github\.com/({_SEG})/((?!\.\.?(?:\.git)?(?:$|[/#?]))[\w.-]+?)(?:\.git)?/?(?:[#?].*)?$")
+HF_RE = re.compile(rf"^https?://huggingface\.co/((?!datasets/|spaces/){_SEG}/{_SEG})/?(?:[#?].*)?$")
+PYPI_RE = re.compile(rf"^https?://pypi\.org/project/({_SEG})/?(?:[#?].*)?$")
+NPM_RE = re.compile(rf"^https?://(?:www\.)?npmjs\.com/package/((?:@{_SEG}/)?{_SEG})/?(?:[#?].*)?$")
+_CGNAT = ipaddress.ip_network("100.64.0.0/10")
 
 
 class ProbeError(Exception):
@@ -35,30 +41,133 @@ class ProbeError(Exception):
         self.code, self.hint = code, hint
 
 
+def _is_global_ip(ip) -> bool:
+    if getattr(ip, "ipv4_mapped", None) is not None:
+        ip = ip.ipv4_mapped
+    return (
+        ip.is_global
+        and ip not in _CGNAT
+        and not ip.is_private
+        and not ip.is_loopback
+        and not ip.is_link_local
+        and not ip.is_multicast
+        and not ip.is_reserved
+        and not ip.is_unspecified
+    )
+
+
+def validate_url(url: str, *, allow_http: bool = False, resolve_dns: bool = False) -> urllib.parse.SplitResult:
+    """Validate URL scheme, host safety, and optional DNS resolution against SSRF targets."""
+    if not isinstance(url, str) or not url.strip():
+        raise ValueError("URL must be a non-empty string")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in url):
+        raise ValueError("URL contains control characters")
+    parts = urllib.parse.urlsplit(url.strip())
+    scheme = parts.scheme.lower()
+    allowed = ("https", "http") if allow_http else ("https",)
+    if scheme not in allowed:
+        raise ValueError(f"unsupported URL scheme {scheme!r}")
+    if parts.username is not None or parts.password is not None:
+        raise ValueError("URL credentials are not allowed")
+    host = (parts.hostname or "").rstrip(".").lower()
+    if not host:
+        raise ValueError("URL has no hostname")
+    _ = parts.port  # validate port range
+    if host in ("localhost", "localhost.localdomain") or host.endswith((".localhost", ".local", ".internal")):
+        raise ValueError(f"forbidden host {host!r}")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None:
+        if not _is_global_ip(ip):
+            raise ValueError(f"non-global IP host {host!r} is forbidden")
+    else:
+        try:
+            packed = socket.inet_aton(host)
+        except OSError:
+            packed = None
+        if packed is not None and not _is_global_ip(ipaddress.ip_address(packed)):
+            raise ValueError(f"non-global IP host {host!r} is forbidden")
+    if resolve_dns:
+        port = parts.port or (443 if scheme == "https" else 80)
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        if not infos:
+            raise OSError(f"could not resolve host {host!r}")
+        for _fam, _typ, _proto, _canon, sockaddr in infos:
+            addr = sockaddr[0].split("%", 1)[0]
+            resolved_ip = ipaddress.ip_address(addr)
+            if not _is_global_ip(resolved_ip):
+                raise ValueError(f"host {host!r} resolved to non-global IP {addr}")
+    return parts
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def __init__(self, *, allow_http: bool = False):
+        self.allow_http = allow_http
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urljoin(req.full_url, newurl)
+        validate_url(target, allow_http=self.allow_http, resolve_dns=True)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def fetch_safe_bytes(url: str, *, headers: dict[str, str], max_bytes: int = MAX_HTTP_BYTES,
+                     allow_http: bool = False) -> bytes:
+    validate_url(url, allow_http=allow_http, resolve_dns=True)
+    req = urllib.request.Request(url, headers=headers)
+    opener = urllib.request.build_opener(_SafeRedirectHandler(allow_http=allow_http))
+    with opener.open(req, timeout=TIMEOUT) as resp:
+        validate_url(resp.geturl(), allow_http=allow_http, resolve_dns=False)
+        raw = resp.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        raise ValueError(f"response from {url} exceeded {max_bytes} bytes")
+    return raw
+
+
 def kind_of(url: str) -> tuple[str, str]:
     """(kind, name) for a supported URL."""
     for kind, pattern in (("github", GITHUB_RE), ("huggingface", HF_RE), ("pypi", PYPI_RE), ("npm", NPM_RE)):
         m = pattern.match(url.strip())
         if m:
             name = "/".join(m.groups()) if kind == "github" else m.group(1)
+            parts = name.split("/")
+            if any(p in ("", ".", "..") or (p.startswith("@") and p[1:] in ("", ".", "..")) for p in parts):
+                break
             return kind, name
     raise ProbeError("PROBE_UNSUPPORTED_URL", f"{url} is not a GitHub repository, Hugging Face model, PyPI project "
                      "or npm package URL", "e.g. https://github.com/NVIDIA/NeMo-Relay or https://pypi.org/project/x")
 
 
 def http_json(url: str) -> dict:
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    try:
+        raw = fetch_safe_bytes(url, headers={"User-Agent": UA, "Accept": "application/json"},
+                               max_bytes=MAX_HTTP_BYTES, allow_http=False)
+    except ValueError as exc:
+        raise ProbeError("PROBE_UNSUPPORTED_URL", str(exc)) from exc
+    data = json.loads(raw.decode("utf-8"))
+    if not isinstance(data, dict):
+        raise ProbeError("PROBE_BAD_PAYLOAD", f"expected JSON object from {url}")
+    return data
 
 
 def gh_json(path: str, *fields: str) -> dict:
     """`gh api` GET. Fields become `-f k=v` query parameters."""
+    if not isinstance(path, str) or not path or path.startswith("-") or "\x00" in path or any(c.isspace() for c in path):
+        raise ProbeError("PROBE_INVALID_ARG", f"invalid GitHub API path {path!r}")
     args = ["gh", "api", "-X", "GET", path]
     for f in fields:
+        if not isinstance(f, str) or f.startswith("-") or "\x00" in f:
+            raise ProbeError("PROBE_INVALID_ARG", f"invalid GitHub API field {f!r}")
         args += ["-f", f]
     # gh writes UTF-8; without an explicit encoding Windows decodes it as cp1252 and fails on real payloads.
-    got = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT)
+    try:
+        got = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT)
+    except FileNotFoundError as exc:
+        raise ProbeError("PROBE_GH_FAILED", "the GitHub CLI 'gh' is not on PATH",
+                         "install and log in to the GitHub CLI (gh auth login)") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise ProbeError("PROBE_GH_FAILED", f"gh api {path} timed out after {TIMEOUT}s") from exc
     if got.returncode != 0:
         said = (got.stderr or got.stdout or "").strip()
         raise ProbeError("PROBE_GH_FAILED", said.splitlines()[-1] if said else f"gh api {path} failed",
@@ -72,7 +181,8 @@ def _safe(fn, *args):
         return fn(*args), None
     except ProbeError as exc:
         return None, str(exc)
-    except (urllib.error.URLError, TimeoutError, OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+    except (urllib.error.URLError, TimeoutError, OSError, subprocess.TimeoutExpired,
+            json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
         return None, f"{type(exc).__name__}: {exc}"
 
 

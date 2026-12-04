@@ -24,17 +24,19 @@ import datetime as dt
 import json
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from .probe import TIMEOUT, UA, ProbeError, gh_json
+from .probe import MAX_HTTP_BYTES, TIMEOUT, UA, ProbeError, fetch_safe_bytes, gh_json, validate_url
 
 KINDS = ("github-releases", "github-commits", "huggingface", "feed", "page")
 KEEP = 300  # keys remembered per source; enough to outlast any one source's listing
 BODY_CAP = 6000  # characters of a release body or commit message kept for the scout to read locally
-GITHUB_RE = re.compile(r"^https?://github\.com/([\w.-]+/[\w.-]+?)/?$")
+_GH_SEG = r"(?!\.\.?(?:/|$))[\w.-]+"
+GITHUB_RE = re.compile(rf"^https://github\.com/({_GH_SEG}/{_GH_SEG}?)/?$")
 ATOM = "{http://www.w3.org/2005/Atom}"
 
 
@@ -44,30 +46,67 @@ class WatchError(Exception):
         self.code, self.hint = code, hint
 
 
-def http_text(url: str) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-        return resp.read().decode("utf-8", errors="replace")
+def http_text(url: str, *, allow_http: bool = False) -> str:
+    try:
+        raw = fetch_safe_bytes(url, headers={"User-Agent": UA}, max_bytes=MAX_HTTP_BYTES, allow_http=allow_http)
+    except ValueError as exc:
+        raise WatchError("WATCH_INVALID_URL", str(exc)) from exc
+    return raw.decode("utf-8", errors="replace")
+
+
+def _validate_github_url(url: str) -> str:
+    m = GITHUB_RE.match(url.strip()) if isinstance(url, str) else None
+    if not m:
+        raise WatchError("WATCHLIST_INVALID", f"{url!r} is not a https://github.com/<owner>/<repo> URL")
+    owner, repo = m.group(1).split("/", 1)
+    if owner in (".", "..") or repo in (".", ".."):
+        raise WatchError("WATCHLIST_INVALID", f"{url!r} contains invalid path segments")
+    return m.group(1)
 
 
 def load_watchlist(path: Path) -> list[dict]:
     try:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise WatchError("WATCHLIST_UNREADABLE", f"{path}: {exc}", "the watchlist is docs/watchlist.json in the library")
-    sources, seen = doc.get("sources") or [], set()
+    if not isinstance(doc, dict):
+        raise WatchError("WATCHLIST_INVALID", f"{path}: watchlist must be a JSON object")
+    sources = doc.get("sources", [])
+    if not isinstance(sources, list):
+        raise WatchError("WATCHLIST_INVALID", f"{path}: 'sources' must be a list")
+    seen = set()
     for s in sources:
+        if not isinstance(s, dict):
+            raise WatchError("WATCHLIST_INVALID", "every watchlist source must be an object")
         sid = s.get("id")
-        if not sid or sid in seen:
+        if not isinstance(sid, str) or not sid.strip() or sid in seen:
             raise WatchError("WATCHLIST_INVALID", f"source id missing or repeated: {sid!r}")
         seen.add(sid)
-        if s.get("kind") not in KINDS:
-            raise WatchError("WATCHLIST_INVALID", f"{sid}: kind {s.get('kind')!r} is not one of {', '.join(KINDS)}")
-        if s["kind"].startswith("github-") and not GITHUB_RE.match(s.get("url", "")):
-            raise WatchError("WATCHLIST_INVALID", f"{sid}: {s.get('url')!r} is not a github.com/<owner>/<repo> URL")
-        if s["kind"] == "page":
+        kind = s.get("kind")
+        if kind not in KINDS:
+            raise WatchError("WATCHLIST_INVALID", f"{sid}: kind {kind!r} is not one of {', '.join(KINDS)}")
+        url = s.get("url")
+        if not isinstance(url, str) or not url.strip():
+            raise WatchError("WATCHLIST_INVALID", f"{sid}: url must be a non-empty string")
+        if kind.startswith("github-"):
             try:
-                if re.compile(s.get("pattern") or "").groups != 1:
+                _validate_github_url(url)
+            except WatchError as exc:
+                raise WatchError("WATCHLIST_INVALID", f"{sid}: {exc}") from exc
+        else:
+            allow_http = s.get("allow_http") is True and kind in ("feed", "page")
+            try:
+                parts = validate_url(url, allow_http=allow_http, resolve_dns=False)
+            except ValueError as exc:
+                raise WatchError("WATCHLIST_INVALID", f"{sid}: invalid URL {url!r}: {exc}") from exc
+            if kind == "huggingface" and ((parts.hostname or "").lower() != "huggingface.co" or parts.port is not None):
+                raise WatchError("WATCHLIST_INVALID", f"{sid}: huggingface source must use https://huggingface.co/...")
+        if kind == "page":
+            pat = s.get("pattern")
+            if not isinstance(pat, str) or not pat:
+                raise WatchError("WATCHLIST_INVALID", f"{sid}: a page source needs a pattern with one group")
+            try:
+                if re.compile(pat).groups != 1:
                     raise WatchError("WATCHLIST_INVALID", f"{sid}: a page source needs a pattern with one group")
             except re.error as exc:
                 raise WatchError("WATCHLIST_INVALID", f"{sid}: pattern does not compile: {exc}")
@@ -76,46 +115,92 @@ def load_watchlist(path: Path) -> list[dict]:
 
 def load_state(path: Path) -> dict:
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise WatchError("WATCH_STATE_UNREADABLE", f"{path}: {exc}",
                          "fix or move the state file; a missing file starts every source as a baseline")
+    if not isinstance(data, dict):
+        raise WatchError("WATCH_STATE_UNREADABLE", f"{path}: state must be a JSON object")
+    for k, v in data.items():
+        if not isinstance(k, str) or not isinstance(v, dict):
+            raise WatchError("WATCH_STATE_UNREADABLE", f"{path}: state entry {k!r} must be an object")
+        if "seen" in v and v["seen"] is not None and not isinstance(v["seen"], list):
+            raise WatchError("WATCH_STATE_UNREADABLE", f"{path}: state entry {k!r}.seen must be a list")
+    return data
 
 
 def save_state(path: Path, state: dict) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(state, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    try:
+        tmp.write_text(json.dumps(state, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+        tmp.replace(path)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
 
 
 # ------------------------------------------------------------------ parsers (newest first, as each source lists)
 
 def from_releases(rows: list) -> list[dict]:
-    return [{"key": r.get("tag_name"), "title": r.get("name") or r.get("tag_name"), "date": r.get("published_at"),
-             "url": r.get("html_url"), "prerelease": bool(r.get("prerelease")),
-             "body": (r.get("body") or "")[:BODY_CAP]}
-            for r in rows or [] if not r.get("draft") and r.get("tag_name")]
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        raise WatchError("WATCH_BAD_PAYLOAD", "releases payload must be a list")
+    out = []
+    for r in rows:
+        if not isinstance(r, dict):
+            raise WatchError("WATCH_BAD_PAYLOAD", "release entry must be an object")
+        tag = r.get("tag_name")
+        if r.get("draft") or not isinstance(tag, str) or not tag:
+            continue
+        body = r.get("body")
+        out.append({"key": tag, "title": r.get("name") or tag, "date": r.get("published_at"),
+                    "url": r.get("html_url"), "prerelease": bool(r.get("prerelease")),
+                    "body": (body if isinstance(body, str) else "")[:BODY_CAP]})
+    return out
 
 
 def from_commits(rows: list) -> list[dict]:
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        raise WatchError("WATCH_BAD_PAYLOAD", "commits payload must be a list")
     out = []
-    for r in rows or []:
-        if not r.get("sha"):
+    for r in rows:
+        if not isinstance(r, dict):
+            raise WatchError("WATCH_BAD_PAYLOAD", "commit entry must be an object")
+        sha = r.get("sha")
+        if not isinstance(sha, str) or not sha:
             continue
-        message = (r.get("commit") or {}).get("message") or ""
-        out.append({"key": r["sha"][:12], "title": (message.splitlines() or [""])[0][:200],
-                    "date": ((r.get("commit") or {}).get("committer") or {}).get("date"), "url": r.get("html_url"),
+        commit_obj = r.get("commit") if isinstance(r.get("commit"), dict) else {}
+        committer = commit_obj.get("committer") if isinstance(commit_obj.get("committer"), dict) else {}
+        raw_msg = commit_obj.get("message")
+        message = raw_msg if isinstance(raw_msg, str) else ""
+        out.append({"key": sha[:12], "title": (message.splitlines() or [""])[0][:200],
+                    "date": committer.get("date"), "url": r.get("html_url"),
                     "body": message[:BODY_CAP]})
     return out
 
 
 def from_hf_list(rows: list) -> list[dict]:
-    return [{"key": r["id"], "title": r["id"], "date": r.get("lastModified") or r.get("createdAt"),
-             "url": f"https://huggingface.co/{r['id']}"} for r in rows or [] if r.get("id")]
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        raise WatchError("WATCH_BAD_PAYLOAD", "huggingface payload must be a list")
+    out = []
+    for r in rows:
+        if not isinstance(r, dict):
+            raise WatchError("WATCH_BAD_PAYLOAD", "huggingface entry must be an object")
+        mid = r.get("id")
+        if not isinstance(mid, str) or not mid:
+            continue
+        out.append({"key": mid, "title": mid, "date": r.get("lastModified") or r.get("createdAt"),
+                    "url": f"https://huggingface.co/{mid}"})
+    return out
 
 
 def from_feed(text: str) -> list[dict]:
@@ -138,7 +223,10 @@ def from_feed(text: str) -> list[dict]:
 def from_page(text: str, pattern: str, url: str) -> list[dict]:
     out, seen = [], set()
     for m in re.finditer(pattern, text):
-        found = " ".join(m.group(1).split())
+        raw_match = m.group(1)
+        if raw_match is None:
+            continue
+        found = " ".join(raw_match.split())
         if found and found not in seen:
             seen.add(found)
             out.append({"key": found, "title": found, "date": None, "url": url})
@@ -147,17 +235,27 @@ def from_page(text: str, pattern: str, url: str) -> list[dict]:
 
 def fetch_items(source: dict, *, github=None, fetch=None) -> list[dict]:
     github = github or gh_json
-    fetch = fetch or http_text
     kind, url = source["kind"], source["url"]
     if kind == "github-releases":
-        return from_releases(github(f"repos/{GITHUB_RE.match(url).group(1)}/releases", "per_page=15"))
+        repo = _validate_github_url(url)
+        return from_releases(github(f"repos/{repo}/releases", "per_page=15"))
     if kind == "github-commits":
-        return from_commits(github(f"repos/{GITHUB_RE.match(url).group(1)}/commits", "per_page=30"))
+        repo = _validate_github_url(url)
+        return from_commits(github(f"repos/{repo}/commits", "per_page=30"))
+    allow_http = source.get("allow_http") is True and kind in ("feed", "page")
+    try:
+        validate_url(url, allow_http=allow_http, resolve_dns=False)
+    except ValueError as exc:
+        raise WatchError("WATCH_INVALID_URL", str(exc)) from exc
+    if fetch is None:
+        text = http_text(url, allow_http=allow_http)
+    else:
+        text = fetch(url)
     if kind == "huggingface":
-        return from_hf_list(json.loads(fetch(url)))
+        return from_hf_list(json.loads(text))
     if kind == "feed":
-        return from_feed(fetch(url))
-    return from_page(fetch(url), source["pattern"], url)
+        return from_feed(text)
+    return from_page(text, source["pattern"], url)
 
 
 def check(sources: list[dict], state: dict, *, github=None, fetch=None, only=None, now=None) -> tuple[dict, dict]:
@@ -170,12 +268,18 @@ def check(sources: list[dict], state: dict, *, github=None, fetch=None, only=Non
         row = {"id": s["id"], "kind": s["kind"], "url": s["url"], "why": s.get("why", ""),
                "latest": None, "latest_prerelease": None, "new": [], "baseline": False, "unknown": None}
         try:
-            items = fetch_items(s, github=github, fetch=fetch)
-        except (ProbeError, urllib.error.URLError, TimeoutError, OSError, subprocess.TimeoutExpired,
-                json.JSONDecodeError, ET.ParseError) as exc:
+            raw_items = fetch_items(s, github=github, fetch=fetch)
+        except (WatchError, ProbeError, urllib.error.URLError, TimeoutError, OSError, subprocess.TimeoutExpired,
+                json.JSONDecodeError, UnicodeDecodeError, ET.ParseError, re.error) as exc:
             row["unknown"] = f"{type(exc).__name__}: {exc}"
             rows.append(row)
             continue
+        items, seen_fetch = [], set()
+        for item in raw_items:
+            key = item.get("key") if isinstance(item, dict) else None
+            if isinstance(key, str) and key and key not in seen_fetch:
+                seen_fetch.add(key)
+                items.append(item)
         if items:
             # A pre-release is not the latest version: report the newest stable item, and a newer pre-release apart.
             stable = next((i for i in items if not i.get("prerelease")), items[0])
@@ -183,14 +287,18 @@ def check(sources: list[dict], state: dict, *, github=None, fetch=None, only=Non
             if items[0] is not stable and items[0].get("prerelease"):
                 row["latest_prerelease"] = {k: items[0][k] for k in ("key", "title", "date", "url")}
         prior = state.get(s["id"])
+        if not isinstance(prior, dict):
+            prior = None
         if prior is None:
             row["baseline"] = True
             seen_keys: list = []
         else:
-            seen_keys = list(prior.get("seen") or [])
+            raw_seen = prior.get("seen") or []
+            seen_keys = [k for k in raw_seen if isinstance(k, str)] if isinstance(raw_seen, list) else []
             known = set(seen_keys)
             row["new"] = [i for i in items if i["key"] not in known]
-        fresh = [i["key"] for i in items if i["key"] not in set(seen_keys)]
+        seen_set = set(seen_keys)
+        fresh = [i["key"] for i in items if i["key"] not in seen_set]
         new_state[s["id"]] = {"seen": (fresh + seen_keys)[:KEEP], "checked": now}
         rows.append(row)
     report = {"checked": now, "sources": rows,

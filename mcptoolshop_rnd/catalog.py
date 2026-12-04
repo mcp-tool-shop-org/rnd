@@ -10,20 +10,51 @@ import base64
 import json
 import re
 import subprocess
+import urllib.parse
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from . import frontmatter
 
 FITS = ("direct", "adjacent", "general")
 BATCH = 40
+TIMEOUT = 60
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
 class CatalogError(RuntimeError):
     def __init__(self, code, message, hint=""):
         super().__init__(message)
         self.code, self.hint = code, hint
+
+
+def _validate_repo(repo) -> tuple[str, str]:
+    if not isinstance(repo, str) or not REPO_RE.match(repo):
+        raise CatalogError("CATALOG_INVALID", f"invalid repo {repo!r} in source.json", "expected owner/repo")
+    owner, repo_name = repo.split("/", 1)
+    if owner in (".", "..") or repo_name in (".", ".."):
+        raise CatalogError("CATALOG_INVALID", f"invalid repo {repo!r} in source.json", "expected owner/repo")
+    return owner, repo_name
+
+
+def _validate_groupings_file(gf) -> str:
+    if (
+        not isinstance(gf, str)
+        or not gf
+        or gf.startswith("/")
+        or "\\" in gf
+        or ":" in gf
+        or "?" in gf
+        or "#" in gf
+        or "\x00" in gf
+        or PureWindowsPath(gf).drive
+    ):
+        raise CatalogError("CATALOG_INVALID", f"invalid groupings_file {gf!r} in source.json")
+    parts = gf.split("/")
+    if any(p in ("", ".", "..") for p in parts):
+        raise CatalogError("CATALOG_INVALID", f"invalid groupings_file {gf!r} in source.json")
+    return urllib.parse.quote(gf, safe="/")
 
 
 def catalog_dirs(root):
@@ -36,7 +67,10 @@ def catalog_dirs(root):
 def _read_json(path, default=None):
     if not path.is_file():
         return default
-    return json.loads(path.read_text(encoding="utf-8"))
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise CatalogError("CATALOG_INVALID", f"{path}: {exc}") from exc
 
 
 def family_of(name, prefixes):
@@ -49,51 +83,120 @@ def family_of(name, prefixes):
 
 def load(cat_dir):
     """Return (catalog_meta, items, problems) with review fit merged in."""
-    source = _read_json(cat_dir / "source.json", {})
-    snap = _read_json(cat_dir / "catalog.json")
-    review = _read_json(cat_dir / "review.json", {}) or {}
     problems = []
+    try:
+        source = _read_json(cat_dir / "source.json", {})
+        if not isinstance(source, dict):
+            problems.append(f"catalogs/{cat_dir.name}/source.json: must be a JSON object")
+            source = {}
+    except CatalogError as exc:
+        problems.append(f"catalogs/{cat_dir.name}/source.json: {exc}")
+        source = {}
+    try:
+        snap = _read_json(cat_dir / "catalog.json")
+    except CatalogError as exc:
+        problems.append(f"catalogs/{cat_dir.name}/catalog.json: {exc}")
+        return None, [], problems
     if snap is None:
-        return None, [], [f"catalogs/{cat_dir.name}: no catalog.json yet — run `rnd catalog sync {cat_dir.name}`"]
+        return None, [], problems + [f"catalogs/{cat_dir.name}: no catalog.json yet — run `rnd catalog sync {cat_dir.name}`"]
+    if not isinstance(snap, dict):
+        problems.append(f"catalogs/{cat_dir.name}/catalog.json: must be a JSON object")
+        return None, [], problems
+    try:
+        review = _read_json(cat_dir / "review.json", {})
+        if review is None:
+            review = {}
+        elif not isinstance(review, dict):
+            problems.append(f"catalogs/{cat_dir.name}/review.json: must be a JSON object")
+            review = {}
+    except CatalogError as exc:
+        problems.append(f"catalogs/{cat_dir.name}/review.json: {exc}")
+        review = {}
+
     fam_review = review.get("families", {})
+    if fam_review is None:
+        fam_review = {}
+    elif not isinstance(fam_review, dict):
+        problems.append(f"catalogs/{cat_dir.name}/review.json: 'families' must be an object")
+        fam_review = {}
     item_review = review.get("items", {})
-    names = {it["name"] for it in snap.get("items", [])}
-    for label, table in (("family", fam_review), ("item", item_review)):
+    if item_review is None:
+        item_review = {}
+    elif not isinstance(item_review, dict):
+        problems.append(f"catalogs/{cat_dir.name}/review.json: 'items' must be an object")
+        item_review = {}
+
+    raw_items = snap.get("items", [])
+    if not isinstance(raw_items, list):
+        problems.append(f"catalogs/{cat_dir.name}/catalog.json: 'items' must be a list")
+        return None, [], problems
+    valid_snap_items = []
+    for idx, it in enumerate(raw_items):
+        if not isinstance(it, dict) or not isinstance(it.get("name"), str) or not it["name"] or not isinstance(it.get("family"), str):
+            problems.append(f"catalogs/{cat_dir.name}/catalog.json: items[{idx}] must be an object with string 'name' and 'family'")
+            continue
+        valid_snap_items.append(it)
+    names = {it["name"] for it in valid_snap_items}
+
+    clean_fam_review = {}
+    clean_item_review = {}
+    for label, table, target in (("family", fam_review, clean_fam_review), ("item", item_review, clean_item_review)):
         for key, val in table.items():
+            if not isinstance(val, dict):
+                problems.append(f"catalogs/{cat_dir.name}/review.json: {label} {key!r} must be an object")
+                continue
+            target[key] = val
             if val.get("fit") not in FITS:
                 problems.append(f"catalogs/{cat_dir.name}/review.json: {label} {key!r} fit must be one of {', '.join(FITS)}")
     for key in item_review:
         if key not in names:
             problems.append(f"catalogs/{cat_dir.name}/review.json: item {key!r} is not in the snapshot")
+
     items = []
-    for it in snap.get("items", []):
-        fam = fam_review.get(it["family"], {})
-        own = item_review.get(it["name"], {})
+    for it in valid_snap_items:
+        fam = clean_fam_review.get(it["family"], {})
+        own = clean_item_review.get(it["name"], {})
         items.append({**it,
                       "fit": own.get("fit") or fam.get("fit") or "",
                       "note": own.get("note") or "",
                       "family_note": fam.get("note") or ""})
+    lanes = snap.get("lanes", [])
+    if not isinstance(lanes, list):
+        problems.append(f"catalogs/{cat_dir.name}/catalog.json: 'lanes' must be a list")
+        lanes = []
     meta = {"name": cat_dir.name, "title": source.get("title", cat_dir.name),
             "upstream": snap.get("upstream", ""), "ref": snap.get("ref", ""),
             "synced_at": snap.get("synced_at", ""), "license": snap.get("license", ""),
-            "count": len(items), "lanes": snap.get("lanes", [])}
+            "count": len(items), "lanes": lanes}
     return meta, items, problems
 
 
 def _gh(args):
     try:
-        res = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
+        res = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                             timeout=TIMEOUT)
     except FileNotFoundError:
         raise CatalogError("GH_MISSING", "the GitHub CLI 'gh' is not on PATH",
                            "install gh and run `gh auth login`")
+    except subprocess.TimeoutExpired:
+        raise CatalogError("GH_FAILED", f"gh {' '.join(args[:2])} timed out after {TIMEOUT}s",
+                           "check network access and retry")
     if res.returncode != 0:
         raise CatalogError("GH_FAILED", f"gh {' '.join(args[:2])} failed: {res.stderr.strip()[:300]}",
                            "check `gh auth status` and network access")
     return res.stdout
 
 
+def _gh_json(args, label):
+    raw = _gh(args)
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise CatalogError("GH_FAILED", f"{label}: invalid JSON from gh ({exc})") from exc
+
+
 def sync(root, name, log=print):
-    if not isinstance(name, str) or not NAME_RE.match(name):
+    if not isinstance(name, str) or not NAME_RE.match(name) or name in (".", ".."):
         raise CatalogError("CATALOG_UNKNOWN", f"invalid catalogue name {name!r}", "use a folder name under catalogs/")
     cat_dir = (Path(root) / "catalogs" / name).resolve()
     catalogs_root = (Path(root) / "catalogs").resolve()
@@ -104,12 +207,29 @@ def sync(root, name, log=print):
     if source is None:
         raise CatalogError("CATALOG_UNKNOWN", f"no catalogs/{name}/source.json",
                            "create source.json with 'repo' and 'match' first")
-    repo, match = source["repo"], source.get("match", "SKILL.md")
-    owner, repo_name = repo.split("/", 1)
-    info = json.loads(_gh(["api", f"repos/{repo}"]))
-    tree = json.loads(_gh(["api", f"repos/{repo}/git/trees/HEAD?recursive=1"]))
+    if not isinstance(source, dict):
+        raise CatalogError("CATALOG_INVALID", f"catalogs/{name}/source.json must be a JSON object")
+    repo = source.get("repo")
+    owner, repo_name = _validate_repo(repo)
+    match = source.get("match", "SKILL.md")
+    if not isinstance(match, str) or not match:
+        raise CatalogError("CATALOG_INVALID", f"catalogs/{name}/source.json: 'match' must be a non-empty string")
+    info = _gh_json(["api", f"repos/{repo}"], f"repos/{repo}")
+    if not isinstance(info, dict):
+        raise CatalogError("GH_FAILED", f"unexpected repo metadata response for {repo}")
+    tree = _gh_json(["api", f"repos/{repo}/git/trees/HEAD?recursive=1"], f"trees for {repo}")
+    if not isinstance(tree, dict) or not isinstance(tree.get("sha"), str) or not tree["sha"] or not isinstance(tree.get("tree"), list):
+        raise CatalogError("GH_FAILED", f"unexpected tree response for {repo}")
     sha = tree["sha"]
-    paths = [t["path"] for t in tree["tree"] if t["path"].endswith("/" + match)]
+    if any(ch in sha for ch in ("/", "?", "#", "\\", "\x00")):
+        raise CatalogError("GH_FAILED", f"unexpected tree sha for {repo}: {sha!r}")
+    paths = [
+        t["path"] for t in tree["tree"]
+        if isinstance(t, dict)
+        and t.get("type", "blob") == "blob"
+        and isinstance(t.get("path"), str)
+        and t["path"].endswith("/" + match)
+    ]
     log(f"{repo}@{sha[:12]}: {len(paths)} {match} files")
 
     texts = {}
@@ -119,22 +239,45 @@ def sync(root, name, log=print):
             f'f{n}: object(expression: {json.dumps(sha + ":" + p)}) {{ ... on Blob {{ text byteSize }} }}'
             for n, p in enumerate(chunk))
         query = f"query {{ repository(owner: {json.dumps(owner)}, name: {json.dumps(repo_name)}) {{ {fields} }} }}"
-        data = json.loads(_gh(["api", "graphql", "-f", f"query={query}"]))["data"]["repository"]
+        gql = _gh_json(["api", "graphql", "-f", f"query={query}"], f"graphql for {repo}")
+        gql_data = gql.get("data") if isinstance(gql, dict) else None
+        data = gql_data.get("repository") if isinstance(gql_data, dict) else None
+        if not isinstance(data, dict):
+            raise CatalogError("GH_FAILED", f"unexpected GraphQL repository response for {repo}")
         for n, p in enumerate(chunk):
-            blob = data.get(f"f{n}") or {}
+            blob = data.get(f"f{n}")
+            if not isinstance(blob, dict):
+                blob = {}
             texts[p] = (blob.get("text") or "", blob.get("byteSize") or 0)
         log(f"  fetched {min(start + BATCH, len(paths))}/{len(paths)}")
 
     lanes, lane_of = [], {}
     if source.get("groupings_file"):
-        content = json.loads(_gh(["api", f"repos/{repo}/contents/{source['groupings_file']}?ref={sha}"]))
-        groupings = json.loads(base64.b64decode(content["content"]).decode("utf-8"))
-        for g in groupings.get("groupings", []):
+        gf_raw = source["groupings_file"]
+        gf_q = _validate_groupings_file(gf_raw)
+        sha_q = urllib.parse.quote(sha, safe="")
+        content = _gh_json(["api", f"repos/{repo}/contents/{gf_q}?ref={sha_q}"], f"contents/{gf_raw}")
+        if not isinstance(content, dict) or not isinstance(content.get("content"), str):
+            raise CatalogError("GH_FAILED", f"{gf_raw}: contents response missing 'content' (file over 1 MB or non-file)")
+        try:
+            groupings = json.loads(base64.b64decode(content["content"]).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise CatalogError("GH_FAILED", f"{gf_raw}: invalid groupings payload ({exc})") from exc
+        if not isinstance(groupings, dict):
+            raise CatalogError("GH_FAILED", f"{gf_raw}: groupings payload must be a JSON object")
+        raw_groupings = groupings.get("groupings", [])
+        if not isinstance(raw_groupings, list):
+            raise CatalogError("GH_FAILED", f"{gf_raw}: 'groupings' must be a list")
+        for g in raw_groupings:
+            if not isinstance(g, dict) or not isinstance(g.get("title"), str):
+                continue
+            skills = g.get("skills") if isinstance(g.get("skills"), list) else []
             lanes.append({"title": g["title"], "description": g.get("description", ""),
-                          "count": len(g.get("skills", []))})
-            for s in g.get("skills", []):
-                lane_of.setdefault(s, []).append(g["title"])
-        log(f"{source['groupings_file']}: {len(lanes)} lanes")
+                          "count": len(skills)})
+            for s in skills:
+                if isinstance(s, str):
+                    lane_of.setdefault(s, []).append(g["title"])
+        log(f"{gf_raw}: {len(lanes)} lanes")
 
     prefixes = source.get("families", [])
     preferred = source.get("prefer_prefix", "")
@@ -167,11 +310,18 @@ def sync(root, name, log=print):
         "upstream": f"https://github.com/{repo}",
         "ref": sha,
         "synced_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
-        "license": (info.get("license") or {}).get("spdx_id", ""),
+        "license": (info.get("license") or {}).get("spdx_id", "") if isinstance(info.get("license"), dict) else "",
         "unparsed": unparsed,
         "lanes": lanes,
         "items": sorted(items.values(), key=lambda it: it["name"]),
     }
-    (cat_dir / "catalog.json").write_text(json.dumps(snapshot, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    out_path = cat_dir / "catalog.json"
+    tmp_path = out_path.with_suffix(".json.tmp")
+    try:
+        tmp_path.write_text(json.dumps(snapshot, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+        tmp_path.replace(out_path)
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
     log(f"wrote catalogs/{name}/catalog.json: {len(items)} items, {len(unparsed)} unparsed")
     return snapshot

@@ -111,16 +111,32 @@ class WatchlistTests(unittest.TestCase):
 
     def test_invalid_watchlists_are_refused(self):
         bad = [
-            [{"id": "a", "kind": "rss-ish", "url": "x"}],
-            [{"id": "a", "kind": "feed", "url": "x"}, {"id": "a", "kind": "feed", "url": "y"}],
+            [{"id": "a", "kind": "rss-ish", "url": "https://example.test/x"}],
+            [{"id": "a", "kind": "feed", "url": "https://example.test/x"},
+             {"id": "a", "kind": "feed", "url": "https://example.test/y"}],
             [{"id": "a", "kind": "github-releases", "url": "https://gitlab.com/a/b"}],
-            [{"id": "a", "kind": "page", "url": "x", "pattern": "no group"}],
-            [{"id": "a", "kind": "page", "url": "x", "pattern": "(unclosed"}],
+            [{"id": "a", "kind": "github-releases", "url": "https://github.com/../users"}],
+            [{"id": "a", "kind": "github-commits", "url": "https://github.com/a/.."}],
+            [{"id": "a", "kind": "feed", "url": "file:///etc/passwd"}],
+            [{"id": "a", "kind": "feed", "url": "ftp://example.test/feed"}],
+            [{"id": "a", "kind": "feed", "url": "http://example.test/feed"}],
+            [{"id": "a", "kind": "feed", "url": "https://127.0.0.1/feed"}],
+            [{"id": "a", "kind": "feed", "url": "https://169.254.169.254/latest"}],
+            [{"id": "a", "kind": "feed", "url": "https://localhost/feed"}],
+            [{"id": "a", "kind": "huggingface", "url": "https://evil.example/api/models"}],
+            [{"id": "a", "kind": "page", "url": "https://example.test/x", "pattern": "no group"}],
+            [{"id": "a", "kind": "page", "url": "https://example.test/x", "pattern": "(unclosed"}],
+            ["not-a-dict"],
         ]
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "w.json"
             for sources in bad:
                 path.write_text(json.dumps({"sources": sources}), encoding="utf-8")
+                with self.assertRaises(watch.WatchError) as ctx:
+                    watch.load_watchlist(path)
+                self.assertEqual(ctx.exception.code, "WATCHLIST_INVALID")
+            for root_doc in ([], {"sources": "not-a-list"}):
+                path.write_text(json.dumps(root_doc), encoding="utf-8")
                 with self.assertRaises(watch.WatchError) as ctx:
                     watch.load_watchlist(path)
                 self.assertEqual(ctx.exception.code, "WATCHLIST_INVALID")
@@ -204,6 +220,60 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(len(state["rel"]["seen"]), watch.KEEP)
         self.assertEqual(state["rel"]["seen"][:2], ["v2", "v1"])
 
+    def test_duplicate_keys_in_single_fetch_are_deduplicated(self):
+        _, state = watch.check(SOURCES[:1], {}, github=self.github, fetch=self.fetch, now="t1")
+        self.releases = [
+            {"tag_name": "v3", "name": "first"},
+            {"tag_name": "v3", "name": "duplicate"},
+            {"tag_name": "v2"},
+        ]
+        rep, state2 = watch.check(SOURCES[:1], state, github=self.github, fetch=self.fetch, now="t2")
+        self.assertEqual([i["key"] for i in rep["sources"][0]["new"]], ["v3"])
+        self.assertEqual(state2["rel"]["seen"][:3], ["v3", "v2", "v1"])
+
+    def test_unexpected_api_payload_marks_source_unknown_not_crash(self):
+        rep, _ = watch.check(SOURCES[:1], {}, github=lambda *a: {"message": "API rate limit exceeded"}, now="t1")
+        self.assertIn("WatchError", rep["sources"][0]["unknown"])
+        self.assertEqual(rep["unknown"], ["rel"])
+
+
+class HttpGuardTests(unittest.TestCase):
+    def test_http_text_blocks_ssrf_redirects_and_oversize(self):
+        for bad in ("file:///etc/passwd", "http://example.com/a", "https://127.0.0.1/a", "https://10.0.0.1/a"):
+            with self.assertRaises(watch.WatchError):
+                watch.http_text(bad)
+
+        with mock.patch("mcptoolshop_rnd.probe.socket.getaddrinfo",
+                        return_value=[(None, None, None, None, ("127.0.0.1", 443))]):
+            with self.assertRaises(watch.WatchError):
+                watch.http_text("https://rebind.example/feed")
+
+        class FakeResp(io.BytesIO):
+            def geturl(self):
+                return "https://example.com/feed"
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+
+        class FakeOpener:
+            def open(self, req, timeout=None):
+                return FakeResp(b"0123456789")
+
+        with mock.patch("mcptoolshop_rnd.probe.socket.getaddrinfo",
+                        return_value=[(None, None, None, None, ("93.184.216.34", 443))]):
+            with mock.patch("mcptoolshop_rnd.probe.urllib.request.build_opener", return_value=FakeOpener()):
+                with mock.patch.object(watch, "MAX_HTTP_BYTES", 5):
+                    with self.assertRaises(watch.WatchError):
+                        watch.http_text("https://example.com/feed")
+
+        # Redirect handler must reject private redirect targets
+        from mcptoolshop_rnd.probe import _SafeRedirectHandler
+        handler = _SafeRedirectHandler()
+        req = watch.urllib.request.Request("https://example.com/start")
+        with self.assertRaises(ValueError):
+            handler.redirect_request(req, None, 302, "Found", {}, "https://169.254.169.254/latest/meta-data/")
+
 
 class StateTests(unittest.TestCase):
     def test_missing_state_is_empty_and_save_round_trips(self):
@@ -216,10 +286,22 @@ class StateTests(unittest.TestCase):
     def test_corrupt_state_is_refused_not_reset(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "state.json"
-            path.write_text("{not json", encoding="utf-8")
-            with self.assertRaises(watch.WatchError) as ctx:
-                watch.load_state(path)
-            self.assertEqual(ctx.exception.code, "WATCH_STATE_UNREADABLE")
+            for bad in ("{not json", "[]", '{"a": "not-dict"}', '{"a": {"seen": "not-list"}}'):
+                path.write_text(bad, encoding="utf-8")
+                with self.assertRaises(watch.WatchError) as ctx:
+                    watch.load_state(path)
+                self.assertEqual(ctx.exception.code, "WATCH_STATE_UNREADABLE")
+
+    def test_save_state_writes_lf_and_cleans_tmp_on_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "state.json"
+            watch.save_state(path, {"a": {"seen": ["1"], "checked": "t"}})
+            self.assertNotIn(b"\r\n", path.read_bytes())
+            tmp_file = path.with_suffix(".json.tmp")
+            with mock.patch.object(Path, "replace", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    watch.save_state(path, {"a": {"seen": ["2"], "checked": "t2"}})
+            self.assertFalse(tmp_file.exists())
 
 
 class CliTests(unittest.TestCase):

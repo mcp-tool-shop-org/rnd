@@ -145,6 +145,15 @@ class Records(unittest.TestCase):
             abmine.load_records(["{not json"])
         with self.assertRaises(abmine.AbmineError):
             abmine.load_records([json.dumps({"kind": "result", "prompt": 0})])
+        for bad in (
+            [1, 2, 3],
+            {"kind": "result", "arm": "A", "prompt": "not-an-int", "tokens": [], "top": []},
+            {"kind": "result", "arm": "A", "prompt": True, "tokens": [], "top": []},
+            {"kind": "result", "arm": "A", "prompt": 0, "tokens": [], "top": [[["x", None]]]},
+            {"kind": "result", "arm": "A", "prompt": 0, "tokens": [], "top": "bad"},
+        ):
+            with self.assertRaises(abmine.AbmineError):
+                abmine.load_records([json.dumps(bad)])
 
 
 class MatrixAndTieBreak(unittest.TestCase):
@@ -281,13 +290,22 @@ class Probe(unittest.TestCase):
             base = Path(d)
             (base / "manifests/registry.ollama.ai/library/m").mkdir(parents=True)
             (base / "blobs").mkdir()
-            (base / "blobs/sha256-abc").write_text(self.TEMPLATE, encoding="utf-8")
-            man = {"layers": [{"mediaType": "application/vnd.ollama.image.template", "digest": "sha256:abc"}]}
+            digest_hex = "a" * 64
+            (base / f"blobs/sha256-{digest_hex}").write_text(self.TEMPLATE, encoding="utf-8")
+            man = {"layers": [{"mediaType": "application/vnd.ollama.image.template", "digest": f"sha256:{digest_hex}"}]}
             (base / "manifests/registry.ollama.ai/library/m/t").write_text(json.dumps(man), encoding="utf-8")
             self.assertEqual(abmine.template_from_store(base, "m", "t"), self.TEMPLATE)
             (base / "manifests/registry.ollama.ai/library/m/u").write_text(json.dumps({"layers": []}), encoding="utf-8")
             with self.assertRaises(abmine.AbmineError):
                 abmine.template_from_store(base, "m", "u")
+            for bad_name, bad_tag in (("../x", "t"), ("m", "../t"), ("a/b", "t"), ("m", "t:1"), ("m", "C:t")):
+                with self.assertRaises(abmine.AbmineError):
+                    abmine.template_from_store(base, bad_name, bad_tag)
+            for bad_digest in ("sha256:../../secret", "sha256:abc", "md5:" + "a" * 32):
+                bad_man = {"layers": [{"mediaType": "application/vnd.ollama.image.template", "digest": bad_digest}]}
+                (base / "manifests/registry.ollama.ai/library/m/bad").write_text(json.dumps(bad_man), encoding="utf-8")
+                with self.assertRaises(abmine.AbmineError):
+                    abmine.template_from_store(base, "m", "bad")
 
     def test_replay_body_is_raw_and_one_token(self):
         b = abmine.replay_body("m", "PROMPT", ["a", "b"], 5, {"temperature": 0, "num_predict": 64})
@@ -332,6 +350,13 @@ class Probe(unittest.TestCase):
         g = gen("a", [[("a", -0.1), ("b", -2.0)]], pec=10)
         with self.assertRaises(abmine.AbmineError):
             abmine.probe(lambda b: self.reply([("a", -0.1), ("b", -2.0)], 10), "m", "R", g, [5], 2, {})
+        with self.assertRaises(abmine.AbmineError):
+            abmine.probe(lambda b: self.reply([("a", -0.1), ("b", -2.0)], 10), "m", "R", g, [-1], 2, {})
+        with self.assertRaises(abmine.AbmineError):
+            abmine.probe(
+                lambda b: {"logprobs": [{"token": "a", "top_logprobs": [{"token": "a", "logprob": None}]}], "prompt_eval_count": 10},
+                "m", "R", g, [], 2, {},
+            )
 
 
 class Cli(unittest.TestCase):

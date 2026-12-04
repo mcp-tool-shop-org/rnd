@@ -123,6 +123,55 @@ class DatapackUnitTests(unittest.TestCase):
         m["totals"]["bytes"] += 1
         self.assertIn("totals do not match", " ".join(datapack.validate(m, hashed=False)))
 
+    def test_validate_rejects_booleans_traversal_and_malformed_totals(self):
+        m = self.build()
+        m["files"][0]["bytes"] = True
+        problems = " | ".join(datapack.validate(m, hashed=False))
+        self.assertIn("files[0] needs path, bytes and a sha256", problems)
+
+        m2 = self.build()
+        m2["totals"] = None
+        self.assertIn("totals must be an object", " | ".join(datapack.validate(m2, hashed=False)))
+
+        for bad_path in ("..", ".", "a/..", "a\\b", "\\abs", "C:/x", "C:x"):
+            m3 = self.build()
+            m3["files"][0]["path"] = bad_path
+            self.assertIn("must stay inside the pack", " | ".join(datapack.validate(m3, hashed=False)), bad_path)
+
+    def test_verify_stops_on_invalid_manifest_and_symlink_escape(self):
+        import os
+
+        m = self.build()
+        outside = self.tmp / "outside.txt"
+        outside.write_text("secret", encoding="utf-8")
+        # Tampered path inside manifest must fail before touching disk
+        m_bad = json.loads(json.dumps(m))
+        m_bad["files"][0]["path"] = "C:outside.txt"
+        rep = datapack.verify(m_bad, self.src)
+        self.assertFalse(rep["ok"])
+        self.assertEqual(rep["files_ok"], 0)
+        self.assertTrue(rep["manifest_problems"])
+
+        # Valid manifest hash, but symlink inside copy escapes copy directory
+        link = self.src / "data" / "answers.json"
+        link.unlink()
+        try:
+            os.symlink(outside, link)
+        except OSError:
+            self.skipTest("file symlinks require privileges on this Windows host")
+        rep2 = datapack.verify(m, self.src)
+        self.assertFalse(rep2["ok"])
+        self.assertTrue(any("escapes copy directory" in p for p in rep2["manifest_problems"]))
+
+    def test_check_all_rejects_non_object_hosted_json(self):
+        pack_dir = self.tmp / "datapacks" / "demo"
+        pack_dir.mkdir(parents=True)
+        m = self.build()
+        datapack.write(m, pack_dir)
+        (pack_dir / "hosted.json").write_text("[]", encoding="utf-8")
+        problems = datapack.check_all(self.tmp)
+        self.assertTrue(any("hosted.json must be a JSON object" in msg for _, msg in problems))
+
 
 class DatapackCliTests(CliBase):
     def setUp(self):

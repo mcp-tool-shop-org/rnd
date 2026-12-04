@@ -27,10 +27,11 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 from datetime import date
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from . import layout
 
@@ -38,6 +39,7 @@ SMALL_LIMIT = 256 * 1024
 RUN_SCHEMA = "rnd-data-run/v1"
 PRIVATE_SCHEMA = "rnd-data-private/v1"
 SEP = "--"
+SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 REASONS = ("sealed", "blind", "item-text", "unapproved", "private-project", "identity")
 LISTED_REASONS = ("identity",)  # listed (no hash) in a public manifest; every other reason is counted only
 # Text files that take the private tag as a first-line comment. Data files (JSON, JSONL, CSV, tars) are never tagged:
@@ -49,6 +51,53 @@ class RawError(Exception):
     def __init__(self, code, message, hint=""):
         super().__init__(message)
         self.code, self.hint = code, hint
+
+
+def _validate_name(val, label: str) -> None:
+    if not isinstance(val, str) or not val or val in (".", "..") or not SAFE_ID_RE.match(val):
+        raise RawError("BAD_NAME", f"invalid {label} {val!r}",
+                       "use letters, digits, '.', '_' and '-' without path separators or drive prefixes")
+
+
+def _is_safe_relpath(p) -> bool:
+    if not isinstance(p, str) or not p or "\x00" in p or "\\" in p or ":" in p:
+        return False
+    if os.path.splitdrive(p)[0] or PureWindowsPath(p).drive or PureWindowsPath(p).is_absolute() or p.startswith("/"):
+        return False
+    return not any(part in ("", ".", "..") for part in p.split("/"))
+
+
+def _make_writable(path: Path) -> None:
+    try:
+        if not path.is_symlink():
+            mode = path.stat().st_mode
+            if not (mode & stat.S_IWRITE):
+                os.chmod(path, mode | stat.S_IWRITE)
+    except OSError:
+        pass
+
+
+def _unlink_force(path: Path) -> None:
+    try:
+        _make_writable(path)
+        path.unlink(missing_ok=True)
+    except PermissionError:
+        os.chmod(path, stat.S_IWRITE)
+        path.unlink(missing_ok=True)
+
+
+def _write_json_atomic(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    _unlink_force(tmp)
+    try:
+        tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+        if path.exists():
+            _make_writable(path)
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            _unlink_force(tmp)
 
 
 def sha256_file(path: Path) -> str:
@@ -67,8 +116,10 @@ def store_root(public: Path, name: str = "d") -> Path:
     if local.exists():
         try:
             roots = json.loads(local.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise RawError("STORE_LOCAL", f"store.local.json is not valid JSON ({exc})")
+        if not isinstance(roots, dict):
+            raise RawError("STORE_LOCAL", "store.local.json must be a JSON object")
         if roots.get(name):
             return Path(roots[name])
     raise RawError("NO_STORE_ROOT", f"no root for store {name!r} on this machine",
@@ -121,16 +172,41 @@ def load_rules(path: Path) -> dict:
     """A rules file: deny by default for content (see docs/raw-data-rules/)."""
     try:
         rules = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise RawError("RULES_UNREADABLE", f"{path}: {exc}")
+    if not isinstance(rules, dict):
+        raise RawError("RULES_SCHEMA", f"{path}: rules must be a JSON object")
     if rules.get("schema") != RULES_SCHEMA:
         raise RawError("RULES_SCHEMA", f"{path}: schema must be {RULES_SCHEMA!r}")
-    for r in rules.get("private", []) + rules.get("content_markers", []) + [{"reason": rules.get("default")}]:
+    for key in ("private", "public", "content_markers", "licences"):
+        if key in rules:
+            val = rules[key]
+            if not isinstance(val, list) or not all(isinstance(r, dict) for r in val):
+                raise RawError("RULES_SCHEMA", f"{path}: {key!r} must be a list of objects")
+    if rules.get("default") not in REASONS:
+        raise RawError("RULES_REASON", f"{path}: {rules.get('default')!r} is not one of {', '.join(REASONS)}")
+    for r in rules.get("private", []) + rules.get("content_markers", []):
         if r.get("reason") not in REASONS:
             raise RawError("RULES_REASON", f"{path}: {r.get('reason')!r} is not one of {', '.join(REASONS)}")
+    for m in rules.get("content_markers", []):
+        marker = m.get("marker")
+        if not isinstance(marker, str) or not marker:
+            raise RawError("RULES_PATTERN", f"{path}: every content_markers rule needs a non-empty 'marker' string")
     for r in rules.get("private", []) + rules.get("public", []) + rules.get("licences", []):
-        if not (r.get("name") or r.get("path")):
+        name_pat = r.get("name")
+        path_pat = r.get("path")
+        has_name = isinstance(name_pat, str) and bool(name_pat)
+        has_path = isinstance(path_pat, str) and bool(path_pat)
+        if (
+            not (has_name or has_path)
+            or (name_pat is not None and not isinstance(name_pat, str))
+            or (path_pat is not None and not isinstance(path_pat, str))
+        ):
             raise RawError("RULES_PATTERN", f"{path}: every rule needs a 'name' or 'path' pattern")
+    for r in rules.get("licences", []):
+        lic = r.get("licence")
+        if not isinstance(lic, str) or not lic.strip():
+            raise RawError("RULES_PATTERN", f"{path}: every licences rule needs a non-empty 'licence' string")
     return rules
 
 
@@ -144,12 +220,17 @@ def _rule_matches(rule: dict, rel: str) -> bool:
 
 
 def _has_marker(path: Path, marker: bytes) -> bool:
+    if not marker:
+        return False
     tail = b""
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(8 << 20), b""):
-            if marker in tail + chunk:
-                return True
-            tail = chunk[-(len(marker) - 1):] if len(marker) > 1 else b""
+    try:
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(8 << 20), b""):
+                if marker in tail + chunk:
+                    return True
+                tail = chunk[-(len(marker) - 1):] if len(marker) > 1 else b""
+    except OSError:
+        return False
     return False
 
 
@@ -192,47 +273,75 @@ def _place_blob(src: Path, sha: str, root: Path, link: bool) -> str:
         return "present"
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(target.name + ".tmp")
-    if tmp.exists():
-        tmp.unlink()
-    if link:
-        # Only for a read-only snapshot (the P0 backup): a hard link shares the file, so an in-place write through
-        # either name would change the blob. The shared file is marked read-only, so such a write fails instead.
-        try:
-            os.link(src, tmp)
-        except OSError as exc:
-            raise RawError("NO_HARDLINK", f"can't hard-link {src.name} into the blob store ({exc})",
-                           "a hard link needs the source and the store on one NTFS volume; drop --link to copy")
+    _unlink_force(tmp)
+    try:
+        if link:
+            # Only for a read-only snapshot (the P0 backup): a hard link shares the file, so an in-place write through
+            # either name would change the blob. The shared file is marked read-only, so such a write fails instead.
+            try:
+                os.link(src, tmp)
+            except OSError as exc:
+                raise RawError("NO_HARDLINK", f"can't hard-link {src.name} into the blob store ({exc})",
+                               "a hard link needs the source and the store on one NTFS volume; drop --link to copy")
+            os.chmod(tmp, stat.S_IREAD)
+            os.replace(tmp, target)
+            return "linked"
+        shutil.copy2(src, tmp)
+        _make_writable(tmp)
+        if sha256_file(tmp) != sha:
+            raise RawError("COPY_HASH", f"the copy of {src.name} doesn't hash to {sha[:12]}")
         os.chmod(tmp, stat.S_IREAD)
         os.replace(tmp, target)
-        return "linked"
-    shutil.copy2(src, tmp)
-    if sha256_file(tmp) != sha:
-        tmp.unlink()
-        raise RawError("COPY_HASH", f"the copy of {src.name} doesn't hash to {sha[:12]}")
-    os.chmod(tmp, stat.S_IREAD)
-    os.replace(tmp, target)
-    return "copied"
+        return "copied"
+    finally:
+        if tmp.exists():
+            _unlink_force(tmp)
 
 
 def _load_private(private: Path) -> dict:
     p = private / "manifest.json"
     if p.exists():
-        return json.loads(p.read_text(encoding="utf-8"))
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise RawError("BAD_MANIFEST", f"private/manifest.json: {exc}") from exc
+        if not isinstance(data, dict) or not isinstance(data.get("files"), list) or not isinstance(data.get("copies"), list):
+            raise RawError("BAD_MANIFEST", "private/manifest.json must contain files and copies lists")
+        return data
     return {"schema": PRIVATE_SCHEMA, "files": [], "copies": []}
 
 
 def _save_private(private: Path, m: dict) -> None:
     m["files"].sort(key=lambda f: f["path"])
     m["copies"] = sorted(m["copies"], key=lambda c: (c["location"], c["store"]))
-    (private / "manifest.json").write_text(json.dumps(m, indent=1, ensure_ascii=False) + "\n", encoding="utf-8",
-                                           newline="\n")
+    _write_json_atomic(private / "manifest.json", m)
+
+
+def _stage_copy(src: Path, dst: Path, sha: str) -> Path:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_name(dst.name + ".tmp")
+    _unlink_force(tmp)
+    try:
+        shutil.copy2(src, tmp)
+        _make_writable(tmp)
+        if sha256_file(tmp) != sha:
+            raise RawError("COPY_HASH", f"{dst.name} doesn't hash to its source")
+        return tmp
+    except BaseException:
+        if tmp.exists():
+            _unlink_force(tmp)
+        raise
 
 
 def _copy_checked(src: Path, dst: Path, sha: str) -> None:
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(src, dst)
-    if sha256_file(dst) != sha:
-        raise RawError("COPY_HASH", f"{dst.name} doesn't hash to its source")
+    tmp = _stage_copy(src, dst, sha)
+    try:
+        if dst.exists():
+            _make_writable(dst)
+        os.replace(tmp, dst)
+    finally:
+        if tmp.exists():
+            _unlink_force(tmp)
 
 
 def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify, *, exclude: tuple = (),
@@ -241,24 +350,37 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
     """Ingest every file under `source` as runs `<prefix>--<group>`. `classify(rel)` returns None for a public file
     or a reason from REASONS. Idempotent: a run whose manifest exists and matches is left alone; one that differs is
     refused, since its source changed after it was ingested, unless `update` replaces it."""
+    _validate_name(prefix, "prefix")
     for d, what in ((public, "store.json"), (private, "README.md")):
         if not (d / what).is_file():
             raise RawError("NOT_A_STORE", f"{d} is not an rnd-data checkout (no {what})")
     root = None if dry_run else store_root(public, "d")
     pm = _load_private(private)
-    known_private = {f["path"] for f in pm["files"]}
+    known_private = {f["path"] for f in pm["files"] if isinstance(f, dict) and isinstance(f.get("path"), str)}
     stats = {"runs": 0, "unchanged": 0, "public": 0, "private": 0, "blobs_linked": 0, "blobs_copied": 0,
              "blobs_present": 0, "bytes": 0}
     groups = plan_runs(source, exclude)
     is_run = run_dirs_of(groups)
     licence_for = licence_for or (lambda rel: None)
+    public_res = public.resolve()
+    private_res = private.resolve()
+    public_runs_res = (public / "runs").resolve()
+    private_runs_res = (private / "runs").resolve()
+
+    staged = []
     for group, files in sorted(groups.items()):
         rid = run_id(f"{prefix}/{group}" if group != "." else prefix)
+        run_pub_res = (public / "runs" / rid).resolve()
+        run_priv_res = (private / "runs" / rid).resolve()
+        if not run_pub_res.is_relative_to(public_runs_res) or not run_priv_res.is_relative_to(private_runs_res):
+            raise RawError("BAD_NAME", f"run id {rid!r} escapes runs directory")
         entries, copies, counted, private_rows = [], [], {}, []
         for rel in files:
             src = source / rel
             sha, size = sha256_file(src), src.stat().st_size
             inner = rel if group == "." else rel[len(group) + 1:]
+            if not _is_safe_relpath(inner):
+                raise RawError("BAD_PATH", f"{rel}: unsafe relative path {inner!r}")
             reason = classify(rel)
             if reason is not None and reason not in REASONS:
                 raise RawError("BAD_REASON", f"{rel}: {reason!r} is not one of {', '.join(REASONS)}")
@@ -266,6 +388,8 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
                 entries.append({"path": inner, "sha256": sha, "bytes": size, "tier": "T4",
                                 "licence": licence_for(rel), "visibility": "public"})
                 store_, loc = ("rnd-data", f"runs/{rid}/files/{inner}") if size <= SMALL_LIMIT else ("d", blob_rel(sha))
+                if store_ == "rnd-data" and not (public / loc).resolve().is_relative_to(public_res):
+                    raise RawError("BAD_PATH", f"{loc} escapes public store")
                 copies.append({"sha256": sha, "store": store_, "location": loc})
             else:
                 if reason in LISTED_REASONS:
@@ -274,6 +398,8 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
                 else:
                     counted[reason] = counted.get(reason, 0) + 1
                 ppath = f"runs/{rid}/{inner}"
+                if not (private / ppath).resolve().is_relative_to(private_res):
+                    raise RawError("BAD_PATH", f"{ppath} escapes private store")
                 store_, loc = ("rnd-data-private", ppath) if size <= SMALL_LIMIT else ("d", blob_rel(sha))
                 private_rows.append(({"path": ppath, "sha256": sha, "bytes": size, "reason": reason, "tagged": False},
                                      {"sha256": sha, "store": store_, "location": loc}, src, size))
@@ -284,8 +410,11 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
         mpath = public / "runs" / rid / "manifest.json"
         updating = False
         if mpath.exists():
-            old = json.loads(mpath.read_text(encoding="utf-8"))
-            if all(old.get(k) == manifest[k] for k in ("kind", "files", "copies", "private_files")):
+            try:
+                old = json.loads(mpath.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise RawError("BAD_MANIFEST", f"{mpath}: {exc}") from exc
+            if isinstance(old, dict) and all(old.get(k) == manifest[k] for k in ("kind", "files", "copies", "private_files")):
                 stats["unchanged"] += 1
                 continue
             if not update:
@@ -296,8 +425,51 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
         stats["public"] += sum(1 for e in entries if e["visibility"] == "public")
         stats["private"] += len(private_rows)
         stats["bytes"] += sum(r[3] for r in private_rows) + sum(e["bytes"] for e in entries if e["visibility"] == "public")
-        if dry_run:
-            continue
+        staged.append((rid, group, mpath, manifest, updating, entries, copies, private_rows))
+
+    if dry_run or not staged:
+        return stats
+
+    effective_known = set(known_private)
+    for rid, _group, _mpath, _manifest, updating, _entries, _copies, _private_rows in staged:
+        if updating:
+            prefix_ = f"runs/{rid}/"
+            effective_known = {p for p in effective_known if not p.startswith(prefix_)}
+
+    pending_replacements = []
+    group_actions = []
+    try:
+        for rid, group, mpath, manifest, updating, entries, copies, private_rows in staged:
+            group_replacements = []
+            for e, c in zip([e for e in entries if e["visibility"] == "public"], copies):
+                src = source / (e["path"] if group == "." else f"{group}/{e['path']}")
+                if c["store"] == "rnd-data":
+                    dst = public / c["location"]
+                    tmp = _stage_copy(src, dst, e["sha256"])
+                    pending_replacements.append(tmp)
+                    group_replacements.append((tmp, dst))
+                else:
+                    stats["blobs_" + _place_blob(src, e["sha256"], root, link)] += 1
+            added_private = []
+            for entry, copy, src, _size in private_rows:
+                if entry["path"] in effective_known:
+                    continue
+                if copy["store"] == "rnd-data-private":
+                    dst = private / copy["location"]
+                    tmp = _stage_copy(src, dst, entry["sha256"])
+                    pending_replacements.append(tmp)
+                    group_replacements.append((tmp, dst))
+                else:
+                    stats["blobs_" + _place_blob(src, entry["sha256"], root, link)] += 1
+                effective_known.add(entry["path"])
+                added_private.append((entry, copy))
+            group_actions.append((rid, mpath, manifest, updating, copies, group_replacements, added_private))
+    except BaseException:
+        for tmp in pending_replacements:
+            _unlink_force(tmp)
+        raise
+
+    for rid, mpath, manifest, updating, copies, group_replacements, added_private in group_actions:
         if updating:
             # The run's previous small files and private entries give way to the new ones; git keeps the old. Blobs are
             # content-addressed and shared, so they're never removed here.
@@ -305,38 +477,52 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
             files_dir = public / "runs" / rid / "files"
             if files_dir.is_dir():
                 for p in sorted(files_dir.rglob("*"), reverse=True):
-                    rel_loc = p.relative_to(public).as_posix()
-                    if p.is_file() and rel_loc not in keep:
-                        p.unlink()
+                    if p.is_file():
+                        rel_loc = p.relative_to(public).as_posix()
+                        if rel_loc not in keep and not p.name.endswith(".tmp"):
+                            _unlink_force(p)
             prefix_ = f"runs/{rid}/"
-            for f in [f for f in pm["files"] if f["path"].startswith(prefix_)]:
-                pm["files"].remove(f)
+            removed_entries = [f for f in pm["files"] if isinstance(f, dict) and isinstance(f.get("path"), str)
+                               and f["path"].startswith(prefix_)]
+            pm["files"] = [f for f in pm["files"]
+                           if not (isinstance(f, dict) and isinstance(f.get("path"), str) and f["path"].startswith(prefix_))]
+            for f in removed_entries:
                 known_private.discard(f["path"])
-                if (private / f["path"]).is_file():
-                    (private / f["path"]).unlink()
-            pm["copies"] = [c for c in pm["copies"] if not c["location"].startswith(prefix_)]
-        for e, c in zip([e for e in entries if e["visibility"] == "public"], copies):
-            src = source / (e["path"] if group == "." else f"{group}/{e['path']}")
-            if c["store"] == "rnd-data":
-                _copy_checked(src, public / c["location"], e["sha256"])
-            else:
-                stats["blobs_" + _place_blob(src, e["sha256"], root, link)] += 1
-        for entry, copy, src, size in private_rows:
-            if entry["path"] in known_private:
-                continue
-            if copy["store"] == "rnd-data-private":
-                _copy_checked(src, private / copy["location"], entry["sha256"])
-            else:
-                stats["blobs_" + _place_blob(src, entry["sha256"], root, link)] += 1
+                fp = private / f["path"]
+                if fp.is_file() or fp.is_symlink():
+                    _unlink_force(fp)
+            pm["copies"] = [c for c in pm["copies"]
+                            if not (isinstance(c, dict) and isinstance(c.get("location"), str) and c["location"].startswith(prefix_))]
+            for f in removed_entries:
+                f_sha = f.get("sha256")
+                f_bytes = f.get("bytes")
+                if isinstance(f_sha, str) and isinstance(f_bytes, int) and not isinstance(f_bytes, bool) and f_bytes > SMALL_LIMIT:
+                    loc = blob_rel(f_sha)
+                    remaining_refs = sum(
+                        1 for rf in pm["files"]
+                        if isinstance(rf, dict) and rf.get("sha256") == f_sha
+                        and isinstance(rf.get("bytes"), int) and not isinstance(rf.get("bytes"), bool)
+                        and rf["bytes"] > SMALL_LIMIT
+                    )
+                    matching_idx = [
+                        idx for idx, c in enumerate(pm["copies"])
+                        if isinstance(c, dict) and c.get("store") == "d" and c.get("location") == loc and c.get("sha256") == f_sha
+                    ]
+                    if len(matching_idx) > remaining_refs:
+                        pm["copies"].pop(matching_idx[-1])
+        for tmp, dst in group_replacements:
+            if dst.exists():
+                _make_writable(dst)
+            os.replace(tmp, dst)
+        for entry, copy in added_private:
             pm["files"].append(entry)
             pm["copies"].append(copy)
             known_private.add(entry["path"])
         manifest["ingested"] = date.today().isoformat()
         if commit:
             manifest["rnd_commit"] = commit
-        mpath.parent.mkdir(parents=True, exist_ok=True)
-        mpath.write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
-        _save_private(private, pm)
+        _write_json_atomic(mpath, manifest)
+    _save_private(private, pm)
     return stats
 
 
@@ -348,11 +534,14 @@ def ingest_private(source: Path, private: Path, name: str, classify, *, pinned_t
     A note-type text file (TAG_COMMENTS) whose hash isn't pinned in `pinned_text` gets the private tag as its first
     line, and its entry keeps the original's hash as source_sha256. Data files, and any file whose hash is pinned,
     are stored byte-exact."""
+    _validate_name(name, "name")
     if not (private / "README.md").is_file():
         raise RawError("NOT_A_STORE", f"{private} is not an rnd-data-private checkout (no README.md)")
     pm = _load_private(private)
-    known = {f["path"] for f in pm["files"]}
+    known = {f["path"] for f in pm["files"] if isinstance(f, dict) and isinstance(f.get("path"), str)}
+    private_res = private.resolve()
     stats = {"private": 0, "public_skipped": 0, "tagged": 0, "pinned_untagged": 0, "data_untagged": 0, "excluded": 0}
+    staged_writes = []
     for src in sorted(p for p in source.rglob("*") if p.is_file()):
         rel = src.relative_to(source).as_posix()
         if any(rel == x or rel.startswith(x.rstrip("/") + "/") for x in exclude):
@@ -364,7 +553,11 @@ def ingest_private(source: Path, private: Path, name: str, classify, *, pinned_t
             continue
         if reason not in REASONS:
             raise RawError("BAD_REASON", f"{rel}: {reason!r} is not one of {', '.join(REASONS)}")
+        if not _is_safe_relpath(rel):
+            raise RawError("BAD_PATH", f"{rel}: unsafe relative path")
         path = f"private/{name}/{rel}"
+        if not (private / path).resolve().is_relative_to(private_res):
+            raise RawError("BAD_PATH", f"{path} escapes private store")
         if path in known:
             raise RawError("PRIVATE_EXISTS", f"{path} is already in the store", "nothing more was written")
         raw = src.read_bytes()
@@ -382,14 +575,24 @@ def ingest_private(source: Path, private: Path, name: str, classify, *, pinned_t
                                      else "a data file: the tag would change its bytes or how it parses")
             stats["pinned_untagged" if form else "data_untagged"] += 1
         stats["private"] += 1
-        pm["files"].append(entry)
-        pm["copies"].append({"sha256": entry["sha256"], "store": "rnd-data-private", "location": path})
         known.add(path)
-        if not dry_run:
-            dst = private / path
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_bytes(stored)
+        staged_writes.append((entry, {"sha256": entry["sha256"], "store": "rnd-data-private", "location": path},
+                              private / path, stored))
     if not dry_run:
+        for entry, copy, dst, stored in staged_writes:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            tmp = dst.with_name(dst.name + ".tmp")
+            _unlink_force(tmp)
+            try:
+                tmp.write_bytes(stored)
+                if dst.exists():
+                    _make_writable(dst)
+                os.replace(tmp, dst)
+            finally:
+                if tmp.exists():
+                    _unlink_force(tmp)
+            pm["files"].append(entry)
+            pm["copies"].append(copy)
         _save_private(private, pm)
     return stats
 
@@ -431,8 +634,13 @@ def _public_tree_problems(public: Path, manifests: list[dict]) -> list[str]:
     person, and the receipts rules publish them. A home-directory path names a person, so it fails everywhere.
     Problems name the file and line, never the matched text."""
     problems = []
-    named = {c["location"] for m in manifests for c in m.get("copies", []) if c.get("store") == "rnd-data"}
-    named |= {f"runs/{m.get('id')}/manifest.json" for m in manifests}
+    named = {
+        c["location"]
+        for m in manifests if isinstance(m, dict) and isinstance(m.get("copies"), list)
+        for c in m["copies"]
+        if isinstance(c, dict) and c.get("store") == "rnd-data" and isinstance(c.get("location"), str)
+    }
+    named |= {f"runs/{m.get('id')}/manifest.json" for m in manifests if isinstance(m, dict)}
     tag = layout.PRIVATE_TAG.encode()
     markers = [x.encode() for x in layout.CONTENT_MARKERS]
     for rel in layout.library_files(public):
@@ -440,9 +648,13 @@ def _public_tree_problems(public: Path, manifests: list[dict]) -> list[str]:
         in_runs = rel.startswith("runs/")
         if in_runs and rel not in named:
             problems.append(Problem("UNNAMED_FILE", rel, f"{rel}: under runs/ but named by no manifest"))
-        if in_runs and not rel.endswith("/manifest.json") and p.stat().st_size > SMALL_LIMIT:
-            problems.append(Problem("OVERSIZE_GIT_FILE", rel,
-                                    f"{rel}: over {SMALL_LIMIT // 1024} KB in git; a larger file belongs in the blob store"))
+        if in_runs and not rel.endswith("/manifest.json"):
+            try:
+                if p.stat().st_size > SMALL_LIMIT:
+                    problems.append(Problem("OVERSIZE_GIT_FILE", rel,
+                                            f"{rel}: over {SMALL_LIMIT // 1024} KB in git; a larger file belongs in the blob store"))
+            except OSError as exc:
+                problems.append(Problem("UNREADABLE_FILE", rel, f"{rel}: cannot stat file ({exc})"))
         if layout.private_name(rel):
             problems.append(Problem("PRIVATE_NAME", rel,
                                     f"{rel}: the name looks private (blind, sealed, gold key, item text, review items)"))
@@ -465,13 +677,23 @@ def _public_copy_problems(m: dict) -> list[str]:
     """F2: a public manifest's copies may name only its public files' hashes, never the private companion or a private
     entry's path. Ingest never writes such a copy; a hand-edited or damaged manifest could."""
     rid = m.get("id")
-    public_hashes = {f["sha256"] for f in m.get("files", []) if f.get("visibility") == "public" and f.get("sha256")}
-    private_locs = {f"runs/{rid}/files/{f['path']}" for f in m.get("files", []) if f.get("visibility") == "private"}
+    files = m.get("files") if isinstance(m.get("files"), list) else []
+    copies = m.get("copies") if isinstance(m.get("copies"), list) else []
+    public_hashes = {
+        f["sha256"] for f in files
+        if isinstance(f, dict) and f.get("visibility") == "public" and isinstance(f.get("sha256"), str) and f["sha256"]
+    }
+    private_locs = {
+        f"runs/{rid}/files/{f.get('path')}" for f in files
+        if isinstance(f, dict) and f.get("visibility") == "private" and isinstance(f.get("path"), str)
+    }
     out = []
-    for i, c in enumerate(m.get("copies", [])):
+    for i, c in enumerate(copies):
+        if not isinstance(c, dict):
+            continue
         if c.get("store") == "rnd-data-private":
             out.append(Problem("COPY_NAMES_COMPANION", f"{rid}/copies[{i}]", f"{rid}: copies[{i}] names the private companion"))
-        elif c.get("sha256") not in public_hashes:
+        elif isinstance(c.get("sha256"), str) and c["sha256"] not in public_hashes:
             out.append(Problem("COPY_HASH_NOT_PUBLIC", f"{rid}/copies[{i}]",
                                f"{rid}: copies[{i}] carries a hash that isn't a public file's"))
         if c.get("location") in private_locs:
@@ -508,7 +730,7 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
         for mpath in manifests:
             try:
                 loaded.append(json.loads(mpath.read_text(encoding="utf-8")))
-            except json.JSONDecodeError:
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                 pass  # reported below, with the other manifest problems
         if not run:
             problems += _public_tree_problems(public, loaded)
@@ -517,45 +739,111 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
     for mpath, base in targets:
         try:
             m = json.loads(mpath.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             problems.append(Problem("BAD_MANIFEST", mpath.parent.name, f"{mpath.name}: not valid JSON ({exc})"))
+            continue
+        if not isinstance(m, dict):
+            problems.append(Problem("BAD_MANIFEST", mpath.parent.name, f"{mpath.name}: manifest must be a JSON object"))
             continue
         if base == public:
             n_manifests += 1
-        sizes = {f["sha256"]: f["bytes"] for f in m.get("files", []) if f.get("sha256")}
-        for i, e in enumerate(m.get("files", [])):
+        mid = m.get("id") if isinstance(m.get("id"), str) and m.get("id") else mpath.parent.name
+        m_files = m.get("files", [])
+        if not isinstance(m_files, list):
+            problems.append(Problem("BAD_MANIFEST", mid, f"{mid}: files must be a list"))
+            m_files = []
+        sizes = {}
+        for i, e in enumerate(m_files):
+            if not isinstance(e, dict):
+                problems.append(Problem("BAD_MANIFEST", f"{mid}/files[{i}]", f"{mid}: files[{i}] must be an object"))
+                continue
             if e.get("visibility") == "private" and e.get("sha256"):
-                problems.append(Problem("PRIVATE_HASH", f"{m.get('id')}/files[{i}]",
-                                        f"{m.get('id')}: {e['path']} is private but its hash is published"))
+                epath = e.get("path") if isinstance(e.get("path"), str) else f"files[{i}]"
+                problems.append(Problem("PRIVATE_HASH", f"{mid}/files[{i}]",
+                                        f"{mid}: {epath} is private but its hash is published"))
+            if (
+                isinstance(e.get("sha256"), str)
+                and isinstance(e.get("bytes"), int)
+                and not isinstance(e.get("bytes"), bool)
+            ):
+                sizes[e["sha256"]] = e["bytes"]
         if base == public:
             problems += _public_copy_problems(m)
-        for c in m.get("copies", []):
-            where = f"{m.get('id', 'private')}: {c['location']}"
-            if public_only and c["store"] != "rnd-data":
-                skipped[c["store"]] = skipped.get(c["store"], 0) + 1
+        m_copies = m.get("copies", [])
+        if not isinstance(m_copies, list):
+            problems.append(Problem("BAD_MANIFEST", mid, f"{mid}: copies must be a list"))
+            m_copies = []
+        for i, c in enumerate(m_copies):
+            if not isinstance(c, dict):
+                problems.append(Problem("BAD_MANIFEST", f"{mid}/copies[{i}]", f"{mid}: copies[{i}] must be an object"))
                 continue
-            if c["store"] in ("rnd-data", "rnd-data-private"):
-                p = (public if c["store"] == "rnd-data" else (private or base)) / c["location"]
-                if c["store"] == "rnd-data" and base == public:
-                    checked.add(c["location"])
-                if not p.is_file():
-                    problems.append(Problem("MISSING", c["location"], f"{where}: missing"))
-                elif sha256_file(p) != c["sha256"]:
-                    problems.append(Problem("HASH_DIFFERS", c["location"], f"{where}: hash differs"))
+            store_name = c.get("store")
+            loc = c.get("location")
+            c_sha = c.get("sha256")
+            if not isinstance(store_name, str) or not store_name or not isinstance(loc, str) or not loc:
+                problems.append(Problem("BAD_MANIFEST", f"{mid}/copies[{i}]", f"{mid}: copies[{i}] missing store or location"))
+                continue
+            if store_name in (".", "..") or not SAFE_ID_RE.match(store_name):
+                problems.append(Problem("BAD_PATH", f"{mid}/copies[{i}]", f"{mid}: invalid store {store_name!r}"))
+                continue
+            where = f"{mid}: {loc}"
+            if public_only and store_name != "rnd-data":
+                skipped[store_name] = skipped.get(store_name, 0) + 1
+                continue
+            if not _is_safe_relpath(loc):
+                problems.append(Problem("BAD_PATH", f"{mid}/copies[{i}]", f"{mid}: invalid copy location"))
+                continue
+            if not isinstance(c_sha, str) or not c_sha:
+                problems.append(Problem("BAD_MANIFEST", f"{mid}/copies[{i}]", f"{mid}: copies[{i}] missing sha256"))
+                continue
+            if store_name in ("rnd-data", "rnd-data-private"):
+                target_base = public if store_name == "rnd-data" else (private or base)
+                p = target_base / loc
+                try:
+                    p_res = p.resolve()
+                    base_res = target_base.resolve()
+                except OSError as exc:
+                    problems.append(Problem("BAD_PATH", f"{mid}/copies[{i}]", f"{where}: {exc}"))
+                    continue
+                if not p_res.is_relative_to(base_res):
+                    problems.append(Problem("PATH_ESCAPE", f"{mid}/copies[{i}]", f"{mid}: copy location escapes store {store_name}"))
+                    continue
+                if store_name == "rnd-data" and base == public:
+                    checked.add(loc)
+                if not p_res.is_file():
+                    problems.append(Problem("MISSING", loc, f"{where}: missing"))
+                elif sha256_file(p_res) != c_sha:
+                    problems.append(Problem("HASH_DIFFERS", loc, f"{where}: hash differs"))
                 continue
             try:
-                roots.setdefault(c["store"], store_root(public, c["store"]))
+                roots.setdefault(store_name, store_root(public, store_name))
             except RawError as exc:
                 report.update(_report(n_manifests, checked, blobs_checked))
-                return problems + [Problem(exc.code, c["store"], str(exc))]
-            p = roots[c["store"]] / c["location"]
+                return problems + [Problem(exc.code, store_name, str(exc))]
+            target_base = roots[store_name]
+            p = target_base / loc
+            try:
+                p_res = p.resolve()
+                base_res = target_base.resolve()
+            except OSError as exc:
+                problems.append(Problem("BAD_PATH", f"{mid}/copies[{i}]", f"{where}: {exc}"))
+                continue
+            if not p_res.is_relative_to(base_res):
+                problems.append(Problem("PATH_ESCAPE", f"{mid}/copies[{i}]", f"{mid}: copy location escapes store {store_name}"))
+                continue
             blobs_checked += 1
-            if not p.is_file():
-                problems.append(Problem("BLOB_MISSING", c["location"], f"{where}: missing from store {c['store']}"))
-            elif p.stat().st_size != sizes.get(c["sha256"], p.stat().st_size):
-                problems.append(Problem("SIZE_DIFFERS", c["location"], f"{where}: size differs"))
-            elif deep and sha256_file(p) != c["sha256"]:
-                problems.append(Problem("HASH_DIFFERS", c["location"], f"{where}: hash differs"))
+            if not p_res.is_file():
+                problems.append(Problem("BLOB_MISSING", loc, f"{where}: missing from store {store_name}"))
+                continue
+            try:
+                st_size = p_res.stat().st_size
+            except OSError as exc:
+                problems.append(Problem("BLOB_MISSING", loc, f"{where}: {exc}"))
+                continue
+            if st_size != sizes.get(c_sha, st_size):
+                problems.append(Problem("SIZE_DIFFERS", loc, f"{where}: size differs"))
+            elif deep and sha256_file(p_res) != c_sha:
+                problems.append(Problem("HASH_DIFFERS", loc, f"{where}: hash differs"))
     report.update(_report(n_manifests, checked, blobs_checked))
     return problems
 
@@ -601,7 +889,7 @@ def relicense(public: Path, rules: dict, prefix: str, *, dry_run: bool = False) 
             stats["changed_manifests"] += 1
             stats["files_changed"] += changed
             if not dry_run:
-                mpath.write_text(json.dumps(m, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+                _write_json_atomic(mpath, m)
     if not stats["manifests"]:
         raise RawError("NO_RUNS", f"no manifest in {public / 'runs'} came from {prefix!r}",
                        "the prefix is the first part of a manifest's source, e.g. receipts or rnd-watch")

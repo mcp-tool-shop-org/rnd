@@ -86,14 +86,42 @@ def load_records(lines) -> dict[str, dict[int, Gen]]:
             row = json.loads(line)
         except json.JSONDecodeError as e:
             raise AbmineError(f"line {n} is not JSON: {e}") from e
+        if not isinstance(row, dict):
+            raise AbmineError(f"line {n}: row must be a JSON object")
         if row.get("kind") != "result":
             continue
         arm = _arm_of(row)
-        if not arm or "prompt" not in row:
+        if not arm or "prompt" not in row or row["prompt"] is None:
             raise AbmineError(f"line {n}: a result row needs an arm (or block) and a prompt")
-        top = [[(str(t), float(lp)) for t, lp in step] for step in (row.get("top") or [])]
-        out.setdefault(arm, {})[int(row["prompt"])] = Gen(
-            tokens=[str(t) for t in (row.get("tokens") or [])], top=top,
+        try:
+            raw_prompt = row["prompt"]
+            if isinstance(raw_prompt, bool):
+                raise ValueError("prompt cannot be a boolean")
+            prompt_id = int(raw_prompt)
+            raw_top = row.get("top") or []
+            if not isinstance(raw_top, list):
+                raise TypeError("top must be a list")
+            top = []
+            for step in raw_top:
+                if not isinstance(step, (list, tuple)):
+                    raise TypeError("each top step must be a list")
+                parsed_step = []
+                for pair in step:
+                    if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+                        raise ValueError("each top candidate must be a [token, logprob] pair")
+                    t, lp = pair
+                    if isinstance(lp, bool):
+                        raise TypeError("logprob cannot be a boolean")
+                    parsed_step.append((str(t), float(lp)))
+                top.append(parsed_step)
+            raw_tokens = row.get("tokens") or []
+            if not isinstance(raw_tokens, list):
+                raise TypeError("tokens must be a list")
+            tokens = [str(t) for t in raw_tokens]
+        except (TypeError, ValueError) as e:
+            raise AbmineError(f"line {n}: malformed result fields: {e}") from e
+        out.setdefault(arm, {})[prompt_id] = Gen(
+            tokens=tokens, top=top,
             prompt_eval_count=row.get("prompt_eval_count"), eval_count=row.get("eval_count"),
             eval_duration_ns=row.get("eval_duration_ns"), response=row.get("response", ""))
     return out
@@ -360,17 +388,53 @@ def render(report: dict) -> str:
 # ---------------------------------------------------------------- probe (for a GPU grant)
 
 QWEN3_TEMPLATE_SHA256 = "ae370d884f108d16e7cc8fd5259ebc5773a0afa6e078b11f4ed7e39a27e0dfc4"
+_DIGEST_RE = re.compile(r"\Asha256:[0-9a-f]{64}\Z")
+
+
+def _check_segment(value: str, label: str) -> None:
+    if (
+        not isinstance(value, str)
+        or not value
+        or value in (".", "..")
+        or any(ch in value for ch in ("/", "\\", ":", "\x00"))
+    ):
+        raise AbmineError(f"invalid model {label}: {value!r}")
 
 
 def template_from_store(models_dir: str | Path, name: str, tag: str) -> str:
     """A model's chat template, read from Ollama's model store (no server)."""
+    _check_segment(name, "name")
+    _check_segment(tag, "tag")
     base = Path(models_dir)
-    manifest = json.loads((base / "manifests" / "registry.ollama.ai" / "library" / name / tag).read_text(encoding="utf-8"))
-    digests = [l["digest"] for l in manifest["layers"] if l["mediaType"].endswith(".template")]
+    manifests_root = (base / "manifests").resolve()
+    manifest_path = (manifests_root / "registry.ollama.ai" / "library" / name / tag).resolve()
+    if not manifest_path.is_relative_to(manifests_root):
+        raise AbmineError(f"model manifest path escapes store: {name}:{tag}")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise AbmineError(f"cannot read manifest for {name}:{tag}: {exc}") from exc
+    layers = manifest.get("layers") if isinstance(manifest, dict) else None
+    if not isinstance(layers, list):
+        raise AbmineError(f"{name}:{tag} manifest has malformed layers")
+    digests = [
+        l.get("digest") for l in layers
+        if isinstance(l, dict) and isinstance(l.get("mediaType"), str) and l["mediaType"].endswith(".template")
+    ]
     if not digests:
         raise AbmineError(f"{name}:{tag} has no template layer")
-    raw = (base / "blobs" / digests[0].replace(":", "-")).read_bytes()
-    return raw.decode("utf-8")
+    digest = digests[0]
+    if not isinstance(digest, str) or not _DIGEST_RE.match(digest):
+        raise AbmineError(f"{name}:{tag} has invalid template digest: {digest!r}")
+    blobs_root = (base / "blobs").resolve()
+    blob_path = (blobs_root / digest.replace(":", "-")).resolve()
+    if not blob_path.is_relative_to(blobs_root):
+        raise AbmineError(f"template blob path escapes store: {digest!r}")
+    try:
+        raw = blob_path.read_bytes()
+        return raw.decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise AbmineError(f"cannot read template blob for {name}:{tag}: {exc}") from exc
 
 
 def render_qwen3(content: str, think: bool, template: str) -> str:
@@ -401,11 +465,33 @@ def probe(post: Callable[[dict], dict], model: str, rendered: str, gen: Gen, pos
     replayed token; where it doesn't, the text re-tokenised differently, and the row says so."""
     rows = []
     for pos in [0] + [p for p in positions if p != 0]:
+        if isinstance(pos, bool) or not isinstance(pos, int):
+            raise AbmineError(f"position {pos!r} must be an integer")
+        if pos < 0:
+            raise AbmineError(f"position {pos} cannot be negative")
         if pos > len(gen.tokens):
             raise AbmineError(f"position {pos} is past the generation's {len(gen.tokens)} tokens")
         r = post(replay_body(model, rendered, gen.tokens[:pos], k, options))
+        if not isinstance(r, dict):
+            raise AbmineError("probe reply must be a JSON object")
         lps = r.get("logprobs") or []
-        top = [(str(c.get("token")), float(c.get("logprob"))) for c in (lps[0].get("top_logprobs") or [])] if lps else []
+        if lps and (not isinstance(lps, list) or not isinstance(lps[0], dict)):
+            raise AbmineError("probe reply has malformed logprobs")
+        raw_top = (lps[0].get("top_logprobs") or []) if lps else []
+        if not isinstance(raw_top, list):
+            raise AbmineError("probe reply has malformed top_logprobs")
+        top = []
+        for c in raw_top:
+            if not isinstance(c, dict) or c.get("token") is None:
+                raise AbmineError("probe reply candidate is missing token")
+            lp_val = c.get("logprob")
+            if isinstance(lp_val, bool):
+                raise AbmineError(f"probe reply candidate has invalid logprob: {lp_val!r}")
+            try:
+                lp = float(lp_val)
+            except (TypeError, ValueError) as exc:
+                raise AbmineError(f"probe reply candidate has invalid logprob: {lp_val!r}") from exc
+            top.append((str(c["token"]), lp))
         pec = r.get("prompt_eval_count")
         row = {"position": pos, "top": top, "prompt_eval_count": pec}
         if pos == 0:

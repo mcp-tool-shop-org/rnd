@@ -287,6 +287,7 @@ class PackagingAndCiContracts(unittest.TestCase):
             "Programming Language :: Python :: 3.11",
             "Programming Language :: Python :: 3.12",
             "Programming Language :: Python :: 3.13",
+            "Programming Language :: Python :: 3.14",
             "Topic :: Database",
             "Topic :: Utilities",
         ):
@@ -400,10 +401,11 @@ class PackagingAndCiContracts(unittest.TestCase):
             self.assertIn("| Check | Status | Details |", text, f"{wf_name} missing summary table header")
             self.assertIn("$GITHUB_STEP_SUMMARY", text, f"{wf_name} missing step summary output")
 
-        for step_id in ("hygiene", "verify", "coverage", "package", "atlas"):
+        for step_id in ("hygiene", "verify", "coverage", "package", "atlas", "unit", "wheel"):
             self.assertIn(f"id: {step_id}", ci)
             self.assertIn(f"steps.{step_id}.outcome", ci)
-        self.assertIn(r"All Python 3.10 checks passed: Tracked-file hygiene and \`verify.sh\`.", ci)
+        self.assertIn(r"All Python ${{ matrix.python-version }} checks passed: Tracked-file hygiene and \`verify.sh\`.", ci)
+        self.assertNotIn("All Python 3.10 checks passed", ci)
         self.assertNotIn("packaging checks, and (on 3.12)", ci)
 
         for step_id in ("install", "audit", "build", "verify", "upload", "deployment"):
@@ -431,6 +433,28 @@ class PackagingAndCiContracts(unittest.TestCase):
         codecov_first = (ROOT / "codecov.yml").read_text(encoding="utf-8").splitlines()[0]
         self.assertIn("mcptoolshop_rnd/", codecov_first)
         self.assertIn("rnd/", codecov_first)
+
+    def test_ci_matrix_windows_smoke_and_permissions(self):
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        matrix_lines = [line.strip() for line in ci.splitlines() if "python-version:" in line and "[" in line]
+        self.assertEqual(len(matrix_lines), 1, f"expected one python-version matrix line, got {matrix_lines}")
+        for py_ver in ('"3.10"', '"3.12"', '"3.13"', '"3.14"'):
+            self.assertIn(py_ver, matrix_lines[0])
+
+        self.assertIn("windows-smoke:", ci)
+        self.assertIn("runs-on: windows-latest", ci)
+        self.assertIn("cmd /c rnd.cmd --version", ci)
+        self.assertIn("rnd.exe", ci)
+        self.assertIn("mcptoolshop_rnd check", ci)
+
+        checkout_count = ci.count("actions/checkout@")
+        persist_false_count = ci.count("persist-credentials: false")
+        self.assertEqual(checkout_count, 3)
+        self.assertEqual(persist_false_count, checkout_count)
+
+        self.assertEqual(ci.count("id-token: write"), 1)
+        codecov_section = ci.split("\n  codecov:", 1)[1].split("\n  windows-smoke:", 1)[0]
+        self.assertIn("id-token: write", codecov_section)
 
 
 if __name__ == "__main__":

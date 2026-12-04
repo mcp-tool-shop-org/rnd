@@ -42,7 +42,7 @@ jobs:
       contents: read
     strategy:
       matrix:
-        python-version: ["3.10", "3.12"]
+        python-version: ["3.10", "3.12", "3.13", "3.14"]
       fail-fast: false
 
     steps:
@@ -170,7 +170,7 @@ jobs:
               if [ "${{ matrix.python-version }}" = "3.12" ]; then
                 echo "All checks passed: Tracked-file hygiene, \`verify.sh\`, coverage >=90%, wheel/sdist build and offline smoke, \`pip_audit\`, and \`atlas check\`."
               else
-                echo "All Python 3.10 checks passed: Tracked-file hygiene and \`verify.sh\`."
+                echo "All Python ${{ matrix.python-version }} checks passed: Tracked-file hygiene and \`verify.sh\`."
               fi
             else
               echo ""
@@ -210,3 +210,93 @@ jobs:
           fail_ci_if_error: false
           disable_search: true
           files: coverage.xml
+
+  windows-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Install test and build dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check hypothesis==6.131.9 "setuptools>=77" build==1.6.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Unit tests, library check, and rnd.cmd smoke
+        id: unit
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests -t .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m mcptoolshop_rnd check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmd /c rnd.cmd --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Wheel and shadowed-shim smoke
+        id: wheel
+        shell: pwsh
+        run: |
+          python -m build -o dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $pkg = Join-Path $env:RUNNER_TEMP "pkg"
+          python -m venv $pkg
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $whl = (Get-ChildItem dist\*.whl)[0].FullName
+          & "$pkg\Scripts\pip.exe" install --disable-pip-version-check --no-index --no-deps -q $whl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Push-Location $env:RUNNER_TEMP
+          try {
+            & "$pkg\Scripts\rnd.exe" --version
+            if ($LASTEXITCODE -ne 0) { Write-Host "::error::wheel smoke: 'rnd.exe --version' failed"; exit $LASTEXITCODE }
+            & "$pkg\Scripts\rnd.exe" stats *> $null
+            if ($LASTEXITCODE -eq 0) { Write-Host "::error::wheel smoke: 'rnd.exe stats' unexpectedly exited 0 outside a library checkout"; exit 1 }
+          } finally {
+            Pop-Location
+          }
+          & "$pkg\Scripts\rnd.exe" --library $env:GITHUB_WORKSPACE --db "$env:RUNNER_TEMP\pkg.db" search cuda --limit 1
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::wheel smoke: 'rnd.exe search cuda' failed"; exit $LASTEXITCODE }
+          $purelib = (& "$pkg\Scripts\python.exe" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])').Trim()
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Set-Content -Path (Join-Path $purelib "rnd\__init__.py") -Value "raise ImportError('unrelated rnd')" -Encoding ascii
+          Push-Location $env:RUNNER_TEMP
+          try {
+            & "$pkg\Scripts\rnd.exe" --version
+            if ($LASTEXITCODE -ne 0) { Write-Host "::error::shadowed-shim smoke: 'rnd.exe --version' failed"; exit $LASTEXITCODE }
+            & "$pkg\Scripts\python.exe" -m mcptoolshop_rnd --version
+            if ($LASTEXITCODE -ne 0) { Write-Host "::error::shadowed-shim smoke: 'python -m mcptoolshop_rnd --version' failed"; exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Write Windows CI summary
+        if: always()
+        shell: pwsh
+        run: |
+          $lines = @(
+            '### CI Windows Smoke (${{ job.status }})'
+            ''
+            '| Check | Status | Details |'
+            '| --- | --- | --- |'
+            '| Unit, library check & `rnd.cmd` | ${{ steps.unit.outcome }} | `unittest discover`, `mcptoolshop_rnd check`, `rnd.cmd --version` |'
+            '| Wheel & shadowed-shim smoke | ${{ steps.wheel.outcome }} | Wheel build, offline venv install, `rnd.exe`, shadowed `rnd` shim |'
+          )
+          if ('${{ job.status }}' -eq 'success') {
+            $lines += ''
+            $lines += 'All Windows smoke checks passed: unit tests, `mcptoolshop_rnd check`, `rnd.cmd`, offline wheel `rnd.exe`, and shadowed `rnd` shim.'
+          } else {
+            $lines += ''
+            $lines += 'Remediation:'
+            $lines += '- Run `python -m unittest discover -s tests -t .`, `python -m mcptoolshop_rnd check`, and `cmd /c rnd.cmd --version` locally on Windows to reproduce failures.'
+          }
+          $lines | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8

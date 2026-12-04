@@ -396,12 +396,12 @@ def render_digest(rep: dict) -> str:
     lines.extend(["", f"Claims added ({c['claims_added']})"])
     for cl in rep["claims_added"]:
         cid = cl["id"] or f"{cl['entry_id']}#{cl['ord']}"
-        lines.append(f"  [{cl['state']}] {cid} ({cl['entry_id']}): {cl['text']}")
+        lines.append(f"  [{cl['state']}] {cid} ({cl['entry_id']}): {model.strip_binding_comments(cl['text'])}")
 
     lines.extend(["", f"Claims removed ({c['claims_removed']})"])
     for cl in rep["claims_removed"]:
         cid = cl["id"] or f"{cl['entry_id']}#{cl['ord']}"
-        lines.append(f"  [{cl['state']}] {cid} ({cl['entry_id']}): {cl['text']}")
+        lines.append(f"  [{cl['state']}] {cid} ({cl['entry_id']}): {model.strip_binding_comments(cl['text'])}")
 
     lines.extend(["", f"Claim state changes ({c['claims_state_changed']})"])
     for ch in rep["claims_state_changed"]:
@@ -413,7 +413,7 @@ def render_digest(rep: dict) -> str:
         if ch["contradicted_by"]:
             by_txt = ", ".join(f"{b['id']} ({b['entry_id']})" if b.get("entry_id") else b["id"] for b in ch["contradicted_by"])
             detail += f" — contradicted by {by_txt}"
-        lines.append(f"  {ch['old_state']} -> {ch['new_state']}  {cid} ({ch['entry_id']}): {ch['text']}{detail}")
+        lines.append(f"  {ch['old_state']} -> {ch['new_state']}  {cid} ({ch['entry_id']}): {model.strip_binding_comments(ch['text'])}{detail}")
 
     lines.extend(["", f"Questions opened ({c['questions_opened']})"])
     for q in rep["questions_opened"]:

@@ -503,3 +503,20 @@ class PhaseBudgetTests(RunsBase):
         empty = " | ".join(layout.validate_data(self.root, "demo", record(
             "demo", runs=self.runs_(), budgets=[self.budget(phases=[])])))
         self.assertIn("phases must be a non-empty list", empty)
+
+    def test_runs_aligns_columns_with_long_hardware_descriptions(self):
+        long_hw = "Claude API (Haiku 5.5, Sonnet 5.5, Opus 5.5, Fable 5.2); harness on the local rig"
+        src_short = self.outcome("short.json", window="s1", card="A100", spent=1.25, basis="balance", outcome="results")
+        src_long = self.outcome("long.json", window="cloud-claude", card=long_hw, spent=66.31, basis="per_call", outcome="results")
+        self.assertEqual(self.run_cli("runs", "record", "--experiment", "demo", "--from", src_short,
+                                      "--venue", "colab", "--cost-unit", "colab_units")[0], 0)
+        self.assertEqual(self.run_cli("runs", "record", "--experiment", "demo", "--from", src_long,
+                                      "--venue", "api", "--cost-unit", "usd")[0], 0)
+        code, out, err = self.run_cli("runs")
+        self.assertEqual(code, 0, err)
+        lines = out.splitlines()
+        short_line = next(ln for ln in lines if "s1" in ln)
+        long_line = next(ln for ln in lines if "cloud-claude" in ln)
+        self.assertIn(long_hw, long_line)
+        self.assertEqual(short_line.index("results"), long_line.index("results"))
+        self.assertEqual(short_line.index("2026-10-19"), long_line.index("2026-10-19"))

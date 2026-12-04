@@ -287,14 +287,14 @@ def render_similar(rep: dict) -> str:
     for c in rep["claims"]:
         cid = c["id"] or f"#{c['ord']}"
         lines.append("")
-        lines.append(f"Claim {cid} [{c['state']}]: {c['text']}")
+        lines.append(f"Claim {cid} [{c['state']}]: {model.strip_binding_comments(c['text'])}")
         if not c["hits"]:
             lines.append("  no similar claims in other entries")
             continue
         for h in c["hits"]:
             ref = h["id"] if h["id"] else f"{h['entry_id']}#{h['ord']} (id if linked: {h['link_id']})"
             lines.append(f"  {h['score']:>6.2f}  {ref} [{h['state']}] {h['entry_id']} ({h['date']})")
-            lines.append(f"          {h['text']}")
+            lines.append(f"          {model.strip_binding_comments(h['text'])}")
             if h["state"] == "superseded":
                 by_txt = ", ".join(
                     f"{b['id']} ({b['entry_id']})" if b.get("entry_id") else b["id"]

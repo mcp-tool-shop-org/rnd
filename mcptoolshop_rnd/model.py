@@ -65,6 +65,7 @@ VIA_RE = re.compile(r"\(via:\s*([^)]+)\)\s*$")
 WIKILINK_RE = re.compile(r"\[\[([a-z0-9][a-z0-9._-]*)\]\]")
 HEADING_LINE_RE = re.compile(r"^##\s+(.+?)\s*$")
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+BINDING_COMMENT_RE = re.compile(r"<!--\s*rnd:[\s\S]*?-->")
 
 
 class ReconcileError(Exception):
@@ -108,6 +109,34 @@ def _as_list(value):
     if isinstance(value, list):
         return [str(v) for v in value if str(v).strip()]
     return [str(value)]
+
+
+def strip_binding_comments(text: str) -> str:
+    """Strip inline ``<!-- rnd:... -->`` binding comments for terminal display."""
+    if not text or "<!--" not in text:
+        return text or ""
+    cleaned = BINDING_COMMENT_RE.sub("", text)
+    return re.sub(r"[ \t]{2,}", " ", cleaned).strip()
+
+
+def truncate_text(text: str, width: int) -> str:
+    """Truncate ``text`` to at most ``width`` chars with ``…`` at a word boundary when possible."""
+    s = text or ""
+    if width <= 0:
+        return ""
+    if len(s) <= width:
+        return s
+    if width == 1:
+        return "…"
+    cut = s[: width - 1]
+    if not s[width - 1].isspace() and not cut[-1].isspace():
+        m = re.search(r"\s+\S*$", cut)
+        if m and m.start() >= (width - 1) // 3:
+            cut = cut[: m.start()]
+    cut = cut.rstrip(" \t\r\n,;:")
+    if not cut:
+        cut = s[: width - 1].rstrip() or s[: width - 1]
+    return f"{cut}…"
 
 
 def _read_raw_text(path):

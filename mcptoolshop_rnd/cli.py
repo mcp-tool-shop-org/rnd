@@ -106,6 +106,50 @@ def emit(args, data, text_fn):
         text_fn(data)
 
 
+def _col_width(rows, key, *, default=0, ceiling=80):
+    return min(ceiling, max((len(str(r.get(key) or "")) for r in rows), default=default))
+
+
+def _wrap_items(prefix, items, width=80, indent="  "):
+    if not items:
+        return prefix.rstrip()
+    lines = []
+    line = prefix
+    for idx, item in enumerate(items):
+        piece = item if idx == len(items) - 1 else f"{item},"
+        sep = " " if not line.endswith(" ") else ""
+        if len(line) + len(sep) + len(piece) > width and line.strip() != prefix.strip():
+            lines.append(line.rstrip())
+            line = f"{indent}{piece}"
+        else:
+            line = f"{line}{sep}{piece}"
+    if line.strip():
+        lines.append(line.rstrip())
+    return "\n".join(lines)
+
+
+def _print_fields_tags(d):
+    parts = []
+    if d.get("fields"):
+        parts.append(f"fields: {', '.join(d['fields'])}")
+    if d.get("tags"):
+        parts.append(f"tags: {', '.join(d['tags'])}")
+    if parts:
+        print("   ".join(parts))
+
+
+def _format_fits(fits):
+    order = {k: i for i, k in enumerate(catalog.FITS)}
+    parts = [
+        f"{'unreviewed' if k == '-' else k} {n}"
+        for k, n in sorted(
+            fits.items(),
+            key=lambda kv: (order.get(kv[0], len(order) + (1 if kv[0] == "-" else 0)), kv[0]),
+        )
+    ]
+    return ", ".join(parts) or "-"
+
+
 # ---------------------------------------------------------------- commands
 
 def _build_index(args):
@@ -208,11 +252,12 @@ def cmd_search(args):
                         f"{b['id']} ({b['entry_id']})" if b.get("entry_id") else b["id"] for b in fc["by"]
                     )
                     cid = fc["id"] or "claim"
+                    fc_text = model.truncate_text(model.strip_binding_comments(fc["text"]), 90)
                     if fc["state"] == "superseded":
-                        print(f"      ! [superseded] {cid}: {fc['text'][:90]} — replaced by {by_txt or 'unlinked'}")
+                        print(f"      ! [superseded] {cid}: {fc_text} — replaced by {by_txt or 'unlinked'}")
                     else:
                         tail = f" — contradicted by {by_txt}" if by_txt else ""
-                        print(f"      ! [disputed] {cid}: {fc['text'][:90]}{tail}")
+                        print(f"      ! [disputed] {cid}: {fc_text}{tail}")
         if qs:
             print(f"Questions ({len(qs)})")
             for q_row in qs:
@@ -253,7 +298,17 @@ def cmd_show(args):
                 item = con.execute("SELECT * FROM catalog_items WHERE catalog=? AND name=?", (cat, name)).fetchone()
             if item is not None:
                 data = dict(item)
-                emit(args, data, lambda d: print("\n".join(f"{k}: {v}" for k, v in d.items() if v)))
+
+                def cat_item_text(d):
+                    pairs = [
+                        (k, f"{v:,}" if k == "bytes" and isinstance(v, int) and not isinstance(v, bool) else str(v))
+                        for k, v in d.items()
+                        if v is not None and v != ""
+                    ]
+                    key_w = max((len(k) for k, _ in pairs), default=0)
+                    print("\n".join(f"{k:>{key_w}}: {v}" for k, v in pairs))
+
+                emit(args, data, cat_item_text)
                 return 0
             qrow = con.execute("SELECT * FROM questions WHERE id = ?", (args.id,)).fetchone()
             if qrow is not None:
@@ -264,7 +319,7 @@ def cmd_show(args):
 
                 def qtext(d):
                     print(f"{d['title']}\n{d['id']} · question · status:{d['status']} · {d['date']} · {d['path']}")
-                    print(f"fields: {', '.join(d['fields'])}   tags: {', '.join(d['tags'])}")
+                    _print_fields_tags(d)
                     if d["answered_by"]:
                         print(f"answered_by: {', '.join(d['answered_by'])}")
                     print()
@@ -303,24 +358,25 @@ def cmd_show(args):
 
     def text(d):
         print(f"{d['title']}\n{d['id']} · {d['kind']} · relevance:{d['relevance']} · {d['date']} · {d['path']}")
-        print(f"fields: {', '.join(d['fields'])}   tags: {', '.join(d['tags'])}")
+        _print_fields_tags(d)
         if d["linked_from"]:
             print(f"linked from: {', '.join(d['linked_from'])}")
         for c in d["claims"]:
             cid = c["id"] or "claim"
+            claim_text = model.strip_binding_comments(c["text"])
             if c["state"] == "superseded":
                 by_txt = ", ".join(
                     f"{b['id']} ({b['entry_id']})" if b.get("entry_id") else b["id"]
                     for b in c.get("replaced_by", [])
                 )
-                print(f"! [superseded] {cid}: {c['text']} — replaced by {by_txt or 'unlinked'}")
+                print(f"! [superseded] {cid}: {claim_text} — replaced by {by_txt or 'unlinked'}")
             elif c["state"] == "disputed":
                 by_txt = ", ".join(
                     f"{b['id']} ({b['entry_id']})" if b.get("entry_id") else b["id"]
                     for b in c.get("contradicted_by", [])
                 )
                 tail = f" — contradicted by {by_txt}" if by_txt else ""
-                print(f"! [disputed] {cid}: {c['text']}{tail}")
+                print(f"! [disputed] {cid}: {claim_text}{tail}")
         print()
         print(_read_markdown_body(ROOT / d["path"], d.get("body", "")))
     emit(args, data, text)
@@ -344,8 +400,9 @@ def cmd_list(args):
         rows = [dict(r) for r in con.execute(sql, params)]
 
     def text(rs):
+        id_w = _col_width(rs, "id", default=44, ceiling=72)
         for r in rs:
-            print(f"{r['date']}  {r['id']:<44} [{r['kind']}/{r['relevance']}] {r['title']}")
+            print(f"{r['date']}  {r['id']:<{id_w}} [{r['kind']}/{r['relevance']}] {r['title']}")
         print(f"{len(rs)} entries")
     emit(args, rows, text)
     return 0
@@ -392,7 +449,7 @@ def cmd_stats(args):
     def text(d):
         print(f"index built {d['built_at']} · {d['entries']} entries · {d['questions']} questions")
         for key in ("by_kind", "by_relevance", "by_field", "sources_by_tier", "claims_by_confidence"):
-            print(f"{key}: " + ", ".join(f"{k} {n}" for k, n in d[key]))
+            print(_wrap_items(f"{key}: ", [f"{k} {n}" for k, n in d[key]]))
         for name, count, ref, synced in d["catalogs"]:
             print(f"catalogue {name}: {count} items @ {ref} (synced {synced})")
         if "usage" in d:
@@ -536,13 +593,25 @@ def cmd_catalog(args):
                 lane["fits"] = dict(con.execute(
                     "SELECT coalesce(nullif(fit,''),'-'), count(*) FROM catalog_items WHERE catalog=? "
                     "AND (' | ' || lanes || ' | ') LIKE ? GROUP BY 1", (args.name, f"% | {lane['title']} | %")).fetchall())
-            emit(args, lanes, lambda ls: [print(f"{l['count']:>4}  {l['title']:<22} {l['fits']}") for l in ls])
+
+            def lanes_text(ls):
+                title_w = _col_width(ls, "title", ceiling=40)
+                for l in ls:
+                    print(f"{l['count']:>4}  {l['title']:<{title_w}}  {_format_fits(l['fits'])}")
+
+            emit(args, lanes, lanes_text)
             return 0
         if args.action == "families":
             rows = [dict(r) for r in con.execute(
                 "SELECT family, count(*) AS n, max(fit) AS fit, max(family_note) AS note FROM catalog_items "
                 "WHERE catalog=? GROUP BY family ORDER BY n DESC, family", (args.name,))]
-            emit(args, rows, lambda rs: [print(f"{r['n']:>4}  {r['family']:<22} {r['fit'] or '-':<9} {r['note'] or ''}") for r in rs])
+
+            def families_text(rs):
+                fam_w = _col_width(rs, "family", ceiling=36)
+                for r in rs:
+                    print(f"{r['n']:>4}  {r['family']:<{fam_w}}  {r['fit'] or '-':<9} {r['note'] or ''}")
+
+            emit(args, rows, families_text)
             return 0
         sql, params = "SELECT name, family, lanes, fit, note, description FROM catalog_items WHERE catalog=?", [args.name]
         if args.fit:
@@ -557,8 +626,11 @@ def cmd_catalog(args):
         rows = [dict(r) for r in con.execute(sql + " ORDER BY family, name", params)]
 
     def text(rs):
+        name_w = _col_width(rs, "name", ceiling=64)
+        fit_w = max((len(r["fit"] or "-") for r in rs), default=0)
         for r in rs:
-            print(f"{r['name']:<46} {r['fit'] or '-':<9} {(r['note'] or r['description'])[:110]}")
+            desc = model.truncate_text(r["note"] or r["description"] or "", 110)
+            print(f"{r['name']:<{name_w}}  {r['fit'] or '-':<{fit_w}}  {desc}")
         print(f"{len(rs)} items")
     emit(args, rows, text)
     return 0
@@ -572,7 +644,8 @@ def cmd_readouts(args):
 
             def text(rows):
                 for k in rows:
-                    print(f"{k.get('entries', ''):>5} {k.get('noun', ''):<12} {k['name']:<26} {(k.get('what') or '')[:80]}")
+                    what = model.truncate_text(k.get("what") or "", 80)
+                    print(f"{k.get('entries', ''):>5} {k.get('noun', ''):<12} {k['name']:<26} {what}")
                 print(f"{len(rows)} knowledge bases in {root.as_posix()}")
             emit(args, kbs, text)
             return 0
@@ -705,7 +778,8 @@ def cmd_claims(args):
         for r in rs:
             rel_parts = [f"{k}: {', '.join(v)}" for k, v in r["relations"].items() if v]
             rel_txt = f" ({'; '.join(rel_parts)})" if rel_parts else ""
-            print(f"  {r['id'] or '-':<12} [{r['state']}] {r['entry_id']} — {r['text']}{rel_txt}")
+            claim_text = model.strip_binding_comments(r["text"])
+            print(f"  {r['id'] or '-':<12} [{r['state']}] {r['entry_id']} — {claim_text}{rel_txt}")
         print(f"{len(rs)} claims")
     emit(args, rows, text)
     return 0
@@ -782,9 +856,10 @@ def cmd_questions(args):
             rows.append(d)
 
     def text(rs):
+        id_w = _col_width(rs, "id", default=44, ceiling=72)
         for r in rs:
             ans = f" -> {', '.join(r['answered_by'])}" if r["answered_by"] else ""
-            print(f"{r['date']}  {r['id']:<44} [{r['status']}] {r['title']}{ans}")
+            print(f"{r['date']}  {r['id']:<{id_w}} [{r['status']}] {r['title']}{ans}")
         print(f"{len(rs)} questions")
     emit(args, rows, text)
     return 0
@@ -884,11 +959,21 @@ def cmd_runs(args):
         rows = [r for r in rows if all(k in r["pins"] and _pin_matches(r["pins"][k], v) for k, v in pin_kv)]
 
     def text(rs):
-        for r in rs:
-            print(f"{r['experiment']:<22} {r['id']:<26} {r['date']} {r['venue']:<6} {r['hardware']:<14} "
-                  f"{r['cost']:>8} {r['cost_unit']:<11} {r['outcome']}")
         if not rs:
             print("no runs")
+            return
+        exp_w = _col_width(rs, "experiment", ceiling=40)
+        id_w = _col_width(rs, "id", ceiling=40)
+        venue_w = _col_width(rs, "venue", ceiling=12)
+        cost_w = max(8, max(len(str(r["cost"])) for r in rs))
+        unit_w = _col_width(rs, "cost_unit", ceiling=16)
+        out_w = _col_width(rs, "outcome", ceiling=20)
+        for r in rs:
+            print(
+                f"{r['experiment']:<{exp_w}}  {r['id']:<{id_w}}  {r['date']}  "
+                f"{r['venue']:<{venue_w}}  {r['cost']:>{cost_w}} {r['cost_unit']:<{unit_w}}  "
+                f"{r['outcome']:<{out_w}}  {r['hardware']}"
+            )
     emit(args, rows, text)
     return 0
 
@@ -1337,7 +1422,7 @@ def cmd_abmine(args):
     for spec in args.log or ():
         arm, sep, path = spec.partition("=")
         if not sep or not arm or not path:
-            return fail("ABMINE_LOG", f"--log {spec!r} is not ARM=PATH", "for example --log sandbox=E:/runs/sandbox-11500.log")
+            return fail("ABMINE_LOG", f"--log {spec!r} is not ARM=PATH", "for example --log sandbox=runs/sandbox-11500.log")
         try:
             logs[arm] = Path(path).read_text(encoding="utf-8", errors="replace")
         except OSError as exc:
@@ -1355,6 +1440,12 @@ def cmd_abmine(args):
 
 def build_parser():
     epilog = (
+        "command groups:\n"
+        "  library             build, check, search, show, list, stats, sql, new, tools\n"
+        "  claims & questions  claims, reconcile, similar, digest, new-question, questions\n"
+        "  experiments & runs  new-experiment, runs, ledger, sync, collect, layout, abmine\n"
+        "  catalogues & data   catalog, datapack, raw, where, probe, watch, readouts\n"
+        "  release             change, bump\n\n"
         "exit codes:\n"
         "  0  ok\n"
         "  1  invalid library files (check/build/sync/claims/reconcile/raw)\n"
@@ -1380,7 +1471,7 @@ def build_parser():
     p.add_argument("--db", help="index path (default: rnd.db in the library, or $RND_DB)")
     p.add_argument("--debug", action="store_true", help="show the full traceback on an unexpected error")
     p.add_argument("--version", action="version", version=f"rnd {__version__}")
-    sub = p.add_subparsers(dest="cmd", required=True)
+    sub = p.add_subparsers(dest="cmd", required=True, title="commands", metavar="COMMAND")
 
     def add(name, fn, help_text, json_flag=True):
         sp = sub.add_parser(name, help=help_text, description=help_text)

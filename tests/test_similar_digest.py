@@ -748,6 +748,82 @@ class DigestCommandTests(CliBase):
         self.assertIn("GIT_FAILED", err_to)
         self.assertIn("timed out", err_to)
 
+    def test_render_similar_and_digest_strip_binding_comments_in_text_only(self):
+        from mcptoolshop_rnd import digest, similar
+
+        sim_rep = {
+            "entry": "2026-01-20-draft",
+            "date": "2026-01-20",
+            "limit": 5,
+            "claims": [{
+                "ord": 0,
+                "id": "c-qry00001",
+                "state": "verified",
+                "text": "Kev scored 84.2%<!-- rnd:experiments/demo/results.json#accuracy:.1% --> on split.",
+                "hits": [{
+                    "id": "c-hit00002",
+                    "ord": 0,
+                    "entry_id": "2026-01-10-prev",
+                    "date": "2026-01-10",
+                    "state": "verified",
+                    "score": 1.5,
+                    "text": "Baseline hit 81.2%<!-- rnd:experiments/demo/results.json#base:.1% --> on split.",
+                }],
+            }],
+            "relation_clauses": {
+                "supersedes": "(supersedes: c-hit00002)",
+                "contradicts": "(contradicts: c-hit00002)",
+                "supports": "(supports: c-hit00002)",
+            },
+            "reconcile_command": "rnd reconcile 2026-01-20-draft",
+        }
+        sim_txt = similar.render_similar(sim_rep)
+        self.assertIn("Kev scored 84.2% on split.", sim_txt)
+        self.assertIn("Baseline hit 81.2% on split.", sim_txt)
+        self.assertNotIn("<!--", sim_txt)
+        self.assertIn("<!-- rnd:experiments/demo/results.json#accuracy:.1% -->", sim_rep["claims"][0]["text"])
+
+        dig_rep = {
+            "since": "v0.1.0",
+            "since_commit": "a" * 40,
+            "since_date": "2026-01-10",
+            "counts": {
+                "entries_added": 0,
+                "claims_added": 1,
+                "claims_removed": 1,
+                "claims_state_changed": 1,
+                "questions_opened": 0,
+                "questions_answered": 0,
+                "questions_parked": 0,
+            },
+            "entries_added": [],
+            "claims_added": [{
+                "id": "c-add00001", "ord": 0, "entry_id": "2026-01-15-a", "state": "verified",
+                "text": "Added 84.2%<!-- rnd:experiments/demo/results.json#accuracy:.1% --> figure.",
+            }],
+            "claims_removed": [{
+                "id": "c-rem00001", "ord": 0, "entry_id": "2026-01-12-b", "state": "unverified",
+                "text": "Removed 80.0%<!-- rnd:experiments/demo/results.json#old:.1% --> figure.",
+            }],
+            "claims_state_changed": [{
+                "id": "c-chg00001", "ord": 0, "entry_id": "2026-01-12-b",
+                "old_state": "verified", "new_state": "superseded",
+                "replaced_by": [{"id": "c-add00001", "entry_id": "2026-01-15-a"}],
+                "contradicted_by": [],
+                "text": "Changed 82.0%<!-- rnd:experiments/demo/results.json#mid:.1% --> figure.",
+            }],
+            "questions_opened": [],
+            "questions_answered": [],
+            "questions_parked": [],
+            "warnings": [],
+        }
+        dig_txt = digest.render_digest(dig_rep)
+        self.assertIn("Added 84.2% figure.", dig_txt)
+        self.assertIn("Removed 80.0% figure.", dig_txt)
+        self.assertIn("Changed 82.0% figure.", dig_txt)
+        self.assertNotIn("<!--", dig_txt)
+        self.assertIn("<!-- rnd:experiments/demo/results.json#accuracy:.1% -->", dig_rep["claims_added"][0]["text"])
+
 
 if __name__ == "__main__":
     unittest.main()

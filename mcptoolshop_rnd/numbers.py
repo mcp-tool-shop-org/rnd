@@ -504,7 +504,7 @@ def check_all(root: Path, entries: list[model.Entry] | None = None) -> list[mode
                     continue
                 nums = _unbound_numbers(c["text"], title=e.title, tags=e.tags)
                 if nums:
-                    preview = re.sub(r"<!--[\s\S]*?-->", "", c["text"]).strip()[:60]
+                    preview = model.truncate_text(re.sub(r"<!--[\s\S]*?-->", "", c["text"]).strip(), 60)
                     problems.append(model.Problem(
                         "warning", e.path,
                         f"[verified] claim via experiment {matched[0]!r} has unbound number(s) "

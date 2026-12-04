@@ -1242,6 +1242,56 @@ class InstrumentsAndExtrasTests(CliBase):
         self.assertIn("MISSING_EXTRA", err)
         self.assertIn('pip install "mcptoolshop-rnd[demo]"', err)
 
+    def test_check_preview_ellipsis_and_claims_show_strip_binding_comments(self):
+        write(self.root, "experiments/demo/results.json", json.dumps({"accuracy": 0.842}))
+        write(self.root, "experiments/demo/README.md", "# Demo\n")
+        write(self.root, "experiments/demo/experiment.json", json.dumps({
+            "schema": "rnd-experiment/v1", "name": "demo", "status": "running",
+            "design": "README.md", "template": None, "budgets": [], "licences": [], "runs": [],
+        }))
+        long_unbound = "Across every evaluated split the baseline pipeline reached 84.2% under standard scheduling."
+        p_unbound = write(
+            self.root,
+            "entries/2026/2026-01-14-unbound-long.md",
+            ENTRY.replace("2026-01-02-sample", "2026-01-14-unbound-long").replace(
+                "- [verified] Graphs replay with one call. (via: NVIDIA docs, 2026-01-02)",
+                f"- [verified] {long_unbound} (via: experiments/demo/results.json, 2026-11-19)",
+            ),
+        )
+        code, _, check_err = self.run_cli("check")
+        self.assertEqual(code, 0)
+        self.assertIn("…", check_err)
+        self.assertNotIn("schedu…", check_err)
+        p_unbound.unlink()
+
+        bound_claim = (
+            "Model scored 84.2%<!-- rnd:experiments/demo/results.json#accuracy:.1% --> on the held-out validation split."
+        )
+        write(
+            self.root,
+            "entries/2026/2026-01-15-bound-claims.md",
+            ENTRY.replace("2026-01-02-sample", "2026-01-15-bound-claims").replace(
+                "- [verified] Graphs replay with one call. (via: NVIDIA docs, 2026-01-02)",
+                f"- [superseded] [c-bnd00001] {bound_claim} (via: experiments/demo/results.json, 2026-11-19)",
+            ),
+        )
+        code, claims_txt, err = self.run_cli("claims", "--state", "superseded")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Model scored 84.2% on the held-out validation split.", claims_txt)
+        self.assertNotIn("<!--", claims_txt)
+        code, claims_json, err = self.run_cli("claims", "--state", "superseded", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertIn("<!-- rnd:experiments/demo/results.json#accuracy:.1% -->", json.loads(claims_json)[0]["text"])
+
+        code, show_txt, err = self.run_cli("show", "2026-01-15-bound-claims")
+        self.assertEqual(code, 0, err)
+        banner = next(ln for ln in show_txt.splitlines() if ln.startswith("! [superseded] c-bnd00001:"))
+        self.assertIn("Model scored 84.2% on the held-out validation split.", banner)
+        self.assertNotIn("<!--", banner)
+        code, show_json, err = self.run_cli("show", "2026-01-15-bound-claims", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertIn("<!-- rnd:experiments/demo/results.json#accuracy:.1% -->", json.loads(show_json)["claims"][0]["text"])
+
 
 if __name__ == "__main__":
     import unittest

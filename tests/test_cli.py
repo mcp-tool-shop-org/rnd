@@ -713,6 +713,191 @@ class LibraryDiscoveryTests(CliBase):
         self.assertNotIn("E:/AI/readouts", sub_action.choices["readouts"].format_help())
 
 
+class StageDPolishTests(CliBase):
+    def test_help_uses_commands_heading_and_metavar_without_choice_dump(self):
+        top_help = cli.build_parser().format_help()
+        self.assertIn("COMMAND ...", top_help)
+        self.assertIn("commands:", top_help)
+        self.assertIn("command groups:", top_help)
+        self.assertNotIn("positional arguments:", top_help)
+        self.assertNotIn("{build,", top_help)
+
+    def test_catalog_lanes_and_list_format_fits_align_columns_and_truncate_cleanly(self):
+        long_name = "ambient-healthcare-agent-with-nemotron-voice-agent"
+        long_desc = (
+            "Build conversational healthcare agent pipelines with streaming speech, "
+            "retrieval, multi-turn joins, evaluation."
+        )
+        write(self.root, "catalogs/demo/catalog.json", json.dumps({
+            "upstream": "https://github.com/x/y",
+            "ref": "abc123",
+            "synced_at": "2026-01-02",
+            "license": "MIT",
+            "lanes": [
+                {"title": "GPU Development", "description": "", "count": 1},
+                {"title": "Simulation and Modeling", "description": "", "count": 4},
+            ],
+            "items": [
+                {"name": "tilegym-cutile-python", "family": "tilegym", "lanes": ["GPU Development"],
+                 "description": "Write cuTile kernels", "license": "", "path": "p", "url": "u", "bytes": 0},
+                {"name": long_name, "family": "ambient", "lanes": ["Simulation and Modeling"],
+                 "description": long_desc, "license": "", "path": "p2", "url": "u2", "bytes": 14089},
+                {"name": "sim-adjacent", "family": "tilegym", "lanes": ["Simulation and Modeling"],
+                 "description": "Sim adjacent item", "license": "", "path": "p3", "url": "u3", "bytes": 512},
+                {"name": "sim-general", "family": "nemo-rl", "lanes": ["Simulation and Modeling"],
+                 "description": "Sim general item", "license": "", "path": "p4", "url": "u4", "bytes": 256},
+                {"name": "sim-unreviewed", "family": "other", "lanes": ["Simulation and Modeling"],
+                 "description": "Sim unreviewed item", "license": "", "path": "p5", "url": "u5", "bytes": 128},
+            ],
+        }))
+        write(self.root, "catalogs/demo/review.json", json.dumps({
+            "families": {"tilegym": {"fit": "adjacent", "note": "kernel kit"}},
+            "items": {
+                long_name: {"fit": "direct", "note": ""},
+                "sim-general": {"fit": "general", "note": ""},
+            },
+        }))
+
+        code, lanes_out, err = self.run_cli("catalog", "lanes", "demo")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("{", lanes_out)
+        self.assertNotIn("'", lanes_out)
+        lane_lines = lanes_out.splitlines()
+        sim_line = next(ln for ln in lane_lines if "Simulation and Modeling" in ln)
+        gpu_line = next(ln for ln in lane_lines if "GPU Development" in ln)
+        self.assertIn("direct 1, adjacent 1, general 1, unreviewed 1", sim_line)
+        self.assertEqual(gpu_line.index("adjacent "), sim_line.index("direct "))
+
+        code, lanes_json, err = self.run_cli("catalog", "lanes", "demo", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Simulation and Modeling", lanes_json)
+
+        code, list_out, err = self.run_cli("catalog", "list", "demo")
+        self.assertEqual(code, 0, err)
+        self.assertIn("5 items", list_out)
+        item_lines = [ln for ln in list_out.splitlines() if ln and not ln.endswith(" items")]
+        long_line = next(ln for ln in item_lines if long_name in ln)
+        short_line = next(ln for ln in item_lines if "sim-general" in ln)
+        self.assertEqual(long_line.index(" direct "), short_line.index(" general "))
+        self.assertIn("joins…", long_line)
+        self.assertNotIn(", …", long_line)
+        desc_tail = long_line.split("direct", 1)[1].strip()
+        self.assertLessEqual(len(desc_tail), 110)
+
+        # `show <catalog>:<item>` preserves bytes=0, formats bytes with commas, and aligns colons.
+        code, show_zero, err = self.run_cli("show", "demo:tilegym-cutile-python")
+        self.assertEqual(code, 0, err)
+        self.assertIn("bytes: 0", show_zero)
+        code, show_big, err = self.run_cli("show", f"demo:{long_name}")
+        self.assertEqual(code, 0, err)
+        self.assertIn("bytes: 14,089", show_big)
+        colon_cols = {ln.index(":") for ln in show_big.splitlines() if ":" in ln}
+        self.assertEqual(len(colon_cols), 1)
+
+    def test_list_and_questions_align_long_ids_and_show_omits_empty_tags(self):
+        long_entry_id = "2026-01-15-" + ("long-slug-" * 6)
+        write(self.root, f"entries/2026/{long_entry_id}.md",
+              "---\n"
+              f"id: {long_entry_id}\n"
+              "title: Long ID entry\n"
+              "date: 2026-01-15\n"
+              "kind: finding\n"
+              "relevance: act\n"
+              "fields: [gpu-computing]\n"
+              "tags: []\n"
+              "---\n\n## Summary\n\nBody.\n")
+        long_q_id = "2026-01-16-" + ("question-" * 6) + "end"
+        write(self.root, "questions/q-short.md",
+              "---\nid: q-short\ntitle: Short Q?\ndate: 2026-01-15\nstatus: open\nfields: [gpu-computing]\ntags: []\n---\n\nQ\n")
+        write(self.root, f"questions/{long_q_id}.md",
+              f"---\nid: {long_q_id}\ntitle: Long Q?\ndate: 2026-01-16\nstatus: open\nfields: [gpu-computing]\ntags: [cuda]\n---\n\nQ\n")
+
+        code, out, err = self.run_cli("list")
+        self.assertEqual(code, 0, err)
+        e_long = next(ln for ln in out.splitlines() if long_entry_id in ln)
+        e_short = next(ln for ln in out.splitlines() if "2026-01-02-sample" in ln)
+        self.assertEqual(e_long.index("[finding/"), e_short.index("[finding/"))
+
+        code, out, err = self.run_cli("questions")
+        self.assertEqual(code, 0, err)
+        q_long = next(ln for ln in out.splitlines() if long_q_id in ln)
+        q_short = next(ln for ln in out.splitlines() if "q-short" in ln)
+        self.assertEqual(q_long.index("[open]"), q_short.index("[open]"))
+
+        # Empty tags omit the `tags:` label instead of printing trailing whitespace; non-empty tags keep it.
+        for target in (long_entry_id, "q-short"):
+            code, show_out, err = self.run_cli("show", target)
+            self.assertEqual(code, 0, err)
+            field_line = next(ln for ln in show_out.splitlines() if ln.startswith("fields:"))
+            self.assertNotIn("tags:", field_line)
+            self.assertEqual(field_line, field_line.rstrip())
+        code, show_q_tagged, err = self.run_cli("show", long_q_id)
+        self.assertEqual(code, 0, err)
+        self.assertIn("fields: gpu-computing   tags: cuda", show_q_tagged)
+
+    def test_stats_wraps_long_breakdowns_and_search_readouts_abmine_polish(self):
+        # 1. `stats` wraps long `by_field:` lines at item boundaries without mid-token splits.
+        fields = [f"research-field-{i:02d}" for i in range(18)]
+        write(self.root, "entries/2026/2026-01-20-many-fields.md",
+              "---\nid: 2026-01-20-many-fields\ntitle: Many fields\ndate: 2026-01-20\n"
+              f"kind: finding\nrelevance: reference\nfields: [{', '.join(fields)}]\n---\n\n## Summary\n\nx\n")
+        code, stats_out, err = self.run_cli("stats")
+        self.assertEqual(code, 0, err)
+        by_field_lines = []
+        capture = False
+        for ln in stats_out.splitlines():
+            if ln.startswith("by_field:"):
+                capture = True
+                by_field_lines.append(ln)
+            elif capture and ln.startswith("  "):
+                by_field_lines.append(ln)
+            elif capture:
+                break
+        self.assertGreater(len(by_field_lines), 1)
+        for ln in by_field_lines:
+            self.assertLessEqual(len(ln), 80)
+            self.assertFalse(ln.endswith("-"))
+
+        # 2. `search` flagged claims truncate at word boundary with `…` only when >90 chars.
+        long_claim = ("Superlongword prefix " + "measured token latency across batch sizes and warm caches " * 2).strip()
+        write(self.root, "entries/2026/2026-01-21-sup.md",
+              "---\nid: 2026-01-21-sup\ntitle: Superseded claim entry\ndate: 2026-01-21\n"
+              "kind: finding\nrelevance: watch\nfields: [gpu-computing]\n---\n\n## Summary\n\nSearchable xylophone.\n\n"
+              f"## Claims\n\n- [superseded] [c-sup9090] {long_claim}\n")
+        code, search_out, err = self.run_cli("search", "xylophone")
+        self.assertEqual(code, 0, err)
+        flag_line = next(ln for ln in search_out.splitlines() if "! [superseded] c-sup9090:" in ln)
+        self.assertIn("…", flag_line)
+        preview = flag_line.split("c-sup9090: ", 1)[1].split(" — replaced by", 1)[0]
+        self.assertLessEqual(len(preview), 90)
+        self.assertFalse(preview.endswith("c…"))  # did not slice mid-word
+
+        # 3. `readouts` truncates long `what` descriptions with `…` only when >80 chars.
+        ro = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, ro, True)
+        make_readouts(ro)
+        long_what = "Comprehensive empirical benchmark collection covering latency, throughput, and memory behavior."
+        (ro / "index.json").write_text(json.dumps({"knowledge_bases": [
+            {"name": "vocology-knowledge", "noun": "findings", "entries": 1, "what": long_what,
+             "db": "vocology-knowledge/findings.db", "fts": "findings_fts"},
+        ]}), encoding="utf-8")
+        code, ro_out, err = self.run_cli("readouts", "--root", str(ro))
+        self.assertEqual(code, 0, err)
+        ro_line = next(ln for ln in ro_out.splitlines() if "vocology-knowledge" in ln)
+        self.assertIn("…", ro_line)
+        self.assertNotIn("behav…", ro_line)
+
+        # 4. `abmine` hint uses a platform-neutral relative path (no E:/...).
+        rec_p = write(self.root, "ab.jsonl", json.dumps({
+            "kind": "result", "arm": "a", "prompt": 0, "tokens": ["x"], "top": [[["x", -0.1]]],
+        }) + "\n")
+        code, _, ab_err = self.run_cli("abmine", "analyze", str(rec_p), "--log", "missing_eq")
+        self.assertEqual(code, 2)
+        self.assertIn("ABMINE_LOG", ab_err)
+        self.assertIn("runs/sandbox-11500.log", ab_err)
+        self.assertNotIn("E:/", ab_err)
+
+
 class ReleaseUnitTests(unittest.TestCase):
     def test_git_errors_are_structured(self):
         with mock.patch.object(release.subprocess, "run", side_effect=OSError("no git")):

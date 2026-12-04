@@ -1,6 +1,8 @@
 """Every package under the source tree ships in the wheel (rnd 1.1.12: localbuilders was left out of the explicit list)."""
 
 import ast
+import configparser
+import email.parser
 import fnmatch
 import importlib.util
 import shutil
@@ -113,6 +115,15 @@ class Packaging(unittest.TestCase):
             self.assertEqual(len(sdists), 1)
             with zipfile.ZipFile(wheels[0]) as zf:
                 whl_names = set(zf.namelist())
+                meta_names = [n for n in whl_names if n.endswith(".dist-info/METADATA")]
+                self.assertEqual(len(meta_names), 1, f"expected one METADATA in wheel, got {meta_names}")
+                metadata = email.parser.Parser().parsestr(zf.read(meta_names[0]).decode("utf-8"))
+                self.assertEqual(metadata.get_all("Requires-Dist", []), [])
+                ep_names = [n for n in whl_names if n.endswith(".dist-info/entry_points.txt")]
+                self.assertEqual(len(ep_names), 1, f"expected one entry_points.txt in wheel, got {ep_names}")
+                entry_points = configparser.ConfigParser()
+                entry_points.read_string(zf.read(ep_names[0]).decode("utf-8"))
+                self.assertEqual(entry_points.get("console_scripts", "rnd"), "mcptoolshop_rnd.cli:main")
             for expected in (
                 "mcptoolshop_rnd/__init__.py",
                 "mcptoolshop_rnd/localbuilders/__init__.py",

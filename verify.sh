@@ -2,7 +2,14 @@
 # One command for test + build + smoke. Exits non-zero on the first failure.
 set -euo pipefail
 cd "$(dirname "$0")"
-PY="${PYTHON:-python}"
+export PYTHONPATH="${PWD}${PYTHONPATH:+:$PYTHONPATH}"
+if [ -n "${PYTHON:-}" ]; then
+  PY="$PYTHON"
+elif command -v python >/dev/null 2>&1; then
+  PY="python"
+else
+  PY="python3"
+fi
 
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT

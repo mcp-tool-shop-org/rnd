@@ -50,21 +50,39 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Tracked-file hygiene check
+        run: |
+          bad=""
+          while IFS= read -r f; do
+            case "$f" in
+              .env.example|*/.env.example) continue ;;
+              .env|*/.env|.env.*|*/.env.*|*.pem|*.key|*.p12|*.pfx|venv/*|*/venv/*)
+                bad="${bad}${f}"$'\n'
+                ;;
+            esac
+          done < <(git ls-files)
+          if [ -n "$bad" ]; then
+            echo "::error::Forbidden tracked secret, certificate, or venv files detected:"
+            printf '%s' "$bad"
+            exit 1
+          fi
+
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install test dependencies (property tests)
-        run: python -m pip install hypothesis==6.131.9
+      - name: Install test dependencies (property tests and packaging)
+        run: python -m pip install --disable-pip-version-check hypothesis==6.131.9 "setuptools>=77"
 
       - name: Verify (tests, library check, index build, smoke)
         run: bash verify.sh
 
       - name: Coverage
+        id: coverage
         if: matrix.python-version == '3.12'
         run: |
-          python -m pip install coverage==7.16.2
+          python -m pip install --disable-pip-version-check coverage==7.16.2
           python -m coverage run -m unittest discover -s tests -t .
           python -m coverage report --fail-under=90
           python -m coverage xml
@@ -82,19 +100,21 @@ jobs:
       - name: Package (build, twine check, install smoke)
         if: matrix.python-version == '3.12'
         run: |
-          python -m pip install build==1.6.1 twine==7.0.0
+          python -m pip install --disable-pip-version-check build==1.6.1 twine==7.0.0
           python -m build -o dist
           python -m twine check --strict dist/*
-          python -m venv /tmp/pkg && /tmp/pkg/bin/pip install -q dist/*.whl
+          python -m venv /tmp/pkg && /tmp/pkg/bin/pip install --disable-pip-version-check --no-index --no-deps -q dist/*.whl
           (cd /tmp && /tmp/pkg/bin/rnd --version && ! /tmp/pkg/bin/rnd stats)
           /tmp/pkg/bin/rnd --library "$GITHUB_WORKSPACE" --db /tmp/pkg.db search cuda --limit 1
           # the unrelated PyPI `rnd` replaces our shim: the command and the real package must still work
           echo "raise ImportError('unrelated rnd')" > "$(/tmp/pkg/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/rnd/__init__.py"
           (cd /tmp && /tmp/pkg/bin/rnd --version && /tmp/pkg/bin/python -m mcptoolshop_rnd --version)
-          python -m venv /tmp/pkg-sdist && /tmp/pkg-sdist/bin/pip install -q dist/*.tar.gz
+          python -m venv /tmp/pkg-sdist
+          /tmp/pkg-sdist/bin/pip install --disable-pip-version-check -q "setuptools>=77"
+          /tmp/pkg-sdist/bin/pip install --disable-pip-version-check --no-build-isolation --no-index --no-deps -q dist/*.tar.gz
           (cd /tmp && /tmp/pkg-sdist/bin/rnd --version && ! /tmp/pkg-sdist/bin/rnd stats)
           /tmp/pkg-sdist/bin/rnd --library "$GITHUB_WORKSPACE" --db /tmp/pkg-sdist.db search cuda --limit 1
-          python -m pip install pip-audit==2.10.1
+          python -m pip install --disable-pip-version-check pip-audit==2.10.1
           python -m pip_audit --strict .   # the project's declared dependencies (none today)
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -105,6 +125,28 @@ jobs:
       - name: Atlas check
         if: matrix.python-version == '3.12'
         run: npx --yes @dogfood-lab/atlas@1.26.0 check
+
+      - name: Write CI summary
+        if: always()
+        run: |
+          {
+            echo "### CI Python ${{ matrix.python-version }} (${{ job.status }})"
+            if [ "${{ matrix.python-version }}" = "3.12" ] && [ "${{ steps.coverage.outcome }}" = "failure" ] && [ -f .coverage ]; then
+              echo "- Coverage failed (\`--fail-under=90\`). Uncovered lines:"
+              echo '```'
+              python -m coverage report --show-missing --fail-under=90 || true
+              echo '```'
+            fi
+            if [ "${{ job.status }}" = "success" ]; then
+              echo "- Tracked-file hygiene, \`verify.sh\`, packaging checks, and (on 3.12) coverage >=90%, wheel/sdist offline smoke, \`pip_audit\`, and \`atlas check\` passed."
+            else
+              echo "- CI failed on Python ${{ matrix.python-version }}. Remediation:"
+              echo "  - Run \`bash verify.sh\` locally (with \`hypothesis\` and \`setuptools>=77\` installed) to reproduce test, library, or smoke failures."
+              echo "  - For tracked-file hygiene errors, remove tracked \`.env*\` (except \`.env.example\`), \`*.pem\`, \`*.key\`, \`*.p12\`, \`*.pfx\`, or \`venv/\` paths with \`git rm --cached\`."
+              echo "  - For coverage failures, run \`python -m coverage run -m unittest discover -s tests -t . && python -m coverage report --show-missing --fail-under=90\`."
+              echo "  - For packaging/atlas failures, inspect \`twine check --strict\`, \`pip_audit --strict .\`, or \`npx @dogfood-lab/atlas check\`."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   codecov:
     needs: ci

@@ -331,6 +331,39 @@ class SimilarCommandTests(CliBase):
         self.assertEqual(code, 1)
         self.assertIn("UNREADABLE", err)
 
+    def test_similar_corrupt_fts_with_valid_fingerprint_degrades_to_memory(self):
+        self.assertEqual(self.run_cli("build")[0], 0)
+        db_file = self.root / "rnd.db"
+        # Case 1: FTS5 shadow data deleted while meta.fingerprint remains valid.
+        con = sqlite3.connect(db_file)
+        con.execute("DELETE FROM claims_fts_data")
+        con.commit()
+        con.close()
+        corrupt_before = db_file.read_bytes()
+        code, out, err = self.run_cli("similar", "2026-01-03-other")
+        self.assertEqual(code, 0, err)
+        self.assertIn("2026-01-02-sample", out)
+        self.assertEqual(db_file.read_bytes(), corrupt_before)
+
+        # Case 2: Valid open DB raises DatabaseError mid-query -> falls back cleanly to :memory:.
+        self.assertEqual(self.run_cli("build")[0], 0)
+        from mcptoolshop_rnd import similar
+        orig_query = similar._query_similar
+        calls = 0
+
+        def fail_disk_query(q_con, *args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise sqlite3.DatabaseError("corrupt FTS leaf")
+            return orig_query(q_con, *args, **kwargs)
+
+        with mock.patch.object(similar, "_query_similar", side_effect=fail_disk_query):
+            code, out, err = self.run_cli("similar", "2026-01-03-other")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(calls, 2)
+        self.assertIn("2026-01-02-sample", out)
+
 
 class DigestCommandTests(CliBase):
     def _git(self, *args, commit_date=None, cwd=None):
@@ -680,6 +713,39 @@ class DigestCommandTests(CliBase):
         self.assertEqual(head_path.read_bytes(), head_bytes_before)
         self.assertEqual(self._git("for-each-ref", "--format=%(refname) %(objectname)").stdout, refs_before)
         self.assertEqual(self._git("status", "--porcelain").stdout, git_status_before)
+
+    def test_digest_surfaces_unparseable_files_and_git_timeouts(self):
+        # Commit broken frontmatter in git history and broken frontmatter in working tree.
+        bad_hist = write(self.root, "entries/2026/2026-01-05-bad-hist.md", "---\nunclosed: frontmatter\n")
+        self._git("init", "-q")
+        self._git("add", "-A")
+        self._git("commit", "-q", "-m", "base", commit_date="2026-01-10T12:00:00+00:00")
+        bad_hist.unlink()
+        write(self.root, "entries/2026/2026-01-11-bad-wt.md", "---\nunclosed: worktree\n")
+
+        code, out, err = self.run_cli("digest", "--since", "HEAD", "--json")
+        self.assertEqual(code, 0, err)
+        rep = json.loads(out)
+        sides = {(s["side"], s["path"]) for s in rep["skipped"]}
+        self.assertIn(("since", "entries/2026/2026-01-05-bad-hist.md"), sides)
+        self.assertIn(("worktree", "entries/2026/2026-01-11-bad-wt.md"), sides)
+        self.assertTrue(any("2026-01-05-bad-hist.md" in w for w in rep["warnings"]))
+        self.assertTrue(any("2026-01-11-bad-wt.md" in w for w in rep["warnings"]))
+        self.assertIn("warning: since entries/2026/2026-01-05-bad-hist.md:", err)
+        self.assertIn("warning: worktree entries/2026/2026-01-11-bad-wt.md:", err)
+
+        code_txt, out_txt, _ = self.run_cli("digest", "--since", "HEAD")
+        self.assertEqual(code_txt, 0)
+        self.assertIn("Warnings (2)", out_txt)
+
+        with mock.patch(
+            "mcptoolshop_rnd.digest.subprocess.run",
+            side_effect=subprocess.TimeoutExpired(["git", "rev-parse"], 60),
+        ):
+            code_to, _, err_to = self.run_cli("digest", "--since", "HEAD")
+        self.assertEqual(code_to, 3)
+        self.assertIn("GIT_FAILED", err_to)
+        self.assertIn("timed out", err_to)
 
 
 if __name__ == "__main__":

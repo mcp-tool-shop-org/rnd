@@ -144,6 +144,29 @@ class RecordCommandTests(RunsBase):
         self.assertEqual(code, 1)
         self.assertIn("RECORD_INVALID", err)
 
+        bad_utf8_outcome = self.root / "receipts/bad-bytes.json"
+        bad_utf8_outcome.write_bytes(b"\xff\xfe")
+        code, _, err = self.run_cli("runs", "record", "--experiment", "demo", "--from", str(bad_utf8_outcome),
+                                    "--venue", "colab", "--cost-unit", "colab_units")
+        self.assertEqual(code, 2)
+        self.assertIn("OUTCOME_UNREADABLE", err)
+
+        # Re-seed clean valid experiment.json first.
+        write(self.root, "experiments/demo/experiment.json", json.dumps(record("demo")))
+        before_exp = (self.root / "experiments/demo/experiment.json").read_text(encoding="utf-8")
+        nan_outcome = write(self.root, "receipts/nan.json", '{"window": "w_nan", "card": "A100", "spent": NaN, "basis": "balance", "outcome": "results", "why": "x", "date": "2026-10-19"}')
+        code, _, err = self.run_cli("runs", "record", "--experiment", "demo", "--from", str(nan_outcome),
+                                    "--venue", "colab", "--cost-unit", "colab_units")
+        self.assertEqual(code, 1)
+        self.assertIn("RECORD_INVALID", err)
+        self.assertEqual((self.root / "experiments/demo/experiment.json").read_text(encoding="utf-8"), before_exp)
+
+        with self.assertRaises(runs.RecordError) as ctx:
+            runs.record(self.root, "demo", runs.from_outcome(OUTCOME, venue="colab", cost_unit="colab_units",
+                                                              pins={"bad_nan": float("nan")}))
+        self.assertEqual(ctx.exception.code, "RECORD_INVALID")
+        self.assertEqual((self.root / "experiments/demo/experiment.json").read_text(encoding="utf-8"), before_exp)
+
     def test_record_is_atomic_on_replace_failure(self):
         from mcptoolshop_rnd import release
         exp_path = self.root / "experiments/demo/experiment.json"

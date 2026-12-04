@@ -48,7 +48,6 @@ PRODUCT_NAME_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("CUDA/PTX major version (1-2 digits)", re.compile(r"^(?:CUDA|PTX)\s+[1-9]\d?$", re.I)),
     ("Model family generation (1 digit)", re.compile(r"^(?:Gemma|Llama|Qwen|Claude|GPT|Phi)\s+[1-9]$", re.I)),
 )
-FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
 
 class NumbersError(Exception):
@@ -107,34 +106,24 @@ def _non_code_ranges(text: str) -> list[tuple[int, int]]:
         offsets.append(pos)
         pos += len(line)
 
-    i = 0
-    first_line = lines[0][1:] if lines and lines[0].startswith("\ufeff") else (lines[0] if lines else "")
-    if lines and first_line.strip() == "---":
-        for j in range(1, n_lines):
-            if lines[j].strip() == "---":
-                i = j + 1
-                break
+    i = model._body_start_line(lines)
 
     plain_spans: list[tuple[int, int]] = []
     cur_start: int | None = None
-    fence_char = ""
-    fence_len = 0
+    fence: tuple[str, int] | None = None
     while i < n_lines:
-        line = lines[i]
-        stripped = line.lstrip()
-        if fence_char:
-            if stripped.startswith(fence_char * fence_len) and stripped[fence_len:].strip() == "":
-                fence_char = ""
-                fence_len = 0
+        line_body = lines[i].rstrip("\r\n")
+        if fence is not None:
+            if model._is_closing_fence(line_body, *fence):
+                fence = None
             i += 1
             continue
-        fm = FENCE_RE.match(line)
-        if fm:
+        opened = model._opening_fence(line_body)
+        if opened is not None:
             if cur_start is not None:
                 plain_spans.append((cur_start, offsets[i]))
                 cur_start = None
-            fence_char = fm.group(1)[0]
-            fence_len = len(fm.group(1))
+            fence = opened
             i += 1
             continue
         if cur_start is None:
@@ -317,7 +306,15 @@ def sync_files(root: Path, paths: list[str] | None = None, check: bool = False) 
 
     for path in targets:
         rel = path.relative_to(root.resolve()).as_posix() if path.is_absolute() else path.as_posix()
-        text = _read_raw_text(path)
+        try:
+            text = _read_raw_text(path)
+        except (OSError, UnicodeDecodeError) as exc:
+            raise NumbersError(
+                "UNREADABLE",
+                f"{rel}: unreadable ({exc})",
+                "check file permissions and UTF-8 encoding",
+                exit_code=1,
+            ) from None
         bindings = find_bindings(text)
         if not bindings:
             continue

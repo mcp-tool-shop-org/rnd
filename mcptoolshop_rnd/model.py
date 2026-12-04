@@ -9,6 +9,7 @@ body as tagged list items so the file stays readable in any editor:
     - [unverified] Rubin is compute capability 10.7 (via: aggregator summary)
 """
 
+import datetime as dt
 import hashlib
 import re
 from dataclasses import dataclass, field
@@ -394,9 +395,14 @@ def load_text(text, rel):
     title = str(meta.get("title") or "").strip()
     if not title:
         err("missing 'title'")
-    date = str(meta.get("date") or "")
-    if not DATE_RE.match(date):
-        err(f"'date' must be YYYY-MM-DD, got {date!r}")
+    entry_date = str(meta.get("date") or "")
+    if not DATE_RE.match(entry_date):
+        err(f"'date' must be YYYY-MM-DD, got {entry_date!r}")
+    else:
+        try:
+            dt.date.fromisoformat(entry_date)
+        except ValueError:
+            err(f"'date' must be a valid YYYY-MM-DD calendar date, got {entry_date!r}")
     kind = str(meta.get("kind") or "")
     if kind not in KINDS:
         err(f"'kind' must be one of {', '.join(KINDS)}; got {kind!r}")
@@ -462,7 +468,7 @@ def load_text(text, rel):
         problems.append(Problem("warning", rel, "no '## Sources' items"))
 
     entry = Entry(
-        id=entry_id, path=rel, title=title, date=date, kind=kind,
+        id=entry_id, path=rel, title=title, date=entry_date, kind=kind,
         relevance=relevance, status=status, fields=fields, tags=tags,
         body=body, sources=sources, claims=claims,
         links=sorted(set(WIKILINK_RE.findall(body))),

@@ -82,6 +82,88 @@ class FrontmatterTests(unittest.TestCase):
         with self.assertRaises(frontmatter.FrontmatterError):
             frontmatter.read("---\na: b\n")
 
+    def test_bom_frontmatterless_comments_none_and_block_chomping(self):
+        # UTF-8 BOM stripped, blank/comment lines skipped, None-valued keys, inline comments,
+        # blank lines inside | and > block scalars, and + chomping.
+        raw = (
+            "\ufeff---\n"
+            "\n"
+            "# leading comment\n"
+            "title: Plain value # inline comment\n"
+            "empty_key:\n"
+            "  # comment before sibling\n"
+            "next_key: 'single ''quoted''' # comment\n"
+            'escaped_dq: "say \\"hi\\" \\\\ ok"\n'
+            "wrapped_list: [one,\n"
+            "  'two, # keep', \"three[x]\"] # list comment\n"
+            "lit_blank: |\n"
+            "  line1\n"
+            "\n"
+            "  line2\n"
+            "\n"
+            "fold_para: >\n"
+            "  para1 a\n"
+            "  para1 b\n"
+            "\n"
+            "  para2\n"
+            "\n"
+            "lit_keep: |+\n"
+            "  keep1\n"
+            "\n"
+            "fold_keep: >+\n"
+            "  keep2\n"
+            "\n"
+            "empty_keep: |+\n"
+            "\n"
+            "list_empty_item:\n"
+            "  - \n"
+            "  - plain\n"
+            "---\n"
+            "Body text\n"
+        )
+        meta, body = frontmatter.read(raw)
+        self.assertEqual(body, "Body text\n")
+        self.assertEqual(meta["title"], "Plain value")
+        self.assertIsNone(meta["empty_key"])
+        self.assertEqual(meta["next_key"], "single 'quoted'")
+        self.assertEqual(meta["escaped_dq"], 'say "hi" \\ ok')
+        self.assertEqual(meta["wrapped_list"], ["one", "two, # keep", "three[x]"])
+        self.assertEqual(meta["lit_blank"], "line1\n\nline2")
+        self.assertEqual(meta["fold_para"], "para1 a para1 b\npara2")
+        self.assertEqual(meta["lit_keep"], "keep1\n\n")
+        self.assertEqual(meta["fold_keep"], "keep2\n\n")
+        self.assertEqual(meta["empty_keep"], "\n")
+        self.assertEqual(meta["list_empty_item"], ["", "plain"])
+        self.assertEqual(frontmatter.read("no frontmatter\nbody\n"), ({}, "no frontmatter\nbody\n"))
+        self.assertEqual(frontmatter._unquote("plain"), "plain")
+
+    def test_frontmatter_rejects_tabs_unclosed_and_malformed_constructs(self):
+        bad_cases = [
+            "---\n\ta: 1\n---\n",
+            "---\na:\n\t- 1\n---\n",
+            "---\na: x\n\tmore\n---\n",
+            "---\na: |\n\tline\n---\n",
+            "---\na:\n  b: |\n  \tline\n---\n",
+            "---\n  a: 1\n---\n",
+            "---\na:\n  - 1\n    b: 2\n---\n",
+            "---\na: 1\n- trailing\n---\n",
+            '---\na: "unclosed\n---\n',
+            "---\na: 'unclosed\n---\n",
+            '---\na: "closed" trailing\n---\n',
+            "---\na: [one, two\n---\n",
+            "---\na: [one, 'two]'\n---\n",
+            "---\na: [one, 'two\n---\n",
+            "---\na: [one] trailing\n---\n",
+            '---\na: ["x" junk]\n---\n',
+            "---\na: |+-\n  x\n---\n",
+            "---\na: >bad\n  x\n---\n",
+        ]
+        for doc in bad_cases:
+            with self.assertRaises(frontmatter.FrontmatterError, msg=doc):
+                frontmatter.read(doc)
+        with self.assertRaises(frontmatter.FrontmatterError):
+            frontmatter._split_commas("'unclosed")
+
 
 class ModelTests(unittest.TestCase):
     def setUp(self):
@@ -132,6 +214,11 @@ class ModelTests(unittest.TestCase):
     def test_template_files_are_skipped(self):
         write(self.root, "entries/_template.md", "---\ntitle: {{title}}\n---\n")
         self.assertEqual(list(model.entry_paths(self.root)), [])
+
+    def test_rejects_invalid_calendar_dates(self):
+        ent, probs = model.load_text(ENTRY.replace("2026-01-02", "2026-02-30"), "entries/2026/bad-date.md")
+        self.assertIsNotNone(ent)
+        self.assertTrue(any(p.level == "error" and "calendar date" in p.message for p in probs))
 
 
 class StoreTests(unittest.TestCase):
@@ -225,6 +312,31 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(rep["top_misses"], [{"query": "valid miss", "count": 1}])
         mp.write_bytes(b"\xff\xfe")
         self.assertEqual(store.read_search_misses(self.root, self.db)["misses"], 0)
+
+    def test_corrupt_or_partial_db_with_valid_fingerprint_rebuilds_or_returns_none(self):
+        store.build(self.root, self.db)
+        # Corrupt FTS5 shadow data table while leaving meta.fingerprint intact.
+        con = sqlite3.connect(self.db)
+        con.execute("DELETE FROM claims_fts_data")
+        con.execute("DROP TABLE entries_fts")
+        con.commit()
+        con.close()
+
+        # With valid files on disk, store.connect rebuilds the corrupt/partial DB cleanly.
+        rebuilt, probs = store.connect(self.root, self.db, rebuild=True)
+        self.addCleanup(rebuilt.close)
+        self.assertEqual([p for p in probs if p.level == "error"], [])
+        ents, _ = store.search(rebuilt, "cuda-graphs")
+        self.assertEqual([e["id"] for e in ents], ["2026-01-02-sample"])
+        rebuilt.close()
+
+        # When the DB is corrupt AND a library file has an error (build returns None),
+        # store.connect must return (None, problems) instead of opening the corrupt DB.
+        self.db.write_bytes(b"corrupt")
+        write(self.root, "entries/2026/broken.md", "---\ntitle: missing date\n---\n")
+        bad_con, bad_probs = store.connect(self.root, self.db, rebuild=True)
+        self.assertIsNone(bad_con)
+        self.assertTrue(any(p.level == "error" for p in bad_probs))
 
     def test_review_rejects_unknown_fit_and_item(self):
         (self.cat / "review.json").write_text(json.dumps({
@@ -323,6 +435,22 @@ class ReleaseTests(unittest.TestCase):
             release.bump("1.0.x")
         with self.assertRaises(release.ReleaseError):
             release.bump("1.0.0", "pico")
+        with self.assertRaises(release.ReleaseError):
+            release.parse("1.².0")
+        with self.assertRaises(release.ReleaseError):
+            release.parse("1.٣.0")
+
+    def test_fragment_date_validation(self):
+        from mcptoolshop_rnd import release
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        with self.assertRaises(release.ReleaseError) as ctx:
+            release.add_fragment(root, "Note", today="2026-02-30")
+        self.assertEqual(ctx.exception.code, "BAD_DATE")
+        write(root, "changes/2026-02-30-bad.md", "---\nlevel: nano\ndate: 2026-02-30\n---\n\nBad date\n")
+        frags, probs = release.load_fragments(root)
+        self.assertEqual(frags, [])
+        self.assertIn("calendar date", probs[0][1])
 
     def test_changelog_section_and_insert(self):
         from mcptoolshop_rnd import release

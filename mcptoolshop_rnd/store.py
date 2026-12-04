@@ -77,6 +77,28 @@ def _guard_not_instruments(root, path):
 
 
 SCHEMA_ID = hashlib.sha256(SCHEMA.encode("utf-8")).hexdigest()[:12]
+REQUIRED_TABLES = frozenset(re.findall(r"CREATE\s+(?:VIRTUAL\s+)?TABLE\s+([a-z_][a-z0-9_]*)", SCHEMA))
+FTS_TABLES = ("entries_fts", "claims_fts", "questions_fts", "catalog_fts")
+
+
+def _probe_db(db_path):
+    """Open `db_path` read-only and verify integrity, required tables, FTS5 vtables, and fingerprint."""
+    if not db_path.is_file():
+        return False, None
+    try:
+        with contextlib.closing(sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)) as con:
+            qc = con.execute("PRAGMA quick_check(1)").fetchone()
+            if not qc or qc[0] != "ok":
+                return False, None
+            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not REQUIRED_TABLES <= tables:
+                return False, None
+            for fts in FTS_TABLES:
+                con.execute(f"SELECT 1 FROM {fts} LIMIT 1").fetchone()
+            row = con.execute("SELECT value FROM meta WHERE key='fingerprint'").fetchone()
+            return True, (row[0] if row else None)
+    except sqlite3.DatabaseError:
+        return False, None
 
 
 def fingerprint(root):
@@ -189,22 +211,16 @@ def build(root, db_path=None):
 
 
 def connect(root, db_path=None, rebuild=True):
-    """Open the index, rebuilding first when any source file changed."""
+    """Open the index, rebuilding first when any source file changed or the DB is invalid."""
     db_path = Path(db_path or default_db(root))
     _guard_not_instruments(root, db_path)
     problems = []
     if rebuild:
-        stale = True
-        if db_path.exists():
-            try:
-                with contextlib.closing(sqlite3.connect(db_path)) as con:
-                    row = con.execute("SELECT value FROM meta WHERE key='fingerprint'").fetchone()
-                stale = not row or row[0] != fingerprint(root)
-            except sqlite3.DatabaseError:
-                stale = True
+        valid_existing, existing_fp = _probe_db(db_path)
+        stale = not valid_existing or existing_fp != fingerprint(root)
         if stale:
             counts, problems = build(root, db_path)
-            if counts is None and not db_path.exists():
+            if counts is None and not valid_existing:
                 return None, problems
     con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     try:

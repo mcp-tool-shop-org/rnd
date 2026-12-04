@@ -25,6 +25,7 @@ LIBRARY_DIRS = ("entries", "instruments", "experiments", "catalogs")
 CHANGES_DIR = "changes"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SLUG_RE = re.compile(r"[^a-z0-9]+")
+GIT_TIMEOUT_SECONDS = 60
 
 
 class ReleaseError(Exception):
@@ -35,7 +36,7 @@ class ReleaseError(Exception):
 
 def parse(version):
     parts = version.split(".")
-    if not 1 <= len(parts) <= 5 or not all(p.isdigit() for p in parts):
+    if not 1 <= len(parts) <= 5 or not all(p.isascii() and p.isdigit() for p in parts):
         raise ReleaseError("BAD_VERSION", f"version {version!r} is not 1 to 5 dot-separated numbers")
     return [int(p) for p in parts] + [0] * (5 - len(parts))
 
@@ -141,7 +142,7 @@ def write_version(root, new):
     _atomic_write_bytes(p, _encode_matching_eol(p, _updated_version_text(root, new)))
 
 
-def _git(root, *args):
+def _git(root, *args, timeout=GIT_TIMEOUT_SECONDS):
     try:
         out = subprocess.run(
             ["git", *args],
@@ -150,7 +151,14 @@ def _git(root, *args):
             text=True,
             encoding="utf-8",
             errors="surrogateescape",
+            timeout=timeout,
         )
+    except subprocess.TimeoutExpired as exc:
+        raise ReleaseError(
+            "GIT_FAILED",
+            f"git {' '.join(args[:2])} timed out after {timeout}s",
+            "check git locks or stalled hooks, or bump by hand",
+        ) from exc
     except OSError as exc:
         raise ReleaseError("GIT_FAILED", f"git could not run: {exc}", "install git, or bump by hand") from exc
     if out.returncode != 0:
@@ -336,9 +344,13 @@ def add_fragment(root, text, level="nano", today=None):
     body = " ".join((text or "").strip().splitlines()).strip()
     if not body:
         raise ReleaseError("BAD_CHANGE", "change text must not be empty", 'pass a short summary: rnd change "what changed"')
-    day = today or date.today().isoformat()
+    day = today if today is not None else date.today().isoformat()
     if not DATE_RE.match(day):
         raise ReleaseError("BAD_DATE", f"date {day!r} must be YYYY-MM-DD")
+    try:
+        date.fromisoformat(day)
+    except ValueError:
+        raise ReleaseError("BAD_DATE", f"date {day!r} is not a valid calendar date") from None
     slug = re.sub(r"-+", "-", SLUG_RE.sub("-", body.lower())).strip("-")[:32] or "change"
     changes_dir = Path(root) / CHANGES_DIR
     changes_dir.mkdir(parents=True, exist_ok=True)
@@ -373,8 +385,13 @@ def _parse_fragment(root, path):
     if not isinstance(level, str) or level not in LEVELS:
         return None, (rel, f"fragment 'level' must be one of {', '.join(LEVELS)}; got {level!r}")
     frag_date = meta.get("date")
-    if frag_date is not None and (not isinstance(frag_date, str) or not DATE_RE.match(frag_date)):
-        return None, (rel, f"fragment 'date' must be YYYY-MM-DD, got {frag_date!r}")
+    if frag_date is not None:
+        if not isinstance(frag_date, str) or not DATE_RE.match(frag_date):
+            return None, (rel, f"fragment 'date' must be YYYY-MM-DD, got {frag_date!r}")
+        try:
+            date.fromisoformat(frag_date)
+        except ValueError:
+            return None, (rel, f"fragment 'date' must be a valid calendar date, got {frag_date!r}")
     frag_text = " ".join(body.strip().splitlines()).strip()
     if not frag_text:
         return None, (rel, "fragment body is empty")

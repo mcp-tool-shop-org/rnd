@@ -346,6 +346,33 @@ class BoundNumberTests(CliBase):
         self.assertEqual(code, 1)
         self.assertIn("unreadable experiments/demo/results.json", err)
 
+    def test_code_fence_parity_and_sync_unreadable_guard(self):
+        self._setup_demo_experiment()
+        doc = write(
+            self.root,
+            "experiments/demo/fences.md",
+            "```inline``` 10<!-- rnd:experiments/demo/results.json#count:,d -->\n\n"
+            "```python\n"
+            "    ```\n"
+            "\t```\n"
+            "x = 999<!-- rnd:experiments/missing/results.json#ignored:d -->\n"
+            "````\n\n"
+            "After fence 10<!-- rnd:experiments/demo/results.json#count:,d -->.\n",
+        )
+        code, out, err = self.run_cli("sync", "experiments/demo/fences.md")
+        self.assertEqual(code, 0, err)
+        txt = doc.read_text(encoding="utf-8")
+        self.assertIn("```inline``` 1,562<!-- rnd:experiments/demo/results.json#count:,d -->", txt)
+        self.assertIn("x = 999<!-- rnd:experiments/missing/results.json#ignored:d -->", txt)
+        self.assertIn("After fence 1,562<!-- rnd:experiments/demo/results.json#count:,d -->.", txt)
+        self.assertEqual(self.run_cli("sync", "experiments/demo/fences.md", "--check")[0], 0)
+
+        bad_doc = self.root / "experiments/demo/bad-bytes.md"
+        bad_doc.write_bytes(b"\xff\xfe")
+        code, _, err = self.run_cli("sync", "experiments/demo/bad-bytes.md")
+        self.assertEqual(code, 1)
+        self.assertIn("UNREADABLE", err)
+
     def test_verified_experiment_claim_with_unbound_number_is_warning_not_error(self):
         self._setup_demo_experiment()
         write(self.root, "experiments/demo/README.md", "# Demo\n")
@@ -976,6 +1003,7 @@ class QuestionTests(CliBase):
             (q_ok.replace(c0, "c-doesnotexist"), "does not exist"),
             (q_ok.replace("status: answered", "status: maybe"), "'status' must be one of"),
             (q_ok.replace("date: 2026-11-19", "date: bad"), "'date' must be YYYY-MM-DD"),
+            (q_ok.replace("date: 2026-11-19", "date: 2026-02-30"), "calendar date"),
             (q_ok.replace("fields: [gpu-computing]", "fields: []"), "'fields' needs"),
             ("---\nid: q-ok\ntitle: X\ndate: 2026-11-19\nstatus: open\nfields: [a]\nwho: bad\n---\n", "unknown question frontmatter keys"),
             ("no frontmatter here\n", "missing frontmatter"),
@@ -986,6 +1014,23 @@ class QuestionTests(CliBase):
             self.assertEqual(code, 1, needle)
             self.assertIn(needle, err)
         (self.root / "questions/q-bad.md").unlink()
+
+        # Safe YAML list serialization and atomic write in new-question.
+        code, out, err = self.run_cli(
+            "new-question", "Safe list items?", "--id", "q-list-safe",
+            "--field", "a, b", "--tag", "x]y", "--tag", 'has "q" and \'s\'', "--date", "2026-11-20",
+        )
+        self.assertEqual(code, 0, err)
+        q_loaded, q_probs = questions.load(self.root / out.strip(), self.root)
+        self.assertEqual(q_probs, [])
+        self.assertEqual(q_loaded.fields, ["a, b"])
+        self.assertEqual(q_loaded.tags, ["x]y", 'has "q" and \'s\''])
+
+        with mock.patch.object(release.os, "replace", side_effect=PermissionError(13, "denied")):
+            with self.assertRaises(PermissionError):
+                questions.new_question(self.root, "Atomic fail?", qid="q-atomic-fail", today="2026-11-20")
+        self.assertFalse((self.root / "questions/q-atomic-fail.md").exists())
+        self.assertEqual(list((self.root / "questions").glob(".*.tmp")), [])
 
         # Duplicate question id is an error.
         write(self.root, "questions/q-dup.md", q_ok)

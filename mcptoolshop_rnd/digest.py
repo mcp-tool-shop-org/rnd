@@ -12,6 +12,8 @@ from pathlib import Path, PurePosixPath
 from . import model, questions
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+GIT_TIMEOUT_SECONDS = 60
+_PARSE_ERR_PREFIXES = ("unreadable:", "missing frontmatter", "duplicate id", "unclosed code fence")
 
 
 class DigestError(Exception):
@@ -20,7 +22,12 @@ class DigestError(Exception):
         self.code, self.hint, self.exit_code = code, hint, exit_code
 
 
-def _run_git(root: Path, *args: str, input_bytes: bytes | None = None) -> subprocess.CompletedProcess:
+def _run_git(
+    root: Path,
+    *args: str,
+    input_bytes: bytes | None = None,
+    timeout: int | float = GIT_TIMEOUT_SECONDS,
+) -> subprocess.CompletedProcess:
     env = {**os.environ, "GIT_NO_LAZY_FETCH": "1"}
     try:
         return subprocess.run(
@@ -28,7 +35,15 @@ def _run_git(root: Path, *args: str, input_bytes: bytes | None = None) -> subpro
             input=input_bytes,
             capture_output=True,
             env=env,
+            timeout=timeout,
         )
+    except subprocess.TimeoutExpired as exc:
+        raise DigestError(
+            "GIT_FAILED",
+            f"git {' '.join(args[:2])} timed out after {timeout}s",
+            "check git locks, filters, or stalled remote operations",
+            exit_code=3,
+        ) from exc
     except OSError as exc:
         raise DigestError("GIT_FAILED", f"git could not run: {exc}", "install git and ensure it is on PATH", exit_code=3) from exc
 
@@ -106,7 +121,9 @@ def resolve_since(root: Path, spec: str) -> tuple[str, str]:
     return sha, commit_date
 
 
-def _load_snapshot_at_commit(root: Path, sha: str) -> tuple[list[model.Entry], list[questions.Question]]:
+def _load_snapshot_at_commit(
+    root: Path, sha: str, skipped: list[dict] | None = None
+) -> tuple[list[model.Entry], list[questions.Question]]:
     """Load entries and questions from `sha` in memory from git objects without writing to disk."""
     tree_proc = _run_git(root, "ls-tree", "-r", "-z", sha, "--", "entries", "instruments", "questions")
     if tree_proc.returncode != 0:
@@ -166,12 +183,22 @@ def _load_snapshot_at_commit(root: Path, sha: str) -> tuple[list[model.Entry], l
             paths = sorted((p for p in raw_blobs if p.startswith(prefix)), key=lambda p: PurePosixPath(p).parts)
             for rel_path in paths:
                 try:
-                    item, _ = loader(raw_blobs[rel_path].decode("utf-8"), rel_path)
-                except UnicodeDecodeError:
+                    item, probs = loader(raw_blobs[rel_path].decode("utf-8"), rel_path)
+                except UnicodeDecodeError as exc:
+                    if skipped is not None:
+                        skipped.append({"side": "since", "path": rel_path, "reason": f"unreadable: {exc}"})
                     continue
-                if item is not None and item.id not in seen:
-                    seen.add(item.id)
-                    items.append(item)
+                if item is None:
+                    if skipped is not None:
+                        reason = "; ".join(p.message for p in probs if p.level == "error") or "failed to parse"
+                        skipped.append({"side": "since", "path": rel_path, "reason": reason})
+                    continue
+                if item.id in seen:
+                    if skipped is not None:
+                        skipped.append({"side": "since", "path": rel_path, "reason": f"duplicate id {item.id!r}"})
+                    continue
+                seen.add(item.id)
+                items.append(item)
         return items
 
     return (
@@ -188,10 +215,15 @@ def compute_digest(root, since_spec: str) -> dict:
     """Compare the library at `since_spec` (in git) against the current tree without writing anything."""
     root_path = Path(root)
     sha, since_date = resolve_since(root_path, since_spec)
-    old_all_entries, old_qs = _load_snapshot_at_commit(root_path, sha)
-    new_all_entries, _ = model.load_all(root_path)
+    skipped: list[dict] = []
+    old_all_entries, old_qs = _load_snapshot_at_commit(root_path, sha, skipped=skipped)
+    new_all_entries, entry_probs = model.load_all(root_path)
     known_new_ids = {c["id"] for e in new_all_entries for c in e.claims if c["id"]}
-    new_qs, _ = questions.load_all(root_path, known_claim_ids=known_new_ids)
+    new_qs, q_probs = questions.load_all(root_path, known_claim_ids=known_new_ids)
+    for prob in (*entry_probs, *q_probs):
+        if prob.level == "error" and prob.message.startswith(_PARSE_ERR_PREFIXES):
+            skipped.append({"side": "worktree", "path": prob.path, "reason": prob.message})
+    warnings = [f"{s['side']} {s['path']}: {s['reason']}" for s in skipped]
 
     old_entries = [e for e in old_all_entries if not e.path.startswith("instruments/")]
     new_entries = [e for e in new_all_entries if not e.path.startswith("instruments/")]
@@ -340,6 +372,8 @@ def compute_digest(root, since_spec: str) -> dict:
         "questions_opened": questions_opened,
         "questions_answered": questions_answered,
         "questions_parked": questions_parked,
+        "skipped": skipped,
+        "warnings": warnings,
     }
 
 
@@ -392,5 +426,10 @@ def render_digest(rep: dict) -> str:
     lines.extend(["", f"Questions parked ({c['questions_parked']})"])
     for q in rep["questions_parked"]:
         lines.append(f"  {q['date']}  {q['id']}: {q['title']}")
+
+    if rep.get("warnings"):
+        lines.extend(["", f"Warnings ({len(rep['warnings'])})"])
+        for w in rep["warnings"]:
+            lines.append(f"  {w}")
 
     return "\n".join(lines)

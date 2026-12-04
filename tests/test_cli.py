@@ -195,6 +195,87 @@ class ReadCommandTests(CliBase):
         code, _, err = self.run_cli("sql", "DELETE FROM entries")
         self.assertEqual(code, 2)
         self.assertIn("SQL_ERROR", err)
+        code, out, err = self.run_cli(
+            "sql", "SELECT id FROM entries ORDER BY id", "--limit", "2", "--json"
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(json.loads(out)), 2)
+        self.assertIn("truncated at 2 row(s)", err)
+        for bad_lim in ("0", "-5", str(cli.SQL_MAX_LIMIT + 1)):
+            code, _, err = self.run_cli("sql", "SELECT 1", "--limit", bad_lim)
+            self.assertEqual(code, 2)
+            self.assertIn("USAGE", err)
+
+    def test_show_handles_dashes_in_title_and_missing_or_unreadable_files_on_fallback_index(self):
+        write(
+            self.root,
+            "entries/2026/2026-01-10-dashes.md",
+            "---\n"
+            "id: 2026-01-10-dashes\n"
+            'title: "Alpha --- Beta"\n'
+            "date: 2026-01-10\n"
+            "kind: finding\n"
+            "relevance: watch\n"
+            "fields: [gpu-computing]\n"
+            "---\n\n"
+            "## Summary\n\nDash body content.\n\n"
+            "## Sources\n\n- [rig] bench\n",
+        )
+        write(
+            self.root,
+            "questions/2026-01-10-q-dash.md",
+            "---\n"
+            "id: 2026-01-10-q-dash\n"
+            'title: "Q --- dash"\n'
+            "date: 2026-01-10\n"
+            "status: open\n"
+            "fields: [gpu-computing]\n"
+            "---\n\n"
+            "Question body.\n",
+        )
+        self.assertEqual(self.run_cli("build")[0], 0)
+        code, out, err = self.run_cli("show", "2026-01-10-dashes")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Dash body content.", out)
+        self.assertNotIn("fields: [gpu-computing]", out)
+        code, out, err = self.run_cli("show", "2026-01-10-q-dash")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Question body.", out)
+
+        # Fallback index when disk files vanish or become unreadable.
+        (self.root / "entries/2026/2026-01-10-dashes.md").unlink()
+        (self.root / "questions/2026-01-10-q-dash.md").write_bytes(b"\xff\xfe")
+        write(self.root, "entries/2026/broken.md", "---\ntitle: no date\n---\n")
+        code, out, err = self.run_cli("show", "2026-01-10-dashes")
+        self.assertEqual(code, 0, err)
+        self.assertIn("showing the last good index", err)
+        self.assertIn("Dash body content.", out)
+        code, out, err = self.run_cli("show", "2026-01-10-q-dash")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Question body.", out)
+
+    def test_search_database_error_and_stats_missing_meta_degrade_cleanly(self):
+        self.assertEqual(self.run_cli("build")[0], 0)
+        with mock.patch("mcptoolshop_rnd.store.search", side_effect=sqlite3.DatabaseError("malformed")):
+            code, _, err = self.run_cli("search", "cuda")
+        self.assertEqual(code, 1)
+        self.assertIn("INDEX_INVALID", err)
+
+        con = sqlite3.connect(self.root / "rnd.db")
+        con.execute("DELETE FROM meta WHERE key='built_at'")
+        con.commit()
+        con.close()
+        code, out, err = self.run_cli("stats", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["built_at"], "unknown")
+
+        # Corrupt DB + invalid entry halts with INDEX_INVALID instead of falling back to corrupt DB.
+        (self.root / "rnd.db").write_bytes(b"corrupt")
+        write(self.root, "entries/2026/broken.md", "---\ntitle: no date\n---\n")
+        code, _, err = self.run_cli("list")
+        self.assertEqual(code, 1)
+        self.assertIn("INDEX_INVALID", err)
+        self.assertNotIn("showing the last good index", err)
 
     def test_invalid_index_without_previous_build(self):
         write(self.root, "entries/2026/broken.md", "---\ntitle: no date\n---\n")
@@ -266,6 +347,23 @@ class NewCommandTests(CliBase):
             self.assertEqual(code, 0, err)
             meta, _ = frontmatter.read((self.root / out.strip()).read_text(encoding="utf-8"))
             self.assertEqual(meta["title"], title)
+
+        # Single-pass replacement keeps {{date}} / {{fields}} literal in title,
+        # non-ASCII title falls back to 'entry', and --field/--tag quote safely.
+        code, out, err = self.run_cli(
+            "new", "Keep {{date}} & {{fields}}", "--date", "2026-02-05", "--id", "e-tpl",
+            "--field", "a, b", "--tag", "x]y", "--tag", 'mix "q" and \'s\'', "--tag", "tag #1",
+        )
+        self.assertEqual(code, 0, err)
+        meta, _ = frontmatter.read((self.root / out.strip()).read_text(encoding="utf-8"))
+        self.assertEqual(meta["title"], "Keep {{date}} & {{fields}}")
+        self.assertEqual(meta["fields"], ["a, b"])
+        self.assertEqual(meta["tags"], ["x]y", 'mix "q" and \'s\'', "tag #1"])
+
+        code, out, err = self.run_cli("new", "???", "--date", "2026-02-05")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.strip(), "entries/2026/2026-02-05-entry.md")
+
         code, out, err = self.run_cli("check")
         self.assertEqual(code, 0, err or out)
 
@@ -478,6 +576,13 @@ class ReleaseUnitTests(unittest.TestCase):
             with self.assertRaises(release.ReleaseError) as ctx:
                 release._git(".", "status")
         self.assertEqual(ctx.exception.code, "GIT_FAILED")
+        with mock.patch.object(
+            release.subprocess, "run", side_effect=subprocess.TimeoutExpired(["git", "status"], 60)
+        ):
+            with self.assertRaises(release.ReleaseError) as ctx:
+                release._git(".", "status")
+        self.assertEqual(ctx.exception.code, "GIT_FAILED")
+        self.assertIn("timed out", str(ctx.exception))
         with mock.patch.object(release.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", "")):
             with self.assertRaises(release.ReleaseError):
                 release._git(".", "status")

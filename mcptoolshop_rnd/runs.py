@@ -124,7 +124,11 @@ def record(root: Path, experiment: str, run: dict, replace: bool = False) -> str
     problems = layout.validate_data(root, experiment, data, layout.registry_ids(root))
     if problems:
         raise RecordError("RECORD_INVALID", "; ".join(problems), "nothing was written")
-    release._atomic_write_bytes(path, (json.dumps(data, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
+    try:
+        payload = json.dumps(data, indent=1, ensure_ascii=False, allow_nan=False) + "\n"
+    except ValueError as exc:
+        raise RecordError("RECORD_INVALID", f"record contains non-finite numbers ({exc})", "nothing was written") from None
+    release._atomic_write_bytes(path, payload.encode("utf-8"))
     return action
 
 
@@ -181,7 +185,11 @@ def index_rows(root: Path) -> tuple[dict, list[tuple[str, str, str]]]:
         rows["manifest_files"].append((manifest_id, path, sha))
         rows["copies"].append((sha, store, location))
 
-    lib_files = layout.library_files(root)
+    try:
+        lib_files = layout.library_files(root)
+    except layout.LayoutError as exc:
+        problems.append(("error", "git", str(exc)))
+        return rows, problems
     ids = layout.registry_ids(root)
     for exp in sorted({layout.experiment_of(p) for p in lib_files if layout.experiment_of(p)}):
         rec = root / "experiments" / exp / "experiment.json"

@@ -16,9 +16,11 @@ import traceback
 from datetime import date
 from pathlib import Path
 
-from . import __version__, abmine, catalog, collect, datapack, digest, layout, model, numbers, probe, questions, rawdata, readouts, release, runs, similar, store, watch
+from . import __version__, abmine, catalog, collect, datapack, digest, frontmatter, layout, model, numbers, probe, questions, rawdata, readouts, release, runs, similar, store, watch
 
 SOURCE_ROOT = Path(__file__).resolve().parent.parent
+SQL_DEFAULT_LIMIT = 1000
+SQL_MAX_LIMIT = 5000
 
 
 def is_library(path):
@@ -157,7 +159,12 @@ def cmd_search(args):
                                          field=args.field, exact=args.exact)
                   if include_questions else [])
         except sqlite3.OperationalError as exc:
+            msg = str(exc).lower()
+            if not args.raw or "malformed" in msg or "corrupt" in msg or "no such" in msg:
+                return fail("INDEX_INVALID", str(exc), "run `rnd build` to rebuild the index", 1)
             return fail("QUERY_INVALID", str(exc), "drop --raw to search plain words")
+        except sqlite3.DatabaseError as exc:
+            return fail("INDEX_INVALID", str(exc), "run `rnd build` to rebuild the index", 1)
 
     for r in ents + items + qs:
         r["snip"] = " ".join(r["snip"].replace("#", " ").split())
@@ -198,6 +205,18 @@ def cmd_search(args):
     return 0
 
 
+def _read_markdown_body(path, fallback_body=""):
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return (fallback_body or "").strip()
+    try:
+        _, body = frontmatter.split(raw)
+    except frontmatter.FrontmatterError:
+        return (fallback_body or "").strip()
+    return body.strip()
+
+
 def cmd_show(args):
     with open_db(args) as con:
         row = con.execute("SELECT * FROM entries WHERE id = ?", (args.id,)).fetchone()
@@ -223,7 +242,7 @@ def cmd_show(args):
                     if d["answered_by"]:
                         print(f"answered_by: {', '.join(d['answered_by'])}")
                     print()
-                    print((ROOT / d["path"]).read_text(encoding="utf-8").split("---", 2)[-1].strip())
+                    print(_read_markdown_body(ROOT / d["path"], d.get("body", "")))
                 emit(args, qdata, qtext)
                 return 0
             hits = [r[0] for r in con.execute(
@@ -277,7 +296,7 @@ def cmd_show(args):
                 tail = f" — contradicted by {by_txt}" if by_txt else ""
                 print(f"! [disputed] {cid}: {c['text']}{tail}")
         print()
-        print((ROOT / d["path"]).read_text(encoding="utf-8").split("---", 2)[-1].strip())
+        print(_read_markdown_body(ROOT / d["path"], d.get("body", "")))
     emit(args, data, text)
     return 0
 
@@ -329,8 +348,9 @@ def cmd_tools(args):
 def cmd_stats(args):
     with open_db(args) as con:
         q = lambda sql: [tuple(r) for r in con.execute(sql)]
+        built_rows = q("SELECT value FROM meta WHERE key='built_at'")
         data = {
-            "built_at": q("SELECT value FROM meta WHERE key='built_at'")[0][0],
+            "built_at": built_rows[0][0] if built_rows else "unknown",
             "entries": q("SELECT count(*) FROM entries")[0][0],
             "questions": q("SELECT count(*) FROM questions")[0][0],
             "by_kind": q("SELECT kind, count(*) FROM entries GROUP BY kind ORDER BY 2 DESC"),
@@ -373,7 +393,7 @@ def cmd_new(args):
     title_clean = " ".join((args.title or "").strip().splitlines()).strip()
     if not title_clean:
         return fail("BAD_TITLE", "title must not be empty", 'rnd new "Entry title"')
-    slug = args.id or f"{today}-{slugify(title_clean)}"
+    slug = args.id or f"{today}-{slugify(title_clean) or 'entry'}"
     if not model.ID_RE.match(slug):
         return fail("BAD_ID", f"id {slug!r} is not valid", "use lower-case letters, digits and '-'")
     root_res = ROOT.resolve()
@@ -383,12 +403,19 @@ def cmd_new(args):
         return fail("BAD_ID", f"id {slug!r} escapes target directory", "use lower-case letters, digits and '-'")
     if path.exists():
         return fail("EXISTS", f"{path.relative_to(root_res).as_posix()} already exists", "pick another title or --id")
+    field_list = [str(f).strip() for f in (args.field or ["general"]) if str(f).strip()] or ["general"]
+    tag_list = [str(t).strip() for t in (args.tag or []) if str(t).strip()]
     template = (root_res / "entries" / "_template.md").read_text(encoding="utf-8")
-    text = (template.replace("{{id}}", slug).replace("{{title}}", questions._yaml_scalar(title_clean))
-            .replace("{{date}}", today).replace("{{kind}}", args.kind)
-            .replace("{{relevance}}", args.relevance)
-            .replace("{{fields}}", ", ".join(args.field or ["general"]))
-            .replace("{{tags}}", ", ".join(args.tag or [])))
+    subs = {
+        "{{id}}": slug,
+        "{{title}}": questions._yaml_scalar(title_clean),
+        "{{date}}": today,
+        "{{kind}}": args.kind,
+        "{{relevance}}": args.relevance,
+        "{{fields}}": ", ".join(questions._yaml_inline_scalar(f) for f in field_list),
+        "{{tags}}": ", ".join(questions._yaml_inline_scalar(t) for t in tag_list),
+    }
+    text = re.sub("|".join(re.escape(k) for k in subs), lambda m: subs[m.group(0)], template)
     folder.mkdir(parents=True, exist_ok=True)
     release._atomic_write_bytes(path, text.encode("utf-8"))
     print(path.relative_to(root_res).as_posix())
@@ -414,7 +441,10 @@ def cmd_layout(args):
     if problems:
         report([model.Problem("error", layout.BASELINE, m) for m in problems])
         return fail("BASELINE_INVALID", f"{layout.BASELINE} can't be read", "fix or remove it, then rerun", 1)
-    new = layout.baseline(ROOT)
+    try:
+        new = layout.baseline(ROOT)
+    except layout.LayoutError as exc:
+        return fail("GIT_FAILED", str(exc), "fix the git repository state before updating the layout baseline", 3)
     for path in new["private_allow"]:
         new["private_allow"][path] = old["private_allow"].get(path, "")
     # Entries added by hand (a page that documents the tag) stay while their file exists.
@@ -430,7 +460,7 @@ def cmd_layout(args):
                         "move the data out, or pass --allow-growth and give the reason in the PR", 1)
     target = ROOT / layout.BASELINE
     target.parent.mkdir(parents=True, exist_ok=True)
-    release._atomic_write_bytes(target, (json.dumps(new, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
+    release._atomic_write_bytes(target, (json.dumps(new, indent=1, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8"))
     unreasoned = [p for p, why in new["private_allow"].items() if not why]
     print(f"wrote {layout.BASELINE}: {len(new['files'])} files and {len(new['experiments'])} experiments over the "
           f"limits, {len(new['no_record'])} experiments without a record, {len(new['private_allow'])} private-looking "
@@ -656,6 +686,8 @@ def cmd_digest(args):
         rep = digest.compute_digest(ROOT, args.since)
     except digest.DigestError as exc:
         return fail(exc.code, str(exc), exc.hint, exc.exit_code)
+    for w in rep.get("warnings", []):
+        print(f"warning: {w}", file=sys.stderr)
     emit(args, rep, lambda r: print(digest.render_digest(r)))
     return 0
 
@@ -706,13 +738,23 @@ def cmd_questions(args):
 
 
 def cmd_sql(args):
+    limit = getattr(args, "limit", SQL_DEFAULT_LIMIT)
+    if limit is None:
+        limit = SQL_DEFAULT_LIMIT
+    if limit < 1 or limit > SQL_MAX_LIMIT:
+        return fail("USAGE", f"--limit must be between 1 and {SQL_MAX_LIMIT}",
+                    f"pass a positive integer up to {SQL_MAX_LIMIT}, e.g. --limit {SQL_DEFAULT_LIMIT}")
     with open_db(args) as con:
         try:
             cur = con.execute(args.query)
+            cols = [c[0] for c in cur.description or []]
+            fetched = cur.fetchmany(limit + 1)
         except sqlite3.Error as exc:
             return fail("SQL_ERROR", str(exc), "the index is read-only; list its tables with: rnd sql \"SELECT name FROM sqlite_master WHERE type='table'\"")
-        cols = [c[0] for c in cur.description or []]
-        rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+        truncated = len(fetched) > limit
+        rows = [dict(zip(cols, r)) for r in fetched[:limit]]
+    if truncated:
+        print(f"warning: result truncated at {limit} row(s); add LIMIT or --limit (max {SQL_MAX_LIMIT})", file=sys.stderr)
     emit(args, rows, lambda rs: [print(" | ".join(str(v) for v in r.values())) for r in rs])
     return 0
 
@@ -723,7 +765,7 @@ def cmd_runs(args):
             return fail("RUNS_USAGE", "record needs --experiment and --from", "rnd runs record --experiment NAME --from outcome.json")
         try:
             outcome = json.loads(Path(args.source).read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             return fail("OUTCOME_UNREADABLE", f"{args.source}: {exc}", "point --from at a window's outcome.json")
         pins = {}
         for spec in args.pin or ():
@@ -991,8 +1033,8 @@ def _git_head():
     import subprocess
     try:
         return subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True,
-                              check=True).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
+                              check=True, timeout=60).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
         return None
 
 
@@ -1425,6 +1467,8 @@ def build_parser():
 
     s = add("sql", cmd_sql, "run a read-only SQL query against the index")
     s.add_argument("query")
+    s.add_argument("--limit", type=int, default=SQL_DEFAULT_LIMIT,
+                   help=f"maximum rows to fetch (default: {SQL_DEFAULT_LIMIT}, max: {SQL_MAX_LIMIT})")
     return p
 
 

@@ -16,6 +16,7 @@ Three rules, all run by `rnd check`:
 import fnmatch
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -30,9 +31,14 @@ BASELINE_SCHEMA = "rnd-layout/v1"
 PRIVATE_TAG = "T5-PRIVATE-" + "DO-NOT-PUBLISH"
 PRIVATE_NAMES = ("*blind*", "*sealed*", "*gold[-_]key*", "*item[-_]text*", "*itemtext*", "*review[-_]items*")
 TAG_SCAN_LIMIT = 8 * 1024 * 1024  # files larger than this are bulk data and fail the size rule anyway
+SCAN_CHUNK_BYTES = 65536
 # The exact private match skips files shorter than this: an empty file, `[]` or `{}` hashes the same everywhere, so
 # a match says nothing about where it came from (measured 2026-10-19: 3 such false hits, all 0 or 2 bytes).
 MIN_PRIVATE_MATCH_BYTES = 16
+
+
+class LayoutError(RuntimeError):
+    """Raised when library file discovery fails inside a git repository."""
 
 SCHEMA = "rnd-experiment/v1"
 STATUSES = ("designing", "running", "parked", "closed")
@@ -77,36 +83,99 @@ MACHINE_PATH_RE = re.compile(
     r"(?i)(?:^|[\s\"'(=])(?:[a-z]:[\\/]|(?:/mnt)?/[a-z]/|\\\\[\w.$-]+\\|/home/|/users/|~[\\/])")
 
 
-def library_files(root: Path) -> list[str]:
-    """Every file git would commit (tracked, or untracked and not ignored), as POSIX paths relative to root.
-
-    Without git (a plain copy of the library) every file is walked, skipping .git and staging/ folders."""
+def _walk_library_files(root: Path) -> list[str]:
     def _keep(p: str) -> bool:
         return p != "rnd.db" and not p.endswith((".db.tmp", ".misses.jsonl"))
 
+    found = []
+    for d, dirs, names in os.walk(root):
+        dirs[:] = [x for x in dirs if x not in (".git", "staging", "node_modules", ".venv", "__pycache__")]
+        for n in names:
+            rel = (Path(d) / n).relative_to(root).as_posix()
+            if _keep(rel):
+                found.append(rel)
+    return sorted(found)
+
+
+def library_files(root: Path) -> list[str]:
+    """Every file git would commit (tracked, or untracked and not ignored), as POSIX paths relative to root.
+
+    Without git (no .git repo or git not installed), every file is walked, skipping .git and staging/ folders.
+    Errors or timeouts from `git ls-files` inside a git repository raise LayoutError instead of bypassing .gitignore."""
+    def _keep(p: str) -> bool:
+        return p != "rnd.db" and not p.endswith((".db.tmp", ".misses.jsonl"))
+
+    root_path = Path(root)
+    has_git_marker = (root_path / ".git").exists()
     try:
         out = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
                              capture_output=True, check=True, timeout=60).stdout
         files = sorted({p for p in out.decode("utf-8", "surrogateescape").split("\0") if p})
-        return [p for p in files if _keep(p) and (root / p).is_file()]
-    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
-        found = []
-        for d, dirs, names in os.walk(root):
-            dirs[:] = [x for x in dirs if x not in (".git", "staging", "node_modules", ".venv", "__pycache__")]
-            for n in names:
-                rel = (Path(d) / n).relative_to(root).as_posix()
-                if _keep(rel):
-                    found.append(rel)
-        return sorted(found)
+        return [p for p in files if _keep(p) and (root_path / p).is_file()]
+    except FileNotFoundError:
+        return _walk_library_files(root_path)
+    except subprocess.TimeoutExpired as exc:
+        raise LayoutError(f"git ls-files timed out after {exc.timeout}s") from exc
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError) as exc:
+        if has_git_marker:
+            stderr_msg = (
+                (exc.stderr or b"").decode("utf-8", "replace").strip()
+                if isinstance(exc, subprocess.CalledProcessError)
+                else ""
+            )
+            raise LayoutError(f"git ls-files failed: {stderr_msg or exc}") from exc
+        if isinstance(exc, subprocess.CalledProcessError):
+            stderr_msg = (exc.stderr or b"").decode("utf-8", "replace").strip()
+            in_ancestor_git = any((p / ".git").exists() for p in root_path.resolve().parents)
+            if in_ancestor_git and "not a git repository" not in stderr_msg.lower():
+                raise LayoutError(f"git ls-files failed: {stderr_msg or exc}") from exc
+        return _walk_library_files(root_path)
+
+
+def _scan_file(
+    path: Path,
+    *,
+    check_tag: bool = False,
+    tag: bytes = b"",
+    compute_hash: bool = False,
+) -> tuple[int, bool, str | None]:
+    """Read `path` in bounded chunks, returning (crlf_normalized_size, has_tag, sha256_or_None)."""
+    n = path.stat().st_size
+    if n > TAG_SCAN_LIMIT:
+        digest = sha256(path) if compute_hash else None
+        return n, False, digest
+    h = hashlib.sha256() if (compute_hash and n >= MIN_PRIVATE_MATCH_BYTES) else None
+    crlf = 0
+    prev_cr = False
+    has_tag = False
+    tail = b""
+    keep_tail = max(len(tag) - 1, 0)
+    total = 0
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(SCAN_CHUNK_BYTES), b""):
+            total += len(chunk)
+            if h is not None:
+                h.update(chunk)
+            if total <= TAG_SCAN_LIMIT:
+                crlf += chunk.count(b"\r\n")
+                if prev_cr and chunk.startswith(b"\n"):
+                    crlf += 1
+                prev_cr = chunk.endswith(b"\r")
+                if check_tag and not has_tag and tag:
+                    window = tail + chunk
+                    if tag in window:
+                        has_tag = True
+                    elif keep_tail:
+                        tail = window[-keep_tail:]
+    if total > TAG_SCAN_LIMIT:
+        return total, False, (h.hexdigest() if h is not None else None)
+    return total - crlf, has_tag, (h.hexdigest() if h is not None else None)
 
 
 def size_of(path: Path) -> int:
     """A file's size with each CRLF counted as one byte, so a Windows checkout (CRLF) and a Linux one (LF) measure
     the same; files over the scan limit are bulk anyway and are measured as they stand."""
-    n = path.stat().st_size
-    if n > TAG_SCAN_LIMIT:
-        return n
-    return n - path.read_bytes().count(b"\r\n")
+    return _scan_file(path)[0]
 
 
 def experiment_of(path: str) -> str | None:
@@ -140,7 +209,12 @@ def baseline(root: Path, files: list[str] | None = None) -> dict:
     """The baseline as the library stands: every oversize file and folder, every folder without a record, and every
     file whose name looks private (each needs a reason added by hand before it passes)."""
     files = library_files(root) if files is None else files
-    sizes = {p: size_of(root / p) for p in files}
+    sizes = {}
+    for p in files:
+        try:
+            sizes[p] = size_of(root / p)
+        except OSError as exc:
+            raise LayoutError(f"could not read {p}: {exc}") from exc
     big_files, per_exp = {}, {}
     for p, n in sizes.items():
         exp = experiment_of(p)
@@ -194,10 +268,38 @@ def sha256(path: Path) -> str:
 
 def check(root: Path, files: list[str] | None = None, registry_ids: set[str] | None = None) -> list[tuple[str, str, str]]:
     """Every layout problem as (level, where, message)."""
-    files = library_files(root) if files is None else files
+    if files is None:
+        try:
+            files = library_files(root)
+        except LayoutError as exc:
+            return [("error", "git", str(exc))]
     base, base_problems = load_baseline(root)
     out = [("error", BASELINE, m) for m in base_problems]
-    sizes = {p: size_of(root / p) for p in files}
+    hashes, manifest_problem = private_manifest(root)
+    if manifest_problem:
+        out.append(("warning", "rnd-data", manifest_problem))
+    tag = PRIVATE_TAG.encode()
+    sizes = {}
+    unreadable = set()
+    private_flags = {}
+
+    for p in files:
+        allowed = bool(p in base["private_allow"] and base["private_allow"][p].strip())
+        priv_name = False if allowed else private_name(p)
+        need_scan = not allowed and not priv_name
+        try:
+            norm_size, has_tag, digest = _scan_file(
+                root / p,
+                check_tag=need_scan,
+                tag=tag,
+                compute_hash=need_scan and bool(hashes),
+            )
+        except OSError as exc:
+            unreadable.add(p)
+            out.append(("error", p, f"could not read file ({exc})"))
+            continue
+        sizes[p] = norm_size
+        private_flags[p] = (allowed, priv_name, has_tag, digest)
 
     # Size.
     per_exp = {}
@@ -224,27 +326,25 @@ def check(root: Path, files: list[str] | None = None, registry_ids: set[str] | N
                 out.append(("error", f"experiments/{exp}", f"grew from {allowed:,} to {n:,} bytes; a grandfathered "
                                                            "experiment may not grow"))
     for p in base["files"]:
-        if p not in sizes:
+        if p not in sizes and p not in unreadable:
             out.append(("warning", BASELINE, f"{p} is gone; drop it from the baseline"))
 
     # Private files.
-    hashes, manifest_problem = private_manifest(root)
-    if manifest_problem:
-        out.append(("warning", "rnd-data", manifest_problem))
-    tag = PRIVATE_TAG.encode()
     for p in files:
-        if p in base["private_allow"] and base["private_allow"][p].strip():
+        if p in unreadable:
             continue
-        if private_name(p):
+        allowed, priv_name, has_tag, digest = private_flags[p]
+        if allowed:
+            continue
+        if priv_name:
             out.append(("error", p, "the name looks private (blind, sealed, gold key, item text, review items); "
                                     "private files live in rnd-data-private, or list a published one in the "
                                     "baseline's private_allow with a reason"))
             continue
-        full = root / p
-        if sizes[p] <= TAG_SCAN_LIMIT and tag in full.read_bytes():
+        if has_tag:
             out.append(("error", p, "carries the private tag; private files live in rnd-data-private"))
             continue
-        if hashes and sizes[p] >= MIN_PRIVATE_MATCH_BYTES and sha256(full) in hashes:
+        if hashes and sizes[p] >= MIN_PRIVATE_MATCH_BYTES and digest in hashes:
             out.append(("error", p, "matches a file in rnd-data-private's manifest"))
 
     # Experiment records.
@@ -253,7 +353,7 @@ def check(root: Path, files: list[str] | None = None, registry_ids: set[str] | N
         rec = f"experiments/{exp}/experiment.json"
         if rec in sizes:
             out += [("error", rec, m) for m in validate_record(root, exp, registry_ids)]
-        elif exp not in base["no_record"]:
+        elif rec not in unreadable and exp not in base["no_record"]:
             out.append(("error", f"experiments/{exp}", "no experiment.json; `rnd new-experiment` makes one"))
     for exp in base["no_record"]:
         if f"experiments/{exp}/experiment.json" in sizes:
@@ -272,7 +372,13 @@ def _machine_paths(value, where=""):
 
 
 def _number(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v)
+    return False
 
 
 def _resolve_contained_file(base: Path, rel: str) -> Path | None:

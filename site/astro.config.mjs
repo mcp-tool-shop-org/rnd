@@ -6,6 +6,8 @@ import tailwindcss from '@tailwindcss/vite';
 const site = 'https://mcp-tool-shop-org.github.io';
 const base = '/rnd';
 const ogImage = `${site}${base}/rss-logo.png`;
+const rssFeedPath = `${base}/rss.xml`;
+const jsonFeedPath = `${base}/feed.json`;
 
 // https://astro.build/config
 export default defineConfig({
@@ -20,6 +22,24 @@ export default defineConfig({
         { tag: 'meta', attrs: { property: 'og:image', content: ogImage } },
         { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary' } },
         { tag: 'meta', attrs: { name: 'twitter:image', content: ogImage } },
+        {
+          tag: 'link',
+          attrs: {
+            rel: 'alternate',
+            type: 'application/rss+xml',
+            title: 'Research and Development (RSS)',
+            href: rssFeedPath,
+          },
+        },
+        {
+          tag: 'link',
+          attrs: {
+            rel: 'alternate',
+            type: 'application/feed+json',
+            title: 'Research and Development (JSON Feed)',
+            href: jsonFeedPath,
+          },
+        },
       ],
       logo: {
         src: './src/assets/logo.png',

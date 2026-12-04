@@ -15,3 +15,5 @@ Each watch log records what changed across the upstream runtimes, dependencies, 
 - **[Week of 13 October 2026](./2026-10-13/)** — First weekly watch log.
 
 For deep dives on individual questions, see the [research brief directory](../briefs/).
+
+Subscribe to new watch logs and research briefs via [RSS 2.0](../rss.xml) or [JSON Feed](../feed.json).

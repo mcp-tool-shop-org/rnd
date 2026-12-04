@@ -77,3 +77,9 @@
   border-bottom: 0;
 }
 
+.sl-markdown-content a:focus-visible:not(:where(.not-content *)) {
+  outline: 2px solid var(--sl-color-accent-high);
+  outline-offset: 2px;
+  border-radius: 0.125rem;
+}
+

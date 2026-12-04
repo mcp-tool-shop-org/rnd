@@ -82,6 +82,102 @@ class FrontmatterTests(unittest.TestCase):
         with self.assertRaises(frontmatter.FrontmatterError):
             frontmatter.read("---\na: b\n")
 
+    def test_bom_frontmatterless_comments_none_and_block_chomping(self):
+        # UTF-8 BOM stripped, blank/comment lines skipped, None-valued keys, inline comments,
+        # blank lines inside | and > block scalars, and + chomping.
+        raw = (
+            "\ufeff---\n"
+            "\n"
+            "# leading comment\n"
+            "title: Plain value # inline comment\n"
+            "empty_key:\n"
+            "  # comment before sibling\n"
+            "next_key: 'single ''quoted''' # comment\n"
+            'escaped_dq: "say \\"hi\\" \\\\ ok"\n'
+            "wrapped_list: [one,\n"
+            "  'two, # keep', \"three[x]\"] # list comment\n"
+            "lit_blank: |\n"
+            "  line1\n"
+            "\n"
+            "  line2\n"
+            "\n"
+            "fold_para: >\n"
+            "  para1 a\n"
+            "  para1 b\n"
+            "\n"
+            "  para2\n"
+            "\n"
+            "lit_keep: |+\n"
+            "  keep1\n"
+            "\n"
+            "fold_keep: >+\n"
+            "  keep2\n"
+            "\n"
+            "empty_keep: |+\n"
+            "\n"
+            "list_empty_item:\n"
+            "  - \n"
+            "  - plain\n"
+            "---\n"
+            "Body text\n"
+        )
+        meta, body = frontmatter.read(raw)
+        self.assertEqual(body, "Body text\n")
+        self.assertEqual(meta["title"], "Plain value")
+        self.assertIsNone(meta["empty_key"])
+        self.assertEqual(meta["next_key"], "single 'quoted'")
+        self.assertEqual(meta["escaped_dq"], 'say "hi" \\ ok')
+        self.assertEqual(meta["wrapped_list"], ["one", "two, # keep", "three[x]"])
+        self.assertEqual(meta["lit_blank"], "line1\n\nline2")
+        self.assertEqual(meta["fold_para"], "para1 a para1 b\npara2")
+        self.assertEqual(meta["lit_keep"], "keep1\n\n")
+        self.assertEqual(meta["fold_keep"], "keep2\n\n")
+        self.assertEqual(meta["empty_keep"], "\n")
+        self.assertEqual(meta["list_empty_item"], ["", "plain"])
+        self.assertEqual(frontmatter.read("no frontmatter\nbody\n"), ({}, "no frontmatter\nbody\n"))
+        self.assertEqual(frontmatter._unquote("plain"), "plain")
+
+    def test_frontmatter_rejects_tabs_unclosed_and_malformed_constructs(self):
+        bad_cases = [
+            "---\n\ta: 1\n---\n",
+            "---\na:\n\t- 1\n---\n",
+            "---\na: x\n\tmore\n---\n",
+            "---\na: |\n\tline\n---\n",
+            "---\na:\n  b: |\n  \tline\n---\n",
+            "---\n  a: 1\n---\n",
+            "---\na:\n  - 1\n    b: 2\n---\n",
+            "---\na: 1\n- trailing\n---\n",
+            '---\na: "unclosed\n---\n',
+            "---\na: 'unclosed\n---\n",
+            '---\na: "closed" trailing\n---\n',
+            "---\na: [one, two\n---\n",
+            "---\na: [one, 'two]'\n---\n",
+            "---\na: [one, 'two\n---\n",
+            "---\na: [one] trailing\n---\n",
+            '---\na: ["x" junk]\n---\n',
+            "---\na: |+-\n  x\n---\n",
+            "---\na: >bad\n  x\n---\n",
+        ]
+        for doc in bad_cases:
+            with self.assertRaises(frontmatter.FrontmatterError, msg=doc):
+                frontmatter.read(doc)
+        with self.assertRaises(frontmatter.FrontmatterError):
+            frontmatter._split_commas("'unclosed")
+
+        # Scalar and inline-list errors from multi-line frontmatter report 1-based line numbers.
+        line_cases = [
+            '---\na: ok\nb: ok\nc: "unclosed\n---\n',
+            "---\na: ok\nb: ok\nc: [one, two\n---\n",
+            '---\na: ok\nb: ok\nc: "closed" trailing\n---\n',
+            '---\na: ok\nb: ok\nc: ["x" junk]\n---\n',
+            '---\na: ok\nitems:\n  - "unclosed\n---\n',
+        ]
+        expected_lines = ("line 3:", "line 3:", "line 3:", "line 3:", "line 3:")
+        for doc, needle in zip(line_cases, expected_lines):
+            with self.assertRaises(frontmatter.FrontmatterError, msg=doc) as ctx:
+                frontmatter.read(doc)
+            self.assertIn(needle, str(ctx.exception), doc)
+
 
 class ModelTests(unittest.TestCase):
     def setUp(self):
@@ -133,10 +229,16 @@ class ModelTests(unittest.TestCase):
         write(self.root, "entries/_template.md", "---\ntitle: {{title}}\n---\n")
         self.assertEqual(list(model.entry_paths(self.root)), [])
 
+    def test_rejects_invalid_calendar_dates(self):
+        ent, probs = model.load_text(ENTRY.replace("2026-01-02", "2026-02-30"), "entries/2026/bad-date.md")
+        self.assertIsNotNone(ent)
+        self.assertTrue(any(p.level == "error" and "calendar date" in p.message for p in probs))
+
 
 class StoreTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
         write(self.root, "entries/2026/2026-01-02-sample.md", ENTRY)
         cat = self.root / "catalogs" / "demo"
         write(self.root, "catalogs/demo/source.json", json.dumps({"repo": "x/y", "families": ["nemo-rl"]}))
@@ -153,14 +255,12 @@ class StoreTests(unittest.TestCase):
         self.cat = cat
         self.db = self.root / "rnd.db"
 
-    def tearDown(self):
-        shutil.rmtree(self.root)
-
     def test_build_and_search(self):
         counts, problems = store.build(self.root, self.db)
         self.assertEqual(counts, {"entries": 1, "questions": 0, "catalogs": 1, "catalog_items": 2,
                                   "experiments": 0, "runs": 0, "files": 0})
         con, _ = store.connect(self.root, self.db)
+        self.addCleanup(con.close)
         ents, items = store.search(con, "cuda-graphs launch")  # the hyphen must not break FTS5
         self.assertEqual([e["id"] for e in ents], ["2026-01-02-sample"])
         _, items = store.search(con, "cuTile kernels")
@@ -172,6 +272,7 @@ class StoreTests(unittest.TestCase):
     def test_index_is_read_only(self):
         store.build(self.root, self.db)
         con, _ = store.connect(self.root, self.db)
+        self.addCleanup(con.close)
         with self.assertRaises(sqlite3.OperationalError):
             con.execute("DELETE FROM entries")
 
@@ -182,6 +283,7 @@ class StoreTests(unittest.TestCase):
         self.assertIsNone(counts)
         self.assertTrue(self.db.exists())
         con = sqlite3.connect(self.db)
+        self.addCleanup(con.close)
         self.assertEqual(con.execute("SELECT count(*) FROM entries").fetchone()[0], 1)
 
     def test_auto_rebuild_on_change(self):
@@ -189,7 +291,73 @@ class StoreTests(unittest.TestCase):
         write(self.root, "entries/2026/2026-01-05-new.md",
               ENTRY.replace("2026-01-02-sample", "2026-01-05-new").replace("Sample entry", "Newer entry"))
         con, _ = store.connect(self.root, self.db)
+        self.addCleanup(con.close)
         self.assertEqual(con.execute("SELECT count(*) FROM entries").fetchone()[0], 2)
+
+    def test_build_creates_parent_cleans_tmp_on_error_and_handles_uri_special_chars(self):
+        from unittest import mock
+        nested_db = self.root / "sub #1%" / "rnd #1%.db"
+        store.build(self.root, nested_db)
+        self.assertTrue(nested_db.is_file())
+        con, _ = store.connect(self.root, nested_db, rebuild=False)
+        self.addCleanup(con.close)
+        ents, _ = store.search(con, "cuda-graphs")
+        self.assertEqual([e["id"] for e in ents], ["2026-01-02-sample"])
+        self.assertFalse((self.root / "sub #1%" / "rnd ").exists())
+        con.close()
+
+        # Corrupt db triggers auto-rebuild cleanly without handle leak, and failing replace leaves no .db.tmp.
+        nested_db.write_bytes(b"corrupt")
+        con2, _ = store.connect(self.root, nested_db, rebuild=True)
+        self.addCleanup(con2.close)
+        self.assertEqual(con2.execute("SELECT count(*) FROM entries").fetchone()[0], 1)
+        con2.close()
+
+        with mock.patch.object(store.os, "replace", side_effect=OSError("denied")):
+            with self.assertRaises(OSError):
+                store.build(self.root, nested_db)
+        self.assertEqual(list((self.root / "sub #1%").glob("*.db.tmp")), [])
+
+        dir_db = self.root / "dir_as_db"
+        dir_db.mkdir()
+        with self.assertRaises(IsADirectoryError):
+            store.build(self.root, dir_db)
+        with self.assertRaises(IsADirectoryError):
+            store.connect(self.root, dir_db)
+
+    def test_read_search_misses_skips_non_dict_and_bad_bytes(self):
+        mp = store.misses_path(self.root, self.db)
+        mp.write_text('[]\n123\nnull\n{"query": "valid miss"}\n', encoding="utf-8")
+        rep = store.read_search_misses(self.root, self.db)
+        self.assertEqual(rep["misses"], 1)
+        self.assertEqual(rep["top_misses"], [{"query": "valid miss", "count": 1}])
+        mp.write_bytes(b"\xff\xfe")
+        self.assertEqual(store.read_search_misses(self.root, self.db)["misses"], 0)
+
+    def test_corrupt_or_partial_db_with_valid_fingerprint_rebuilds_or_returns_none(self):
+        store.build(self.root, self.db)
+        # Corrupt FTS5 shadow data table while leaving meta.fingerprint intact.
+        con = sqlite3.connect(self.db)
+        con.execute("DELETE FROM claims_fts_data")
+        con.execute("DROP TABLE entries_fts")
+        con.commit()
+        con.close()
+
+        # With valid files on disk, store.connect rebuilds the corrupt/partial DB cleanly.
+        rebuilt, probs = store.connect(self.root, self.db, rebuild=True)
+        self.addCleanup(rebuilt.close)
+        self.assertEqual([p for p in probs if p.level == "error"], [])
+        ents, _ = store.search(rebuilt, "cuda-graphs")
+        self.assertEqual([e["id"] for e in ents], ["2026-01-02-sample"])
+        rebuilt.close()
+
+        # When the DB is corrupt AND a library file has an error (build returns None),
+        # store.connect must return (None, problems) instead of opening the corrupt DB.
+        self.db.write_bytes(b"corrupt")
+        write(self.root, "entries/2026/broken.md", "---\ntitle: missing date\n---\n")
+        bad_con, bad_probs = store.connect(self.root, self.db, rebuild=True)
+        self.assertIsNone(bad_con)
+        self.assertTrue(any(p.level == "error" for p in bad_probs))
 
     def test_review_rejects_unknown_fit_and_item(self):
         (self.cat / "review.json").write_text(json.dumps({
@@ -288,6 +456,22 @@ class ReleaseTests(unittest.TestCase):
             release.bump("1.0.x")
         with self.assertRaises(release.ReleaseError):
             release.bump("1.0.0", "pico")
+        with self.assertRaises(release.ReleaseError):
+            release.parse("1.².0")
+        with self.assertRaises(release.ReleaseError):
+            release.parse("1.٣.0")
+
+    def test_fragment_date_validation(self):
+        from mcptoolshop_rnd import release
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        with self.assertRaises(release.ReleaseError) as ctx:
+            release.add_fragment(root, "Note", today="2026-02-30")
+        self.assertEqual(ctx.exception.code, "BAD_DATE")
+        write(root, "changes/2026-02-30-bad.md", "---\nlevel: nano\ndate: 2026-02-30\n---\n\nBad date\n")
+        frags, probs = release.load_fragments(root)
+        self.assertEqual(frags, [])
+        self.assertIn("calendar date", probs[0][1])
 
     def test_changelog_section_and_insert(self):
         from mcptoolshop_rnd import release
@@ -305,6 +489,92 @@ class ReleaseTests(unittest.TestCase):
         text = (root / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertLess(text.index("[Unreleased]"), text.index("[1.0.0.0.1]"))
         self.assertLess(text.index("[1.0.0.0.1]"), text.index("[1.0.0]"))
+
+    def test_release_errors_distinguish_missing_changelog_and_carry_hints(self):
+        from mcptoolshop_rnd import release
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+
+        with self.assertRaises(release.ReleaseError) as ctx:
+            release._updated_changelog_text(root, "## [1.0.0]\n")
+        self.assertEqual(ctx.exception.code, "BAD_CHANGELOG")
+        self.assertIn("missing CHANGELOG.md", str(ctx.exception))
+        self.assertTrue(ctx.exception.hint)
+
+        write(root, "CHANGELOG.md", "# Changelog\n")
+        with self.assertRaises(release.ReleaseError) as ctx:
+            release._updated_changelog_text(root, "## [1.0.0]\n")
+        self.assertIn("has no '## [Unreleased]'", str(ctx.exception))
+        self.assertTrue(ctx.exception.hint)
+
+        for fn in (
+            lambda: release.parse("1.0.x"),
+            lambda: release.bump("1.0.0", "pico"),
+            lambda: release.read_version(root),
+            lambda: release.add_fragment(root, "x", level="pico"),
+            lambda: release.add_fragment(root, "x", today="bad-date"),
+            lambda: release.add_fragment(root, "x", today="2026-02-30"),
+        ):
+            with self.assertRaises(release.ReleaseError) as ctx:
+                fn()
+            self.assertTrue(ctx.exception.hint, ctx.exception.code)
+
+        write(root, "mcptoolshop_rnd/__init__.py", "no version here\n")
+        with self.assertRaises(release.ReleaseError) as ctx:
+            release.read_version(root)
+        self.assertTrue(ctx.exception.hint)
+
+
+class ShimAndMainTests(unittest.TestCase):
+    def test_rnd_shim_reload_all_submodules_and_main_entry(self):
+        import contextlib
+        import importlib
+        import io
+        import os
+        import runpy
+        import subprocess
+        import sys
+        from unittest import mock
+
+        import mcptoolshop_rnd
+        import rnd
+
+        reloaded = importlib.reload(rnd)
+        self.assertEqual(reloaded.__version__, mcptoolshop_rnd.__version__)
+        expected = {
+            "abmine", "catalog", "cli", "collect", "datapack", "digest", "frontmatter", "layout",
+            "model", "numbers", "probe", "questions", "rawdata", "readouts", "release", "runs",
+            "similar", "store", "watch",
+        }
+        self.assertEqual(set(reloaded._SUBMODULES), expected)
+        self.assertEqual(set(reloaded.__all__), {"__version__", *expected})
+        for name in expected:
+            self.assertIs(getattr(reloaded, name), getattr(mcptoolshop_rnd, name))
+            self.assertIs(sys.modules[f"rnd.{name}"], getattr(mcptoolshop_rnd, name))
+
+        # Preserve decoupling: mcptoolshop_rnd modules never import `rnd`.
+        pkg_dir = Path(mcptoolshop_rnd.__file__).resolve().parent
+        for py_file in pkg_dir.rglob("*.py"):
+            src = py_file.read_text(encoding="utf-8")
+            self.assertNotRegex(src, r"(?m)^\s*(?:import|from)\s+rnd\b", py_file.name)
+
+        # In-process __main__ execution covers rnd/__main__.py and mcptoolshop_rnd/__main__.py.
+        for mod_name in ("rnd", "mcptoolshop_rnd"):
+            out = io.StringIO()
+            with mock.patch.object(sys, "argv", [mod_name, "--version"]), \
+                    contextlib.redirect_stdout(out), \
+                    self.assertRaises(SystemExit) as ctx:
+                runpy.run_module(mod_name, run_name="__main__")
+            self.assertEqual(ctx.exception.code, 0)
+            self.assertIn(mcptoolshop_rnd.__version__, out.getvalue())
+
+        # Subprocess boundary: `python -m rnd --version`.
+        repo = Path(__file__).resolve().parent.parent
+        env = {**os.environ, "PYTHONPATH": str(repo)}
+        proc = subprocess.run([sys.executable, "-m", "rnd", "--version"], cwd=repo, env=env,
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn(mcptoolshop_rnd.__version__, proc.stdout)
 
 
 if __name__ == "__main__":

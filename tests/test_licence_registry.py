@@ -19,14 +19,15 @@ class LicenceRegistry(unittest.TestCase):
 
     def test_ids_unique(self):
         ids = [e["id"] for e in self.entries]
-        self.assertEqual(len(ids), len(set(ids)))
+        duplicates = sorted({eid for eid in ids if ids.count(eid) > 1})
+        self.assertEqual(len(ids), len(set(ids)), f"duplicate licence ids: {duplicates}")
 
     def test_required_fields(self):
         for e in self.entries:
             for k in REQUIRED:
                 self.assertIn(k, e, f"{e.get('id')}: missing {k}")
             self.assertTrue(e["url"].startswith("https://"), e["id"])
-            self.assertRegex(e["read_date"], r"^\d{4}-\d{2}-\d{2}$")
+            self.assertRegex(e["read_date"], r"^\d{4}-\d{2}-\d{2}$", e["id"])
             self.assertTrue(e["covers"], e["id"])
 
     def test_uses_and_verdicts(self):

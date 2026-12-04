@@ -4,8 +4,9 @@
 
 | Version | Supported |
 |---------|-----------|
-| 1.0.x   | Yes       |
-| < 1.0   | No        |
+| 1.4.x   | Yes       |
+| 1.3.x   | Yes       |
+| < 1.3   | No        |
 
 ## Reporting a Vulnerability
 
@@ -65,7 +66,7 @@ Include:
     the two stores before writing the new ones. `--dry-run` writes nothing.
 - **Read, never written:** `rnd readouts` (SQLite read-only mode), `rnd collect` source
   clones (`git show`), `rnd raw verify`, `rnd datapack verify --copy`,
-  `rnd runs record --from`, `rnd abmine`, and `rnd similar` and `rnd digest`,
+  `rnd runs record`'s `--from` source files, `rnd abmine`, and `rnd similar` and `rnd digest`,
   which work in memory and write nothing anywhere: no temporary file, no
   working-tree, git index or `rnd.db` change.
 - **Code it runs:** `rnd collect <name>`, with or without `--check`, loads and runs

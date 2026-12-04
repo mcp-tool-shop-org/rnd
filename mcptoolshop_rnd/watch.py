@@ -21,53 +21,118 @@ with the reason, and its state is left as it was, so nothing is skipped silently
 from __future__ import annotations
 
 import datetime as dt
+import http.client
 import json
 import re
-import urllib.error
-import urllib.request
 import subprocess
+import urllib.error
+import urllib.parse
+import urllib.request
 import xml.etree.ElementTree as ET
+import xml.parsers.expat as expat
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from .probe import TIMEOUT, UA, ProbeError, gh_json
+from .probe import (
+    MAX_FEED_BYTES,
+    MAX_HTTP_BYTES,
+    MAX_JSON_BYTES,
+    MAX_PAGE_BYTES,
+    TIMEOUT,
+    UA,
+    FetchResponseError,
+    ProbeError,
+    fetch_safe_bytes,
+    gh_json,
+    validate_url,
+)
 
 KINDS = ("github-releases", "github-commits", "huggingface", "feed", "page")
 KEEP = 300  # keys remembered per source; enough to outlast any one source's listing
 BODY_CAP = 6000  # characters of a release body or commit message kept for the scout to read locally
-GITHUB_RE = re.compile(r"^https?://github\.com/([\w.-]+/[\w.-]+?)/?$")
+_GH_SEG = r"(?!\.\.?(?:/|$))[\w.-]+"
+GITHUB_RE = re.compile(rf"^https://github\.com/({_GH_SEG}/{_GH_SEG}?)/?$")
 ATOM = "{http://www.w3.org/2005/Atom}"
+RDF = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}"
+RSS1 = "{http://purl.org/rss/1.0/}"
 
 
 class WatchError(Exception):
+    """Structured error raised when loading watchlists, watch state, or source feeds."""
+
     def __init__(self, code, message, hint=""):
         super().__init__(message)
         self.code, self.hint = code, hint
 
 
-def http_text(url: str) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-        return resp.read().decode("utf-8", errors="replace")
+def http_text(url: str, *, allow_http: bool = False, max_bytes: int | None = None) -> str:
+    """Fetch text from `url` using safe HTTP/HTTPS fetching and UTF-8 decoding."""
+    limit = min(MAX_HTTP_BYTES, max_bytes) if max_bytes is not None else MAX_HTTP_BYTES
+    try:
+        raw = fetch_safe_bytes(url, headers={"User-Agent": UA}, max_bytes=limit, allow_http=allow_http)
+    except FetchResponseError as exc:
+        raise WatchError("WATCH_BAD_PAYLOAD", str(exc),
+                         exc.hint or "the remote response was malformed or exceeded the download size limit") from exc
+    except ValueError as exc:
+        raise WatchError("WATCH_INVALID_URL", str(exc),
+                         "use a public https:// URL (or allow_http for feed/page)") from exc
+    return raw.decode("utf-8", errors="replace")
+
+
+def _validate_github_url(url: str) -> str:
+    m = GITHUB_RE.match(url.strip()) if isinstance(url, str) else None
+    if not m:
+        raise WatchError("WATCHLIST_INVALID", f"{url!r} is not a https://github.com/<owner>/<repo> URL")
+    owner, repo = m.group(1).split("/", 1)
+    if owner in (".", "..") or repo in (".", ".."):
+        raise WatchError("WATCHLIST_INVALID", f"{url!r} contains invalid path segments")
+    return m.group(1)
 
 
 def load_watchlist(path: Path) -> list[dict]:
+    """Load and validate the source entries from `watchlist.json` at `path`."""
     try:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise WatchError("WATCHLIST_UNREADABLE", f"{path}: {exc}", "the watchlist is docs/watchlist.json in the library")
-    sources, seen = doc.get("sources") or [], set()
+    if not isinstance(doc, dict):
+        raise WatchError("WATCHLIST_INVALID", f"{path}: watchlist must be a JSON object")
+    sources = doc.get("sources", [])
+    if not isinstance(sources, list):
+        raise WatchError("WATCHLIST_INVALID", f"{path}: 'sources' must be a list")
+    seen = set()
     for s in sources:
+        if not isinstance(s, dict):
+            raise WatchError("WATCHLIST_INVALID", "every watchlist source must be an object")
         sid = s.get("id")
-        if not sid or sid in seen:
+        if not isinstance(sid, str) or not sid.strip() or sid in seen:
             raise WatchError("WATCHLIST_INVALID", f"source id missing or repeated: {sid!r}")
         seen.add(sid)
-        if s.get("kind") not in KINDS:
-            raise WatchError("WATCHLIST_INVALID", f"{sid}: kind {s.get('kind')!r} is not one of {', '.join(KINDS)}")
-        if s["kind"].startswith("github-") and not GITHUB_RE.match(s.get("url", "")):
-            raise WatchError("WATCHLIST_INVALID", f"{sid}: {s.get('url')!r} is not a github.com/<owner>/<repo> URL")
-        if s["kind"] == "page":
+        kind = s.get("kind")
+        if kind not in KINDS:
+            raise WatchError("WATCHLIST_INVALID", f"{sid}: kind {kind!r} is not one of {', '.join(KINDS)}")
+        url = s.get("url")
+        if not isinstance(url, str) or not url.strip():
+            raise WatchError("WATCHLIST_INVALID", f"{sid}: url must be a non-empty string")
+        if kind.startswith("github-"):
             try:
-                if re.compile(s.get("pattern") or "").groups != 1:
+                _validate_github_url(url)
+            except WatchError as exc:
+                raise WatchError("WATCHLIST_INVALID", f"{sid}: {exc}") from exc
+        else:
+            allow_http = s.get("allow_http") is True and kind in ("feed", "page")
+            try:
+                parts = validate_url(url, allow_http=allow_http, resolve_dns=False)
+            except ValueError as exc:
+                raise WatchError("WATCHLIST_INVALID", f"{sid}: invalid URL {url!r}: {exc}") from exc
+            if kind == "huggingface" and ((parts.hostname or "").lower() != "huggingface.co" or parts.port is not None):
+                raise WatchError("WATCHLIST_INVALID", f"{sid}: huggingface source must use https://huggingface.co/...")
+        if kind == "page":
+            pat = s.get("pattern")
+            if not isinstance(pat, str) or not pat:
+                raise WatchError("WATCHLIST_INVALID", f"{sid}: a page source needs a pattern with one group")
+            try:
+                if re.compile(pat).groups != 1:
                     raise WatchError("WATCHLIST_INVALID", f"{sid}: a page source needs a pattern with one group")
             except re.error as exc:
                 raise WatchError("WATCHLIST_INVALID", f"{sid}: pattern does not compile: {exc}")
@@ -75,51 +140,158 @@ def load_watchlist(path: Path) -> list[dict]:
 
 
 def load_state(path: Path) -> dict:
+    """Load seen-item state from `path`, returning an empty dict if missing."""
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise WatchError("WATCH_STATE_UNREADABLE", f"{path}: {exc}",
                          "fix or move the state file; a missing file starts every source as a baseline")
+    if not isinstance(data, dict):
+        raise WatchError("WATCH_STATE_UNREADABLE", f"{path}: state must be a JSON object")
+    for k, v in data.items():
+        if not isinstance(k, str) or not isinstance(v, dict):
+            raise WatchError("WATCH_STATE_UNREADABLE", f"{path}: state entry {k!r} must be an object")
+        if "seen" in v and v["seen"] is not None and not isinstance(v["seen"], list):
+            raise WatchError("WATCH_STATE_UNREADABLE", f"{path}: state entry {k!r}.seen must be a list")
+    return data
 
 
 def save_state(path: Path, state: dict) -> None:
+    """Atomically write `state` JSON to `path`."""
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(state, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(json.dumps(state, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+        tmp.replace(path)
+    except OSError as exc:
+        raise WatchError(
+            "WATCH_STATE_UNWRITABLE",
+            f"cannot write watch state {path}: {exc}",
+            "check directory permissions or pass --state / --no-save",
+        ) from exc
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 # ------------------------------------------------------------------ parsers (newest first, as each source lists)
 
 def from_releases(rows: list) -> list[dict]:
-    return [{"key": r.get("tag_name"), "title": r.get("name") or r.get("tag_name"), "date": r.get("published_at"),
-             "url": r.get("html_url"), "prerelease": bool(r.get("prerelease")),
-             "body": (r.get("body") or "")[:BODY_CAP]}
-            for r in rows or [] if not r.get("draft") and r.get("tag_name")]
+    """Parse GitHub releases JSON into normalized watch items, skipping drafts."""
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        raise WatchError("WATCH_BAD_PAYLOAD", "releases payload must be a list")
+    out = []
+    for r in rows:
+        if not isinstance(r, dict):
+            raise WatchError("WATCH_BAD_PAYLOAD", "release entry must be an object")
+        tag = r.get("tag_name")
+        if r.get("draft") or not isinstance(tag, str) or not tag:
+            continue
+        body = r.get("body")
+        out.append({"key": tag, "title": r.get("name") or tag, "date": r.get("published_at"),
+                    "url": r.get("html_url"), "prerelease": bool(r.get("prerelease")),
+                    "body": (body if isinstance(body, str) else "")[:BODY_CAP]})
+    return out
 
 
 def from_commits(rows: list) -> list[dict]:
+    """Parse GitHub commits JSON into normalized watch items."""
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        raise WatchError("WATCH_BAD_PAYLOAD", "commits payload must be a list")
     out = []
-    for r in rows or []:
-        if not r.get("sha"):
+    for r in rows:
+        if not isinstance(r, dict):
+            raise WatchError("WATCH_BAD_PAYLOAD", "commit entry must be an object")
+        sha = r.get("sha")
+        if not isinstance(sha, str) or not sha:
             continue
-        message = (r.get("commit") or {}).get("message") or ""
-        out.append({"key": r["sha"][:12], "title": (message.splitlines() or [""])[0][:200],
-                    "date": ((r.get("commit") or {}).get("committer") or {}).get("date"), "url": r.get("html_url"),
+        commit_obj = r.get("commit") if isinstance(r.get("commit"), dict) else {}
+        committer = commit_obj.get("committer") if isinstance(commit_obj.get("committer"), dict) else {}
+        raw_msg = commit_obj.get("message")
+        message = raw_msg if isinstance(raw_msg, str) else ""
+        out.append({"key": sha[:12], "title": (message.splitlines() or [""])[0][:200],
+                    "date": committer.get("date"), "url": r.get("html_url"),
                     "body": message[:BODY_CAP]})
     return out
 
 
 def from_hf_list(rows: list) -> list[dict]:
-    return [{"key": r["id"], "title": r["id"], "date": r.get("lastModified") or r.get("createdAt"),
-             "url": f"https://huggingface.co/{r['id']}"} for r in rows or [] if r.get("id")]
+    """Parse a Hugging Face model listing JSON payload into normalized watch items."""
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        raise WatchError("WATCH_BAD_PAYLOAD", "huggingface payload must be a list")
+    out = []
+    for r in rows:
+        if not isinstance(r, dict):
+            raise WatchError("WATCH_BAD_PAYLOAD", "huggingface entry must be an object")
+        mid = r.get("id")
+        if not isinstance(mid, str) or not mid:
+            continue
+        out.append({"key": mid, "title": mid, "date": r.get("lastModified") or r.get("createdAt"),
+                    "url": f"https://huggingface.co/{mid}"})
+    return out
+
+
+def _parse_feed_xml(text: str) -> ET.Element:
+    """Parse feed XML with expat while forbidding DTD and entity declarations."""
+    if not isinstance(text, str):
+        raise WatchError("WATCH_BAD_PAYLOAD", "feed payload must be text")
+    if len(text) > MAX_FEED_BYTES or len(text.encode("utf-8", errors="replace")) > MAX_FEED_BYTES:
+        raise WatchError("WATCH_BAD_PAYLOAD", f"feed payload exceeds {MAX_FEED_BYTES} bytes")
+    parser = expat.ParserCreate(None, "}")
+    parser.buffer_text = True
+    parser.ordered_attributes = True
+    builder = ET.TreeBuilder()
+    names = {}
+
+    def _fix(name: str) -> str:
+        fixed = names.get(name)
+        if fixed is None:
+            fixed = ("{" + name) if "}" in name else name
+            names[name] = fixed
+        return fixed
+
+    def _start(tag: str, attrs: list[str]) -> None:
+        attrib = {_fix(attrs[i]): attrs[i + 1] for i in range(0, len(attrs), 2)} if attrs else {}
+        builder.start(_fix(tag), attrib)
+
+    def _end(tag: str) -> None:
+        builder.end(_fix(tag))
+
+    def _forbid(*_args) -> None:
+        raise WatchError("WATCH_BAD_PAYLOAD", "XML DTD and entity declarations are not allowed in feeds")
+
+    parser.StartElementHandler = _start
+    parser.EndElementHandler = _end
+    parser.CharacterDataHandler = builder.data
+    parser.StartDoctypeDeclHandler = _forbid
+    parser.EntityDeclHandler = _forbid
+    parser.UnparsedEntityDeclHandler = _forbid
+    parser.ExternalEntityRefHandler = _forbid
+    try:
+        parser.Parse(text, True)
+    except expat.ExpatError as exc:
+        err = ET.ParseError(str(exc))
+        err.code = exc.code
+        err.position = (exc.lineno, exc.offset)
+        raise err from exc
+    return builder.close()
 
 
 def from_feed(text: str) -> list[dict]:
-    root = ET.fromstring(text)
+    """Parse an Atom, RSS, or RDF XML feed string into normalized watch items."""
+    root = _parse_feed_xml(text)
     items = []
     if root.tag == f"{ATOM}feed":
         for e in root.findall(f"{ATOM}entry"):
@@ -127,72 +299,176 @@ def from_feed(text: str) -> list[dict]:
             items.append({"key": (e.findtext(f"{ATOM}id") or link or "").strip(),
                           "title": (e.findtext(f"{ATOM}title") or "").strip(),
                           "date": e.findtext(f"{ATOM}published") or e.findtext(f"{ATOM}updated"), "url": link})
+    elif root.tag in ("rss", "RDF", f"{RDF}RDF"):
+        rss_items = list(root.iter("item"))
+        if rss_items or root.tag == "rss":
+            for e in rss_items:
+                link = (e.findtext("link") or "").strip() or None
+                items.append({"key": (e.findtext("guid") or link or e.findtext("title") or "").strip(),
+                              "title": (e.findtext("title") or "").strip(), "date": e.findtext("pubDate"), "url": link})
+        else:
+            for e in root.iter(f"{RSS1}item"):
+                link = (e.findtext(f"{RSS1}link") or "").strip() or None
+                items.append({"key": (e.findtext(f"{RSS1}guid") or link or e.findtext(f"{RSS1}title") or "").strip(),
+                              "title": (e.findtext(f"{RSS1}title") or "").strip(),
+                              "date": e.findtext("{http://purl.org/dc/elements/1.1/}date"), "url": link})
     else:
-        for e in root.iter("item"):
-            link = (e.findtext("link") or "").strip() or None
-            items.append({"key": (e.findtext("guid") or link or e.findtext("title") or "").strip(),
-                          "title": (e.findtext("title") or "").strip(), "date": e.findtext("pubDate"), "url": link})
+        raise WatchError("WATCH_BAD_PAYLOAD", f"unexpected feed root tag {root.tag!r}; expected Atom feed, RSS, or RDF")
     return [i for i in items if i["key"]]
 
 
 def from_page(text: str, pattern: str, url: str) -> list[dict]:
+    """Extract unique regex matches from an HTML/text page into watch items."""
     out, seen = [], set()
     for m in re.finditer(pattern, text):
-        found = " ".join(m.group(1).split())
+        raw_match = m.group(1)
+        if raw_match is None:
+            continue
+        found = " ".join(raw_match.split())
         if found and found not in seen:
             seen.add(found)
             out.append({"key": found, "title": found, "date": None, "url": url})
+    if not out:
+        raise WatchError(
+            "WATCH_BAD_PAYLOAD",
+            f"page pattern matched 0 items at {url}",
+            "the page layout may have changed or returned an error page; verify the source pattern",
+        )
     return out
 
 
 def fetch_items(source: dict, *, github=None, fetch=None) -> list[dict]:
+    """Fetch and parse watch items for a single watchlist `source` entry."""
     github = github or gh_json
-    fetch = fetch or http_text
     kind, url = source["kind"], source["url"]
     if kind == "github-releases":
-        return from_releases(github(f"repos/{GITHUB_RE.match(url).group(1)}/releases", "per_page=15"))
+        repo = _validate_github_url(url)
+        return from_releases(github(f"repos/{repo}/releases", "per_page=15"))
     if kind == "github-commits":
-        return from_commits(github(f"repos/{GITHUB_RE.match(url).group(1)}/commits", "per_page=30"))
+        repo = _validate_github_url(url)
+        return from_commits(github(f"repos/{repo}/commits", "per_page=30"))
+    allow_http = source.get("allow_http") is True and kind in ("feed", "page")
+    try:
+        validate_url(url, allow_http=allow_http, resolve_dns=False)
+    except ValueError as exc:
+        raise WatchError("WATCH_INVALID_URL", str(exc),
+                         "use a public https:// URL (or allow_http for feed/page)") from exc
+    if fetch is None:
+        max_bytes = {"huggingface": MAX_JSON_BYTES, "feed": MAX_FEED_BYTES, "page": MAX_PAGE_BYTES}.get(kind, MAX_HTTP_BYTES)
+        text = http_text(url, allow_http=allow_http, max_bytes=max_bytes)
+    else:
+        text = fetch(url)
     if kind == "huggingface":
-        return from_hf_list(json.loads(fetch(url)))
+        return from_hf_list(json.loads(text))
     if kind == "feed":
-        return from_feed(fetch(url))
-    return from_page(fetch(url), source["pattern"], url)
+        return from_feed(text)
+    return from_page(text, source["pattern"], url)
 
 
-def check(sources: list[dict], state: dict, *, github=None, fetch=None, only=None, now=None) -> tuple[dict, dict]:
-    """(report, new_state). The state passed in is not changed."""
+def _resolve_workers(workers: int | None, *, default: int) -> int:
+    if workers is None:
+        return default
+    if isinstance(workers, bool) or not isinstance(workers, int) or workers < 1:
+        raise WatchError(
+            "WATCH_BAD_WORKERS",
+            f"workers must be a positive integer, got {workers!r}",
+            "pass workers >= 1 (e.g. workers=4) or omit workers for the default",
+        )
+    return workers
+
+
+def _check_one(
+    idx: int,
+    source: dict,
+    prior: object,
+    *,
+    github=None,
+    fetch=None,
+) -> tuple[int, dict, list[str] | None]:
+    row = {"id": source["id"], "kind": source["kind"], "url": source["url"], "why": source.get("why", ""),
+           "latest": None, "latest_prerelease": None, "new": [], "baseline": False, "unknown": None}
+    try:
+        raw_items = fetch_items(source, github=github, fetch=fetch)
+        if source["kind"] == "page" and not raw_items:
+            raise WatchError(
+                "WATCH_BAD_PAYLOAD",
+                f"page pattern matched 0 items at {source['url']}",
+                "the page layout may have changed or returned an error page; verify the source pattern",
+            )
+    except (WatchError, ProbeError) as exc:
+        row["unknown"] = f"{type(exc).__name__}: {exc} ({exc.hint})" if exc.hint else f"{type(exc).__name__}: {exc}"
+        return idx, row, None
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, subprocess.TimeoutExpired,
+            json.JSONDecodeError, UnicodeDecodeError, ET.ParseError, re.error) as exc:
+        row["unknown"] = f"{type(exc).__name__}: {exc}"
+        return idx, row, None
+    items, seen_fetch = [], set()
+    for item in raw_items:
+        key = item.get("key") if isinstance(item, dict) else None
+        if isinstance(key, str) and key and key not in seen_fetch:
+            seen_fetch.add(key)
+            items.append(item)
+    if items:
+        # A pre-release is not the latest version: report the newest stable item, and a newer pre-release apart.
+        stable = next((i for i in items if not i.get("prerelease")), items[0])
+        row["latest"] = {k: stable[k] for k in ("key", "title", "date", "url")}
+        if items[0] is not stable and items[0].get("prerelease"):
+            row["latest_prerelease"] = {k: items[0][k] for k in ("key", "title", "date", "url")}
+    if not isinstance(prior, dict):
+        prior = None
+    if prior is None:
+        row["baseline"] = True
+        seen_keys: list = []
+    else:
+        raw_seen = prior.get("seen") or []
+        seen_keys = [k for k in raw_seen if isinstance(k, str)] if isinstance(raw_seen, list) else []
+        known = set(seen_keys)
+        row["new"] = [i for i in items if i["key"] not in known]
+    seen_set = set(seen_keys)
+    fresh = [i["key"] for i in items if i["key"] not in seen_set]
+    return idx, row, (fresh + seen_keys)[:KEEP]
+
+
+def check(
+    sources: list[dict],
+    state: dict,
+    *,
+    github=None,
+    fetch=None,
+    only=None,
+    now=None,
+    workers: int | None = None,
+) -> tuple[dict, dict]:
+    """(report, new_state). The state passed in is not changed.
+
+    When `workers` is None, defaults to `1` if `github` or `fetch` seams are provided,
+    otherwise `min(4, max(1, len(selected)))`. Concurrent checks preserve input source order
+    and merge updated state strictly on the calling thread.
+    """
+    selected = [s for s in sources if not only or s["id"] in only]
+    default_workers = 1 if (github is not None or fetch is not None) else min(4, max(1, len(selected)))
+    effective_workers = _resolve_workers(workers, default=default_workers)
     now = now or dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
     new_state, rows = dict(state), []
-    for s in sources:
-        if only and s["id"] not in only:
-            continue
-        row = {"id": s["id"], "kind": s["kind"], "url": s["url"], "why": s.get("why", ""),
-               "latest": None, "latest_prerelease": None, "new": [], "baseline": False, "unknown": None}
-        try:
-            items = fetch_items(s, github=github, fetch=fetch)
-        except (ProbeError, urllib.error.URLError, TimeoutError, OSError, subprocess.TimeoutExpired,
-                json.JSONDecodeError, ET.ParseError) as exc:
-            row["unknown"] = f"{type(exc).__name__}: {exc}"
-            rows.append(row)
-            continue
-        if items:
-            # A pre-release is not the latest version: report the newest stable item, and a newer pre-release apart.
-            stable = next((i for i in items if not i.get("prerelease")), items[0])
-            row["latest"] = {k: stable[k] for k in ("key", "title", "date", "url")}
-            if items[0] is not stable and items[0].get("prerelease"):
-                row["latest_prerelease"] = {k: items[0][k] for k in ("key", "title", "date", "url")}
-        prior = state.get(s["id"])
-        if prior is None:
-            row["baseline"] = True
-            seen_keys: list = []
-        else:
-            seen_keys = list(prior.get("seen") or [])
-            known = set(seen_keys)
-            row["new"] = [i for i in items if i["key"] not in known]
-        fresh = [i["key"] for i in items if i["key"] not in set(seen_keys)]
-        new_state[s["id"]] = {"seen": (fresh + seen_keys)[:KEEP], "checked": now}
+    if effective_workers > 1 and len(selected) > 1:
+        ordered: list[tuple[dict, list[str] | None]] = [({}, None)] * len(selected)
+        with ThreadPoolExecutor(max_workers=effective_workers) as pool:
+            futures = [
+                pool.submit(_check_one, idx, s, state.get(s["id"]), github=github, fetch=fetch)
+                for idx, s in enumerate(selected)
+            ]
+            for fut in as_completed(futures):
+                idx, row, updated_seen = fut.result()
+                ordered[idx] = (row, updated_seen)
+    else:
+        ordered = [
+            _check_one(idx, s, state.get(s["id"]), github=github, fetch=fetch)[1:]
+            for idx, s in enumerate(selected)
+        ]
+    for s, (row, updated_seen) in zip(selected, ordered):
         rows.append(row)
+        if updated_seen is not None:
+            new_state[s["id"]] = {"seen": updated_seen, "checked": now}
     report = {"checked": now, "sources": rows,
               "new_total": sum(len(r["new"]) for r in rows),
               "unknown": [r["id"] for r in rows if r["unknown"]]}

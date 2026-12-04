@@ -21,18 +21,18 @@ Dos almacenes contienen el conocimiento del estudio, y realizan diferentes funci
 
 | | Investigación y Desarrollo (este repositorio) | [readouts](https://github.com/mcp-tool-shop-org/readouts) |
 |---|---|---|
-| Función | el banco: recepción, experimentos, preguntas abiertas | el estante: bases de conocimiento verificadas |
+| Función | el banco: recopilación de información, experimentos, preguntas abiertas | el estante: bases de conocimiento verificadas |
 | Ritmo | una entrada en minutos, las afirmaciones comienzan en `unverified` | creado y verificado por grupos de estudio |
-| Forma | Entradas en formato Markdown, un tema por entrada | una base de conocimiento SQLite por dominio |
+| Forma | Entradas en formato Markdown, un tema por cada una | una base de conocimiento SQLite por dominio |
 | Qué tan desordenado | desordenado a propósito: las afirmaciones disputadas, los callejones sin salida y los resultados provisionales permanecen visibles | nada desordenado: cada fila tiene su origen y está verificada |
 
 El conocimiento se mueve en una sola dirección:
 
 1. **Banco.** Un hallazgo llega aquí como una entrada. Sus afirmaciones comienzan en `[unverified]` y se marcan con `[verified]` solo con una nota de lo que lo verificó. Las mediciones realizadas en nuestras propias máquinas se incluyen como fuentes `rig`, con su configuración en `experiments/`.
 2. **Estante interno.** Una vez que las afirmaciones fundamentales de un tema resultan ser válidas, se construye en una base de conocimiento en el repositorio de trabajo privado de readouts, o se agrega a uno. **La promoción es parte del cierre de un experimento** (El Director, 2026-10-09). Cuando el resultado de un experimento se confirma aquí, su actualización readouts-internal sigue en la misma sesión o en la siguiente, con sus gráficos. Nada permanece en el banco por más de una semana. Las actualizaciones pequeñas y regulares son mejores que una grande. El archivo README de un experimento registra su promoción como una línea debajo de su resultado: "Promocionado: readouts-internal `<kb>` ola `<n>`, `<date>`", o por qué aún no.
-3. **Estante público.** Una base de conocimiento se publica en el repositorio público readouts cuando se agrega a la lista de permisos de exportación.
+3. **Estante público.** Una base de conocimiento se publica en el repositorio público readouts cuando se agrega a la lista de exportación permitida.
 
-`rnd readouts` busca en cada base de conocimiento readouts desde aquí, por lo que un asiento da acceso a ambos almacenes. Busque primero en el banco, luego en el estante y, a continuación, investigue la brecha.
+`rnd readouts` busca en cada base de conocimiento readouts desde aquí, por lo que un asiento da acceso a ambos almacenes. Primero, busque en el banco, luego en el estante y, a continuación, investigue la brecha.
 
 La investigación aquí no se limita a los campos del estudio. Cada entrada registra dos cosas por separado: cuál es el conocimiento y qué significa para el estudio (`relevance: act | watch | reference`). `reference` es un buen veredicto.
 
@@ -45,7 +45,7 @@ python -m rnd search cuda graphs            # full-text over entries + catalogue
 python -m rnd search --exact PAIR           # whole words, same case: the product, not the word
 python -m rnd probe https://github.com/NVIDIA/NeMo-Relay   # licence, release, telemetry hits, already in rnd?
 python -m rnd show 2026-10-07-cuda-graphs   # one entry, with backlinks
-python -m rnd list --relevance act          # what needs doing
+python -m rnd list --relevance act --since 2026-11-01 --limit 20  # what needs doing
 python -m rnd tools                         # instruments this seat can use
 python -m rnd readouts splice glitch --any  # search the readouts knowledge bases too
 python -m rnd catalog lanes                 # NVIDIA skills by lane, with studio fit
@@ -53,15 +53,15 @@ python -m rnd catalog list --fit adjacent   # skills worth using when the need a
 python -m rnd new "Paper title" --kind paper --field audio --tag pitch
 python -m rnd new-question "Why does X happen?" --field audio
 python -m rnd sync --check                  # verify numbers bound to experiments/<id>/results.json
-python -m rnd check                         # validate every file (exit 1 on errors)
-python -m rnd similar 2026-10-07-cuda-graphs --limit 3  # closest claims in other entries (read-only)
-python -m rnd digest --since v1.1.24.0.14   # entries, claims and questions changed since a tag or date
+python -m rnd check                         # validate every file (--json, --errors-only; exit 1 on errors)
+python -m rnd similar 2026-10-07-cuda-graphs --limit 3  # closest claims in other entries (or --text "…")
+python -m rnd digest --since v1.1.24.0.14   # entries, claims and questions changed (--until, --field, --kind)
 python -m rnd sql "SELECT tier, count(*) FROM sources GROUP BY tier"
 python -m rnd change "what changed"         # add a changelog fragment under changes/ (nano by default)
 python -m rnd bump --note "release note"    # release PR: apply changes/ fragments, bump version + CHANGELOG
 ```
 
-Cada comando de listado toma `--json` para agentes. `rnd.cmd` (Windows) y `rnd.sh` (shells POSIX) son envoltorios delgados, por lo que el comando funciona desde cualquier directorio.
+Cada comando de listado toma `--json` para los agentes. `rnd.cmd` (Windows) y `rnd.sh` (shells POSIX) son envoltorios delgados, por lo que el comando funciona desde cualquier directorio.
 
 Para usar la herramienta desde otros proyectos, instálela desde PyPI:
 
@@ -69,13 +69,13 @@ Para usar la herramienta desde otros proyectos, instálela desde PyPI:
 pip install mcptoolshop-rnd
 ```
 
-Eso instala el comando `rnd`, no la biblioteca: las entradas se encuentran en este repositorio. El comando encuentra una biblioteca en este orden: `--library DIR`, luego `$RND_ROOT` y, a continuación, la carpeta más cercana en o por encima del directorio actual que contenga `entries/` y `instruments/`. Fuera de una biblioteca, se detiene con `NO_LIBRARY`; solo `rnd readouts` funciona sin una.
+Eso instala el comando `rnd`, no la biblioteca: las entradas se encuentran en este repositorio. El comando encuentra una biblioteca en este orden: `--library DIR`, luego `$RND_ROOT` y, a continuación, la carpeta más cercana en o por encima de la actual que contenga `entries/` y `instruments/`. Fuera de una biblioteca, se detiene con `NO_LIBRARY`; solo `rnd readouts` funciona sin una.
 
 En Python, importe `mcptoolshop_rnd`: ese nombre siempre funciona. `rnd` se mantiene como un alias de compatibilidad, pero también existe un paquete PyPI no relacionado que se llama `rnd`, y si ambos están instalados, puede reemplazar el alias. El comando `rnd` y `python -m mcptoolshop_rnd` siguen funcionando de cualquier manera.
 
-La biblioteca cambia diariamente, por lo que las versiones tienen cinco segmentos, `MAJOR.MINOR.PATCH.MICRO.NANO`. Los tres primeros versionan la herramienta `rnd`; MICRO marca un cambio estructural en la biblioteca y NANO una actualización ordinaria. Las actualizaciones ordinarias agregan un fragmento de registro de cambios debajo de `changes/` a través de `rnd change`; en el momento de la publicación, `rnd bump` consume todos los fragmentos, mueve la versión una vez por el nivel de fragmento más alto y escribe una sección de CHANGELOG.
+La biblioteca cambia a diario, por lo que las versiones tienen cinco segmentos, `MAJOR.MINOR.PATCH.MICRO.NANO`. Los tres primeros versionan la herramienta `rnd`; MICRO marca un cambio estructural en la biblioteca y NANO una actualización ordinaria. Las actualizaciones ordinarias agregan un fragmento de registro de cambios debajo de `changes/` a través de `rnd change`; en el momento de la publicación, `rnd bump` consume todos los fragmentos, mueve la versión una vez por el nivel de fragmento más alto y escribe una sección de CHANGELOG.
 
-Códigos de salida: `0` correcto · `1` archivos de biblioteca no válidos · `2` error de uso o no encontrado · `3` falla en tiempo de ejecución (una herramienta externa o un error inesperado). Los errores imprimen un código, un mensaje y una pista; `--debug` agrega el rastreo de la pila.
+Códigos de salida: `0` correcto · `1` archivos de biblioteca no válidos · `2` error de uso o no encontrado · `3` error en tiempo de ejecución (una herramienta externa o un error inesperado). Los errores imprimen un código, un mensaje y una pista; `--debug` agrega el rastreo de la pila.
 
 ## Diseño
 
@@ -87,7 +87,7 @@ Códigos de salida: `0` correcto · `1` archivos de biblioteca no válidos · `2
 | `experiments/<name>/` | Configuraciones, entradas fijas, `results.json` y recibos de resultados | personas y agentes |
 | `experiments/<name>/collect.json` | Registros recopilados de un repositorio de herramientas en confirmaciones fijas (`rnd collect`) | personas |
 | `instruments/*.md` | Herramientas y protocolos del estudio que el asiento puede utilizar (`kind: instrument`) | Solo asiento de I+D (diferencia revisada) |
-| `licences/registry.json` | Licencias de modelos, conjuntos de datos y dependencias auditadas en origen (verificadas por `licences/snapshot.py`) | Asiento de I+D (diferencia revisada) |
+| `licences/registry.json` | Licencias de modelo, conjunto de datos y dependencias auditadas por la fuente (verificadas por `licences/snapshot.py`) | Asiento de I+D (diferencia revisada) |
 | `catalogs/<name>/source.json` | De dónde proviene un catálogo | personas |
 | `catalogs/<name>/catalog.json` | Instantánea fija de `rnd catalog sync` | generado; nunca editar manualmente |
 | `catalogs/<name>/review.json` | Ajuste y notas del estudio por familia y artículo | personas |
@@ -122,7 +122,7 @@ tags: [cuda-graphs, pytorch]
 - [primary] https://… — publisher
 ```
 
-- **Niveles de fuente:** `primary` (documentación del proveedor, artículos, repositorios), `secondary` (reseñas de buena reputación), `aggregator` (sitios de resumen, resultados de búsqueda de IA), `user` (proporcionado por una persona: diapositivas, notas), `rig` (medido en nuestras máquinas).
+- **Niveles de fuente:** `primary` (documentación del proveedor, artículos, repositorios), `secondary` (escritos de buena reputación), `aggregator` (sitios de resumen, resultados de búsqueda de IA), `user` (proporcionado por una persona: diapositivas, notas), `rig` (medido en nuestras máquinas).
 - **Confianza de la afirmación:** `unverified`, `verified`, `disputed`, `wrong`, `superseded`. Una afirmación `verified` o `wrong` debe indicar qué la verificó con `(via: …)`.
 - `[[entry-id]]` vincula las entradas; `rnd show` enumera los enlaces inversos.
 
@@ -143,15 +143,17 @@ comportamiento git-diff. Tanto `__init__.py` como `CHANGELOG.md` se preparan a t
 archivos temporales y se intercambian con `os.replace`, revirtiendo `__init__.py` si el
 intercambio de CHANGELOG falla. Si un error deja `__init__.py` por delante de `CHANGELOG.md`,
 volver a ejecutarlo en el nivel correspondiente completa la actualización y cualquier otro nivel
-la rechaza con `BAD_CHANGELOG`. Queda un problema: un error después de que se hayan intercambiado ambos archivos, pero antes de que se eliminen los fragmentos en `changes/`, los deja en
-su lugar, y una nueva ejecución provocaría una segunda actualización, por lo que primero elimine esos fragmentos manualmente. `rnd check` informa de cualquier
-fragmento mal formado como un error.
+se rechaza con `BAD_CHANGELOG`. Si un error deja fragmentos en `changes/`
+después de que se hayan intercambiado ambos archivos, volver a ejecutar `rnd bump` comprueba que la parte superior
+`CHANGELOG.md` ya coincide con `__version__` y conserva cada fragmento
+en forma de viñeta, y elimina los fragmentos sobrantes sin crear una segunda actualización.
+`rnd check` informa de cualquier fragmento con formato incorrecto como un error.
 
 ## Números vinculados
 
-Un experimento puede mantener números resumidos seguros para el público en
+Un experimento puede mantener números de resumen seguros para el público en
 `experiments/<id>/results.json` y vincular números en entradas, resúmenes o
-notas de experimento inmediatamente después del literal:
+notas del experimento inmediatamente después del literal:
 
 ```markdown
 The judge scored 84.2%<!-- rnd:experiments/e4b/results.json#accuracy:.1% --> on the held-out split.
@@ -160,15 +162,15 @@ The judge scored 84.2%<!-- rnd:experiments/e4b/results.json#accuracy:.1% --> on 
 - Markdown sin formato, `grep` y el índice SQLite conservan el literal sin formato (`84.2%`);
 GitHub y Starlight renderizan `84.2%` sin ningún marcador o enlace visible.
 - `rnd sync [paths…]` reescribe los literales vinculados de `results.json` utilizando la
-  especificación de formato de Python; `rnd sync --check` sale con código `1` sin escribir si algún
-  literal es diferente.
+especificación de formato de Python; `rnd sync --check` sale de `1` sin escribir si algún
+literal es diferente.
 - `rnd check` trata cualquier literal vinculado que no esté sincronizado, archivo faltante o clave faltante
-como un error y advierte sobre las afirmaciones `[verified]` cuyo `(via: …)` nombra un experimento de repositorio
-mientras aún mantiene números no vinculados, ignorando los enteros sin formato (sin
+como un error y advierte sobre las afirmaciones `[verified]` cuyos nombres `(via: …)` se refieren a un experimento de repositorio
+mientras que aún se conservan números no vinculados, ignorando los enteros sin formato (sin
 punto decimal, signo de porcentaje, separador de miles o unidad final) que
 se emparejan con la palabra anterior en el título o las etiquetas de la entrada, o que siguen a
-`RTX` o `GTX` (3–4 dígitos) o `CUDA`, `PTX`, `Gemma`, `Llama`, `Qwen`,
-`Claude`, `GPT` o `Phi` (1–2 dígitos).
+`RTX` o `GTX` (3–4 dígitos), `CUDA` o `PTX` (1–2 dígitos), o `Gemma`,
+`Llama`, `Qwen`, `Claude`, `GPT` o `Phi` (1 dígito).
 
 ## Identificadores y enlaces de afirmaciones
 
@@ -176,17 +178,18 @@ Las afirmaciones pueden contener identificadores `c-<hex>` estables y determinis
 (`supersedes`, `contradicts`, `supports`) con afirmaciones anteriores por identificador:
 
 ```bash
-python -m rnd claims                               # list indexed claims (--state superseded, --json)
+python -m rnd claims                               # list indexed claims (--state, --entry, --field, --unlinked, --since/--until, --limit, --json)
 python -m rnd claims assign <entry>                # add deterministic c-<hex> ids to one entry's claims
-python -m rnd similar <entry> [--limit 5]          # closest claims in other entries (read-only)
+python -m rnd similar <entry> [--limit 5]          # closest claims in other entries (or --text "…", --claim, --state, --field)
 python -m rnd reconcile <entry>                    # mark older claims (superseded / disputed / supported-by)
 ```
 
-`rnd similar <entry>` ejecuta una consulta SQLite FTS5 BM25 de solo lectura sobre `claims_fts`
-para cada afirmación de `<entry>` en comparación con otras entradas (`--limit` tiene un valor predeterminado de 5),
-marca las coincidencias de `superseded` o `disputed` con lo que las reemplazó o contradijo,
-imprime las cláusulas exactas `(supersedes: id)` / `(contradicts: id)` / `(supports: id)`
-y el comando `rnd reconcile <entry>`, y nunca escribe `rnd.db` ni ninguna
+`rnd similar [<entry> | --text "…"]` ejecuta una consulta SQLite FTS5 BM25 de solo lectura
+sobre `claims_fts` para cada afirmación de `<entry>` (o una `--claim`, o una oración candidata que se pasa a través de `--text` antes de que exista un archivo de entrada) en comparación con otras entradas
+(`--limit` tiene un valor predeterminado de 5, que se puede filtrar mediante `--state` y `--field` repetibles),
+marca los resultados `superseded` o `disputed` con lo que los reemplazó o contradijo,
+imprime las cláusulas y el comando exactos `(supersedes: id)` / `(contradicts: id)` / `(supports: id)`
+`rnd reconcile <entry>` y nunca escribe `rnd.db` ni ninguna
 entrada. `rnd reconcile <entry>` escribe solo el identificador (si falta), el estado actualizado y
 la relación inversa (`superseded-by`, `contradicted-by`, `supported-by`) en la
 línea de la afirmación anterior en su propio archivo sin tocar su oración ni ninguna otra
@@ -196,17 +199,19 @@ sin escribir si una entrada contiene más de un encabezado real `## Claims`.
 `rnd check` informa de errores en los identificadores de destino incorrectos, los enlaces unilaterales (sugiriendo ejecutar
 `rnd reconcile` o eliminar la cláusula y restablecer un estado `superseded` o `disputed`) o una cerca de código no cerrada,
 y advierte sobre una afirmación `[superseded]` sin un enlace `(superseded-by: …)`.
-`rnd search` y `rnd show` marcan las afirmaciones `superseded` y `disputed` y nombran la
-afirmación que las reemplazó o contradijo.
+`rnd search` y `rnd show` marcan las afirmaciones `superseded` y `disputed` y nombran
+la afirmación que las reemplazó o contradijo.
 
 ## Qué cambió (resumen)
 
-`rnd digest --since <git ref or YYYY-MM-DD> [--json]` compara la biblioteca en un
-commit anterior (analizado a partir de objetos git en la memoria sin tocar el árbol de trabajo, el índice git, `rnd.db` o los archivos temporales) con el árbol actual:
+`rnd digest --since <git ref or YYYY-MM-DD> [--until <git ref or YYYY-MM-DD>] [--field …] [--kind …] [--json]`
+compara la biblioteca en un commit anterior (analizado a partir de objetos git en la memoria
+sin tocar el árbol de trabajo, el índice git, `rnd.db` o los archivos temporales) con
+el árbol actual o un commit `--until` opcional:
 
 ```bash
 python -m rnd digest --since v1.1.24.0.14
-python -m rnd digest --since 2026-11-19 --json
+python -m rnd digest --since 2026-11-19 --until 2026-12-03 --field gpu-computing --json
 ```
 
 Informa de las entradas agregadas, las afirmaciones agregadas, las afirmaciones eliminadas, los cambios de estado de las afirmaciones
@@ -218,17 +223,17 @@ anterior. Las afirmaciones coinciden por `id` cuando ambos lados tienen una, de 
 `(entry, exact text)`, por lo que una afirmación reformulada sin un identificador aparece como una afirmación
 eliminada y una afirmación agregada, nunca como un cambio de estado.
 
-## Preguntas abiertas
+## Preguntas pendientes
 
-Las preguntas abiertas se almacenan como archivos Markdown individuales en `questions/` con el estado
+Las preguntas pendientes se almacenan como archivos Markdown individuales en `questions/` con el estado
 `open`, `investigating`, `answered` o `parked`:
 
 ```bash
 python -m rnd new-question "Does X hold on Y?" --field systems
-python -m rnd questions --status open --json
+python -m rnd questions --status open --tag cuda --since 2026-11-01 --limit 20 --json
 ```
 
-Cuando la propiedad `status` de una pregunta es `answered`, su lista `answered_by` en el encabezado
+Cuando el `status` de una pregunta es `answered`, su lista `answered_by` en el encabezado
 debe nombrar al menos un identificador de afirmación existente; `rnd check` trata una pregunta `answered`
 sin un identificador de afirmación existente como un error. Las preguntas se indexan en
 `rnd.db` y se devuelven mediante `rnd search` y `rnd show`.
@@ -241,22 +246,22 @@ la raíz del repositorio, ignorado por git; o `<stem>.misses.jsonl` junto a `--d
 por lo que `--db foo.db` escribe `foo.misses.jsonl` junto a él, no `foo.db.misses.jsonl`).
 No se registra nada más, no se envía nada a través de la red, `RND_NO_USAGE=1`
 desactiva el registro y eliminar el archivo lo elimina por completo.
-`rnd stats --usage` imprime el recuento total de búsquedas fallidas y las consultas fallidas más frecuentes.
+`rnd stats --usage` imprime el recuento total de resultados no encontrados y las consultas más frecuentes que no se encontraron.
 
 ## Archivos de instrumentación y extras opcionales
 
 - **Archivos de instrumentación (`instruments/*.md`):** editados solo por el responsable de I+D en un
-diff revisado cuya descripción enumera cada archivo de instrumentación modificado, nunca por un
-paso o comando que resuma contenido externo (`rnd watch`, `rnd probe`,
+diff revisado cuya descripción enumera cada archivo de instrumentación que se modificó, nunca por un
+paso o comando que resuma el contenido externo (`rnd watch`, `rnd probe`,
 `rnd collect`, `rnd catalog sync`).
-- **Dependencias principales y extras:** la base de `rnd` sigue siendo solo la biblioteca estándar de Python.
-Cualquier extra opcional se encuentra en un grupo opcional y se importa de forma diferida; un
-comando que necesita un extra faltante falla con `MISSING_EXTRA` y una sugerencia de instalación.
+- **Dependencias y extras principales:** `rnd` mantiene su núcleo solo con la biblioteca estándar de Python.
+Cualquier extra opcional se encuentra en un grupo de aceptación y se importa de forma diferida; un
+comando que necesite un extra faltante falla con `MISSING_EXTRA` y una sugerencia de instalación.
 
 ## Paquetes de datos
 
 Los datos procesados que son demasiado grandes o voluminosos para el clon se ofrecen como un **paquete de datos**: los bytes se almacenan
-en un repositorio de conjuntos de datos de Hugging Face (privado hasta que se publica) y la biblioteca solo mantiene un manifiesto pequeño. El modelo de integridad proviene de
+en un repositorio de conjuntos de datos de Hugging Face (privado hasta que se publica), y la biblioteca solo mantiene un manifiesto pequeño. El modelo de integridad proviene de
 [research-packs](https://github.com/mcp-tool-shop-org/research-packs): un manifiesto, un SHA-256 para
 cada archivo, una verificación de un solo comando y una lista.
 
@@ -277,7 +282,7 @@ deja un archivo sin cubrir.
 
 ## Registros de experimentos recopilados
 
-Un repositorio de herramientas confirma sus propias especificaciones y registros de ejecución preregistrados (los recibos de interlock),
+Un repositorio de herramientas confirma sus propias especificaciones y registros de ejecución pre-registrados (los recibos de interlock),
 de la misma manera que cada repositorio confirma su mapa de Atlas. La biblioteca publica solo una copia recortada de los
 números, creada por `rnd collect` a partir del repositorio de herramientas en commits fijados:
 
@@ -287,15 +292,14 @@ rnd collect e4b             # read each source with git show, trim it, write exp
 rnd collect e4b --check     # recompute every output; exit 1 if any differs from the committed file
 ```
 
-- **`experiments/<name>/collect.json`** identifica el repositorio y el repositorio clonado del que se lee la información
-(`--clone` anula la configuración predeterminada), así como cada fuente: su ruta, el commit, el SHA-256 de sus bytes, la
+- **`experiments/<name>/collect.json`** especifica el nombre del repositorio, el repositorio clonado del que se lee
+(`--clone` anula esta especificación) y cada fuente: su ruta, el commit, el SHA-256 de sus bytes, la
 salida y la función de recorte en el `extract.py` del experimento.
 - **Una fuente fijada nunca cambia.** Los bytes que ya no coinciden con el hash de la fijación se rechazan.
 - **Cada registro contiene información de procedencia:** el repositorio, la ruta de la fuente y el SHA-256 de los
 bytes recortados.
 - **Cada salida es segura para el público antes de ser escrita.** No se conservan ninguna ruta de máquina, directorio de inicio o
-campo de entorno, y un módulo de experimento puede agregar una protección más estricta. No se escribe nada
-en caso de rechazo.
+campo de entorno, y un módulo de experimento puede añadir una protección más estricta. No se escribe nada en caso de rechazo.
 
 ## Evaluación de una herramienta antes de una prueba
 
@@ -303,11 +307,11 @@ en caso de rechazo.
 no a partir de un resumen de una página web:
 
 - **GitHub** (a través de `gh api`, por lo que utiliza tu inicio de sesión de GitHub CLI): la licencia, si está archivada, la
-última actualización, la última versión y una búsqueda de código de "telemetría". Un resultado positivo es una pista para leer, nunca una prueba;
+última actualización, la última versión y una búsqueda de código para "telemetría". Un resultado es una pista para leer, nunca una prueba;
 cero resultados tampoco son una prueba.
-- **Hugging Face:** la etiqueta de licencia o, para "otros", el nombre y el enlace de la licencia de la tarjeta; control de acceso; el último cambio.
-- **PyPI y npm:** la licencia, la última versión y la fecha de publicación.
-- **La propia rnd:** una búsqueda exacta de la palabra del nombre, para que sepas si la biblioteca ya lo contiene.
+- **Hugging Face:** la etiqueta de la licencia, o para "otro", el nombre y el enlace de la licencia de la tarjeta; control de acceso; el último cambio.
+- **PyPI y npm:** la licencia, la última versión y cuándo se publicó.
+- **La propia rnd:** una búsqueda exacta de la palabra para el nombre, para que sepas si la biblioteca ya lo contiene.
 
 Una fuente a la que no se puede acceder se informa como desconocida, indicando el motivo.
 
@@ -334,7 +338,7 @@ no se puede acceder se informa como desconocida y su estado se deja intacto para
 
 El comando es la mitad determinista de un ritual semanal (Director, 2026-10-13). Un explorador lee los nuevos elementos,
 evalúa cualquier herramienta candidata con `rnd probe`, comprueba la biblioteca con `rnd search --exact` y escribe un breve
-informe clasificado: qué archivar, qué probar y qué omitir. Agrega una fuente mediante una solicitud de incorporación y explica por qué
+informe clasificado: qué archivar, qué probar y qué omitir. Añade una fuente mediante una solicitud de incorporación y explica por qué
 es importante.
 
 ## Relación con otras herramientas del estudio
@@ -347,7 +351,7 @@ el conocimiento de fuentes externas.
 - Los hallazgos recopilados durante el diseño de algo también deben estar aquí, para que perduren
 más allá de la sesión que los produjo.
 
-Consulte `python -m rnd tools` para obtener el registro completo de instrumentos y
+Consulta `python -m rnd tools` para obtener el registro completo de instrumentos y
 [docs/standards.md](docs/standards.md) para ver cómo se evalúa el flujo de trabajo en relación con
 los estándares de flujo de trabajo del estudio.
 
@@ -397,7 +401,7 @@ momento para borrarlo. No se registra ningún otro dato de uso.
 - **Higiene del repositorio público:** antes de cada envío, el árbol se analiza en busca de
 rutas de la carpeta de inicio y la identidad del operador.
 
-Informe de vulnerabilidades según se describe en [SECURITY.md](SECURITY.md).
+Informa sobre las vulnerabilidades según se describe en [SECURITY.md](SECURITY.md).
 
 ## Pruebas
 
@@ -410,7 +414,7 @@ python -m unittest discover -s tests -t .    # tests only
 
 Mantenido por el estudio y en uso diario. Código: [MIT](LICENSE). Entradas: CC BY
 4.0. El espejo de habilidades de NVIDIA en `catalogs/nvidia-skills/catalog.json`
-reproduce los nombres y descripciones de las habilidades de
+reproduce los nombres y las descripciones de las habilidades de
 [NVIDIA/skills](https://github.com/NVIDIA/skills) bajo las licencias de ese proyecto
 (Apache-2.0 para el código, CC-BY-4.0 para el texto de las habilidades).
 

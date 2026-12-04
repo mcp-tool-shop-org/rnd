@@ -14,37 +14,98 @@ concurrency:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
 
       - name: Install site dependencies
+        id: install
         working-directory: site
-        run: npm ci
+        run: npm ci --ignore-scripts
+
+      - name: Audit site dependencies
+        id: audit
+        working-directory: site
+        run: npm audit --audit-level=high
 
       - name: Build site
+        id: build
         working-directory: site
         run: npm run build
 
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - name: Verify built site
+        id: verify
+        run: test -s site/dist/index.html && test -s site/dist/404.html
+
+      - id: upload
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site/dist
+
+      - name: Write build summary
+        if: always()
+        run: |
+          {
+            echo "### Pages build (${{ job.status }})"
+            echo ""
+            echo "| Check | Status | Details |"
+            echo "| --- | --- | --- |"
+            echo "| Install dependencies | ${{ steps.install.outcome }} | \`npm ci --ignore-scripts\` |"
+            echo "| Audit dependencies | ${{ steps.audit.outcome }} | \`npm audit --audit-level=high\` |"
+            echo "| Build site | ${{ steps.build.outcome }} | \`npm run build\` |"
+            echo "| Verify built site | ${{ steps.verify.outcome }} | Non-empty \`site/dist/index.html\` and \`site/dist/404.html\` |"
+            echo "| Upload Pages artifact | ${{ steps.upload.outcome }} | \`site/dist\` artifact |"
+            if [ "${{ job.status }}" != "success" ]; then
+              echo ""
+              echo "Remediation:"
+              echo "- If \`npm audit --audit-level=high\` failed, update vulnerable dependencies in \`site/package-lock.json\`."
+              echo "- If \`npm run build\` or \`Verify built site\` failed, run \`npm --prefix site ci --ignore-scripts && npm --prefix site run build\` locally and confirm \`site/dist/index.html\` and \`site/dist/404.html\` are non-empty."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      - name: Write deploy summary
+        if: always()
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          {
+            if [ -n "$PAGE_URL" ]; then
+              page_link="[${PAGE_URL}](${PAGE_URL})"
+            else
+              page_link="github-pages"
+            fi
+            echo "### Pages deploy (${{ job.status }})"
+            echo ""
+            echo "| Check | Status | Details |"
+            echo "| --- | --- | --- |"
+            echo "| Deploy to GitHub Pages | ${{ steps.deployment.outcome }} | ${page_link} |"
+            if [ "${{ job.status }}" != "success" ]; then
+              echo ""
+              echo "Remediation:"
+              echo "- \`deploy-pages\` failed. Verify the \`github-pages\` environment protection rules and \`pages: write\` / \`id-token: write\` permissions."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -4,15 +4,20 @@ The probe's parsers run on responses recorded from the live APIs on 2026-10-13 (
 the fields read), so the tests see the platform's real shapes, not shapes the code assumes.
 """
 
+import base64
+import http.client
+import io
 import json
+import shutil
 import sqlite3
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from mcptoolshop_rnd import probe, store
+from mcptoolshop_rnd import catalog, probe, readouts, store
 
 FIX = Path(__file__).resolve().parent / "fixtures" / "probe"
 
@@ -49,6 +54,18 @@ class ParserTests(unittest.TestCase):
         self.assertTrue(probe.from_huggingface({"gated": "manual", "tags": ["license:mit"]})["gated"])
         self.assertEqual(probe.from_npm({"license": {"type": "MIT"}})["licence"], "MIT")
 
+    def test_pypi_collapses_multiline_and_long_licence_text(self):
+        # F-b9093a0d: collapse whitespace in info.license and cap overly long blobs
+        out = probe.from_pypi({"info": {"version": "1.0", "license": "BSD\n  3-Clause\tLicense"}})
+        self.assertEqual(out["licence"], "BSD 3-Clause License")
+        ws_only = probe.from_pypi({"info": {"version": "1.0", "license": " \n\t ", "classifiers": ["License :: MIT"]}})
+        self.assertEqual(ws_only["licence"], "MIT")
+        long_text = ("Apache License " * 30).strip()
+        capped = probe.from_pypi({"info": {"version": "1.0", "license": long_text}})
+        self.assertLessEqual(len(capped["licence"]), 200)
+        self.assertTrue(capped["licence"].endswith("..."))
+        self.assertNotIn("\n", capped["licence"])
+
 
 class UrlTests(unittest.TestCase):
     def test_supported_urls(self):
@@ -63,9 +80,21 @@ class UrlTests(unittest.TestCase):
             self.assertEqual(probe.kind_of(url), want, url)
 
     def test_unsupported_url_is_refused(self):
-        for url in ("https://example.com/x", "https://huggingface.co/datasets/a/b"):
+        for url in (
+            "https://example.com/x",
+            "https://huggingface.co/datasets/a/b",
+            "https://github.com/../users",
+            "https://github.com/a/..",
+            "https://github.com/a/..git",
+            "https://huggingface.co/a/..",
+            "https://pypi.org/project/..",
+            "https://www.npmjs.com/package/..",
+            "https://www.npmjs.com/package/@../pkg",
+            "https://www.npmjs.com/package/@scope/..",
+        ):
             with self.assertRaises(probe.ProbeError):
                 probe.kind_of(url)
+        self.assertEqual(probe.kind_of("https://github.com/org/.github"), ("github", "org/.github"))
 
 
 class ProbeFlowTests(unittest.TestCase):
@@ -112,6 +141,308 @@ class ProbeFlowTests(unittest.TestCase):
             with self.assertRaises(probe.ProbeError):
                 probe.gh_json("repos/a/b")
 
+    def test_gh_flag_injection_and_http_guards(self):
+        with self.assertRaises(probe.ProbeError) as ctx:
+            probe.gh_json("--hostname=evil.example")
+        self.assertEqual(ctx.exception.code, "PROBE_INVALID_ARG")
+        with self.assertRaises(probe.ProbeError) as ctx:
+            probe.gh_json("repos/a/b", "--raw-field=x")
+        self.assertEqual(ctx.exception.code, "PROBE_INVALID_ARG")
+
+        for bad_url in ("http://pypi.org/pypi/x/json", "file:///etc/passwd", "https://127.0.0.1/api"):
+            with self.assertRaises(probe.ProbeError) as ctx:
+                probe.http_json(bad_url)
+            self.assertEqual(ctx.exception.code, "PROBE_UNSUPPORTED_URL")
+
+        class FakeResp(io.BytesIO):
+            def geturl(self):
+                return "https://pypi.org/pypi/x/json"
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+
+        class FakeOpener:
+            def __init__(self, payload):
+                self.payload = payload
+            def open(self, req, timeout=None):
+                return FakeResp(self.payload)
+
+        with mock.patch.object(probe.socket, "getaddrinfo", return_value=[(None, None, None, None, ("93.184.216.34", 443))]):
+            with mock.patch.object(probe.urllib.request, "build_opener", return_value=FakeOpener(b"\xff\xfe")):
+                out = probe.probe("https://pypi.org/project/x")
+                self.assertIn("UnicodeDecodeError", out["unknown"]["project"])
+            with mock.patch.object(probe, "MAX_HTTP_BYTES", 8):
+                with mock.patch.object(probe.urllib.request, "build_opener", return_value=FakeOpener(b'{"info": {}}')):
+                    with self.assertRaises(probe.ProbeError):
+                        probe.http_json("https://pypi.org/pypi/x/json")
+            with mock.patch.object(probe.urllib.request, "build_opener", return_value=FakeOpener(b"[]")):
+                with self.assertRaises(probe.ProbeError) as ctx:
+                    probe.http_json("https://pypi.org/pypi/x/json")
+                self.assertEqual(ctx.exception.code, "PROBE_BAD_PAYLOAD")
+
+    def test_ssrf_url_validation_streaming_content_length_peer_ip_and_gh_edges(self):
+        # Empty/control/userinfo/no-host/IPv4-mapped IPv6/integer IP/CGNAT SSRF validation
+        for bad in (
+            "",
+            "   ",
+            None,
+            "https://example.com/\n",
+            "https://user:pass@example.com/",
+            "https:///path",
+            "https://localhost.localdomain/x",
+            "https://svc.internal/x",
+            "https://[::ffff:127.0.0.1]/x",
+            "https://[::ffff:10.0.0.1]/x",
+            f"https://{probe.ipaddress.ip_network('100.64.0.0/10')[1]}/x",
+            "https://2130706433/x",
+        ):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                probe.validate_url(bad)
+
+        with mock.patch.object(probe.socket, "getaddrinfo", return_value=[]):
+            with self.assertRaises(OSError):
+                probe.validate_url("https://empty-dns.example/", resolve_dns=True)
+
+        with mock.patch.object(probe.socket, "getaddrinfo",
+                               return_value=[(None, None, None, None, ("::ffff:127.0.0.1", 443))]):
+            with self.assertRaises(ValueError):
+                probe.validate_url("https://mapped-dns.example/", resolve_dns=True)
+
+        # Valid redirect forwarding
+        with mock.patch.object(probe.socket, "getaddrinfo",
+                               return_value=[(None, None, None, None, ("93.184.216.34", 443))]):
+            handler = probe._SafeRedirectHandler(max_redirects=2)
+            req = probe.urllib.request.Request("https://example.com/a")
+            nxt = handler.redirect_request(req, None, 302, "Found", {}, "/b")
+            self.assertEqual(nxt.full_url, "https://example.com/b")
+
+        # Content-Length early rejection before body read, chunked streaming, and peer socket IP check
+        class HeaderResp:
+            def __init__(self, body: bytes, headers=None, peer=("93.184.216.34", 443)):
+                self._buf = io.BytesIO(body)
+                self.headers = headers
+                self.read_calls = 0
+                if peer is not None:
+                    sock = mock.Mock()
+                    sock.getpeername.return_value = peer
+                    raw = mock.Mock()
+                    raw._sock = sock
+                    fp = mock.Mock()
+                    fp.raw = raw
+                    self.fp = fp
+
+            def geturl(self):
+                return "https://example.com/api"
+
+            def read(self, n=-1):
+                self.read_calls += 1
+                return self._buf.read(n)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        class OpenerOf:
+            def __init__(self, resp):
+                self.resp = resp
+
+            def open(self, req, timeout=None):
+                return self.resp
+
+        with mock.patch.object(probe.socket, "getaddrinfo",
+                               return_value=[(None, None, None, None, ("93.184.216.34", 443))]):
+            # Oversized Content-Length stops before reading socket (including HTTPMessage.get_all)
+            import http.client
+            msg = http.client.HTTPMessage()
+            msg["Content-Length"] = "999999999"
+            big_hdr_resp = HeaderResp(b"{}", headers=msg)
+            with mock.patch.object(probe.urllib.request, "build_opener", return_value=OpenerOf(big_hdr_resp)):
+                with self.assertRaises(ValueError):
+                    probe.fetch_safe_bytes("https://example.com/api", headers={}, max_bytes=1024)
+            self.assertEqual(big_hdr_resp.read_calls, 0)
+
+            # Invalid Content-Length rejected and negative max_bytes rejected
+            with self.assertRaises(ValueError):
+                probe.fetch_safe_bytes("https://example.com/api", headers={}, max_bytes=-1)
+            for bad_cl in ("abc", "-5"):
+                bad_hdr_resp = HeaderResp(b"{}", headers={"Content-Length": bad_cl})
+                with mock.patch.object(probe.urllib.request, "build_opener", return_value=OpenerOf(bad_hdr_resp)):
+                    with self.assertRaises(ValueError):
+                        probe.fetch_safe_bytes("https://example.com/api", headers={}, max_bytes=1024)
+
+            # Non-global connected peer socket IP rejected (DNS rebinding guard)
+            rebound_resp = HeaderResp(b"{}", peer=("::ffff:127.0.0.1", 443))
+            with mock.patch.object(probe.urllib.request, "build_opener", return_value=OpenerOf(rebound_resp)):
+                with self.assertRaises(ValueError):
+                    probe.fetch_safe_bytes("https://example.com/api", headers={}, max_bytes=1024)
+            self.assertEqual(rebound_resp.read_calls, 0)
+
+            # Chunked multi-read streaming works for payloads spanning multiple 64 KiB chunks
+            payload = b"x" * (probe.HTTP_CHUNK_BYTES * 2 + 17)
+            chunked_resp = HeaderResp(payload, headers={"Content-Length": str(len(payload))})
+            with mock.patch.object(probe.urllib.request, "build_opener", return_value=OpenerOf(chunked_resp)):
+                got = probe.fetch_safe_bytes("https://example.com/api", headers={}, max_bytes=len(payload))
+            self.assertEqual(got, payload)
+            self.assertGreaterEqual(chunked_resp.read_calls, 3)
+
+        # gh_json fields, FileNotFoundError, TimeoutExpired, and empty list preservation
+        done_list = subprocess.CompletedProcess([], 0, stdout="[]", stderr="")
+        with mock.patch.object(probe.subprocess, "run", return_value=done_list) as run:
+            self.assertEqual(probe.gh_json("repos/a/b/releases", "per_page=5"), [])
+        self.assertEqual(run.call_args.args[0][-2:], ["-f", "per_page=5"])
+
+        with mock.patch.object(probe.subprocess, "run", side_effect=FileNotFoundError("no gh")):
+            with self.assertRaises(probe.ProbeError) as ctx:
+                probe.gh_json("repos/a/b")
+            self.assertEqual(ctx.exception.code, "PROBE_GH_FAILED")
+
+        with mock.patch.object(probe.subprocess, "run", side_effect=subprocess.TimeoutExpired(["gh"], 20)):
+            with self.assertRaises(probe.ProbeError) as ctx:
+                probe.gh_json("repos/a/b")
+            self.assertEqual(ctx.exception.code, "PROBE_GH_FAILED")
+
+    def test_api_schema_drift_and_all_unknown_paths(self):
+        # Nested schema drift must degrade to None instead of raising AttributeError/TypeError/KeyError
+        gh_out = probe.from_github(
+            {"license": "MIT", "archived": 1, "pushed_at": 123},
+            {"tag_name": ["v1"], "published_at": 456},
+            {"total_count": True, "items": ["bad", {"path": 99}, {"path": "ok.py"}]},
+        )
+        self.assertIsNone(gh_out["licence"])
+        self.assertIsNone(gh_out["updated"])
+        self.assertIsNone(gh_out["latest"])
+        self.assertIsNone(gh_out["telemetry_hits"])
+        self.assertEqual(gh_out["telemetry_paths"], ["ok.py"])
+
+        hf_out = probe.from_huggingface({"cardData": ["bad"], "tags": "license:mit", "gated": None, "lastModified": 99})
+        self.assertIsNone(hf_out["licence"])
+        self.assertFalse(hf_out["gated"])
+
+        pypi_out = probe.from_pypi({"info": {"version": ["1.0"], "classifiers": "License :: MIT", "license": 7}, "releases": "bad"})
+        self.assertEqual(pypi_out, {"licence": None, "latest": None, "released": None})
+
+        npm_out = probe.from_npm({"dist-tags": {"latest": ["1.0"]}, "license": 42, "time": "bad"})
+        self.assertEqual(npm_out, {"licence": None, "latest": None, "released": None})
+
+        # Non-dict / error responses in probe() set report["unknown"] cleanly
+        def partial_gh(path, *f):
+            if path == "repos/a/b":
+                return {"license": {"spdx_id": "MIT"}}
+            if path == "repos/a/b/releases/latest":
+                return []
+            raise probe.ProbeError("PROBE_GH_FAILED", "rate limited")
+
+        rep = probe.probe("https://github.com/a/b", github=partial_gh)
+        self.assertIn("release", rep["unknown"])
+        self.assertIn("telemetry", rep["unknown"])
+        self.assertIn("telemetry", probe.probe("https://github.com/a/b", github=lambda p, *_: {} if p != "search/code" else [])["unknown"])
+        self.assertIn("repository", probe.probe("https://github.com/a/b", github=lambda *_: [])["unknown"])
+        self.assertIn("model", probe.probe("https://huggingface.co/a/b", fetch=lambda *_: [])["unknown"])
+        self.assertIn("package", probe.probe("https://www.npmjs.com/package/x", fetch=lambda *_: (_ for _ in ()).throw(TimeoutError("t")))["unknown"])
+
+    def test_http_exception_hints_payload_codes_and_gh_diagnostics(self):
+        # F-b871d4f7: http.client.HTTPException (IncompleteRead / BadStatusLine) degrades to unknown
+        for exc in (http.client.IncompleteRead(b"part", 10), http.client.BadStatusLine("BAD")):
+            out = probe.probe("https://pypi.org/project/x", fetch=lambda _u, e=exc: (_ for _ in ()).throw(e))
+            self.assertIn(type(exc).__name__, out["unknown"]["project"])
+
+        # F-89d050f9: ProbeError.hint survives into report["unknown"]
+        out_hint = probe.probe(
+            "https://github.com/a/b",
+            github=lambda *_: (_ for _ in ()).throw(probe.ProbeError("PROBE_GH_FAILED", "no gh", "gh auth login")),
+        )
+        self.assertIn("gh auth login", out_hint["unknown"]["repository"])
+
+        # F-66c8cd87: payload/redirect/header limits emit PROBE_BAD_PAYLOAD, not PROBE_UNSUPPORTED_URL
+        class HeaderResp:
+            def __init__(self, body: bytes, headers=None, url="https://pypi.org/pypi/x/json", peer=("93.184.216.34", 443)):
+                self._buf = io.BytesIO(body)
+                self.headers = headers
+                self._url = url
+                sock = mock.Mock()
+                sock.getpeername.return_value = peer
+                raw = mock.Mock()
+                raw._sock = sock
+                fp = mock.Mock()
+                fp.raw = raw
+                self.fp = fp
+
+            def geturl(self):
+                return self._url
+
+            def read(self, n=-1):
+                return self._buf.read(n)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        class OpenerOf:
+            def __init__(self, resp):
+                self.resp = resp
+
+            def open(self, req, timeout=None):
+                return self.resp
+
+        with mock.patch.object(probe.socket, "getaddrinfo", return_value=[(None, None, None, None, ("93.184.216.34", 443))]):
+            for bad_resp in (
+                HeaderResp(b"{}", headers={"Content-Length": "abc"}),
+                HeaderResp(b"{}", headers={"Content-Length": str(probe.MAX_JSON_BYTES + 1)}),
+                HeaderResp(b"x" * 32),
+            ):
+                with mock.patch.object(probe, "MAX_JSON_BYTES", 8), \
+                        mock.patch.object(probe.urllib.request, "build_opener", return_value=OpenerOf(bad_resp)):
+                    with self.assertRaises(probe.ProbeError) as ctx:
+                        probe.http_json("https://pypi.org/pypi/x/json")
+                    self.assertEqual(ctx.exception.code, "PROBE_BAD_PAYLOAD")
+                    self.assertTrue(ctx.exception.hint)
+
+            # Redirect limit exceeded emits PROBE_BAD_PAYLOAD
+            with mock.patch.object(probe.urllib.request, "build_opener") as bo:
+                def raise_redir(req, timeout=None):
+                    raise probe.FetchResponseError("too many redirects (limit 5)", "redirect hint")
+                bo.return_value.open.side_effect = raise_redir
+                with self.assertRaises(probe.ProbeError) as ctx:
+                    probe.http_json("https://pypi.org/pypi/x/json")
+                self.assertEqual(ctx.exception.code, "PROBE_BAD_PAYLOAD")
+
+            # DNS rebinding peer IP remains PROBE_UNSUPPORTED_URL
+            rebound = HeaderResp(b"{}", peer=("127.0.0.1", 443))
+            with mock.patch.object(probe.urllib.request, "build_opener", return_value=OpenerOf(rebound)):
+                with self.assertRaises(probe.ProbeError) as ctx:
+                    probe.http_json("https://pypi.org/pypi/x/json")
+                self.assertEqual(ctx.exception.code, "PROBE_UNSUPPORTED_URL")
+
+        # F-c6a8b449: gh_json tailors hints, adds timeout hint, and wraps JSONDecodeError
+        for stderr, want_sub in (
+            ("gh: Not Found (HTTP 404)", "exists"),
+            ("gh: API rate limit exceeded (HTTP 403)", "rate limit"),
+            ("gh: To get started with GitHub CLI, please run: gh auth login", "gh auth login"),
+            ("error connecting to api.github.com: network timeout", "network"),
+        ):
+            failed = subprocess.CompletedProcess([], 1, stdout="", stderr=stderr)
+            with mock.patch.object(probe.subprocess, "run", return_value=failed):
+                with self.assertRaises(probe.ProbeError) as ctx:
+                    probe.gh_json("repos/a/b")
+                self.assertIn(want_sub, ctx.exception.hint.lower())
+
+        with mock.patch.object(probe.subprocess, "run", side_effect=subprocess.TimeoutExpired(["gh"], 20)):
+            with self.assertRaises(probe.ProbeError) as ctx:
+                probe.gh_json("repos/a/b")
+            self.assertTrue(ctx.exception.hint)
+
+        bad_json = subprocess.CompletedProcess([], 0, stdout="{broken", stderr="")
+        with mock.patch.object(probe.subprocess, "run", return_value=bad_json):
+            with self.assertRaises(probe.ProbeError) as ctx:
+                probe.gh_json("repos/a/b/releases")
+            self.assertEqual(ctx.exception.code, "PROBE_GH_FAILED")
+            self.assertIn("repos/a/b/releases", str(ctx.exception))
+
 
 class CliTests(unittest.TestCase):
     def test_probe_and_exact_search_from_the_cli(self):
@@ -142,6 +473,7 @@ class CliTests(unittest.TestCase):
 class ExactSearchTests(unittest.TestCase):
     def setUp(self):
         self.con = sqlite3.connect(":memory:")
+        self.addCleanup(self.con.close)
         self.con.row_factory = sqlite3.Row
         self.con.executescript(store.SCHEMA)
         rows = [("a", "NVIDIA PAIR routes LAN requests", "router", "PAIR is a router for a LAN."),
@@ -183,6 +515,616 @@ class ExactSearchTests(unittest.TestCase):
         ents, _ = store.search(self.con, "PAIR", exact=True, catalogs=False)
         self.assertIn("[PAIR]", ents[0]["snip"])
         self.assertNotIn("fb", ents[0])
+
+
+class CatalogUnitTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.cat_dir = self.tmp / "catalogs" / "demo"
+        self.cat_dir.mkdir(parents=True)
+
+    def test_load_reports_corrupt_json_and_non_dict_entries(self):
+        (self.cat_dir / "source.json").write_text('{"repo": "x/y"}', encoding="utf-8")
+        (self.cat_dir / "catalog.json").write_text("{broken", encoding="utf-8")
+        meta, items, problems = catalog.load(self.cat_dir)
+        self.assertIsNone(meta)
+        self.assertEqual(items, [])
+        self.assertTrue(any("catalog.json" in p for p in problems))
+
+        (self.cat_dir / "catalog.json").write_text(json.dumps({"items": ["bad-item", {"name": "a", "family": "f"}]}),
+                                                   encoding="utf-8")
+        (self.cat_dir / "review.json").write_text("{bad", encoding="utf-8")
+        meta, items, problems = catalog.load(self.cat_dir)
+        self.assertEqual(len(items), 1)
+        self.assertTrue(any("review.json" in p for p in problems))
+
+        (self.cat_dir / "review.json").write_text(json.dumps({"families": {"f": "not-dict"}, "items": []}),
+                                                   encoding="utf-8")
+        _, _, problems = catalog.load(self.cat_dir)
+        self.assertTrue(any("must be an object" in p for p in problems))
+
+    def test_sync_rejects_bad_repo_and_groupings_file(self):
+        for bad_source in (
+            {"repo": "nope"},
+            {"repo": "../evil"},
+            {"repo": "x/y?bad=1"},
+            {"repo": "x/y", "groupings_file": "../secret.json"},
+            {"repo": "x/y", "groupings_file": "lanes.json?x=1"},
+        ):
+            (self.cat_dir / "source.json").write_text(json.dumps(bad_source), encoding="utf-8")
+            with mock.patch.object(catalog, "_gh", return_value=json.dumps({"sha": "a" * 40, "tree": []})):
+                with self.assertRaises(catalog.CatalogError):
+                    catalog.sync(self.tmp, "demo")
+
+    def test_gh_timeout_errors_replace_and_sync_api_guards(self):
+        with mock.patch.object(catalog.subprocess, "run", side_effect=subprocess.TimeoutExpired(["gh"], 60)):
+            with self.assertRaises(catalog.CatalogError) as ctx:
+                catalog._gh(["api", "repos/x/y"])
+            self.assertEqual(ctx.exception.code, "GH_FAILED")
+
+        done = subprocess.CompletedProcess([], 0, stdout="ok", stderr="")
+        with mock.patch.object(catalog.subprocess, "run", return_value=done) as run:
+            catalog._gh(["api", "repos/x/y"])
+        self.assertEqual(run.call_args.kwargs.get("errors"), "replace")
+        self.assertIsNotNone(run.call_args.kwargs.get("timeout"))
+
+        (self.cat_dir / "source.json").write_text(json.dumps({"repo": "x/y", "groupings_file": "lanes.json"}),
+                                                  encoding="utf-8")
+
+        def gh_null_repo(args):
+            if args[:2] == ["api", "repos/x/y"]:
+                return json.dumps({})
+            if args[1].startswith("repos/x/y/git/trees"):
+                return json.dumps({"sha": "a" * 40, "tree": [
+                    {"path": "skills/dir/SKILL.md", "type": "tree"},
+                    {"path": "skills/real/SKILL.md", "type": "blob"},
+                ]})
+            if args[1] == "graphql":
+                return json.dumps({"data": {"repository": None}})
+            raise AssertionError(args)
+
+        with mock.patch.object(catalog, "_gh", side_effect=gh_null_repo):
+            with self.assertRaises(catalog.CatalogError) as ctx:
+                catalog.sync(self.tmp, "demo")
+            self.assertEqual(ctx.exception.code, "GH_FAILED")
+
+        def gh_missing_content(args):
+            if args[:2] == ["api", "repos/x/y"]:
+                return json.dumps({"license": {"spdx_id": "MIT"}})
+            if args[1].startswith("repos/x/y/git/trees"):
+                return json.dumps({"sha": "a" * 40, "tree": [
+                    {"path": "skills/dir/SKILL.md", "type": "tree"},
+                    {"path": "skills/real/SKILL.md", "type": "blob"},
+                ]})
+            if args[1] == "graphql":
+                return json.dumps({"data": {"repository": {"f0": {"text": "---\nname: real\n---\n", "byteSize": 20}}}})
+            if "contents/lanes.json" in args[1]:
+                return json.dumps({"size": 2_000_000})  # > 1 MB omits 'content'
+            raise AssertionError(args)
+
+        with mock.patch.object(catalog, "_gh", side_effect=gh_missing_content):
+            with self.assertRaises(catalog.CatalogError) as ctx:
+                catalog.sync(self.tmp, "demo")
+            self.assertEqual(ctx.exception.code, "GH_FAILED")
+
+    def test_catalog_dirs_load_schema_errors_and_sync_branches(self):
+        # Missing catalogs/ dir
+        empty_root = self.tmp / "empty"
+        empty_root.mkdir()
+        self.assertEqual(catalog.catalog_dirs(empty_root), [])
+
+        # Missing catalog.json + non-dict source.json/catalog.json/review.json/lanes/items branches
+        (self.cat_dir / "source.json").write_text("[]", encoding="utf-8")
+        meta, items, problems = catalog.load(self.cat_dir)
+        self.assertIsNone(meta)
+        self.assertTrue(any("no catalog.json yet" in p for p in problems))
+
+        (self.cat_dir / "source.json").write_text("{bad", encoding="utf-8")
+        (self.cat_dir / "catalog.json").write_text("[]", encoding="utf-8")
+        meta, _, problems = catalog.load(self.cat_dir)
+        self.assertIsNone(meta)
+        self.assertTrue(any("source.json" in p for p in problems))
+        self.assertTrue(any("catalog.json: must be a JSON object" in p for p in problems))
+
+        (self.cat_dir / "source.json").write_text('{"repo": "x/y"}', encoding="utf-8")
+        (self.cat_dir / "catalog.json").write_text(json.dumps({"items": "not-list"}), encoding="utf-8")
+        meta, _, problems = catalog.load(self.cat_dir)
+        self.assertIsNone(meta)
+        self.assertTrue(any("'items' must be a list" in p for p in problems))
+
+        (self.cat_dir / "catalog.json").write_text(json.dumps({"items": [{"name": "a", "family": "f"}], "lanes": "not-list"}), encoding="utf-8")
+        for bad_rev in ("null", "[]", json.dumps({"families": None, "items": None}), json.dumps({"families": [], "items": []})):
+            (self.cat_dir / "review.json").write_text(bad_rev, encoding="utf-8")
+            meta, _, problems = catalog.load(self.cat_dir)
+            self.assertIsNotNone(meta)
+            self.assertEqual(meta["lanes"], [])
+        (self.cat_dir / "review.json").write_text(json.dumps({
+            "families": {"f": {"fit": "bogus"}},
+            "items": {"ghost": {"fit": "direct"}},
+        }), encoding="utf-8")
+        _, _, problems = catalog.load(self.cat_dir)
+        self.assertTrue(any("fit must be one of" in p for p in problems))
+        self.assertTrue(any("is not in the snapshot" in p for p in problems))
+
+        # _gh FileNotFoundError, nonzero returncode, and invalid JSON in _gh_json
+        with mock.patch.object(catalog.subprocess, "run", side_effect=FileNotFoundError("missing")):
+            with self.assertRaises(catalog.CatalogError) as ctx:
+                catalog._gh(["api", "repos/x/y"])
+            self.assertEqual(ctx.exception.code, "GH_MISSING")
+        with mock.patch.object(catalog.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, stdout="", stderr="err")):
+            with self.assertRaises(catalog.CatalogError) as ctx:
+                catalog._gh(["api", "repos/x/y"])
+            self.assertEqual(ctx.exception.code, "GH_FAILED")
+        with mock.patch.object(catalog, "_gh", return_value="{bad-json"):
+            with self.assertRaises(catalog.CatalogError) as ctx:
+                catalog._gh_json(["api", "repos/x/y"], "repos/x/y")
+            self.assertEqual(ctx.exception.code, "GH_FAILED")
+
+        # sync invalid name, instruments escape, missing/bad source.json, bad match/families/prefer_prefix
+        with self.assertRaises(catalog.CatalogError):
+            catalog.sync(self.tmp, "../bad")
+        missing_root = self.tmp / "no_src"
+        (missing_root / "catalogs" / "demo").mkdir(parents=True)
+        with self.assertRaises(catalog.CatalogError) as ctx:
+            catalog.sync(missing_root, "demo")
+        self.assertEqual(ctx.exception.code, "CATALOG_UNKNOWN")
+
+        inst_dir = (self.tmp / "instruments" / "demo")
+        inst_dir.mkdir(parents=True)
+        with mock.patch.object(Path, "resolve", side_effect=[inst_dir, (self.tmp / "catalogs"), inst_dir.parent]):
+            with self.assertRaises(catalog.CatalogError) as ctx:
+                catalog.sync(self.tmp, "demo")
+            self.assertEqual(ctx.exception.code, "CATALOG_UNKNOWN")
+
+        for bad_src in (
+            "[]",
+            json.dumps({"repo": "x/y", "match": ""}),
+            json.dumps({"repo": "x/y", "match": "sub/SKILL.md"}),
+            json.dumps({"repo": "x/y", "families": "nope"}),
+            json.dumps({"repo": "x/y", "families": [123]}),
+            json.dumps({"repo": "x/y", "prefer_prefix": 42}),
+        ):
+            (self.cat_dir / "source.json").write_text(bad_src, encoding="utf-8")
+            with self.assertRaises(catalog.CatalogError) as ctx:
+                catalog.sync(self.tmp, "demo")
+            self.assertEqual(ctx.exception.code, "CATALOG_INVALID")
+
+        # sync GH API edge errors: non-dict info, bad tree, truncated tree, bad sha, GraphQL errors, bad groupings
+        (self.cat_dir / "source.json").write_text(json.dumps({"repo": "x/y", "groupings_file": "lanes.json"}), encoding="utf-8")
+        with mock.patch.object(catalog, "_gh_json", return_value=[]):
+            with self.assertRaises(catalog.CatalogError):
+                catalog.sync(self.tmp, "demo")
+        with mock.patch.object(catalog, "_gh_json", side_effect=[{}, []]):
+            with self.assertRaises(catalog.CatalogError):
+                catalog.sync(self.tmp, "demo")
+        with mock.patch.object(catalog, "_gh_json", side_effect=[{}, {"sha": "a" * 40, "tree": [], "truncated": True}]):
+            with self.assertRaises(catalog.CatalogError) as ctx:
+                catalog.sync(self.tmp, "demo")
+            self.assertIn("truncated", str(ctx.exception))
+        with mock.patch.object(catalog, "_gh_json", side_effect=[{}, {"sha": "bad/sha", "tree": []}]):
+            with self.assertRaises(catalog.CatalogError):
+                catalog.sync(self.tmp, "demo")
+        with mock.patch.object(catalog, "_gh_json", side_effect=[
+            {},
+            {"sha": "a" * 40, "tree": [{"path": "skills/s1/SKILL.md", "type": "blob"}]},
+            {"errors": [{"message": "boom"}], "data": {"repository": {}}},
+        ]):
+            with self.assertRaises(catalog.CatalogError) as ctx:
+                catalog.sync(self.tmp, "demo")
+            self.assertIn("errors", str(ctx.exception))
+
+        # Bad groupings payloads
+        for bad_b64 in (
+            base64.b64encode(b"{bad").decode("ascii"),
+            base64.b64encode(b"[]").decode("ascii"),
+            base64.b64encode(b'{"groupings": "nope"}').decode("ascii"),
+        ):
+            with mock.patch.object(catalog, "_gh_json", side_effect=[
+                {},
+                {"sha": "a" * 40, "tree": [{"path": "skills/s1/SKILL.md", "type": "blob"}]},
+                {"data": {"repository": {"f0": None}}},
+                {"content": bad_b64},
+            ]):
+                with self.assertRaises(catalog.CatalogError):
+                    catalog.sync(self.tmp, "demo")
+
+        # Full sync: prefer_prefix dedup, null GraphQL blob, non-dict grouping ignored, URL percent-encoding, tmp cleanup
+        (self.cat_dir / "source.json").write_text(
+            json.dumps({"repo": "x/y", "prefer_prefix": "pref/", "groupings_file": "lanes.json", "families": ["my"]}),
+            encoding="utf-8",
+        )
+        good_groupings = base64.b64encode(json.dumps({
+            "groupings": ["skip-non-dict", {"title": "Core", "description": "d", "skills": ["dup-skill"]}]
+        }).encode("utf-8")).decode("ascii")
+        logs = []
+        with mock.patch.object(catalog, "_gh_json", side_effect=[
+            {"license": {"spdx_id": "MIT"}},
+            {"sha": "a" * 40, "tree": [
+                {"path": "alt/dup-skill/SKILL.md", "type": "blob"},
+                {"path": "pref/dup-skill/SKILL.md", "type": "blob"},
+                {"path": "zz/dup-skill/SKILL.md", "type": "blob"},
+                {"path": "other/my space#1/SKILL.md", "type": "blob"},
+                {"path": "other/my-null/SKILL.md", "type": "blob"},
+            ]},
+            {"data": {"repository": {
+                "f0": {"text": "---\nname: dup-skill\ndescription: first\n---\n", "byteSize": 10},
+                "f1": {"text": "---\nname: dup-skill\ndescription: preferred\n---\n", "byteSize": 20},
+                "f2": {"text": "---\nname: dup-skill\ndescription: later\n---\n", "byteSize": 30},
+                "f3": {"text": "---\nunclosed frontmatter\n", "byteSize": 25},
+                "f4": None,
+            }}},
+            {"content": good_groupings},
+        ]):
+            snap = catalog.sync(self.tmp, "demo", log=logs.append)
+        by_name = {it["name"]: it for it in snap["items"]}
+        self.assertEqual(by_name["dup-skill"]["path"], "pref/dup-skill/SKILL.md")
+        self.assertEqual(by_name["dup-skill"]["lanes"], ["Core"])
+        self.assertIn("my%20space%231/SKILL.md", by_name["my space#1"]["url"])
+        self.assertEqual(by_name["my-null"]["family"], "my")
+        self.assertEqual(len(snap["unparsed"]), 1)
+
+        with mock.patch.object(catalog, "_gh_json", side_effect=[{}, {"sha": "a" * 40, "tree": []}]), \
+                mock.patch.object(Path, "replace", side_effect=OSError("disk full")):
+            (self.cat_dir / "source.json").write_text(json.dumps({"repo": "x/y"}), encoding="utf-8")
+            with self.assertRaises(OSError):
+                catalog.sync(self.tmp, "demo", log=lambda *_: None)
+        self.assertFalse((self.cat_dir / "catalog.json.tmp").exists())
+
+    def test_gh_stdout_fallback_and_no_duplicate_path_in_load_problems(self):
+        # F-be2414e2: _gh falls back to stdout when stderr is empty
+        with mock.patch.object(catalog.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, stdout="API rate limit", stderr="")):
+            with self.assertRaises(catalog.CatalogError) as ctx:
+                catalog._gh(["api", "repos/x/y"])
+            self.assertIn("API rate limit", str(ctx.exception))
+
+        # F-be2414e2: catalog.load does not duplicate the full filesystem path in problems
+        (self.cat_dir / "source.json").write_text("{bad", encoding="utf-8")
+        (self.cat_dir / "catalog.json").write_text("{bad", encoding="utf-8")
+        _, _, problems = catalog.load(self.cat_dir)
+        for p in problems:
+            self.assertNotIn(str(self.cat_dir), p)
+            self.assertNotIn(self.cat_dir.as_posix(), p)
+        (self.cat_dir / "source.json").write_text('{"repo": "x/y"}', encoding="utf-8")
+        (self.cat_dir / "catalog.json").write_text(json.dumps({"items": [{"name": "a", "family": "f"}]}), encoding="utf-8")
+        (self.cat_dir / "review.json").write_text("{bad", encoding="utf-8")
+        _, _, rev_problems = catalog.load(self.cat_dir)
+        self.assertEqual(len(rev_problems), 1)
+        self.assertNotIn(str(self.cat_dir), rev_problems[0])
+        self.assertNotIn(self.cat_dir.as_posix(), rev_problems[0])
+
+
+class ReadoutsUnitTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def _make_db(self, path: Path, rows):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        con = sqlite3.connect(path)
+        con.execute("CREATE VIRTUAL TABLE findings_fts USING fts5(slug, name, claim)")
+        con.executemany("INSERT INTO findings_fts VALUES (?,?,?)", rows)
+        con.commit()
+        con.close()
+
+    def test_uri_special_chars_and_connection_close_on_error(self):
+        root = self.tmp / "ro#1%20dir"
+        db_rel = "kb#a/find%20.db"
+        self._make_db(root / db_rel, [("s1", "Alpha", "special chars work cleanly")])
+        (root / "bad.db").write_text("", encoding="utf-8")
+        (root / "index.json").write_text(json.dumps({"knowledge_bases": [
+            {"name": "ok-kb", "db": db_rel, "fts": "findings_fts"},
+            {"name": "broken-kb", "db": "bad.db", "fts": "missing_fts"},
+        ]}), encoding="utf-8")
+        rows, problems = readouts.search(root, "special")
+        self.assertEqual([r["slug"] for r in rows], ["s1"])
+        self.assertTrue(any("broken-kb" in p for p in problems))
+        # Verify bad.db isn't left locked on Windows after sqlite3.Error
+        (root / "bad.db").unlink()
+
+    def test_path_traversal_and_index_validation(self):
+        outside = self.tmp / "outside.db"
+        self._make_db(outside, [("leak", "Leak", "should never be read")])
+        root = self.tmp / "ro"
+        root.mkdir()
+        for bad_index in (
+            [],
+            {"knowledge_bases": "nope"},
+            {"knowledge_bases": ["not-dict"]},
+            {"knowledge_bases": [{"db": "a.db", "fts": "f"}]},
+        ):
+            (root / "index.json").write_text(json.dumps(bad_index), encoding="utf-8")
+            with self.assertRaises(readouts.ReadoutsError) as ctx:
+                readouts.knowledge_bases(root)
+            self.assertEqual(ctx.exception.code, "READOUTS_INDEX_INVALID")
+
+        (root / "index.json").write_text(json.dumps({"knowledge_bases": [
+            {"name": "trav", "db": "../outside.db", "fts": "findings_fts"},
+            {"name": "drive", "db": "C:outside.db", "fts": "findings_fts"},
+        ]}), encoding="utf-8")
+        rows, problems = readouts.search(root, "never")
+        self.assertEqual(rows, [])
+        self.assertEqual(len(problems), 2)
+        self.assertTrue(all("escapes readouts root" in p for p in problems))
+
+    def test_root_dir_missing_empty_query_invalid_fts_missing_db_and_multi_kb_sorting(self):
+        import os
+
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(readouts.root_dir(), Path(readouts.DEFAULT_ROOT))
+        with mock.patch.dict(os.environ, {"RND_READOUTS": str(self.tmp / "env-ro")}):
+            self.assertEqual(readouts.root_dir(), self.tmp / "env-ro")
+        self.assertEqual(readouts.root_dir(self.tmp / "explicit"), self.tmp / "explicit")
+
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.knowledge_bases(self.tmp / "absent")
+        self.assertEqual(ctx.exception.code, "READOUTS_MISSING")
+
+        root = self.tmp / "multi"
+        self._make_db(root / "kb1.db", [
+            ("low", "Low hit", "widget mentioned once"),
+        ])
+        self._make_db(root / "kb2.db", [
+            ("high", "Widget widget widget", "widget widget widget best match"),
+            ("mid", "Widget second", "widget"),
+        ])
+        outside = self.tmp / "outside_escape.db"
+        self._make_db(outside, [("x", "X", "widget")])
+        (root / "index.json").write_text(json.dumps({"knowledge_bases": [
+            {"name": "bad-fts", "db": "kb1.db", "fts": "bad-name!"},
+            {"name": "no-db", "db": "missing.db", "fts": "findings_fts"},
+            {"name": "kb-low", "noun": "notes", "db": "kb1.db", "fts": "findings_fts"},
+            {"name": "kb-high", "noun": "notes", "db": "kb2.db", "fts": "findings_fts"},
+        ]}), encoding="utf-8")
+
+        self.assertEqual(readouts.search(root, "   "), ([], []))
+        rows, problems = readouts.search(root, "widget")
+        self.assertTrue(any("no usable fts/db" in p for p in problems))
+        self.assertTrue(any("database missing" in p for p in problems))
+        self.assertEqual([r["kb"] for r in rows], ["kb-high", "kb-high", "kb-low"])
+        self.assertEqual([r["slug"] for r in rows[:2]], ["high", "mid"])
+
+        filtered, _ = readouts.search(root, "widget", kb="kb-low")
+        self.assertEqual([r["slug"] for r in filtered], ["low"])
+        self.assertEqual(readouts.prefix_query("alpha beta", any_word=True), '"alpha"* OR "beta"*')
+
+        # Symlink escape detected at resolve time
+        try:
+            import os as _os
+            _os.symlink(outside, root / "link.db")
+        except OSError:
+            return
+        (root / "index.json").write_text(json.dumps({"knowledge_bases": [
+            {"name": "sym", "db": "link.db", "fts": "findings_fts"},
+        ]}), encoding="utf-8")
+        _, sym_probs = readouts.search(root, "widget")
+        self.assertTrue(any("escapes readouts root" in p for p in sym_probs))
+
+    def test_unknown_kb_and_tokenless_queries(self):
+        # F-b70fa784: unknown --kb raises ReadoutsError listing available KBs; tokenless non-empty query explains why
+        root = self.tmp / "ro_filter"
+        self._make_db(root / "kb1.db", [("s1", "Alpha", "alpha beta")])
+        (root / "index.json").write_text(json.dumps({"knowledge_bases": [
+            {"name": "alpha-kb", "db": "kb1.db", "fts": "findings_fts"},
+            {"name": "beta-kb", "db": "kb1.db", "fts": "findings_fts"},
+        ]}), encoding="utf-8")
+
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.search(root, "alpha", kb="alpha-kbb")
+        self.assertEqual(ctx.exception.code, "READOUTS_UNKNOWN_KB")
+        self.assertIn("alpha-kb", ctx.exception.hint)
+        self.assertIn("beta-kb", ctx.exception.hint)
+
+        rows, problems = readouts.search(root, "!!! ---")
+        self.assertEqual(rows, [])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("no searchable tokens", problems[0])
+        self.assertIn("'_' ", problems[0].replace("'_',", "'_' "))
+        self.assertEqual(readouts.prefix_query("_id"), '"_id"*')
+
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.search(self.tmp / "missing_ro", "!!!")
+        self.assertEqual(ctx.exception.code, "READOUTS_MISSING")
+
+        # F-c0242fcf: public docstrings and structured error hints across probe, catalog, and readouts
+        for obj in (
+            probe.ProbeError, probe.fetch_safe_bytes, probe.http_json, probe.from_github,
+            probe.from_huggingface, probe.from_pypi, probe.from_npm, probe.probe, probe.probe_many,
+            catalog.CatalogError, catalog.catalog_dirs, catalog.family_of, catalog.sync,
+            readouts.ReadoutsError, readouts.root_dir, readouts.knowledge_bases,
+        ):
+            self.assertTrue(bool(obj.__doc__), obj)
+        with self.assertRaises(probe.ProbeError) as ctx:
+            probe.gh_json("--bad")
+        self.assertTrue(ctx.exception.hint)
+        with self.assertRaises(catalog.CatalogError) as ctx:
+            catalog._validate_groupings_file("../bad.json")
+        self.assertTrue(ctx.exception.hint)
+
+
+class ProbeConcurrencyTests(unittest.TestCase):
+    def test_probe_github_parallelizes_release_and_code_when_github_is_none(self):
+        barrier = threading.Barrier(2, timeout=2.0)
+        main_tid = threading.get_ident()
+        call_tids = {}
+        lock = threading.Lock()
+        repo_doc = fixture("github-repo.json")
+        rel_doc = fixture("github-release.json")
+        code_doc = fixture("github-code.json")
+
+        def live_gh(path, *fields):
+            with lock:
+                call_tids[path] = threading.get_ident()
+            if path == "repos/NVIDIA/NeMo-Relay":
+                return repo_doc
+            if path == "repos/NVIDIA/NeMo-Relay/releases/latest":
+                barrier.wait()
+                return rel_doc
+            if path == "search/code":
+                barrier.wait()
+                return code_doc
+            raise AssertionError(f"unexpected path {path}")
+
+        with mock.patch.object(probe, "gh_json", side_effect=live_gh):
+            out = probe.probe("https://github.com/NVIDIA/NeMo-Relay")
+
+        self.assertEqual(out["licence"], "Apache-2.0")
+        self.assertEqual(out["latest"], "0.10.0")
+        self.assertGreater(out["telemetry_hits"], 0)
+        self.assertEqual(call_tids["repos/NVIDIA/NeMo-Relay"], main_tid)
+        self.assertNotEqual(call_tids["repos/NVIDIA/NeMo-Relay/releases/latest"], main_tid)
+        self.assertNotEqual(call_tids["search/code"], main_tid)
+        self.assertNotEqual(call_tids["repos/NVIDIA/NeMo-Relay/releases/latest"], call_tids["search/code"])
+
+        # Custom github seam stays strictly sequential on the calling thread.
+        seam_tids = []
+
+        def seam_gh(path, *fields):
+            seam_tids.append(threading.get_ident())
+            if path == "repos/NVIDIA/NeMo-Relay":
+                return repo_doc
+            if path == "repos/NVIDIA/NeMo-Relay/releases/latest":
+                return rel_doc
+            return code_doc
+
+        out_seq = probe.probe("https://github.com/NVIDIA/NeMo-Relay", github=seam_gh)
+        self.assertEqual(out_seq, out)
+        self.assertEqual(seam_tids, [main_tid, main_tid, main_tid])
+
+    def test_probe_many_validates_workers_and_empty_inputs(self):
+        for bad in (0, -2, True, False, 1.5, "4"):
+            with self.assertRaises(probe.ProbeError) as ctx:
+                probe.probe_many([], workers=bad)
+            self.assertEqual(ctx.exception.code, "PROBE_BAD_WORKERS")
+            self.assertTrue(ctx.exception.hint)
+        self.assertEqual(probe.probe_many([]), [])
+
+    def test_probe_many_default_workers_seam_sequential_and_live_bounded(self):
+        urls = [f"https://pypi.org/project/pkg{i}" for i in range(6)]
+        pypi_doc = fixture("pypi.json")
+        main_tid = threading.get_ident()
+        seam_tids = []
+
+        def seam_fetch(url):
+            seam_tids.append(threading.get_ident())
+            return pypi_doc
+
+        res_seam = probe.probe_many(urls, fetch=seam_fetch)
+        self.assertEqual(len(res_seam), 6)
+        self.assertTrue(all(tid == main_tid for tid in seam_tids))
+
+        lock = threading.Lock()
+        active = 0
+        peak_active = 0
+        seen_count = 0
+        barrier = threading.Barrier(4, timeout=2.0)
+
+        def live_http_json(url):
+            nonlocal active, peak_active, seen_count
+            with lock:
+                idx = seen_count
+                seen_count += 1
+                active += 1
+                if active > peak_active:
+                    peak_active = active
+            try:
+                if idx < 4:
+                    barrier.wait()
+                return pypi_doc
+            finally:
+                with lock:
+                    active -= 1
+
+        with mock.patch.object(probe, "http_json", side_effect=live_http_json):
+            res_live = probe.probe_many(urls)
+        self.assertEqual([r["url"] for r in res_live], urls)
+        self.assertEqual(peak_active, 4)
+
+    def test_probe_many_preserves_order_isolates_errors_and_runs_sqlite_library_on_main_thread(self):
+        urls = [
+            "https://github.com/NVIDIA/NeMo-Relay",
+            "https://example.com/unsupported",
+            "https://pypi.org/project/nemo-relay",
+            "https://huggingface.co/nvidia/Some-Model",
+            "https://www.npmjs.com/package/nemo-relay",
+            123,
+        ]
+        barrier = threading.Barrier(4, timeout=2.0)
+        late_done = threading.Event()
+        worker_tids = set()
+        lock = threading.Lock()
+
+        answers_gh = {
+            "repos/NVIDIA/NeMo-Relay": fixture("github-repo.json"),
+            "repos/NVIDIA/NeMo-Relay/releases/latest": fixture("github-release.json"),
+            "search/code": fixture("github-code.json"),
+        }
+        pypi_doc = fixture("pypi.json")
+        hf_doc = fixture("hf-model.json")
+        npm_doc = fixture("npm.json")
+
+        def gh_seam(path, *fields):
+            with lock:
+                worker_tids.add(threading.get_ident())
+            if path == "repos/NVIDIA/NeMo-Relay":
+                barrier.wait()
+                # Force first URL to complete last so ordering must rely on input index.
+                late_done.wait(timeout=2.0)
+            return answers_gh[path]
+
+        def fetch_seam(url):
+            with lock:
+                worker_tids.add(threading.get_ident())
+            if "pypi.org" in url:
+                barrier.wait()
+                return pypi_doc
+            if "huggingface.co" in url:
+                barrier.wait()
+                return hf_doc
+            if "registry.npmjs.org" in url:
+                barrier.wait()
+                try:
+                    return npm_doc
+                finally:
+                    late_done.set()
+            raise AssertionError(f"unexpected url {url}")
+
+        # Real SQLite connection with check_same_thread=True verifies library() only runs on main thread.
+        con = sqlite3.connect(":memory:")
+        self.addCleanup(con.close)
+        con.row_factory = sqlite3.Row
+        con.executescript(store.SCHEMA)
+        con.execute(
+            "INSERT INTO entries (id, title, kind, relevance, date, path) VALUES (?,?,?,?,?,?)",
+            ("nemo-entry", "NeMo-Relay entry", "finding", "act", "2026-10-13", "nemo.md"),
+        )
+        con.execute(
+            "INSERT INTO entries_fts (id, title, tags, body) VALUES (?,?,?,?)",
+            ("nemo-entry", "NeMo-Relay entry", "relay", "NeMo-Relay and nemo-relay in library"),
+        )
+
+        main_tid = threading.get_ident()
+        lib_calls = []
+
+        def sqlite_library(short):
+            self.assertEqual(threading.get_ident(), main_tid)
+            lib_calls.append(short)
+            ents, items = store.search(con, short, limit=5, exact=True)
+            return [r["id"] for r in ents] + [f"{r['catalog']}:{r['name']}" for r in items]
+
+        reports = probe.probe_many(urls, github=gh_seam, fetch=fetch_seam, library=sqlite_library, workers=4)
+
+        self.assertGreaterEqual(len(worker_tids), 2)
+        self.assertNotIn(main_tid, worker_tids)
+        self.assertEqual([r["url"] for r in reports], urls)
+        self.assertEqual([r["kind"] for r in reports], ["github", "invalid", "pypi", "huggingface", "npm", "invalid"])
+        self.assertEqual(reports[0]["licence"], "Apache-2.0")
+        self.assertEqual(reports[0]["library_hits"], ["nemo-entry"])
+        self.assertEqual(reports[1]["error"]["code"], "PROBE_UNSUPPORTED_URL")
+        self.assertTrue(reports[1]["error"]["message"])
+        self.assertTrue(reports[1]["error"]["hint"])
+        self.assertEqual(reports[5]["error"]["code"], "PROBE_UNSUPPORTED_URL")
+        self.assertEqual(lib_calls, ["NeMo-Relay", "nemo-relay", "Some-Model", "nemo-relay"])
 
 
 if __name__ == "__main__":

@@ -2,10 +2,10 @@
 title: Mining an A/B run (ab_dataminer)
 description: How rnd abmine reads a record of greedy generations with top-K log-probabilities and says where, and by how much, two arms of the same model differ.
 sidebar:
-  order: 5
+  order: 9
 ---
 
-When two arms of an A/B run produce different text from the same model, there are three questions. Where did they first part? By how much did the arms' numbers differ before that? Was it a near-tie or a real shift? `rnd abmine` answers them from the run's record, with no GPU and no server. It's the analysis half of the [A/B template](/rnd/handbook/ab-experiments/) for runs that compare backends, builds or settings of one model.
+When two arms of an A/B run produce different text from the same model, there are three questions. Where did they first part? By how much did the arms' numbers differ before that? Was it a near-tie or a real shift? `rnd abmine` answers them from the run's record, with no GPU and no server. It's the analysis half of the [A/B template](../ab-experiments/) for runs that compare backends, builds or settings of one model.
 
 ## What the record needs
 

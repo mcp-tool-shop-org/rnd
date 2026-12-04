@@ -1,4 +1,4 @@
-"""ab_dataminer: find where, and by how much, two arms of an A/B run of the same model differ.
+"""rnd abmine: find where, and by how much, two arms of an A/B run of the same model differ.
 
 The input is a record of greedy generations from several arms (builds, backends or settings) of one model on the
 same prompts. Each generation keeps its tokens and, for every step, the top-K candidates with their
@@ -45,7 +45,29 @@ SPIKE_FACTOR = 5.0  # a spike is at least this many times the prefix's median |�
 
 
 class AbmineError(Exception):
-    pass
+    """Structured error raised by rnd abmine analysis and prefill probe operations."""
+
+    def __init__(
+        self,
+        code_or_message: str = "",
+        message: str | None = None,
+        hint: str = "",
+        *,
+        code: str | None = None,
+    ):
+        if message is None and code is None:
+            resolved_code = "ABMINE_ERROR"
+            resolved_message = code_or_message
+        elif message is None:
+            resolved_code = code
+            resolved_message = code_or_message
+        else:
+            resolved_code = code if code is not None else code_or_message
+            resolved_message = message
+        super().__init__(resolved_message)
+        self.code = resolved_code
+        self.message = resolved_message
+        self.hint = hint
 
 
 # ---------------------------------------------------------------- records
@@ -65,6 +87,7 @@ class Gen:
 
     @property
     def tok_per_s(self) -> float | None:
+        """Decode throughput in tokens per second, or None when duration is unavailable."""
         if self.eval_count and self.eval_duration_ns:
             return self.eval_count / (self.eval_duration_ns / 1e9)
         return None
@@ -85,29 +108,82 @@ def load_records(lines) -> dict[str, dict[int, Gen]]:
         try:
             row = json.loads(line)
         except json.JSONDecodeError as e:
-            raise AbmineError(f"line {n} is not JSON: {e}") from e
+            raise AbmineError(
+                "ABMINE_RECORD",
+                f"line {n} is not JSON: {e}",
+                'each non-empty line in the record must be valid JSON (with kind "result" rows)',
+            ) from e
+        if not isinstance(row, dict):
+            raise AbmineError(
+                "ABMINE_RECORD",
+                f"line {n}: row must be a JSON object",
+                "each line in the record must be a JSON object",
+            )
         if row.get("kind") != "result":
             continue
         arm = _arm_of(row)
-        if not arm or "prompt" not in row:
-            raise AbmineError(f"line {n}: a result row needs an arm (or block) and a prompt")
-        top = [[(str(t), float(lp)) for t, lp in step] for step in (row.get("top") or [])]
-        out.setdefault(arm, {})[int(row["prompt"])] = Gen(
-            tokens=[str(t) for t in (row.get("tokens") or [])], top=top,
+        if not arm or "prompt" not in row or row["prompt"] is None:
+            raise AbmineError(
+                "ABMINE_RECORD",
+                f"line {n}: a result row needs an arm (or block) and a prompt",
+                'include "arm" (or "block") and integer "prompt" on every result row',
+            )
+        try:
+            raw_prompt = row["prompt"]
+            if isinstance(raw_prompt, bool):
+                raise ValueError("prompt cannot be a boolean")
+            prompt_id = int(raw_prompt)
+            raw_top = row.get("top") or []
+            if not isinstance(raw_top, list):
+                raise TypeError("top must be a list")
+            top = []
+            for step in raw_top:
+                if not isinstance(step, (list, tuple)):
+                    raise TypeError("each top step must be a list")
+                parsed_step = []
+                for pair in step:
+                    if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+                        raise ValueError("each top candidate must be a [token, logprob] pair")
+                    t, lp = pair
+                    if isinstance(lp, bool):
+                        raise TypeError("logprob cannot be a boolean")
+                    parsed_step.append((str(t), float(lp)))
+                top.append(parsed_step)
+            raw_tokens = row.get("tokens") or []
+            if not isinstance(raw_tokens, list):
+                raise TypeError("tokens must be a list")
+            tokens = [str(t) for t in raw_tokens]
+        except (TypeError, ValueError) as e:
+            raise AbmineError(
+                "ABMINE_RECORD",
+                f"line {n}: malformed result fields: {e}",
+                "ensure prompt is an int, tokens is a list, and top holds [token, logprob] pairs",
+            ) from e
+        out.setdefault(arm, {})[prompt_id] = Gen(
+            tokens=tokens, top=top,
             prompt_eval_count=row.get("prompt_eval_count"), eval_count=row.get("eval_count"),
             eval_duration_ns=row.get("eval_duration_ns"), response=row.get("response", ""))
     return out
 
 
 def load_record_file(path: str | Path) -> dict[str, dict[int, Gen]]:
-    with open(path, encoding="utf-8") as f:
-        return load_records(f)
+    """Load A/B generation records from a UTF-8 JSON-lines file at `path`."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return load_records(f)
+    except (OSError, UnicodeDecodeError) as exc:
+        raise AbmineError(
+            "ABMINE_RECORD",
+            f"cannot read record file {path}: {exc}",
+            'pass a readable UTF-8 JSON-lines record file with kind "result" rows',
+        ) from exc
 
 
 # ---------------------------------------------------------------- Δz
 
 
 def logprob(step: list[tuple[str, float]], token: str) -> float | None:
+    """Return the log-probability of `token` in `step`, or None if absent."""
     for t, lp in step:
         if t == token:
             return lp
@@ -303,6 +379,7 @@ def parse_log(text: str) -> dict:
 
 def analyze(records: dict[str, dict[int, Gen]], logs: dict[str, str] | None = None, reference: str | None = None,
             arms: list[str] | None = None) -> dict:
+    """Compare every pair of arms, parse server logs, and compute reference tie-breaks."""
     arms = arms or sorted(records)
     out = {"arms": arms, "prompts": {a: sorted(records[a]) for a in arms},
            "matrix": matrix(records, arms), "logs": {a: parse_log(t) for a, t in (logs or {}).items()}}
@@ -324,10 +401,23 @@ def _f(v, nd=3) -> str:
     return "—" if v is None else f"{v:.{nd}f}"
 
 
+def _fmt_tok(tok: str | None) -> str:
+    return "—" if tok is None else repr(tok)
+
+
+def _fmt_top(top: list[tuple[str, float]] | None) -> str:
+    if not top:
+        return "—"
+    return ", ".join(f"{tok!r} ({_f(lp)})" for tok, lp in top)
+
+
 def render(report: dict) -> str:
     """The report as text a person reads."""
     lines = [f"arms: {', '.join(report['arms'])}"]
     for pair, m in report["matrix"].items():
+        arm_a, arm_b = pair.split(" vs ", 1) if " vs " in pair else ("reference", "test")
+        label_a, label_b = f"{arm_a} top:", f"{arm_b} top:"
+        pad = max(len(label_a), len(label_b))
         lines.append(f"\n{pair}: {m['identical']} of {m['prompts']} prompts identical; mean |step-0 Δz| "
                      f"{_f(m['mean_abs_step0_dz'], 4)}; mean chosen-token MAE {_f(m['mean_chosen_token_mae'], 4)}")
         for p, c in m["per_prompt"].items():
@@ -340,37 +430,103 @@ def render(report: dict) -> str:
                 lines.append(f"    spike at step {s['step']}: |Δz| {s['abs_dz']:.3f}")
             if not c["identical"]:
                 fd = c["fork_detail"]
-                lines.append(f"    fork: reference chose {fd['ref_token']!r}, test chose {fd['test_token']!r}; "
+                lines.append(f"    fork: {arm_a} chose {_fmt_tok(fd['ref_token'])}, {arm_b} chose {_fmt_tok(fd['test_token'])}; "
                              f"Δz {_f(fd['dz'])}{' (censored)' if fd['censored'] else ''}")
-                lines.append(f"      reference top: {fd['ref_top']}")
-                lines.append(f"      test top:      {fd['test_top']}")
+                lines.append(f"      {label_a:<{pad}} {_fmt_top(fd['ref_top'])}")
+                lines.append(f"      {label_b:<{pad}} {_fmt_top(fd['test_top'])}")
     for arm, lg in report.get("logs", {}).items():
-        lines.append(f"\nlog {arm}: backends {[b['kind'] + ' ' + b['path'] for b in lg['backends']]}; device {lg['device']}; "
-                     f"flash_attn {lg['flash_attn_setting']} -> {lg['flash_attn_resolved']}; KV {lg['kv_types']}; "
-                     f"graphs reused {lg['graphs_reused']}; prompt tokens {lg['prompt_tokens']}")
+        backends = ", ".join(f"{b['kind']} {b['path']}" for b in lg["backends"]) if lg.get("backends") else "—"
+        dev = lg.get("device")
+        device = f"{dev['name']} (compute {dev['compute']}, VMM {dev['vmm']})" if dev else "—"
+        fa_set = lg.get("flash_attn_setting") or "—"
+        fa_res = lg.get("flash_attn_resolved") or "—"
+        kv = lg.get("kv_types")
+        kv_str = f"K {kv['k']}, V {kv['v']}" if kv else "—"
+        n_ctx = str(lg["n_ctx"]) if lg.get("n_ctx") is not None else "—"
+        graphs = ", ".join(str(x) for x in lg["graphs_reused"]) if lg.get("graphs_reused") else "—"
+        ptoks = ", ".join(str(x) for x in lg["prompt_tokens"]) if lg.get("prompt_tokens") else "—"
+        lines.append(f"\nlog {arm}: backends {backends}; device {device}; "
+                     f"flash_attn {fa_set} -> {fa_res}; KV {kv_str}; n_ctx {n_ctx}; "
+                     f"graphs reused {graphs}; prompt tokens {ptoks}")
     if "tie_break" in report:
+        tb_lines = []
         for pair, rows in report["tie_break"].items():
             for r in rows:
-                lines.append(f"tie-break {pair}, prompt {r['prompt']} fork {r['fork']}: reference -> {r['reference']}")
-        for arm, mae in report["mae_vs_reference"].items():
-            lines.append(f"chosen-token MAE vs reference, {arm}: {_f(mae, 4)}")
+                tb_lines.append(f"tie-break {pair}, prompt {r['prompt']} fork {r['fork']}: reference -> {r['reference']}")
+        for arm, mae in report.get("mae_vs_reference", {}).items():
+            tb_lines.append(f"chosen-token MAE vs reference, {arm}: {_f(mae, 4)}")
+        if tb_lines:
+            lines.append("")
+            lines.extend(tb_lines)
     return "\n".join(lines)
 
 
 # ---------------------------------------------------------------- probe (for a GPU grant)
 
 QWEN3_TEMPLATE_SHA256 = "ae370d884f108d16e7cc8fd5259ebc5773a0afa6e078b11f4ed7e39a27e0dfc4"
+_DIGEST_RE = re.compile(r"\Asha256:[0-9a-f]{64}\Z")
+
+
+def _check_segment(value: str, label: str) -> None:
+    if (
+        not isinstance(value, str)
+        or not value
+        or value in (".", "..")
+        or any(ch in value for ch in ("/", "\\", ":", "\x00"))
+    ):
+        raise AbmineError(
+            "ABMINE_BAD_MODEL",
+            f"invalid model {label}: {value!r}",
+            "pass a simple model name or tag without path separators or colons",
+        )
 
 
 def template_from_store(models_dir: str | Path, name: str, tag: str) -> str:
     """A model's chat template, read from Ollama's model store (no server)."""
+    _check_segment(name, "name")
+    _check_segment(tag, "tag")
     base = Path(models_dir)
-    manifest = json.loads((base / "manifests" / "registry.ollama.ai" / "library" / name / tag).read_text(encoding="utf-8"))
-    digests = [l["digest"] for l in manifest["layers"] if l["mediaType"].endswith(".template")]
+    manifests_root = (base / "manifests").resolve()
+    manifest_path = (manifests_root / "registry.ollama.ai" / "library" / name / tag).resolve()
+    if not manifest_path.is_relative_to(manifests_root):
+        raise AbmineError(
+            "ABMINE_BAD_MODEL",
+            f"model manifest path escapes store: {name}:{tag}",
+            "check the Ollama models directory and model name/tag",
+        )
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise AbmineError(
+            "ABMINE_MANIFEST",
+            f"cannot read manifest for {name}:{tag}: {exc}",
+            "verify that the model exists in Ollama's manifests directory and is valid JSON",
+        ) from exc
+    layers = manifest.get("layers") if isinstance(manifest, dict) else None
+    if not isinstance(layers, list):
+        raise AbmineError("ABMINE_MANIFEST", f"{name}:{tag} manifest has malformed layers", "expected a 'layers' list in the Ollama manifest")
+    digests = [
+        l.get("digest") for l in layers
+        if isinstance(l, dict) and isinstance(l.get("mediaType"), str) and l["mediaType"].endswith(".template")
+    ]
     if not digests:
-        raise AbmineError(f"{name}:{tag} has no template layer")
-    raw = (base / "blobs" / digests[0].replace(":", "-")).read_bytes()
-    return raw.decode("utf-8")
+        raise AbmineError("ABMINE_MANIFEST", f"{name}:{tag} has no template layer", "this model manifest does not declare a .template layer")
+    digest = digests[0]
+    if not isinstance(digest, str) or not _DIGEST_RE.match(digest):
+        raise AbmineError("ABMINE_MANIFEST", f"{name}:{tag} has invalid template digest: {digest!r}", "expected a sha256:<64-hex> digest")
+    blobs_root = (base / "blobs").resolve()
+    blob_path = (blobs_root / digest.replace(":", "-")).resolve()
+    if not blob_path.is_relative_to(blobs_root):
+        raise AbmineError("ABMINE_MANIFEST", f"template blob path escapes store: {digest!r}", "check the Ollama blobs directory")
+    try:
+        raw = blob_path.read_bytes()
+        return raw.decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise AbmineError(
+            "ABMINE_MANIFEST",
+            f"cannot read template blob for {name}:{tag}: {exc}",
+            "verify the template blob exists and is valid UTF-8",
+        ) from exc
 
 
 def render_qwen3(content: str, think: bool, template: str) -> str:
@@ -379,14 +535,19 @@ def render_qwen3(content: str, think: bool, template: str) -> str:
     one, because this rendering is written from it."""
     got = hashlib.sha256(template.encode("utf-8")).hexdigest()
     if got != QWEN3_TEMPLATE_SHA256:
-        raise AbmineError(f"template sha256 {got} is not the pinned qwen3 template {QWEN3_TEMPLATE_SHA256}; "
-                          "re-derive render_qwen3 from the new template before probing")
+        raise AbmineError(
+            "ABMINE_TEMPLATE_MISMATCH",
+            f"template sha256 {got} is not the pinned qwen3 template {QWEN3_TEMPLATE_SHA256}; "
+            "re-derive render_qwen3 from the new template before probing",
+            "pass the pinned qwen3 template or update render_qwen3 after verifying the new template",
+        )
     flag = " /think" if think else " /no_think"
     tail = "" if think else "<think>\n\n</think>\n\n"
     return f"<|im_start|>user\n{content}{flag}<|im_end|>\n<|im_start|>assistant\n{tail}"
 
 
 def replay_body(model: str, rendered: str, prefix: list[str], k: int, options: dict, keep_alive: str = "30s") -> dict:
+    """Build a raw single-token /api/generate request body for prefill replay."""
     return {"model": model, "prompt": rendered + "".join(prefix), "raw": True, "stream": False,
             "options": {**options, "num_predict": 1}, "logprobs": True, "top_logprobs": k, "keep_alive": keep_alive}
 
@@ -401,11 +562,34 @@ def probe(post: Callable[[dict], dict], model: str, rendered: str, gen: Gen, pos
     replayed token; where it doesn't, the text re-tokenised differently, and the row says so."""
     rows = []
     for pos in [0] + [p for p in positions if p != 0]:
+        if isinstance(pos, bool) or not isinstance(pos, int):
+            raise AbmineError("ABMINE_BAD_POSITION", f"position {pos!r} must be an integer", "pass integer positions within 0..len(gen.tokens)")
+        if pos < 0:
+            raise AbmineError("ABMINE_BAD_POSITION", f"position {pos} cannot be negative", "pass positions >= 0")
         if pos > len(gen.tokens):
-            raise AbmineError(f"position {pos} is past the generation's {len(gen.tokens)} tokens")
+            raise AbmineError("ABMINE_BAD_POSITION", f"position {pos} is past the generation's {len(gen.tokens)} tokens",
+                              f"pass positions <= {len(gen.tokens)}")
         r = post(replay_body(model, rendered, gen.tokens[:pos], k, options))
+        if not isinstance(r, dict):
+            raise AbmineError("ABMINE_BAD_REPLY", "probe reply must be a JSON object", "check the /api/generate response shape")
         lps = r.get("logprobs") or []
-        top = [(str(c.get("token")), float(c.get("logprob"))) for c in (lps[0].get("top_logprobs") or [])] if lps else []
+        if lps and (not isinstance(lps, list) or not isinstance(lps[0], dict)):
+            raise AbmineError("ABMINE_BAD_REPLY", "probe reply has malformed logprobs", "call /api/generate with logprobs=True")
+        raw_top = (lps[0].get("top_logprobs") or []) if lps else []
+        if not isinstance(raw_top, list):
+            raise AbmineError("ABMINE_BAD_REPLY", "probe reply has malformed top_logprobs", "call /api/generate with top_logprobs=k")
+        top = []
+        for c in raw_top:
+            if not isinstance(c, dict) or c.get("token") is None:
+                raise AbmineError("ABMINE_BAD_REPLY", "probe reply candidate is missing token", "expected {token, logprob} objects in top_logprobs")
+            lp_val = c.get("logprob")
+            if isinstance(lp_val, bool):
+                raise AbmineError("ABMINE_BAD_REPLY", f"probe reply candidate has invalid logprob: {lp_val!r}", "expected numeric logprob")
+            try:
+                lp = float(lp_val)
+            except (TypeError, ValueError) as exc:
+                raise AbmineError("ABMINE_BAD_REPLY", f"probe reply candidate has invalid logprob: {lp_val!r}", "expected numeric logprob") from exc
+            top.append((str(c["token"]), lp))
         pec = r.get("prompt_eval_count")
         row = {"position": pos, "top": top, "prompt_eval_count": pec}
         if pos == 0:
@@ -414,8 +598,12 @@ def probe(post: Callable[[dict], dict], model: str, rendered: str, gen: Gen, pos
             same_tokens = n > 0 and [t for t, _ in top[:n]] == [t for t, _ in want[:n]]
             same_lps = same_tokens and all(abs(a[1] - b[1]) <= tol for a, b in zip(top[:n], want[:n]))
             if pec != gen.prompt_eval_count or not same_lps:
-                raise AbmineError(f"the replay does not reproduce step 0 (prompt tokens {pec} vs {gen.prompt_eval_count}; "
-                                  f"top {top[:n]} vs {want[:n]}); nothing after it is trusted")
+                raise AbmineError(
+                    "ABMINE_REPLAY_MISMATCH",
+                    f"the replay does not reproduce step 0 (prompt tokens {pec} vs {gen.prompt_eval_count}; "
+                    f"top {top[:n]} vs {want[:n]}); nothing after it is trusted",
+                    "verify model, template, options, and prompt match the recorded generation",
+                )
             row["reproduces_step0"] = True
         elif gen.prompt_eval_count is not None:
             row["retokenized"] = pec != gen.prompt_eval_count + pos

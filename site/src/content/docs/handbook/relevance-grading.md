@@ -2,7 +2,7 @@
 title: Relevance grading
 description: A template for grading pooled retrieval results into an answer key that is consistent, blind to the arms, and auditable, before any retrieval metric is computed.
 sidebar:
-  order: 7
+  order: 13
 ---
 
 A retrieval experiment (an embedder, a reranker, a search change) gets its answer key by grading. Each query's candidate passages are pooled from every arm's top results, stripped of which arm found them, shuffled and graded on a fixed scale. Metrics such as nDCG, recall and MRR are computed only after the grades are frozen. The grades must be consistent between graders, blind to the arms, and auditable. Then a ranking difference is a model difference, not a grader difference.

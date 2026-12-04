@@ -70,17 +70,26 @@ class FromOutcomeTests(RunsBase):
         with self.assertRaises(runs.RecordError) as ctx:
             runs.from_outcome(OUTCOME, venue="colab", cost_unit="colab_units", date="2026-10-20")
         self.assertEqual(ctx.exception.code, "OUTCOME_CONFLICT")
-        with self.assertRaises(runs.RecordError):
+        self.assertEqual(ctx.exception.exit_code, 2)
+        with self.assertRaises(runs.RecordError) as ctx:
             runs.from_outcome({**OUTCOME, "pins": {"seed": "0"}}, venue="colab", cost_unit="colab_units",
                               pins={"seed": "1"})
+        self.assertEqual(ctx.exception.code, "OUTCOME_CONFLICT")
+        self.assertEqual(ctx.exception.exit_code, 2)
+        self.assertTrue(ctx.exception.hint)
 
     def test_missing_fields_and_bad_shapes_are_refused(self):
         with self.assertRaises(runs.RecordError) as ctx:
             runs.from_outcome(OUTCOME)
         self.assertIn("venue", str(ctx.exception))
         self.assertIn("cost_unit", str(ctx.exception))
-        with self.assertRaises(runs.RecordError):
-            runs.from_outcome(["not", "an", "object"])
+        self.assertEqual(ctx.exception.exit_code, 2)
+        for bad in (["not", "an", "object"], {"run": "bad"}, {"pins": ["bad"], "window": "w"}):
+            with self.assertRaises(runs.RecordError) as ctx:
+                runs.from_outcome(bad)
+            self.assertEqual(ctx.exception.code, "OUTCOME_SHAPE")
+            self.assertEqual(ctx.exception.exit_code, 2)
+            self.assertTrue(ctx.exception.hint)
 
 
 class RecordCommandTests(RunsBase):
@@ -97,9 +106,12 @@ class RecordCommandTests(RunsBase):
         self.assertIn("already recorded", err)
         src2 = self.outcome("o2.json", spent=6.06, basis="balance")
         code, out, _ = self.run_cli("runs", "record", "--experiment", "demo", "--from", src2, "--venue", "colab",
-                                    "--cost-unit", "colab_units", "--replace")
+                                    "--cost-unit", "colab_units", "--replace", "--json")
         self.assertEqual(code, 0)
-        self.assertIn("replaced", out)
+        rec_json = json.loads(out)
+        self.assertEqual(rec_json["action"], "replaced")
+        self.assertEqual(rec_json["experiment"], "demo")
+        self.assertEqual(rec_json["run"]["id"], "14b")
         self.assertEqual(len(self.saved()["runs"]), 1)
         self.assertEqual(self.saved()["runs"][0]["cost"], 6.06)
 
@@ -125,11 +137,65 @@ class RecordCommandTests(RunsBase):
         self.assertEqual(code, 2)
         code, _, err = self.run_cli("runs", "record", "--experiment", "nope", "--from", self.outcome(),
                                     "--venue", "colab", "--cost-unit", "colab_units")
+        self.assertEqual(code, 2)
         self.assertIn("doesn't exist", err)
+        code, _, err = self.run_cli("runs", "record", "--experiment", "demo", "--from", self.outcome())
+        self.assertEqual(code, 2)
+        self.assertIn("OUTCOME_MISSING", err)
         write(self.root, "experiments/demo/experiment.json", "{broken")
         code, _, err = self.run_cli("runs", "record", "--experiment", "demo", "--from", self.outcome(),
                                     "--venue", "colab", "--cost-unit", "colab_units")
+        self.assertEqual(code, 1)
         self.assertIn("not valid JSON", err)
+        self.assertIn("hint:", err)
+
+        for bad_content in ("[]", '{"schema": "rnd-experiment/v1", "runs": null}', '{"schema": "rnd-experiment/v1", "runs": {}}'):
+            write(self.root, "experiments/demo/experiment.json", bad_content)
+            code, _, err = self.run_cli("runs", "record", "--experiment", "demo", "--from", self.outcome(),
+                                        "--venue", "colab", "--cost-unit", "colab_units")
+            self.assertEqual(code, 1)
+            self.assertIn("RECORD_INVALID", err)
+
+        (self.root / "experiments/demo/experiment.json").write_bytes(b"\xff\xfe")
+        code, _, err = self.run_cli("runs", "record", "--experiment", "demo", "--from", self.outcome(),
+                                    "--venue", "colab", "--cost-unit", "colab_units")
+        self.assertEqual(code, 1)
+        self.assertIn("RECORD_INVALID", err)
+        self.assertIn("could not be read", err)
+        self.assertNotIn("not valid JSON", err)
+
+        bad_utf8_outcome = self.root / "receipts/bad-bytes.json"
+        bad_utf8_outcome.write_bytes(b"\xff\xfe")
+        code, _, err = self.run_cli("runs", "record", "--experiment", "demo", "--from", str(bad_utf8_outcome),
+                                    "--venue", "colab", "--cost-unit", "colab_units")
+        self.assertEqual(code, 2)
+        self.assertIn("OUTCOME_UNREADABLE", err)
+
+        # Re-seed clean valid experiment.json first.
+        write(self.root, "experiments/demo/experiment.json", json.dumps(record("demo")))
+        before_exp = (self.root / "experiments/demo/experiment.json").read_text(encoding="utf-8")
+        nan_outcome = write(self.root, "receipts/nan.json", '{"window": "w_nan", "card": "A100", "spent": NaN, "basis": "balance", "outcome": "results", "why": "x", "date": "2026-10-19"}')
+        code, _, err = self.run_cli("runs", "record", "--experiment", "demo", "--from", str(nan_outcome),
+                                    "--venue", "colab", "--cost-unit", "colab_units")
+        self.assertEqual(code, 1)
+        self.assertIn("RECORD_INVALID", err)
+        self.assertEqual((self.root / "experiments/demo/experiment.json").read_text(encoding="utf-8"), before_exp)
+
+        with self.assertRaises(runs.RecordError) as ctx:
+            runs.record(self.root, "demo", runs.from_outcome(OUTCOME, venue="colab", cost_unit="colab_units",
+                                                              pins={"bad_nan": float("nan")}))
+        self.assertEqual(ctx.exception.code, "RECORD_INVALID")
+        self.assertEqual((self.root / "experiments/demo/experiment.json").read_text(encoding="utf-8"), before_exp)
+
+    def test_record_is_atomic_on_replace_failure(self):
+        from mcptoolshop_rnd import release
+        exp_path = self.root / "experiments/demo/experiment.json"
+        before = exp_path.read_bytes()
+        with mock.patch.object(release.os, "replace", side_effect=PermissionError(13, "denied")):
+            with self.assertRaises(PermissionError):
+                runs.record(self.root, "demo", runs.from_outcome(OUTCOME, venue="colab", cost_unit="colab_units"))
+        self.assertEqual(exp_path.read_bytes(), before)
+        self.assertEqual(list(exp_path.parent.glob(".*.tmp")), [])
 
 
 class IndexTests(RunsBase):
@@ -156,6 +222,27 @@ class IndexTests(RunsBase):
         self.assertIn("no runs", out)
         self.assertEqual(len(json.loads(self.run_cli("runs", "--outcome", "results", "--cost-unit",
                                                      "colab_units", "--experiment", "demo", "--json")[1])), 1)
+
+        # KEY=VALUE pin filtering matches parsed pins dict, alongside substring matching.
+        src_p = self.outcome("o_pin.json", window="w_pin", spent=1.0, basis="balance", outcome="results")
+        self.assertEqual(self.run_cli(
+            "runs", "record", "--experiment", "demo", "--from", src_p,
+            "--venue", "colab", "--cost-unit", "colab_units",
+            "--pin", "role-set=47a5882", "--pin", "seed=0",
+        )[0], 0)
+        code, out, err = self.run_cli("runs", "--pin", "role-set=47a5882", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["id"] for r in json.loads(out)], ["w_pin"])
+        code, out, _ = self.run_cli("runs", "--pin", "role-set=47a5882", "--pin", "seed=0", "--json")
+        self.assertEqual([r["id"] for r in json.loads(out)], ["w_pin"])
+        code, out, _ = self.run_cli("runs", "--pin", "47a5882", "--json")
+        self.assertEqual([r["id"] for r in json.loads(out)], ["w_pin"])
+        code, out, _ = self.run_cli("runs", "--pin", "role-set=other")
+        self.assertIn("no runs", out)
+        for bad_pin in ("=47a5882", "role-set="):
+            code, _, err = self.run_cli("runs", "--pin", bad_pin)
+            self.assertEqual(code, 2, bad_pin)
+            self.assertIn("RUNS_USAGE", err, bad_pin)
 
     def test_ledger_keeps_units_apart(self):
         self.fill()
@@ -200,6 +287,18 @@ class IndexTests(RunsBase):
         self.assertIn("as datapack:demo:data/a.json", self.run_cli("where", "data/a.json")[1])
         self.assertEqual(json.loads(self.run_cli("where", "k.json", "--json")[1])[0]["tier"], "T5")
         self.assertEqual(self.run_cli("where", "nothing-here.txt")[0], 2)
+
+        # Escaped SQL LIKE wildcards in `rnd where`: _ and % must match literally.
+        p_wild = write(self.root, "experiments/demo/data/file_1.json", '{"w": 1}')
+        p_other = write(self.root, "experiments/demo/data/filex1.json", '{"w": 2}')
+        p_pct = write(self.root, "experiments/demo/data/rate_100%.json", '{"w": 3}')
+        self.assertEqual(self.run_cli("build")[0], 0)
+        got_wild = json.loads(self.run_cli("where", "file_1.json", "--json")[1])
+        self.assertEqual([r["sha256"] for r in got_wild], [layout.sha256(p_wild)])
+        self.assertNotEqual(layout.sha256(p_wild), layout.sha256(p_other))
+        got_pct = json.loads(self.run_cli("where", "rate_100%.json", "--json")[1])
+        self.assertEqual([r["sha256"] for r in got_pct], [layout.sha256(p_pct)])
+        self.assertEqual(self.run_cli("where", "rate_100%.txt")[0], 2)
         counts, problems = store.build(self.root, self.root / "x.db")
         self.assertTrue(any(p.level == "warning" and "rnd-data/runs/bad" in p.path for p in problems))
         write(self.root, "rnd-data/runs/w9/manifest.json", json.dumps({"schema": "wrong", "files": []}))
@@ -217,10 +316,27 @@ class IndexTests(RunsBase):
         write(self.root, "datapacks/ok/datapack.json", json.dumps({"name": "ok", "files": [
             {"path": "x.json", "bytes": 1, "sha256": "e" * 64}]}))
         write(self.root, "datapacks/ok/hosted.json", "{bad")
+        write(self.root, "datapacks/ok2/datapack.json", json.dumps({"name": "ok2", "files": [
+            {"path": "y.json", "bytes": 1, "sha256": "d" * 64}]}))
+        write(self.root, "datapacks/ok2/hosted.json", "[]")
+        write(self.root, "rnd-data/runs/list-manifest/manifest.json", "[]")
         write(self.root, "experiments/older/README.md", "no record yet")  # listed in the baseline; skipped here
-        rows, _ = runs.index_rows(self.root)
+        rows, probs = runs.index_rows(self.root)
         self.assertIn(("e" * 64, "unhosted", ""), rows["copies"])
+        self.assertIn(("d" * 64, "unhosted", ""), rows["copies"])
         self.assertEqual([r[0] for r in rows["experiments"]], ["demo"])
+        self.assertTrue(any("rnd-data/runs/list-manifest/manifest.json" in p[1] for p in probs))
+
+    def test_rnd_data_root_resolves_relative_root(self):
+        from pathlib import Path
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("RND_DATA", None)
+            prev = Path.cwd()
+            try:
+                os.chdir(self.root)
+                self.assertEqual(runs.rnd_data_root(Path(".")), self.root.resolve().parent / "rnd-data")
+            finally:
+                os.chdir(prev)
 
     def test_the_schema_is_part_of_the_fingerprint(self):
         self.assertTrue(store.fingerprint(self.root).startswith(store.SCHEMA_ID + ":"))
@@ -387,3 +503,20 @@ class PhaseBudgetTests(RunsBase):
         empty = " | ".join(layout.validate_data(self.root, "demo", record(
             "demo", runs=self.runs_(), budgets=[self.budget(phases=[])])))
         self.assertIn("phases must be a non-empty list", empty)
+
+    def test_runs_aligns_columns_with_long_hardware_descriptions(self):
+        long_hw = "Claude API (Haiku 5.5, Sonnet 5.5, Opus 5.5, Fable 5.2); harness on the local rig"
+        src_short = self.outcome("short.json", window="s1", card="A100", spent=1.25, basis="balance", outcome="results")
+        src_long = self.outcome("long.json", window="cloud-claude", card=long_hw, spent=66.31, basis="per_call", outcome="results")
+        self.assertEqual(self.run_cli("runs", "record", "--experiment", "demo", "--from", src_short,
+                                      "--venue", "colab", "--cost-unit", "colab_units")[0], 0)
+        self.assertEqual(self.run_cli("runs", "record", "--experiment", "demo", "--from", src_long,
+                                      "--venue", "api", "--cost-unit", "usd")[0], 0)
+        code, out, err = self.run_cli("runs")
+        self.assertEqual(code, 0, err)
+        lines = out.splitlines()
+        short_line = next(ln for ln in lines if "s1" in ln)
+        long_line = next(ln for ln in lines if "cloud-claude" in ln)
+        self.assertIn(long_hw, long_line)
+        self.assertEqual(short_line.index("results"), long_line.index("results"))
+        self.assertEqual(short_line.index("2026-10-19"), long_line.index("2026-10-19"))

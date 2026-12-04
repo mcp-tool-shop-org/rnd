@@ -195,10 +195,116 @@ class CollectTests(unittest.TestCase):
         self.assertIn("forbidden number", str(caught.exception))
 
     def test_the_guard_catches_home_and_environment_fields(self):
-        for text in ('{"p": "/home/someone/x"}', '{"environment": {}}', '{"p": "E:\\\\AI\\\\x"}'):
+        u_seg = "Users"
+        nix_u = "/home/" + "someone/x"
+        win_u = f"C:/{u_seg}/alice/x"
+        for text in (f'{{"p": "{nix_u}"}}', '{"environment": {}}', '{"p": "E:\\\\AI\\\\x"}',
+                     f'{{"p": "{win_u}"}}', f'{{"p": "file:///{win_u}"}}'):
             with self.assertRaises(collect.CollectError):
                 collect.guard_public(text, "x.json")
         collect.guard_public('{"ok": "results/block-2.json", "rate": 218.5}', "x.json")
+        collect.guard_public(
+            '{"url": "https://github.com/users/alice", "doc": "http://example.com/home/page", "uri": "file:///workspace/out.json"}',
+            "x.json",
+        )
+
+    def test_drive_relative_paths_and_git_flag_injection_are_refused(self):
+        problems = collect.spec_problems({
+            "repo": "../evil",
+            "sibling": "toolrepo",
+            "module": "C:evil.py",
+            "sources": [{
+                "path": "C:secret.jsonl",
+                "commit": self.commit,
+                "sha256": hashlib.sha256(RECEIPT).hexdigest(),
+                "out": "C:out.json",
+                "fn": "keep",
+            }],
+        })
+        joined = " | ".join(problems)
+        for needle in ("repo", "module", "path", "out"):
+            self.assertIn(needle, joined)
+
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.git_show(self.src, "--help", "receipts/demo-1.jsonl")
+        self.assertEqual(caught.exception.code, "COLLECT_BAD_SPEC")
+
+    def test_nothing_is_written_when_a_later_output_escapes_experiment_dir(self):
+        import os
+
+        (self.lib / "instruments").mkdir(parents=True)
+        link_dir = self.exp / "escape"
+        target_inst = self.lib / "instruments"
+        try:
+            os.symlink(target_inst, link_dir, target_is_directory=True)
+        except OSError:
+            import _winapi
+            _winapi.CreateJunction(str(target_inst), str(link_dir))
+        sha = hashlib.sha256(RECEIPT).hexdigest()
+        spec = {
+            "repo": "example-org/toolrepo",
+            "sibling": "toolrepo",
+            "sources": [
+                {"path": "receipts/demo-1.jsonl", "commit": self.commit, "sha256": sha, "out": "results/first.json", "fn": "keep"},
+                {"path": "receipts/demo-1.jsonl", "commit": self.commit, "sha256": sha, "out": "escape/second.json", "fn": "keep"},
+            ],
+        }
+        (self.exp / "collect.json").write_text(json.dumps(spec), encoding="utf-8")
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.run(self.lib, "demo")
+        self.assertEqual(caught.exception.code, "COLLECT_BAD_SPEC")
+        self.assertFalse((self.exp / "results" / "first.json").exists())
+        self.assertFalse((target_inst / "second.json").exists())
+
+    def test_load_spec_and_extract_module_error_context(self):
+        from unittest import mock
+
+        # F-a652d000: OSError/UnicodeDecodeError in load_spec get COLLECT_SPEC_UNREADABLE with exp name and hint
+        (self.exp / "collect.json").write_bytes(b"\xff\xfe")
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.load_spec(self.exp)
+        self.assertEqual(caught.exception.code, "COLLECT_SPEC_UNREADABLE")
+        self.assertIn("demo", str(caught.exception))
+        self.assertTrue(caught.exception.hint)
+
+        with mock.patch.object(Path, "read_text", side_effect=PermissionError("denied")):
+            with self.assertRaises(collect.CollectError) as caught:
+                collect.load_spec(self.exp)
+            self.assertEqual(caught.exception.code, "COLLECT_SPEC_UNREADABLE")
+            self.assertIn("demo", str(caught.exception))
+
+        # F-a652d000: SyntaxError in extract module wraps in COLLECT_MODULE_FAILED
+        self.write_spec(fn="keep")
+        (self.exp / "extract.py").write_text("def broken(:\n", encoding="utf-8")
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.run(self.lib, "demo")
+        self.assertEqual(caught.exception.code, "COLLECT_MODULE_FAILED")
+        self.assertIn("demo", str(caught.exception))
+        self.assertIn("extract.py", str(caught.exception))
+
+        # F-a652d000: unexpected KeyError inside trim function wraps in COLLECT_TRIM_FAILED with context
+        (self.exp / "extract.py").write_text(textwrap.dedent('''
+            def bad_trim(raw, ctx):
+                return {"missing": {}["nope"]}
+        '''), encoding="utf-8")
+        self.write_spec(fn="bad_trim")
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.run(self.lib, "demo")
+        self.assertEqual(caught.exception.code, "COLLECT_TRIM_FAILED")
+        self.assertIn("demo", str(caught.exception))
+        self.assertIn("bad_trim", str(caught.exception))
+        self.assertIn("receipts/demo-1.jsonl", str(caught.exception))
+
+        # F-a652d000: unexpected exception in assert_public wraps in COLLECT_NOT_PUBLIC
+        (self.exp / "extract.py").write_text(MODULE + textwrap.dedent('''
+            def assert_public(text, name):
+                raise RuntimeError("guard bug")
+        '''), encoding="utf-8")
+        self.write_spec(fn="keep")
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.run(self.lib, "demo")
+        self.assertEqual(caught.exception.code, "COLLECT_NOT_PUBLIC")
+        self.assertIn("assert_public", str(caught.exception))
 
 
 if __name__ == "__main__":

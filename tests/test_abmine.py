@@ -145,6 +145,15 @@ class Records(unittest.TestCase):
             abmine.load_records(["{not json"])
         with self.assertRaises(abmine.AbmineError):
             abmine.load_records([json.dumps({"kind": "result", "prompt": 0})])
+        for bad in (
+            [1, 2, 3],
+            {"kind": "result", "arm": "A", "prompt": "not-an-int", "tokens": [], "top": []},
+            {"kind": "result", "arm": "A", "prompt": True, "tokens": [], "top": []},
+            {"kind": "result", "arm": "A", "prompt": 0, "tokens": [], "top": [[["x", None]]]},
+            {"kind": "result", "arm": "A", "prompt": 0, "tokens": [], "top": "bad"},
+        ):
+            with self.assertRaises(abmine.AbmineError):
+                abmine.load_records([json.dumps(bad)])
 
 
 class MatrixAndTieBreak(unittest.TestCase):
@@ -281,13 +290,22 @@ class Probe(unittest.TestCase):
             base = Path(d)
             (base / "manifests/registry.ollama.ai/library/m").mkdir(parents=True)
             (base / "blobs").mkdir()
-            (base / "blobs/sha256-abc").write_text(self.TEMPLATE, encoding="utf-8")
-            man = {"layers": [{"mediaType": "application/vnd.ollama.image.template", "digest": "sha256:abc"}]}
+            digest_hex = "a" * 64
+            (base / f"blobs/sha256-{digest_hex}").write_text(self.TEMPLATE, encoding="utf-8")
+            man = {"layers": [{"mediaType": "application/vnd.ollama.image.template", "digest": f"sha256:{digest_hex}"}]}
             (base / "manifests/registry.ollama.ai/library/m/t").write_text(json.dumps(man), encoding="utf-8")
             self.assertEqual(abmine.template_from_store(base, "m", "t"), self.TEMPLATE)
             (base / "manifests/registry.ollama.ai/library/m/u").write_text(json.dumps({"layers": []}), encoding="utf-8")
             with self.assertRaises(abmine.AbmineError):
                 abmine.template_from_store(base, "m", "u")
+            for bad_name, bad_tag in (("../x", "t"), ("m", "../t"), ("a/b", "t"), ("m", "t:1"), ("m", "C:t")):
+                with self.assertRaises(abmine.AbmineError):
+                    abmine.template_from_store(base, bad_name, bad_tag)
+            for bad_digest in ("sha256:../../secret", "sha256:abc", "md5:" + "a" * 32):
+                bad_man = {"layers": [{"mediaType": "application/vnd.ollama.image.template", "digest": bad_digest}]}
+                (base / "manifests/registry.ollama.ai/library/m/bad").write_text(json.dumps(bad_man), encoding="utf-8")
+                with self.assertRaises(abmine.AbmineError):
+                    abmine.template_from_store(base, "m", "bad")
 
     def test_replay_body_is_raw_and_one_token(self):
         b = abmine.replay_body("m", "PROMPT", ["a", "b"], 5, {"temperature": 0, "num_predict": 64})
@@ -332,6 +350,13 @@ class Probe(unittest.TestCase):
         g = gen("a", [[("a", -0.1), ("b", -2.0)]], pec=10)
         with self.assertRaises(abmine.AbmineError):
             abmine.probe(lambda b: self.reply([("a", -0.1), ("b", -2.0)], 10), "m", "R", g, [5], 2, {})
+        with self.assertRaises(abmine.AbmineError):
+            abmine.probe(lambda b: self.reply([("a", -0.1), ("b", -2.0)], 10), "m", "R", g, [-1], 2, {})
+        with self.assertRaises(abmine.AbmineError):
+            abmine.probe(
+                lambda b: {"logprobs": [{"token": "a", "top_logprobs": [{"token": "a", "logprob": None}]}], "prompt_eval_count": 10},
+                "m", "R", g, [], 2, {},
+            )
 
 
 class Cli(unittest.TestCase):
@@ -363,6 +388,75 @@ class Cli(unittest.TestCase):
         code, _, err = self.run_cli("abmine", "analyze", str(RECORD), "--arm", "nope")
         self.assertEqual(code, 2)
         self.assertIn("ABMINE_ARM", err)
+
+    def test_abmine_error_contract_and_load_record_file_io(self):
+        # F-de7b07b3: AbmineError supports 1-arg and 3-arg (code, message, hint) construction
+        e1 = abmine.AbmineError("legacy message")
+        self.assertEqual((e1.code, e1.message, e1.hint, str(e1)), ("ABMINE_ERROR", "legacy message", "", "legacy message"))
+
+        e3 = abmine.AbmineError("ABMINE_CUSTOM", "bad input", "fix it")
+        self.assertEqual((e3.code, e3.message, e3.hint, str(e3)), ("ABMINE_CUSTOM", "bad input", "fix it", "bad input"))
+
+        # Structured code and hint populated at raise sites
+        with self.assertRaises(abmine.AbmineError) as ctx:
+            abmine.load_records(["{bad"])
+        self.assertEqual(ctx.exception.code, "ABMINE_RECORD")
+        self.assertTrue(ctx.exception.hint)
+
+        with self.assertRaises(abmine.AbmineError) as ctx:
+            abmine.render_qwen3("Hi", False, "wrong")
+        self.assertEqual(ctx.exception.code, "ABMINE_TEMPLATE_MISMATCH")
+        self.assertTrue(ctx.exception.hint)
+
+        # load_record_file wraps missing file (OSError) and bad UTF-8 (UnicodeDecodeError)
+        with tempfile.TemporaryDirectory() as d:
+            missing = Path(d) / "missing.jsonl"
+            with self.assertRaises(abmine.AbmineError) as ctx:
+                abmine.load_record_file(missing)
+            self.assertEqual(ctx.exception.code, "ABMINE_RECORD")
+            self.assertTrue(ctx.exception.hint)
+
+            bad_utf8 = Path(d) / "bad.jsonl"
+            bad_utf8.write_bytes(b"\xff\xfe\xfd")
+            with self.assertRaises(abmine.AbmineError) as ctx:
+                abmine.load_record_file(bad_utf8)
+            self.assertEqual(ctx.exception.code, "ABMINE_RECORD")
+            self.assertTrue(ctx.exception.hint)
+
+    def test_render_formatting_arms_logs_n_ctx_tie_break_gap_and_docstrings(self):
+        # F-b54d75eb: clean readable rendering for fork tops, log summaries, n_ctx, arm labels, and tie-break separator
+        t_a = [[(" Short", -0.7044182419776917), (" Long", -1.4744182419776917)]]
+        t_b = [[(" Long", -0.6123), (" Short", -0.6149)]]
+        recs = {
+            "arm A": {0: gen([" Short"], t_a), 1: gen(["x"], [])},
+            "arm B": {0: gen([" Long"], t_b), 1: gen(["x", "y"], [])},
+            "ref": {0: gen([" Short"], t_a), 1: gen(["x"], [])},
+        }
+        rep = abmine.analyze(
+            recs,
+            logs={"arm A": LOG.read_text(encoding="utf-8"), "arm B": ""},
+            reference="ref",
+            arms=["arm A", "arm B", "ref"],
+        )
+        text = abmine.render(rep)
+        self.assertIn("fork: arm A chose ' Short', arm B chose ' Long';", text)
+        self.assertNotIn("reference chose", text)
+        self.assertIn("arm A top: ' Short' (-0.704), ' Long' (-1.474)", text)
+        self.assertIn("arm B top: ' Long' (-0.612), ' Short' (-0.615)", text)
+        self.assertNotIn("[(' Short'", text)
+        self.assertIn("arm A top: —", text)
+        self.assertIn("arm B top: —", text)
+        self.assertIn("device NVIDIA GeForce RTX 5090 (compute 12.0, VMM yes);", text)
+        self.assertIn("KV K f16, V f16; n_ctx 2048; graphs reused 11; prompt tokens 19", text)
+        self.assertIn("log arm B: backends —; device —; flash_attn — -> —; KV —; n_ctx —; graphs reused —; prompt tokens —", text)
+        self.assertNotIn("{'name':", text)
+        self.assertIn("\n\ntie-break arm A vs arm B", text)
+
+        # F-c0242fcf: module docstring aligned with rnd abmine and public API docstrings present
+        self.assertTrue(abmine.__doc__.startswith("rnd abmine:"))
+        for obj in (abmine.AbmineError, abmine.Gen.tok_per_s, abmine.logprob, abmine.analyze,
+                    abmine.load_record_file, abmine.replay_body):
+            self.assertTrue(bool(obj.__doc__), obj)
 
 
 if __name__ == "__main__":

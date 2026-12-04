@@ -2,7 +2,7 @@
 title: Diagnose-then-fix studies
 description: A design template for using a diagnostic tool to find why a system wastes work, changing the system, and checking that the change helped.
 sidebar:
-  order: 4
+  order: 10
 ---
 **Prototype:** approved by the Director on 2026-10-13 as a starting point to build on. It changes as studies use it.
 

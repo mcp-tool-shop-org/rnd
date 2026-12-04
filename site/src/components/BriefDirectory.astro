@@ -1,0 +1,494 @@
+---
+import { getCollection } from 'astro:content';
+import { getBriefEntries, type DocsEntry } from '../lib/feeds';
+
+interface Props {
+  briefs?: DocsEntry[];
+  base?: string;
+  idPrefix?: string;
+}
+
+const base = (Astro.props.base ?? import.meta.env.BASE_URL).replace(/\/$/, '');
+const idPrefix = Astro.props.idPrefix ?? 'brief-directory';
+const searchInputId = `${idPrefix}-search`;
+
+const briefs = Astro.props.briefs ?? getBriefEntries(await getCollection('docs'));
+
+const STATUS_FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'confirmed', label: 'Confirmed' },
+  { key: 'measured', label: 'Measured' },
+  { key: 'interim', label: 'Interim' },
+  { key: 'research', label: 'Research' },
+  { key: 'provisional', label: 'Provisional' },
+] as const;
+
+type StatusTone = 'confirmed' | 'warn' | 'measured' | 'neutral';
+
+function statusTone(status?: string): StatusTone {
+  const s = (status ?? '').toLowerCase();
+  if (s.includes('confirmed')) return 'confirmed';
+  if (s.includes('provisional') || s.includes('interim')) return 'warn';
+  if (s.includes('measured')) return 'measured';
+  return 'neutral';
+}
+
+const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
+---
+
+<div class="not-content bd-root" data-brief-directory>
+  <div class="bd-controls">
+    <div class="bd-toolbar">
+      <div class="bd-search-wrap">
+        <label class="bd-sr-only" for={searchInputId}>
+          Search research briefs
+        </label>
+        <input
+          id={searchInputId}
+          type="search"
+          class="bd-search-input"
+          placeholder="Search briefs by title, finding, status, or shelf..."
+          autocomplete="off"
+          data-brief-search
+        />
+      </div>
+
+      <p
+        class="bd-count"
+        aria-live="polite"
+        aria-atomic="true"
+        data-brief-count
+        data-total={briefs.length}
+      >
+        Showing {briefs.length} of {briefs.length} {totalLabel}
+      </p>
+    </div>
+
+    <div class="bd-pills" role="group" aria-label="Filter briefs by status">
+      {STATUS_FILTERS.map((filter) => (
+        <button
+          type="button"
+          class="bd-pill"
+          data-status-filter={filter.key}
+          aria-pressed={filter.key === 'all' ? 'true' : 'false'}
+          data-active={filter.key === 'all' ? '' : undefined}
+        >
+          {filter.label}
+        </button>
+      ))}
+    </div>
+  </div>
+
+  <div class="bd-grid" data-brief-grid>
+    {briefs.map((b) => {
+      const statusRaw = b.data.status ?? '';
+      const shelfRaw = b.data.shelf ?? '';
+      const searchText = [b.data.title, b.data.description, statusRaw, shelfRaw, b.data.date]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      const tone = statusTone(statusRaw);
+
+      return (
+        <article
+          class="bd-card"
+          data-brief-card
+          data-status={statusRaw.toLowerCase()}
+          data-shelf={shelfRaw.toLowerCase()}
+          data-search={searchText}
+        >
+          {(statusRaw || b.data.date) && (
+            <div class="bd-card-meta">
+              {statusRaw ? (
+                <span class={`bd-badge bd-badge--${tone}`}>{statusRaw}</span>
+              ) : (
+                <span />
+              )}
+              {b.data.date && (
+                <time datetime={b.data.date} class="bd-card-date">
+                  {b.data.date}
+                </time>
+              )}
+            </div>
+          )}
+
+          <h3 class="bd-card-title">
+            <a href={`${base}/${b.id}/`} class="bd-card-link">
+              {b.data.title}
+            </a>
+          </h3>
+
+          {b.data.description && (
+            <p class="bd-card-desc">{b.data.description}</p>
+          )}
+        </article>
+      );
+    })}
+  </div>
+
+  <div class="bd-empty" data-brief-empty hidden>
+    <p class="bd-empty-text">No research briefs match your current filter.</p>
+    <button type="button" class="bd-clear-btn" data-brief-clear>
+      Clear Filters
+    </button>
+  </div>
+</div>
+
+<script>
+  function initBriefDirectories(): void {
+    const directories = document.querySelectorAll<HTMLElement>('[data-brief-directory]');
+    directories.forEach((root) => {
+      if (root.dataset.briefBound === '1') return;
+      root.dataset.briefBound = '1';
+
+      const searchInput = root.querySelector<HTMLInputElement>('[data-brief-search]');
+      const pillButtons = root.querySelectorAll<HTMLButtonElement>('[data-status-filter]');
+      const cards = root.querySelectorAll<HTMLElement>('[data-brief-card]');
+      const counterEl = root.querySelector<HTMLElement>('[data-brief-count]');
+      const emptyEl = root.querySelector<HTMLElement>('[data-brief-empty]');
+      const clearBtn = root.querySelector<HTMLButtonElement>('[data-brief-clear]');
+      const total = cards.length;
+      const totalWord = total === 1 ? 'brief' : 'briefs';
+
+      let activeStatus = 'all';
+
+      function syncPills(): void {
+        pillButtons.forEach((btn) => {
+          const isMatch = (btn.dataset.statusFilter ?? 'all') === activeStatus;
+          btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+          if (isMatch) {
+            btn.dataset.active = '';
+          } else {
+            delete btn.dataset.active;
+          }
+        });
+      }
+
+      function applyFilters(): void {
+        const query = (searchInput?.value ?? '').trim().toLowerCase();
+        const terms = query ? query.split(/\s+/).filter(Boolean) : [];
+        let visibleCount = 0;
+
+        cards.forEach((card) => {
+          const cardStatus = (card.dataset.status ?? '').toLowerCase();
+          const cardSearch = (card.dataset.search ?? '').toLowerCase();
+
+          const matchesStatus = activeStatus === 'all' || cardStatus.includes(activeStatus);
+          const matchesQuery = terms.length === 0 || terms.every((term) => cardSearch.includes(term));
+          const visible = matchesStatus && matchesQuery;
+
+          card.hidden = !visible;
+          if (visible) visibleCount += 1;
+        });
+
+        if (counterEl) {
+          counterEl.textContent = `Showing ${visibleCount} of ${total} ${totalWord}`;
+        }
+        if (emptyEl) {
+          emptyEl.hidden = visibleCount > 0;
+        }
+      }
+
+      searchInput?.addEventListener('input', applyFilters);
+      searchInput?.addEventListener('search', applyFilters);
+
+      pillButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeStatus = btn.dataset.statusFilter ?? 'all';
+          syncPills();
+          applyFilters();
+        });
+      });
+
+      clearBtn?.addEventListener('click', () => {
+        if (searchInput) searchInput.value = '';
+        activeStatus = 'all';
+        syncPills();
+        applyFilters();
+        searchInput?.focus();
+      });
+    });
+  }
+
+  document.addEventListener('astro:page-load', initBriefDirectories);
+  initBriefDirectories();
+</script>
+
+<style>
+  .bd-root {
+    --bd-bg: var(--color-surface, var(--sl-color-bg));
+    --bd-surface-raised: var(--color-surface-raised, var(--sl-color-bg-nav));
+    --bd-surface-strong: var(--color-surface-strong, var(--sl-color-gray-6));
+    --bd-edge: var(--color-edge, var(--sl-color-hairline-light));
+    --bd-heading: var(--color-heading, var(--sl-color-white));
+    --bd-muted: var(--color-muted, var(--sl-color-gray-2));
+    --bd-dim: var(--color-dim, var(--sl-color-gray-3));
+    --bd-accent: var(--color-accent, var(--sl-color-accent-high));
+    --bd-accent-text: var(--color-action-text, var(--sl-color-text-invert));
+  }
+
+  .bd-root,
+  .bd-root *,
+  .bd-root *::before,
+  .bd-root *::after {
+    box-sizing: border-box;
+  }
+
+  .bd-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border-width: 0;
+  }
+
+  .bd-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .bd-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+  }
+
+  .bd-search-wrap {
+    flex: 1 1 18rem;
+    max-width: 28rem;
+  }
+
+  .bd-search-input {
+    display: block;
+    width: 100%;
+    min-height: 2.5rem;
+    padding: 0.5rem 0.875rem;
+    border: 1px solid var(--bd-edge);
+    border-radius: 0.75rem;
+    background-color: var(--bd-bg);
+    color: var(--bd-heading);
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  .bd-search-input::placeholder {
+    color: var(--bd-dim);
+  }
+
+  .bd-search-input:focus {
+    outline: 2px solid var(--bd-accent);
+    outline-offset: 2px;
+    border-color: var(--bd-accent);
+  }
+
+  .bd-count {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--bd-dim);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .bd-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .bd-pill {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--bd-edge);
+    border-radius: 9999px;
+    background: transparent;
+    color: var(--bd-muted);
+    padding: 0.375rem 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.25;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+  }
+
+  .bd-pill:not([aria-pressed='true']):hover {
+    background-color: var(--bd-surface-raised);
+    color: var(--bd-heading);
+  }
+
+  .bd-pill[aria-pressed='true'],
+  .bd-pill[data-active] {
+    border-color: var(--bd-accent);
+    background-color: var(--bd-accent);
+    color: var(--bd-accent-text);
+    font-weight: 600;
+  }
+
+  .bd-pill:focus-visible,
+  .bd-clear-btn:focus-visible {
+    outline: 2px solid var(--bd-accent);
+    outline-offset: 2px;
+  }
+
+  .bd-grid {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  @media (min-width: 48rem) {
+    .bd-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .bd-card {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    border: 1px solid var(--bd-edge);
+    border-radius: 1rem;
+    padding: 1.25rem;
+    transition: background-color 150ms ease;
+  }
+
+  .bd-card[hidden],
+  .bd-empty[hidden] {
+    display: none;
+  }
+
+  .bd-card:hover,
+  .bd-card:has(.bd-card-link:focus-visible) {
+    background-color: color-mix(in srgb, var(--bd-surface-raised) 60%, transparent);
+  }
+
+  .bd-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .bd-badge {
+    display: inline-flex;
+    max-width: 100%;
+    align-items: center;
+    border-radius: 9999px;
+    border: 1px solid var(--bd-edge);
+    padding: 0.125rem 0.625rem;
+    font-weight: 500;
+    line-height: 1.4;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .bd-badge--confirmed {
+    border-color: var(--sl-color-green, rgba(52, 211, 153, 0.4));
+    background-color: var(--sl-color-green-low, rgba(52, 211, 153, 0.15));
+    color: var(--color-accent, var(--sl-color-green-high));
+  }
+
+  .bd-badge--warn {
+    border-color: var(--sl-color-orange, rgba(251, 191, 36, 0.35));
+    background-color: var(--sl-color-orange-low, rgba(251, 191, 36, 0.1));
+    color: var(--sl-color-orange-high, #fcd34d);
+  }
+
+  .bd-badge--measured {
+    border-color: var(--sl-color-blue, rgba(56, 189, 248, 0.3));
+    background-color: var(--sl-color-blue-low, rgba(56, 189, 248, 0.1));
+    color: var(--sl-color-blue-high, #7dd3fc);
+  }
+
+  .bd-badge--neutral {
+    border-color: var(--bd-edge);
+    background-color: var(--bd-surface-strong);
+    color: var(--bd-muted);
+  }
+
+  .bd-card-date {
+    flex-shrink: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    color: var(--bd-dim);
+  }
+
+  .bd-card-title {
+    margin: 0.625rem 0 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--bd-heading);
+    overflow-wrap: break-word;
+  }
+
+  .bd-card-link {
+    color: inherit;
+    text-decoration: none;
+    border-radius: 0.125rem;
+  }
+
+  .bd-card-link::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  .bd-card-link:focus-visible {
+    outline: 2px solid var(--bd-accent);
+    outline-offset: 2px;
+  }
+
+  .bd-card-desc {
+    margin: 0.5rem 0 0;
+    flex: 1 1 auto;
+    font-size: 0.875rem;
+    line-height: 1.6;
+    color: var(--bd-muted);
+    overflow-wrap: break-word;
+  }
+
+  .bd-empty {
+    margin-top: 1rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    border: 1px dashed var(--bd-edge);
+    border-radius: 1rem;
+    padding: 1.25rem;
+    background-color: color-mix(in srgb, var(--bd-surface-raised) 40%, transparent);
+  }
+
+  .bd-empty-text {
+    margin: 0;
+    font-size: 0.9375rem;
+    color: var(--bd-muted);
+  }
+
+  .bd-clear-btn {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--bd-edge);
+    border-radius: 0.75rem;
+    background-color: var(--bd-surface-raised);
+    color: var(--bd-heading);
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .bd-clear-btn:hover {
+    border-color: var(--bd-accent);
+  }
+</style>

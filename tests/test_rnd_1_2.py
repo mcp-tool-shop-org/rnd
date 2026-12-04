@@ -346,6 +346,33 @@ class BoundNumberTests(CliBase):
         self.assertEqual(code, 1)
         self.assertIn("unreadable experiments/demo/results.json", err)
 
+    def test_code_fence_parity_and_sync_unreadable_guard(self):
+        self._setup_demo_experiment()
+        doc = write(
+            self.root,
+            "experiments/demo/fences.md",
+            "```inline``` 10<!-- rnd:experiments/demo/results.json#count:,d -->\n\n"
+            "```python\n"
+            "    ```\n"
+            "\t```\n"
+            "x = 999<!-- rnd:experiments/missing/results.json#ignored:d -->\n"
+            "````\n\n"
+            "After fence 10<!-- rnd:experiments/demo/results.json#count:,d -->.\n",
+        )
+        code, out, err = self.run_cli("sync", "experiments/demo/fences.md")
+        self.assertEqual(code, 0, err)
+        txt = doc.read_text(encoding="utf-8")
+        self.assertIn("```inline``` 1,562<!-- rnd:experiments/demo/results.json#count:,d -->", txt)
+        self.assertIn("x = 999<!-- rnd:experiments/missing/results.json#ignored:d -->", txt)
+        self.assertIn("After fence 1,562<!-- rnd:experiments/demo/results.json#count:,d -->.", txt)
+        self.assertEqual(self.run_cli("sync", "experiments/demo/fences.md", "--check")[0], 0)
+
+        bad_doc = self.root / "experiments/demo/bad-bytes.md"
+        bad_doc.write_bytes(b"\xff\xfe")
+        code, _, err = self.run_cli("sync", "experiments/demo/bad-bytes.md")
+        self.assertEqual(code, 1)
+        self.assertIn("UNREADABLE", err)
+
     def test_verified_experiment_claim_with_unbound_number_is_warning_not_error(self):
         self._setup_demo_experiment()
         write(self.root, "experiments/demo/README.md", "# Demo\n")
@@ -375,6 +402,64 @@ class BoundNumberTests(CliBase):
         code, out, _ = self.run_cli("check")
         self.assertEqual(code, 0)
         self.assertIn("0 errors, 0 warnings", out)
+
+    def test_numbers_error_hints_and_unbound_syntax_warning(self):
+        self._setup_demo_experiment({"flag": True, "label": "abc"})
+        # 1. format_bound_value, _resolve_sync_paths, and sync_files all carry actionable hints.
+        for bad_call in (
+            lambda: numbers.format_bound_value({"flag": True}, "experiments/demo/results.json", "flag", "d"),
+            lambda: numbers.format_bound_value({"accuracy": 0.5}, "experiments/demo/results.json", "accuracy", "d"),
+            lambda: numbers.format_bound_value({"accuracy": 0.5}, "experiments/demo/results.json", "accuracy", "'.1f'"),
+            lambda: numbers._resolve_sync_paths(self.root, [str(self.root.parent)]),
+        ):
+            with self.assertRaises(numbers.NumbersError) as ctx:
+                bad_call()
+            self.assertTrue(ctx.exception.hint, ctx.exception.code)
+
+        # sync_files BAD_RESULTS and MISSING_KEY (single rel prefix, hint names md_path) and SYNC_MISMATCH.
+        write(self.root, "experiments/demo/README.md", "1<!-- rnd:experiments/missing/results.json#x:d -->\n")
+        with self.assertRaises(numbers.NumbersError) as ctx:
+            numbers.sync_files(self.root, paths=["experiments/demo/README.md"])
+        self.assertEqual(ctx.exception.code, "BAD_RESULTS")
+        self.assertTrue(ctx.exception.hint)
+
+        write(self.root, "experiments/demo/README.md", "1<!-- rnd:experiments/demo/results.json#nope:d -->\n")
+        with self.assertRaises(numbers.NumbersError) as ctx:
+            numbers.sync_files(self.root, paths=["experiments/demo/README.md"])
+        self.assertEqual(ctx.exception.code, "MISSING_KEY")
+        self.assertIn("experiments/demo/README.md", ctx.exception.hint)
+        self.assertFalse(str(ctx.exception).startswith("experiments/demo/README.md: experiments/demo/README.md:"))
+
+        write(self.root, "experiments/demo/README.md", "1<!-- rnd:experiments/demo/results.json#count:,d -->\n")
+        with mock.patch.object(numbers, "find_bindings", return_value=[{
+            "raw_spec": "experiments/demo/results.json#count:,d",
+            "literal": "999",
+            "lit_start": 0,
+            "lit_end": 1,
+            "comment_start": 1,
+        }]):
+            with self.assertRaises(numbers.NumbersError) as ctx:
+                numbers.sync_files(self.root, paths=["experiments/demo/README.md"])
+            self.assertEqual(ctx.exception.code, "SYNC_MISMATCH")
+            self.assertTrue(ctx.exception.hint)
+
+        # 2. check_all appends exc.hint and includes binding syntax in unbound-number warnings.
+        write(self.root, "experiments/demo/README.md",
+              "1<!-- rnd:experiments/demo/results.json#nope:d --> "
+              "2<!-- rnd:bad/path#x:d -->\n")
+        write(
+            self.root,
+            "entries/2026/2026-01-12-unbound.md",
+            ENTRY.replace("2026-01-02-sample", "2026-01-12-unbound").replace(
+                "- [verified] Graphs replay with one call. (via: NVIDIA docs, 2026-01-02)",
+                "- [verified] Kev-4B scored 84.2% on split. (via: experiments/demo/results.json, 2026-11-19)",
+            ),
+        )
+        code, _, err = self.run_cli("check")
+        self.assertEqual(code, 1)
+        self.assertIn("add 'nope' to experiments/demo/results.json", err)
+        self.assertIn("use 'experiments/<id>/results.json#<key>:<format>'", err)
+        self.assertIn("<!-- rnd:experiments/<id>/results.json#<key>:<fmt> -->", err)
 
 
 class ClaimsAndReconcileTests(CliBase):
@@ -485,6 +570,8 @@ class ClaimsAndReconcileTests(CliBase):
         code, _, err = self.run_cli("reconcile", "2026-01-16-badlink")
         self.assertEqual(code, 1)
         self.assertIn("CLAIM_NOT_FOUND", err)
+        self.assertIn("<target-entry>", err)
+        self.assertNotIn("<older-entry>", err)
 
         # Self-relation refuses cleanly with SELF_RELATION.
         write(
@@ -976,6 +1063,7 @@ class QuestionTests(CliBase):
             (q_ok.replace(c0, "c-doesnotexist"), "does not exist"),
             (q_ok.replace("status: answered", "status: maybe"), "'status' must be one of"),
             (q_ok.replace("date: 2026-11-19", "date: bad"), "'date' must be YYYY-MM-DD"),
+            (q_ok.replace("date: 2026-11-19", "date: 2026-02-30"), "calendar date"),
             (q_ok.replace("fields: [gpu-computing]", "fields: []"), "'fields' needs"),
             ("---\nid: q-ok\ntitle: X\ndate: 2026-11-19\nstatus: open\nfields: [a]\nwho: bad\n---\n", "unknown question frontmatter keys"),
             ("no frontmatter here\n", "missing frontmatter"),
@@ -986,6 +1074,23 @@ class QuestionTests(CliBase):
             self.assertEqual(code, 1, needle)
             self.assertIn(needle, err)
         (self.root / "questions/q-bad.md").unlink()
+
+        # Safe YAML list serialization and atomic write in new-question.
+        code, out, err = self.run_cli(
+            "new-question", "Safe list items?", "--id", "q-list-safe",
+            "--field", "a, b", "--tag", "x]y", "--tag", 'has "q" and \'s\'', "--date", "2026-11-20",
+        )
+        self.assertEqual(code, 0, err)
+        q_loaded, q_probs = questions.load(self.root / out.strip(), self.root)
+        self.assertEqual(q_probs, [])
+        self.assertEqual(q_loaded.fields, ["a, b"])
+        self.assertEqual(q_loaded.tags, ["x]y", 'has "q" and \'s\''])
+
+        with mock.patch.object(release.os, "replace", side_effect=PermissionError(13, "denied")):
+            with self.assertRaises(PermissionError):
+                questions.new_question(self.root, "Atomic fail?", qid="q-atomic-fail", today="2026-11-20")
+        self.assertFalse((self.root / "questions/q-atomic-fail.md").exists())
+        self.assertEqual(list((self.root / "questions").glob(".*.tmp")), [])
 
         # Duplicate question id is an error.
         write(self.root, "questions/q-dup.md", q_ok)
@@ -1136,6 +1241,56 @@ class InstrumentsAndExtrasTests(CliBase):
         self.assertEqual(code, 2)
         self.assertIn("MISSING_EXTRA", err)
         self.assertIn('pip install "mcptoolshop-rnd[demo]"', err)
+
+    def test_check_preview_ellipsis_and_claims_show_strip_binding_comments(self):
+        write(self.root, "experiments/demo/results.json", json.dumps({"accuracy": 0.842}))
+        write(self.root, "experiments/demo/README.md", "# Demo\n")
+        write(self.root, "experiments/demo/experiment.json", json.dumps({
+            "schema": "rnd-experiment/v1", "name": "demo", "status": "running",
+            "design": "README.md", "template": None, "budgets": [], "licences": [], "runs": [],
+        }))
+        long_unbound = "Across every evaluated split the baseline pipeline reached 84.2% under standard scheduling."
+        p_unbound = write(
+            self.root,
+            "entries/2026/2026-01-14-unbound-long.md",
+            ENTRY.replace("2026-01-02-sample", "2026-01-14-unbound-long").replace(
+                "- [verified] Graphs replay with one call. (via: NVIDIA docs, 2026-01-02)",
+                f"- [verified] {long_unbound} (via: experiments/demo/results.json, 2026-11-19)",
+            ),
+        )
+        code, _, check_err = self.run_cli("check")
+        self.assertEqual(code, 0)
+        self.assertIn("…", check_err)
+        self.assertNotIn("schedu…", check_err)
+        p_unbound.unlink()
+
+        bound_claim = (
+            "Model scored 84.2%<!-- rnd:experiments/demo/results.json#accuracy:.1% --> on the held-out validation split."
+        )
+        write(
+            self.root,
+            "entries/2026/2026-01-15-bound-claims.md",
+            ENTRY.replace("2026-01-02-sample", "2026-01-15-bound-claims").replace(
+                "- [verified] Graphs replay with one call. (via: NVIDIA docs, 2026-01-02)",
+                f"- [superseded] [c-bnd00001] {bound_claim} (via: experiments/demo/results.json, 2026-11-19)",
+            ),
+        )
+        code, claims_txt, err = self.run_cli("claims", "--state", "superseded")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Model scored 84.2% on the held-out validation split.", claims_txt)
+        self.assertNotIn("<!--", claims_txt)
+        code, claims_json, err = self.run_cli("claims", "--state", "superseded", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertIn("<!-- rnd:experiments/demo/results.json#accuracy:.1% -->", json.loads(claims_json)[0]["text"])
+
+        code, show_txt, err = self.run_cli("show", "2026-01-15-bound-claims")
+        self.assertEqual(code, 0, err)
+        banner = next(ln for ln in show_txt.splitlines() if ln.startswith("! [superseded] c-bnd00001:"))
+        self.assertIn("Model scored 84.2% on the held-out validation split.", banner)
+        self.assertNotIn("<!--", banner)
+        code, show_json, err = self.run_cli("show", "2026-01-15-bound-claims", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertIn("<!-- rnd:experiments/demo/results.json#accuracy:.1% -->", json.loads(show_json)["claims"][0]["text"])
 
 
 if __name__ == "__main__":

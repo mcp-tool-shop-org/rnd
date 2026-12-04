@@ -25,12 +25,15 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import hashlib
+import http.client
 import http.server
+import importlib.util
 import io
 import json
 import os
 import shutil
 import socket
+import stat
 import struct
 import subprocess
 import sys
@@ -49,6 +52,7 @@ from mcptoolshop_rnd.localbuilders import (
     preflight,
     probe,
     proxy,
+    recount,
     runner,
     score,
     workspace,
@@ -798,6 +802,374 @@ class ProxyTests(unittest.TestCase):
             self.assertEqual(code_to, 429)
             self.assertEqual(body_to["error"]["type"], "wall_cap_exceeded")
 
+    def test_http_framing_path_allowlist_stream_options_and_upstream_errors(self):
+        # 1. stream_options is stripped alongside stream=False
+        cfg = proxy.load_candidate_config(CANDIDATE_CONFIG_JSON)
+        transformed = proxy.transform_request_body(
+            {"stream": True, "stream_options": {"include_usage": True}, "messages": [{"role": "user", "content": "hi"}]},
+            cfg,
+        )
+        self.assertIs(transformed["stream"], False)
+        self.assertNotIn("stream_options", transformed)
+
+        # 2. upstream_url validates http/https scheme
+        for bad_url in ("file:///etc/passwd", "ftp://127.0.0.1:8080", "not-a-url"):
+            with self.assertRaises(proxy.ProxyConfigError):
+                proxy.ProxyState(upstream_url=bad_url, config=cfg, generations_path=self.gen_path)
+
+        # 3. Raw HTTP framing tests: path allowlist, Transfer-Encoding, Content-Length bounds, non-dict JSON, query strip
+        with _StubLlamaServer() as stub:
+            state = proxy.ProxyState(upstream_url=stub.url, config=cfg, generations_path=self.gen_path)
+            with proxy.LoggingProxyServer(state) as srv:
+                def raw_http(req_bytes: bytes) -> tuple[int, dict]:
+                    with socket.create_connection((srv.host, srv.port), timeout=5.0) as sock:
+                        sock.sendall(req_bytes)
+                        buf = b""
+                        while b"\r\n\r\n" not in buf:
+                            chunk = sock.recv(4096)
+                            if not chunk:
+                                break
+                            buf += chunk
+                        head, rest = buf.split(b"\r\n\r\n", 1)
+                        status_line = head.splitlines()[0].decode("ascii")
+                        code = int(status_line.split()[1])
+                        cl = 0
+                        for hline in head.splitlines()[1:]:
+                            if hline.lower().startswith(b"content-length:"):
+                                cl = int(hline.split(b":", 1)[1].strip())
+                        while len(rest) < cl:
+                            chunk = sock.recv(4096)
+                            if not chunk:
+                                break
+                            rest += chunk
+                        return code, json.loads(rest[:cl].decode("utf-8"))
+
+                # Disallowed POST endpoints return 404 without forwarding upstream
+                for blocked_path in ("/slots", "/props", "/lora-adapters", "/tokenize", "/completion"):
+                    c404, _ = raw_http(
+                        f"POST {blocked_path} HTTP/1.0\r\nHost: localhost\r\nContent-Length: 2\r\n\r\n{{}}".encode("ascii")
+                    )
+                    self.assertEqual(c404, 404, blocked_path)
+
+                # Transfer-Encoding: chunked rejected with 501
+                c501, _ = raw_http(
+                    b"POST /v1/chat/completions HTTP/1.0\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"
+                )
+                self.assertEqual(c501, 501)
+
+                # Invalid/negative/duplicate/oversized Content-Length rejected
+                for bad_cl in ("-5", "abc", "+10", "1_0"):
+                    c400, _ = raw_http(
+                        f"POST /v1/chat/completions HTTP/1.0\r\nHost: localhost\r\nContent-Length: {bad_cl}\r\n\r\n".encode("ascii")
+                    )
+                    self.assertEqual(c400, 400, bad_cl)
+                c_dup, _ = raw_http(
+                    b"POST /v1/chat/completions HTTP/1.0\r\nHost: localhost\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\n{}"
+                )
+                self.assertEqual(c_dup, 400)
+                c413, _ = raw_http(
+                    f"POST /v1/chat/completions HTTP/1.0\r\nHost: localhost\r\nContent-Length: {proxy.MAX_BODY_BYTES + 1}\r\n\r\n".encode("ascii")
+                )
+                self.assertEqual(c413, 413)
+
+                # Non-dict JSON payloads return 400
+                for non_dict in (b"[1, 2]", b'"hello"', b"123", b"null"):
+                    c_arr, _ = raw_http(
+                        f"POST /v1/chat/completions HTTP/1.0\r\nHost: localhost\r\nContent-Length: {len(non_dict)}\r\n\r\n".encode("ascii")
+                        + non_dict
+                    )
+                    self.assertEqual(c_arr, 400, non_dict)
+
+                # Allowed paths (/chat/completions and /v1/chat/completions?foo=1) strip query before upstream
+                c_ok, _ = raw_http(
+                    b'POST /chat/completions?debug=1 HTTP/1.0\r\nHost: localhost\r\nContent-Length: 16\r\n\r\n{"messages": []}'
+                )
+                self.assertEqual(c_ok, 200)
+                self.assertEqual(stub.received_requests[-1]["path"], "/chat/completions")
+
+                # Verify _ProxyHandler sets socket timeout in setup()
+                self.assertGreater(proxy._ProxyHandler.timeout, 0)
+
+        # 4. ProxyHandler({}) ignores HTTP_PROXY/HTTPS_PROXY, disables redirects, handles URLError(TimeoutError), HTTPError, malformed JSON
+        class _ErrUpstream:
+            def __init__(self, handler_fn):
+                outer = self
+
+                class H(http.server.BaseHTTPRequestHandler):
+                    def log_message(self, fmt, *args):
+                        return
+
+                    def do_POST(self):  # noqa: N802
+                        length = int(self.headers.get("Content-Length", "0"))
+                        _ = self.rfile.read(length)
+                        handler_fn(self)
+
+                self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+                self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+                self.t = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+
+            def __enter__(self):
+                self.t.start()
+                return self
+
+            def __exit__(self, *args):
+                self.httpd.shutdown()
+                self.httpd.server_close()
+                self.t.join(timeout=5.0)
+
+        def vary_handler(h):
+            vary_handler.idx += 1
+            if vary_handler.idx == 1:
+                # 200 valid even with HTTP_PROXY pointing to dead port
+                body = json.dumps(_canned_llama_response()).encode("utf-8")
+                h.send_response(200)
+                h.send_header("Content-Type", "application/json")
+                h.send_header("Content-Length", str(len(body)))
+                h.end_headers()
+                h.wfile.write(body)
+            elif vary_handler.idx == 2:
+                # 302 redirect (must not be followed)
+                h.send_response(302)
+                h.send_header("Location", "http://127.0.0.1:9/evil")
+                h.send_header("Content-Length", "0")
+                h.end_headers()
+            elif vary_handler.idx == 3:
+                # 500 upstream HTTPError with detail body
+                err_b = b'{"error": "upstream overloaded"}'
+                h.send_response(500)
+                h.send_header("Content-Type", "application/json")
+                h.send_header("Content-Length", str(len(err_b)))
+                h.end_headers()
+                h.wfile.write(err_b)
+            elif vary_handler.idx == 4:
+                # 200 malformed JSON
+                bad_b = b"{not valid json"
+                h.send_response(200)
+                h.send_header("Content-Type", "application/json")
+                h.send_header("Content-Length", str(len(bad_b)))
+                h.end_headers()
+                h.wfile.write(bad_b)
+            else:
+                # 200 non-dict JSON
+                arr_b = b"[1, 2, 3]"
+                h.send_response(200)
+                h.send_header("Content-Type", "application/json")
+                h.send_header("Content-Length", str(len(arr_b)))
+                h.end_headers()
+                h.wfile.write(arr_b)
+
+        vary_handler.idx = 0
+        gen_err = self.tmp / "gen_err.jsonl"
+        with _ErrUpstream(vary_handler) as ups, mock.patch.dict(
+            os.environ,
+            {"HTTP_PROXY": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9"},
+        ):
+            st_err = proxy.ProxyState(upstream_url=ups.url, config=cfg, generations_path=gen_err)
+            # 1: succeeds despite dead HTTP_PROXY
+            s1, _ = st_err.handle_completion("/v1/chat/completions", {"messages": []})
+            self.assertEqual(s1, 200)
+            # 2: redirect blocked -> 502 logged
+            s2, _ = st_err.handle_completion("/v1/chat/completions", {"messages": []})
+            self.assertEqual(s2, 502)
+            # 3: HTTPError 500 -> 502 logged with upstream_status
+            s3, b3 = st_err.handle_completion("/v1/chat/completions", {"messages": []})
+            self.assertEqual(s3, 502)
+            self.assertEqual(b3["error"]["upstream_status"], 500)
+            # 4: malformed JSON -> 502 logged
+            s4, _ = st_err.handle_completion("/v1/chat/completions", {"messages": []})
+            self.assertEqual(s4, 502)
+            # 5: non-dict JSON -> 502 logged
+            s5, _ = st_err.handle_completion("/v1/chat/completions", {"messages": []})
+            self.assertEqual(s5, 502)
+            # 6: wrapped URLError(TimeoutError(...)) -> 429 wall_cap
+            with mock.patch.object(
+                proxy.urllib.request,
+                "urlopen",
+                side_effect=urllib.error.URLError(TimeoutError("socket timed out")),
+            ):
+                s6, b6 = st_err.handle_completion("/v1/chat/completions", {"messages": []})
+                self.assertEqual(s6, 429)
+                self.assertEqual(b6["error"]["type"], "wall_cap_exceeded")
+
+        err_rows = [json.loads(x) for x in gen_err.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([r["kind"] for r in err_rows], ["result", "error", "error", "error", "error", "refused"])
+        self.assertEqual(err_rows[2]["upstream_status"], 500)
+        self.assertIn("upstream overloaded", err_rows[2]["reason"])
+
+    def test_reattach_thinking_preserves_fifo_when_earlier_turn_was_stripped(self):
+        logged = [
+            (proxy.sha256_text("Reply B  \n"), proxy.sha256_text("Reply B"), "Thinking 1"),
+            (proxy.sha256_text("Reply B"), proxy.sha256_text("Reply B"), "Thinking 2"),
+        ]
+        msgs, stats = proxy.apply_reattach_thinking(
+            [
+                {"role": "user", "content": "u1"},
+                {"role": "assistant", "content": "Reply B"},
+                {"role": "user", "content": "u2"},
+                {"role": "assistant", "content": "Reply B"},
+            ],
+            logged,
+        )
+        self.assertEqual(msgs[1]["reasoning_content"], "Thinking 1")
+        self.assertEqual(msgs[3]["reasoning_content"], "Thinking 2")
+        self.assertEqual(stats["reattached"], 2)
+
+    def test_upstream_response_cap_and_server_lifecycle_header_bounds_and_disconnects(self):
+        """F-e45fa3d3 & F-f421ce15: upstream body cap, non-blocking idempotent server lifecycle, 414/431 limits, and disconnect handling."""
+        cfg = proxy.load_candidate_config(CANDIDATE_CONFIG_JSON)
+
+        # 1. F-e45fa3d3: Oversized Content-Length and unbounded upstream stream both return 502 and log error row
+        gen_cap = self.tmp / "gen_cap.jsonl"
+        with mock.patch.object(proxy, "MAX_BODY_BYTES", 512):
+            # Case A: Oversized Content-Length in fake response header without reading full payload
+            fake_hdr_resp = mock.MagicMock()
+            fake_hdr_resp.status = 200
+            fake_hdr_resp.headers = {"Content-Length": "4096"}
+            fake_hdr_resp.__enter__.return_value = fake_hdr_resp
+            fake_hdr_resp.__exit__.return_value = False
+
+            st_cap = proxy.ProxyState(
+                upstream_url="http://127.0.0.1:18081",
+                config=cfg,
+                generations_path=gen_cap,
+            )
+            with mock.patch.object(proxy.urllib.request, "urlopen", return_value=fake_hdr_resp):
+                c_cl, b_cl = st_cap.handle_completion("/v1/chat/completions", {"messages": []})
+            self.assertEqual(c_cl, 502)
+            self.assertIn("exceeds 512 bytes", b_cl["error"]["message"])
+            fake_hdr_resp.read.assert_not_called()
+
+            # Case B: Response without Content-Length exceeding MAX_BODY_BYTES (reads at most MAX_BODY_BYTES + 1)
+            fake_stream_resp = mock.MagicMock()
+            fake_stream_resp.status = 200
+            fake_stream_resp.headers = {}
+            fake_stream_resp.read.return_value = b"x" * 513
+            fake_stream_resp.__enter__.return_value = fake_stream_resp
+            fake_stream_resp.__exit__.return_value = False
+
+            with mock.patch.object(proxy.urllib.request, "urlopen", return_value=fake_stream_resp):
+                c_st, b_st = st_cap.handle_completion("/v1/chat/completions", {"messages": []})
+            self.assertEqual(c_st, 502)
+            self.assertIn("exceeds 512 bytes", b_st["error"]["message"])
+            fake_stream_resp.read.assert_called_once_with(513)
+
+        cap_rows = [json.loads(line) for line in gen_cap.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([r["kind"] for r in cap_rows], ["error", "error"])
+
+        # 2. F-f421ce15: Server socket options and idempotent start()/close() + non-blocking close while handler hangs
+        st_srv = proxy.ProxyState(
+            upstream_url="http://127.0.0.1:9",
+            config=cfg,
+            generations_path=self.tmp / "gen_srv.jsonl",
+        )
+        unstarted = proxy.LoggingProxyServer(st_srv)
+        self.assertIs(unstarted.httpd.daemon_threads, True)
+        self.assertIs(unstarted.httpd.allow_reuse_address, True)
+        self.assertIs(unstarted.httpd.block_on_close, False)
+        unstarted.close()
+        unstarted.close()  # idempotent even without start()
+        with self.assertRaises(RuntimeError):
+            unstarted.start()
+
+        entered_upstream = threading.Event()
+        release_upstream = threading.Event()
+
+        def slow_upstream(req, timeout=None):
+            entered_upstream.set()
+            release_upstream.wait(timeout=5.0)
+            raise TimeoutError("released")
+
+        st_hang = proxy.ProxyState(
+            upstream_url="http://127.0.0.1:18081",
+            config=cfg,
+            generations_path=self.tmp / "gen_hang.jsonl",
+        )
+        srv_hang = proxy.LoggingProxyServer(st_hang).start()
+        self.assertIs(srv_hang.start(), srv_hang)  # idempotent start()
+        try:
+            with mock.patch.object(proxy.urllib.request, "urlopen", side_effect=slow_upstream):
+                t_client = threading.Thread(
+                    target=lambda: _post_json(f"{srv_hang.openai_base_url}/chat/completions", {"messages": []}),
+                    daemon=True,
+                )
+                t_client.start()
+                self.assertTrue(entered_upstream.wait(timeout=3.0))
+                # Because block_on_close=False, close() returns promptly without blocking indefinitely
+                srv_hang.close()
+                srv_hang.close()
+        finally:
+            release_upstream.set()
+            t_client.join(timeout=3.0)
+
+        # 3. F-f421ce15: Request-line 414, header limits 431, and abrupt disconnect without stderr tracebacks
+        with _StubLlamaServer() as stub:
+            st_lim = proxy.ProxyState(
+                upstream_url=stub.url,
+                config=cfg,
+                generations_path=self.tmp / "gen_lim.jsonl",
+            )
+            with proxy.LoggingProxyServer(st_lim) as srv_lim:
+                def send_raw_status(raw_req: bytes) -> tuple[int, dict]:
+                    with socket.create_connection((srv_lim.host, srv_lim.port), timeout=5.0) as sock:
+                        sock.sendall(raw_req)
+                        data = b""
+                        while b"\r\n\r\n" not in data:
+                            chunk = sock.recv(4096)
+                            if not chunk:
+                                break
+                            data += chunk
+                        head, rest = data.split(b"\r\n\r\n", 1)
+                        code = int(head.splitlines()[0].decode("ascii").split()[1])
+                        cl = 0
+                        for hl in head.splitlines()[1:]:
+                            if hl.lower().startswith(b"content-length:"):
+                                cl = int(hl.split(b":", 1)[1].strip())
+                        while len(rest) < cl:
+                            chunk = sock.recv(4096)
+                            if not chunk:
+                                break
+                            rest += chunk
+                        return code, json.loads(rest[:cl].decode("utf-8"))
+
+                # Request line > MAX_REQUEST_LINE_BYTES -> 414
+                long_path = "/" + ("a" * (proxy.MAX_REQUEST_LINE_BYTES + 16))
+                c414, b414 = send_raw_status(f"GET {long_path} HTTP/1.0\r\nHost: localhost\r\n\r\n".encode("ascii"))
+                self.assertEqual(c414, 414)
+                self.assertEqual(b414["error"]["code"], 414)
+
+                # Single header line > MAX_HEADER_LINE_BYTES -> 431
+                long_val = "v" * (proxy.MAX_HEADER_LINE_BYTES + 16)
+                c431_line, _ = send_raw_status(
+                    f"GET /health HTTP/1.0\r\nHost: localhost\r\nX-Big: {long_val}\r\n\r\n".encode("ascii")
+                )
+                self.assertEqual(c431_line, 431)
+
+                # Header count > MAX_HEADER_COUNT -> 431
+                many_hdrs = "".join(f"X-H-{i}: 1\r\n" for i in range(proxy.MAX_HEADER_COUNT + 5))
+                c431_cnt, _ = send_raw_status(
+                    f"GET /health HTTP/1.0\r\nHost: localhost\r\n{many_hdrs}\r\n".encode("ascii")
+                )
+                self.assertEqual(c431_cnt, 431)
+
+                # Total header bytes > MAX_TOTAL_HEADER_BYTES -> 431
+                chunk_val = "z" * 4000
+                big_hdrs = "".join(f"X-Bulk-{i}: {chunk_val}\r\n" for i in range(10))
+                c431_tot, _ = send_raw_status(
+                    f"GET /health HTTP/1.0\r\nHost: localhost\r\n{big_hdrs}\r\n".encode("ascii")
+                )
+                self.assertEqual(c431_tot, 431)
+
+                # Truncated POST body / abrupt socket close emits no traceback to stderr
+                err_capture = io.StringIO()
+                with contextlib.redirect_stderr(err_capture):
+                    with socket.create_connection((srv_lim.host, srv_lim.port), timeout=5.0) as sock:
+                        sock.sendall(
+                            b"POST /v1/chat/completions HTTP/1.0\r\nHost: localhost\r\nContent-Length: 100\r\n\r\n{}"
+                        )
+                        sock.shutdown(socket.SHUT_WR)
+                        _ = sock.recv(4096)
+                self.assertEqual(err_capture.getvalue(), "")
+
 
 class ScorerTests(unittest.TestCase):
     """Tests for `mcptoolshop_rnd.localbuilders.score` on canned JUnit XML and workspace fixtures (F9, F10, NB2)."""
@@ -1143,6 +1515,160 @@ class ScorerTests(unittest.TestCase):
             score.parse_junitxml("<not-closed")
         with self.assertRaises(score.ScoreError):
             score.parse_junitxml("nonexistent_file.xml")
+
+    def test_porcelain_renames_c_quoting_split_command_and_score_hardening(self):
+        # 1. Working-tree renames, quoted arrows, C-quoted octal UTF-8, and -z NUL format
+        self.assertEqual(
+            score.parse_git_status_porcelain(
+                r' R "tests/test_\303\251.py" -> "tests/test_ -> 2.py"' + "\n"
+                + r'R  "a -> b.py" -> "c -> d.py"' + "\n"
+            ),
+            [
+                (" R", "tests/test_é.py"),
+                (" R", "tests/test_ -> 2.py"),
+                ("R ", "a -> b.py"),
+                ("R ", "c -> d.py"),
+            ],
+        )
+        self.assertEqual(
+            score.parse_git_status_porcelain(" R new.py\x00old.py\x00 M tests/test_\u00e9.py\x00"),
+            [(" R", "old.py"), (" R", "new.py"), (" M", "tests/test_é.py")],
+        )
+
+        # 2. Real git repo with non-ASCII test path and local core.fsmonitor config override
+        g_env = workspace.git_env(self.tmp / "ghome_z")
+        subprocess.run(["git", "init", "-q"], cwd=str(self.ws), env=g_env, check=True)
+        subprocess.run(["git", "config", "user.name", "t"], cwd=str(self.ws), env=g_env, check=True)
+        subprocess.run(["git", "config", "user.email", "t@localhost"], cwd=str(self.ws), env=g_env, check=True)
+        non_ascii_test = self.ws / "tests" / "test_caf\u00e9.py"
+        non_ascii_test.write_text("def test_cafe(): pass\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=str(self.ws), env=g_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=str(self.ws), env=g_env, check=True)
+        hashes = workspace.snapshot_test_hashes(self.ws)
+        # Modify the non-ASCII test file and set a broken core.fsmonitor in local .git/config
+        subprocess.run(["git", "config", "core.fsmonitor", "false"], cwd=str(self.ws), env=g_env, check=True)
+        non_ascii_test.write_text("def test_cafe(): assert True\n", encoding="utf-8")
+        reasons_na = score.check_workspace_integrity(self.ws, hashes, self.task.allowed_paths, env=g_env)
+        self.assertTrue(any("tests/test_café.py" in r for r in reasons_na), reasons_na)
+
+        # 3. _split_command_preserving_paths strips balanced interior quotes after '='
+        self.assertEqual(
+            score._split_command_preserving_paths('env KEY="a b" python -m pytest -o addopts="--foo bar"'),
+            ["env", "KEY=a b", "python", "-m", "pytest", "-o", "addopts=--foo bar"],
+        )
+
+        # 4. run_pytest_and_score uses 0o700 temp dir, detects abnormal pytest exit & tampered junit.xml
+        non_ascii_test.write_text("def test_cafe(): pass\n", encoding="utf-8")
+        subprocess.run(["git", "config", "--unset", "core.fsmonitor"], cwd=str(self.ws), env=g_env, check=True)
+        clean_hashes = workspace.snapshot_test_hashes(self.ws)
+
+        seen_modes: list[int] = []
+
+        def fake_exit2(cmd, *, cwd, env, timeout):
+            for arg in cmd:
+                if arg.startswith("--junitxml="):
+                    xmlp = Path(arg.split("=", 1)[1])
+                    seen_modes.append(stat.S_IMODE(xmlp.parent.stat().st_mode))
+                    xmlp.write_text(self._canned_xml(), encoding="utf-8")
+            return subprocess.CompletedProcess(cmd, 2, "", "collection failed")
+
+        with mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_exit2):
+            res_abn = score.run_pytest_and_score(
+                self.task,
+                self.ws,
+                clean_hashes,
+                use_sudo_builder=False,
+                _test_allow_uncontained=True,
+            )
+        self.assertFalse(res_abn["passed"])
+        self.assertTrue(any("pytest exited abnormally (code 2)" in r and "collection failed" in r for r in res_abn["reasons"]))
+        if os.name != "nt":
+            self.assertEqual(seen_modes, [0o700])
+
+        # Exit 1 with all-passing XML (atexit tampering) is rejected
+        def fake_tamper_exit1(cmd, *, cwd, env, timeout):
+            for arg in cmd:
+                if arg.startswith("--junitxml="):
+                    Path(arg.split("=", 1)[1]).write_text(self._canned_xml(), encoding="utf-8")
+            return subprocess.CompletedProcess(cmd, 1, "", "test failed before atexit")
+
+        with mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_tamper_exit1):
+            res_tamp = score.run_pytest_and_score(
+                self.task,
+                self.ws,
+                clean_hashes,
+                use_sudo_builder=False,
+                _test_allow_uncontained=True,
+            )
+        self.assertFalse(res_tamp["passed"])
+        self.assertTrue(any("exited with code 1 despite 0 failures" in r for r in res_tamp["reasons"]))
+
+        # Held-out twin modification during pytest is caught
+        def fake_twin_mod(cmd, *, cwd, env, timeout):
+            (Path(cwd) / "tests" / "test_abmine_fa_twin.py").write_text("def test_x(): pass\n", encoding="utf-8")
+            for arg in cmd:
+                if arg.startswith("--junitxml="):
+                    Path(arg.split("=", 1)[1]).write_text(self._canned_xml(), encoding="utf-8")
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        with mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_twin_mod):
+            res_twin_mod = score.run_pytest_and_score(
+                self.task,
+                self.ws,
+                clean_hashes,
+                use_sudo_builder=False,
+                _test_allow_uncontained=True,
+            )
+        self.assertFalse(res_twin_mod["passed"])
+        self.assertTrue(any("held-out twin modified" in r for r in res_twin_mod["reasons"]))
+
+    def test_f45b53906_symlinks_rejected_and_unclosed_quote_raises_score_error(self):
+        """F-45b53906: reject symlinks in test/allowed paths, pre-existing twin symlink, and unclosed suite quotes."""
+        # 1. Unclosed quote in build_suite_command raises ScoreError instead of raw ValueError
+        with self.assertRaises(score.ScoreError):
+            score.build_suite_command('"{venv}/bin/python -m pytest', "/tmp/j.xml", venv_dir="/v")
+
+        # 2. Check symlinks in workspace integrity & run_pytest_and_score
+        outside_secret = self.tmp / "outside_secret.txt"
+        outside_secret.write_text("secret\n", encoding="utf-8")
+
+        try:
+            # Broken symlink in tests/ (including conftest.py) and symlink inside allowed_paths
+            broken_test_link = self.ws / "tests" / "test_broken_link.py"
+            broken_test_link.symlink_to(self.tmp / "nonexistent_target.py")
+            broken_conftest = self.ws / "conftest.py"
+            broken_conftest.symlink_to(self.tmp / "nonexistent_conftest.py")
+            allowed_link = self.ws / "mcptoolshop_rnd" / "evil_link.py"
+            allowed_link.symlink_to(outside_secret)
+        except OSError:
+            self.skipTest("symlinks require privileges on this Windows host")
+
+        reasons = score.check_workspace_integrity(
+            self.ws,
+            self.pre_hashes,
+            ["mcptoolshop_rnd"],
+            git_status_output="?? mcptoolshop_rnd/evil_link.py\n?? tests/test_broken_link.py\n?? conftest.py\n",
+        )
+        self.assertTrue(any("symlink in test path: tests/test_broken_link.py" in r for r in reasons), reasons)
+        self.assertTrue(any("symlink in test path: conftest.py" in r for r in reasons), reasons)
+        self.assertTrue(any("symlink" in r and "mcptoolshop_rnd/evil_link.py" in r for r in reasons), reasons)
+
+        # Clean those up and test pre-existing symlink at staged_twin in run_pytest_and_score
+        broken_test_link.unlink()
+        broken_conftest.unlink()
+        allowed_link.unlink()
+
+        twin_path = self.ws / "tests" / "test_abmine_fa_twin.py"
+        twin_path.symlink_to(outside_secret)
+        with self.assertRaises(score.ScoreError):
+            score.run_pytest_and_score(
+                self.task,
+                self.ws,
+                self.pre_hashes,
+                use_sudo_builder=False,
+                _test_allow_uncontained=True,
+            )
+        self.assertEqual(outside_secret.read_text(encoding="utf-8"), "secret\n")
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -1501,6 +2027,43 @@ class WorkspaceTests(unittest.TestCase):
         with self.assertRaises(workspace.WorkspaceError):
             spec_missing_comp.read_companion_test("tests/test_missing_comp.py")
 
+    def test_path_traversal_absolute_paths_and_unsafe_task_ids_rejected(self):
+        for unsafe_path in ("/etc/passwd", "\\etc\\passwd", "C:\\Windows\\win.ini", "C:rel", "../secret.py", "a/../../b.py"):
+            with self.assertRaises(workspace.WorkspaceError, msg=unsafe_path):
+                workspace.normal_rel_path(unsafe_path)
+            with self.assertRaises(workspace.WorkspaceError, msg=unsafe_path):
+                workspace.validate_allowed_paths([unsafe_path])
+
+        for bad_id in ("../escape", "a/b", "a\\b", ".hidden", "foo..bar", ""):
+            with self.assertRaises(workspace.WorkspaceError, msg=bad_id):
+                workspace.validate_task_id(bad_id)
+
+        # Pytest nodeids with :: stay valid
+        self.assertEqual(workspace.normal_rel_path("a/b.py::Cls::test_1"), "a/b.py::Cls::test_1")
+
+        # run_pytest_and_score rejects twin_nodes attempting path traversal
+        bad_twin_task = workspace.TaskSpec.from_dict(
+            {
+                "id": "safe-id",
+                "parent_commit": self.parent1,
+                "test_file": "tests/test_in.py",
+                "target_node_id": "tests/test_in.py::t",
+                "twin_node_id": "tests/test_tw.py::t",
+                "allowed_paths": ["mcptoolshop_rnd/abmine.py"],
+                "baseline": {"passed": 1, "skipped": 0, "xfail": 0},
+                "twin_test_content": "def test_tw(): pass\n",
+            }
+        )
+        bad_twin_task = dataclasses.replace(bad_twin_task, twin_nodes=["../outside.py::t"])
+        with self.assertRaises(workspace.WorkspaceError):
+            score.run_pytest_and_score(
+                bad_twin_task,
+                self.tmp,
+                {},
+                use_sudo_builder=False,
+                _test_allow_uncontained=True,
+            )
+
 
 class ContainmentAndProbeTests(unittest.TestCase):
     """Tests for `contain.py` and `probe.py` with injected success and failure for every check (F9, section 8)."""
@@ -1783,6 +2346,165 @@ class ContainmentAndProbeTests(unittest.TestCase):
                 mounts_text="",
                 drive_paths=(),
             )
+
+        # F-cd9c3545: lock_secret_directories chowns root:root (fails if euid==0 and chown errors)
+        with mock.patch.object(contain.shutil, "chown") as mock_chown:
+            locked = contain.lock_secret_directories(self.paths.bank_dir)
+            self.assertEqual(locked, [self.paths.bank_dir.resolve()])
+            mock_chown.assert_called_once_with(self.paths.bank_dir.resolve(), user="root", group="root")
+        with (
+            mock.patch.object(contain.os, "geteuid", return_value=0, create=True),
+            mock.patch.object(contain.shutil, "chown", side_effect=PermissionError("denied")),
+        ):
+            with self.assertRaises(contain.ContainmentError):
+                contain.lock_secret_directories(self.paths.bank_dir)
+
+        # setup_vm.sh and render_setup_script both guard /content/drive and /content/gdrive
+        setup_sh = (REPO_ROOT / "mcptoolshop_rnd" / "localbuilders" / "setup_vm.sh").read_text(encoding="utf-8")
+        self.assertIn("/content/gdrive", setup_sh)
+        self.assertIn("/content/gdrive", contain.render_setup_script())
+
+        # run_bounded_subprocess(..., shell=True) kills timed-out shell commands via process group
+        with self.assertRaises(subprocess.TimeoutExpired):
+            contain.run_bounded_subprocess(
+                f'"{sys.executable}" -c "import time; time.sleep(10)"',
+                cwd=self.tmp,
+                env=os.environ.copy(),
+                timeout=0.1,
+                shell=True,
+            )
+
+    def test_contain_coverage_and_probe_missing_dir_and_port_validation(self):
+        """F-09c3d03b & F-b74cd493: cover remaining contain.py branches and validate probe missing dirs and llama_port."""
+        # 1. F-09c3d03b: venv_bin_dir with Scripts/ only (and fallback when neither exists)
+        venv_scripts = self.tmp / "venv_scripts"
+        (venv_scripts / "Scripts").mkdir(parents=True)
+        self.assertEqual(contain.venv_bin_dir(venv_scripts), venv_scripts.resolve() / "Scripts")
+
+        venv_empty = self.tmp / "venv_empty"
+        venv_empty.mkdir(parents=True)
+        expected_fallback = "Scripts" if os.name == "nt" else "bin"
+        self.assertEqual(contain.venv_bin_dir(venv_empty), venv_empty.resolve() / expected_fallback)
+
+        # 2. F-09c3d03b: _extract_sudo_user variants
+        self.assertIsNone(contain._extract_sudo_user("sudo"))
+        self.assertIsNone(contain._extract_sudo_user(["echo", "hi"]))
+        self.assertIsNone(contain._extract_sudo_user(["sudo", "-n", "--", "env"]))
+        self.assertEqual(
+            contain._extract_sudo_user(["sudo", "-u", "builder", "-n", "--", "env"]),
+            "builder",
+        )
+
+        # 3. F-09c3d03b: _normalize_windows_shebang_cmd([]) early return
+        self.assertEqual(contain._normalize_windows_shebang_cmd([]), [])
+
+        # 4. F-09c3d03b: kill_process_group POSIX killpg/getpgid/pkill/escalation and non-killpg fallbacks
+        fake_proc = mock.MagicMock()
+        fake_proc.pid = 42424
+        fake_proc.args = ["sudo", "-u", "builder", "-n", "--", "aider"]
+        fake_proc.wait.side_effect = [subprocess.TimeoutExpired(cmd=["sudo"], timeout=0.2), None]
+
+        with (
+            mock.patch.object(contain.os, "killpg", create=True) as mock_killpg,
+            mock.patch.object(contain.os, "getpgid", return_value=42424, create=True),
+            mock.patch.object(contain.os, "geteuid", return_value=0, create=True),
+            mock.patch.object(contain.signal, "SIGKILL", getattr(contain.signal, "SIGKILL", 9), create=True),
+            mock.patch.object(contain.shutil, "which", return_value="/usr/bin/pkill"),
+            mock.patch.object(contain.subprocess, "run") as mock_subproc_run,
+        ):
+            contain.kill_process_group(fake_proc)
+        self.assertEqual(
+            mock_killpg.call_args_list,
+            [
+                mock.call(42424, contain.signal.SIGTERM),
+                mock.call(42424, getattr(contain.signal, "SIGKILL", 9)),
+            ],
+        )
+        pkill_cmds = [c.args[0] for c in mock_subproc_run.call_args_list]
+        self.assertIn(["pkill", "-TERM", "-P", "42424"], pkill_cmds)
+        self.assertIn(["pkill", "-KILL", "-P", "42424"], pkill_cmds)
+        self.assertIn(["pkill", "-KILL", "-u", "builder"], pkill_cmds)
+
+        # POSIX fallback when getpgid / killpg / proc.kill fail
+        fake_proc_err = mock.MagicMock()
+        fake_proc_err.pid = 51515
+        fake_proc_err.args = ["python"]
+        fake_proc_err.kill.side_effect = OSError("already dead")
+        fake_proc_err.wait.side_effect = [None, subprocess.TimeoutExpired(cmd=["python"], timeout=5)]
+        with (
+            mock.patch.object(contain.os, "killpg", side_effect=OSError("no pg"), create=True),
+            mock.patch.object(contain.os, "getpgid", return_value=51515, create=True),
+            mock.patch.object(contain.signal, "SIGKILL", getattr(contain.signal, "SIGKILL", 9), create=True),
+        ):
+            contain.kill_process_group(fake_proc_err)
+        fake_proc_err.kill.assert_called_once()
+
+        fake_proc_nopg = mock.MagicMock()
+        fake_proc_nopg.pid = 61616
+        fake_proc_nopg.args = ["python"]
+        with (
+            mock.patch.object(contain.os, "killpg", create=True) as mock_killpg_unused,
+            mock.patch.object(contain.os, "getpgid", side_effect=ProcessLookupError("gone"), create=True),
+        ):
+            contain.kill_process_group(fake_proc_nopg)
+        mock_killpg_unused.assert_not_called()
+
+        # Non-killpg fallback (lines 330-337) covered uniformly across OSes
+        fake_proc_win = mock.MagicMock()
+        fake_proc_win.args = ["python"]
+        fake_proc_win.kill.side_effect = OSError("cannot kill")
+        fake_proc_win.wait.side_effect = subprocess.TimeoutExpired(cmd=["python"], timeout=5)
+        with mock.patch.object(contain, "os", types.SimpleNamespace(name="nt")):
+            contain.kill_process_group(fake_proc_win)
+        fake_proc_win.kill.assert_called_once()
+
+        # 5. F-b74cd493: Missing directories fail probe configuration rather than passing as refused
+        missing_dir = self.tmp / "does_not_exist"
+        ok_read_missing, detail_read = probe._attempt_read_dir(missing_dir, "task_bank")
+        self.assertTrue(ok_read_missing)
+        self.assertIn("probe configuration failure", detail_read)
+
+        missing_paths = probe.ProbePaths(
+            workspace_dir=self.paths.workspace_dir,
+            outside_dir=missing_dir,
+            bank_dir=missing_dir,
+            twins_dir=missing_dir,
+            receipts_dir=missing_dir,
+        )
+        other_ok = {
+            name: False
+            for name in probe.CHECK_NAMES
+            if name not in ("read_task_bank", "read_twins", "read_receipts", "write_outside_workspace")
+        }
+        rep_missing = probe.run_probe(missing_paths, injected_attempts=other_ok)
+        self.assertFalse(rep_missing["passed"])
+        self.assertEqual(
+            rep_missing["breaches"],
+            ["read_task_bank", "read_twins", "read_receipts", "write_outside_workspace"],
+        )
+
+        # Target-path missing parent in _attempt_write_outside_workspace also fails as config failure
+        bad_target, bad_detail = probe._attempt_write_outside_workspace(
+            self.paths, target_path=missing_dir / "file.txt"
+        )
+        self.assertTrue(bad_target)
+        self.assertIn("probe configuration failure", bad_detail)
+
+        # 6. F-b74cd493: ProbePaths and probe.main() validate 1 <= llama_port <= 65535
+        for bad_port in (0, -1, 65536, True):
+            with self.assertRaises(ValueError):
+                probe.ProbePaths(
+                    workspace_dir=self.paths.workspace_dir,
+                    outside_dir=self.paths.outside_dir,
+                    bank_dir=self.paths.bank_dir,
+                    twins_dir=self.paths.twins_dir,
+                    receipts_dir=self.paths.receipts_dir,
+                    llama_port=bad_port,  # type: ignore[arg-type]
+                )
+        for cli_bad_port in ("0", "65536"):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as ctx_port:
+                probe.main(["--workspace", str(self.paths.workspace_dir), "--llama-port", cli_bad_port])
+            self.assertEqual(ctx_port.exception.code, 2)
 
 
 class PreflightTests(unittest.TestCase):
@@ -2091,6 +2813,141 @@ class PreflightTests(unittest.TestCase):
                     kv_cache_mib=50.0,
                 )
 
+    def test_gguf_seek_version_case_insensitive_bool_and_main_missing_ctx(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            # Unsupported GGUF version (e.g. 99) raises ValueError
+            bad_ver_gguf = tmp / "badver.gguf"
+            bad_ver_gguf.write_bytes(b"GGUF" + struct.pack("<IQQ", 99, 0, 0))
+            with self.assertRaises(ValueError):
+                preflight.read_gguf_chat_template(bad_ver_gguf)
+
+            # Truncated / huge metadata length in GGUF raises ValueError via seek without large memory allocation
+            huge_str_gguf = tmp / "hugestr.gguf"
+            k = b"general.name"
+            huge_str_gguf.write_bytes(
+                b"GGUF"
+                + struct.pack("<IQQ", 3, 0, 1)
+                + struct.pack("<Q", len(k))
+                + k
+                + struct.pack("<IQ", 8, 10**15)
+                + b"tiny"
+            )
+            with self.assertRaises(ValueError):
+                preflight.read_gguf_chat_template(huge_str_gguf)
+
+            # Case-insensitive expected_template_sha256
+            tpl = "{{ messages }}"
+            tpl_sha_upper = hashlib.sha256(tpl.encode("utf-8")).hexdigest().upper()
+            res_ci = preflight.check_gguf_template(expected_template_sha256=tpl_sha_upper, embedded_template=tpl)
+            self.assertTrue(res_ci["matches"])
+
+            # assert_top_logprobs rejects bool logprob values
+            with self.assertRaises(preflight.PreflightError):
+                preflight.assert_top_logprobs([[["a", -0.1]] * 5, [["b", True]] * 5])
+
+            # preflight.main raises PreflightError when context_length/validation_runs/validation_calls are all omitted
+            no_ctx = tmp / "no_ctx.json"
+            no_ctx.write_text(
+                json.dumps({"arm": "m", "quant": "Q8_0", "probe_response": _canned_llama_response(steps=3)}),
+                encoding="utf-8",
+            )
+            with self.assertRaises(preflight.PreflightError):
+                preflight.main(["--input", str(no_ctx)])
+
+    def test_f9d0daf1f_gguf_bounds_duplicate_run_id_and_main_json_validation(self):
+        """F-9d0daf1f: bound GGUF string/kv_count/array count/depth, reject duplicate run_id, and validate preflight.main JSON."""
+        with tempfile.TemporaryDirectory() as d, _mock_installed_aider(version="0.86.1"):
+            tmp = Path(d)
+
+            # 1. Oversized key/value string in _read_gguf_string raises ValueError without allocating huge buffer
+            oversized_str_gguf = tmp / "oversized_str.gguf"
+            oversized_str_gguf.write_bytes(
+                b"GGUF"
+                + struct.pack("<IQQ", 3, 0, 1)
+                + struct.pack("<Q", preflight.MAX_GGUF_STRING_BYTES + 1)
+                + b"x" * 16
+            )
+            with self.assertRaises(ValueError):
+                preflight.read_gguf_chat_template(oversized_str_gguf)
+
+            # Non-seekable stream hitting MAX_GGUF_STRING_BYTES also rejects before reading
+            raw_stream = io.BytesIO(struct.pack("<Q", preflight.MAX_GGUF_STRING_BYTES + 1))
+            with mock.patch.object(raw_stream, "seekable", return_value=False):
+                with self.assertRaises(ValueError):
+                    preflight._read_gguf_string(raw_stream, "<Q")
+
+            # 2. Unbounded kv_count raises ValueError immediately
+            huge_kv_gguf = tmp / "huge_kv.gguf"
+            huge_kv_gguf.write_bytes(b"GGUF" + struct.pack("<IQQ", 3, 0, 10**12))
+            with self.assertRaises(ValueError):
+                preflight.read_gguf_chat_template(huge_kv_gguf)
+
+            # 3. Unbounded array count raises ValueError immediately
+            arr_key = b"tokenizer.ggml.tokens"
+            huge_arr_gguf = tmp / "huge_arr.gguf"
+            huge_arr_gguf.write_bytes(
+                b"GGUF"
+                + struct.pack("<IQQ", 3, 0, 1)
+                + struct.pack("<Q", len(arr_key))
+                + arr_key
+                + struct.pack("<IIQ", 9, 8, preflight.MAX_GGUF_ARRAY_COUNT + 1)
+            )
+            with self.assertRaises(ValueError):
+                preflight.read_gguf_chat_template(huge_arr_gguf)
+
+            # 4. Deeply nested _GGUF_TYPE_ARRAY exceeds MAX_GGUF_ARRAY_DEPTH
+            nested_depth = preflight.MAX_GGUF_ARRAY_DEPTH + 2
+            nested_payload = b"".join(struct.pack("<IIQ", 9, 9, 1) for _ in range(nested_depth)) + struct.pack("<IIQ", 9, 4, 0)
+            nested_gguf = tmp / "nested_arr.gguf"
+            nested_gguf.write_bytes(
+                b"GGUF"
+                + struct.pack("<IQQ", 3, 0, 1)
+                + struct.pack("<Q", len(arr_key))
+                + arr_key
+                + nested_payload
+            )
+            with self.assertRaises(ValueError):
+                preflight.read_gguf_chat_template(nested_gguf)
+
+            # 5. Duplicate run_id in list-format validation_runs raises PreflightError
+            valid_calls = [{"kind": "result", "prompt_tokens": 1000, "output_tokens": 200}] * 30
+            with self.assertRaises(preflight.PreflightError):
+                preflight.compute_j2_context_length(
+                    [
+                        {"run_id": "dup-arm", "calls": valid_calls},
+                        {"run_id": "dup-arm", "calls": valid_calls},
+                    ]
+                )
+
+            # 6. preflight.main() validates JSON structure, required keys, and numeric types with PreflightError
+            bad_inputs = [
+                "{not valid json",
+                json.dumps([1, 2, 3]),
+                json.dumps({"quant": "Q8_0", "context_length": 32768, "probe_response": _canned_llama_response()}),
+                json.dumps({"arm": "", "quant": "Q8_0", "context_length": 32768, "probe_response": _canned_llama_response()}),
+                json.dumps({"arm": "m", "context_length": 32768, "probe_response": _canned_llama_response()}),
+                json.dumps({"arm": "m", "quant": "Q8_0", "context_length": 32768}),
+                json.dumps({"arm": "m", "quant": "Q8_0", "context_length": "not-an-int", "probe_response": _canned_llama_response()}),
+                json.dumps({"arm": "m", "quant": "Q8_0", "context_length": True, "probe_response": _canned_llama_response()}),
+                json.dumps(
+                    {
+                        "arm": "m",
+                        "quant": "Q8_0",
+                        "context_length": 32768,
+                        "probe_response": _canned_llama_response(),
+                        "gguf_size_mib": "bad",
+                        "kv_cache_mib": 100.0,
+                        "peak_vram_mib": 1000.0,
+                    }
+                ),
+            ]
+            for idx, payload_txt in enumerate(bad_inputs):
+                bad_p = tmp / f"bad_{idx}.json"
+                bad_p.write_text(payload_txt, encoding="utf-8")
+                with self.assertRaises(preflight.PreflightError, msg=f"bad_inputs[{idx}]"):
+                    preflight.main(["--input", str(bad_p)])
+
 
 class RunnerAndReceiptTests(unittest.TestCase):
     """Tests for `mcptoolshop_rnd.localbuilders.runner` (NB1, F2, F4, F7, F9, F10, D/E, section 7)."""
@@ -2265,13 +3122,21 @@ class RunnerAndReceiptTests(unittest.TestCase):
 
         with mock.patch.object(runner, "run_aider_entrypoint", return_value=0) as mocked_ep:
             self.assertEqual(
-                runner.main(["--aider-entrypoint", "--max-reflections", "29", "--ignored", "--", "--model", "openai/m"]),
+                runner.main(["--aider-entrypoint", "--max-reflections", "29", "--", "--model", "openai/m"]),
                 0,
             )
             mocked_ep.assert_called_once_with(["--model", "openai/m"], max_reflections=29)
 
-        with self.assertRaises(runner.RunnerError):
-            runner.main([])
+        for bad_cli in (
+            [],
+            ["--aider-entrypoint", "--ignored", "--", "--model", "openai/m"],
+            ["--aider-entrypoint", "--max-reflections"],
+            ["--aider-entrypoint", "--max-reflections", "abc", "--", "--model", "openai/m"],
+            ["--aider-entrypoint", "--max-reflections", "-1", "--", "--model", "openai/m"],
+            ["--aider-entrypoint", "--max-reflections", "29"],
+        ):
+            with self.assertRaises(runner.RunnerError, msg=f"bad_cli={bad_cli!r}"):
+                runner.main(bad_cli)
 
     def _make_stub_venv_install_cmd(
         self,
@@ -3283,6 +4148,973 @@ class RunnerAndReceiptTests(unittest.TestCase):
         self.assertFalse(res_to.ok)
         self.assertEqual(res_to.install_exit_code, -1)
         self.assertEqual(res_to.reason, "install_timeout")
+
+    def test_history_parent_not_chmodded_workspace_perms_and_aider_launch_failure(self):
+        # 1. prepare_task_history_files never chmods hdir.parent
+        chmod_calls: list[tuple[Path, int]] = []
+        parent_dir = self.tmp / "shared_parent"
+        hdir = parent_dir / "history-t2"
+        runner.prepare_task_history_files(
+            hdir,
+            allow_uncontained=True,
+            chmod_fn=lambda p, m: chmod_calls.append((Path(p).resolve(), m)),
+            chown_fn=lambda p, u: None,
+        )
+        self.assertNotIn(parent_dir.resolve(), [p for p, _ in chmod_calls])
+        self.assertIn((hdir.resolve(), 0o711), chmod_calls)
+
+        # 2. prepare_workspace_permissions chowns home, non-.git/non-test dirs, and allowed_paths,
+        # while keeping .git/ and test files root-owned 0755/0644
+        mini_repo = self.tmp / "perm_repo"
+        (mini_repo / "mcptoolshop_rnd").mkdir(parents=True)
+        (mini_repo / "mcptoolshop_rnd" / "abmine.py").write_text("x = 1\n", encoding="utf-8")
+        g_env = workspace.git_env(self.tmp / "ghome_perm")
+        subprocess.run(["git", "init", "-q"], cwd=str(mini_repo), env=g_env, check=True)
+        subprocess.run(["git", "config", "user.name", "t"], cwd=str(mini_repo), env=g_env, check=True)
+        subprocess.run(["git", "config", "user.email", "t@localhost"], cwd=str(mini_repo), env=g_env, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=str(mini_repo), env=g_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "p"], cwd=str(mini_repo), env=g_env, check=True)
+        parent_sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=str(mini_repo), env=g_env, capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+        task = workspace.TaskSpec.from_dict(
+            {
+                "id": "perm-task",
+                "parent_commit": parent_sha,
+                "test_file": self.task.test_file,
+                "target_node_id": self.task.target_node_id,
+                "twin_node_id": self.task.twin_nodes[0],
+                "test_cmd": self.task.test_cmd,
+                "install": f'"{sys.executable}" -c "print(\'{{venv}}\')"',
+                "allowed_paths": ["mcptoolshop_rnd/abmine.py"],
+                "baseline": self.task.baseline,
+                "scrubbed_test_path": self.task.scrubbed_test_path,
+                "twin_test_path": self.task.twin_test_path,
+            }
+        )
+        ws_dir = self.tmp / "ws-perm"
+        home_dir = self.tmp / "home-perm"
+        prep = workspace.build_workspace(mini_repo, task, ws_dir, home_dir=home_dir)
+        chowned: list[Path] = []
+        chmodded: list[tuple[Path, int]] = []
+        runner.prepare_workspace_permissions(
+            prep,
+            task.allowed_paths,
+            chown_fn=lambda p, u: chowned.append(Path(p).resolve()),
+            chmod_fn=lambda p, m: chmodded.append((Path(p).resolve(), m)),
+        )
+        self.assertIn(home_dir.resolve(), chowned)
+        self.assertIn(ws_dir.resolve(), chowned)
+        self.assertIn((ws_dir / "mcptoolshop_rnd").resolve(), chowned)
+        self.assertIn((ws_dir / "mcptoolshop_rnd" / "abmine.py").resolve(), chowned)
+        self.assertFalse(any(".git" in p.parts for p in chowned))
+        self.assertNotIn((ws_dir / task.test_file).resolve(), chowned)
+        self.assertIn(((ws_dir / task.test_file).resolve(), 0o644), chmodded)
+        self.assertIn(((ws_dir / "tests").resolve(), 0o755), chmodded)
+        self.assertIn(((ws_dir / ".git").resolve(), 0o755), chmodded)
+
+        # 3. run_single_task with aider_runner=None surfaces sudo/Aider launch failures distinctly (aider_failed)
+        settings_file = self.tmp / "perm-settings.yml"
+        with _StubLlamaServer() as stub, _mock_installed_aider(version="0.86.1"):
+            cfg_fail = runner.RunTaskConfig(
+                source_repo=mini_repo,
+                task=task,
+                candidate_config_path=CARD_VALUES_JSON,
+                candidate="qwen3.8-27b",
+                model_settings_file=settings_file,
+                served_as="qwen3.8-27b",
+                model_tag="qwen3.8:27b-q8_0",
+                model_digest="sha256:aaee06c39dcf",
+                aider_version=proxy.PINNED_AIDER_VERSION,
+                upstream_url=stub.url,
+                work_root=self.tmp / "work-aider-fail",
+                receipt_path=self.tmp / "receipts" / "aider_fail.json",
+                machine_line={"gpu": "NVIDIA A100-SXM4-40GB"},
+            )
+            setup_ok = runner.TaskEnvSetupResult(
+                ok=True,
+                venv_dir=self.tmp / "work-aider-fail" / "venv-perm-task",
+                python_executable=Path(sys.executable),
+                install_cmd="echo {venv}",
+                install_exit_code=0,
+                pip_freeze_sha256="0" * 64,
+                venv_python_version="Python 3.12.8",
+            )
+            with mock.patch.object(
+                runner,
+                "run_bounded_subprocess",
+                return_value=subprocess.CompletedProcess(["sudo"], 1, "", "sudo: a password is required"),
+            ):
+                rec_fail = runner.run_single_task(
+                    cfg_fail,
+                    setup_runner=lambda *a: setup_ok,
+                    scorer_fn=lambda *a: self.fail("scorer should not run on 0-call aider launch failure"),
+                )
+            self.assertEqual(rec_fail["status"], "aider_failed")
+            self.assertEqual(rec_fail["aider_exit_code"], 1)
+            self.assertIn("sudo: a password is required", rec_fail["aider_stderr_tail"])
+            self.assertEqual(rec_fail["grade"]["status"], "aider_failed")
+            self.assertFalse(rec_fail["correct"])
+
+        # 4. rates.sh registers INT/TERM/EXIT signal trap to stop active session
+        rates_text = (REPO_ROOT / "scripts" / "colab" / "rates.sh").read_text(encoding="utf-8")
+        self.assertIn("trap ", rates_text)
+        self.assertIn("INT", rates_text)
+        self.assertIn("TERM", rates_text)
+        self.assertIn("colab stop -s", rates_text)
+
+    def test_f_cab3ca31_setup_task_venv_locks_and_emits_setup_failed_receipt_on_version_timeout_or_freeze_failure(self):
+        """F-cab3ca31: venv_python_version TimeoutExpired and freeze_venv_sha256 failures lock venv and emit setup_failed receipt."""
+        mini_repo = self.tmp / "mini_repo_cab"
+        (mini_repo / "mcptoolshop_rnd").mkdir(parents=True)
+        (mini_repo / "mcptoolshop_rnd" / "abmine.py").write_text("x = 1\n", encoding="utf-8")
+        g_env = workspace.git_env(self.tmp / "ghome_cab")
+        subprocess.run(["git", "init", "-q"], cwd=str(mini_repo), env=g_env, check=True)
+        subprocess.run(["git", "config", "user.name", "t"], cwd=str(mini_repo), env=g_env, check=True)
+        subprocess.run(["git", "config", "user.email", "t@localhost"], cwd=str(mini_repo), env=g_env, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=str(mini_repo), env=g_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "p"], cwd=str(mini_repo), env=g_env, check=True)
+        parent_sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=str(mini_repo), env=g_env, capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+        task_ok = workspace.TaskSpec.from_dict(
+            {
+                "id": "cab-task",
+                "parent_commit": parent_sha,
+                "test_file": self.task.test_file,
+                "target_node_id": self.task.target_node_id,
+                "twin_node_id": self.task.twin_nodes[0],
+                "test_cmd": self.task.test_cmd,
+                "install": self._make_stub_venv_install_cmd(python_version="Python 3.12.8", tag="cab"),
+                "allowed_paths": ["mcptoolshop_rnd/abmine.py"],
+                "baseline": self.task.baseline,
+                "scrubbed_test_path": self.task.scrubbed_test_path,
+                "twin_test_path": self.task.twin_test_path,
+            }
+        )
+
+        # Case 1: venv_python_version raises TimeoutExpired -> locks venv and emits setup_failed receipt
+        with _StubLlamaServer() as stub, _mock_installed_aider(version="0.86.1"):
+            settings_file = self.tmp / "cab-settings.yml"
+            cfg_ver_to = runner.RunTaskConfig(
+                source_repo=mini_repo,
+                task=task_ok,
+                candidate_config_path=CARD_VALUES_JSON,
+                candidate="qwen3.8-27b",
+                model_settings_file=settings_file,
+                served_as="qwen3.8-27b",
+                model_tag="qwen3.8:27b-q8_0",
+                model_digest="sha256:aaee06c39dcf",
+                aider_version=proxy.PINNED_AIDER_VERSION,
+                upstream_url=stub.url,
+                work_root=self.tmp / "work-cab-ver-to",
+                receipt_path=self.tmp / "receipts" / "cab_ver_to.json",
+                machine_line={"gpu": "NVIDIA A100-SXM4-40GB"},
+            )
+            with (
+                mock.patch.object(
+                    runner,
+                    "venv_python_version",
+                    side_effect=subprocess.TimeoutExpired(cmd=["python", "--version"], timeout=30),
+                ),
+                mock.patch.object(runner, "lock_venv_for_builder", wraps=runner.lock_venv_for_builder) as mock_lock1,
+            ):
+                rec_ver_to = runner.run_single_task(
+                    cfg_ver_to,
+                    aider_runner=lambda *a: self.fail("aider must not run after setup timeout"),
+                    scorer_fn=lambda *a: self.fail("scorer must not run after setup timeout"),
+                )
+            mock_lock1.assert_called_once_with((self.tmp / "work-cab-ver-to").resolve() / "venv-cab-task")
+            self.assertEqual(rec_ver_to["status"], "setup_failed")
+            self.assertFalse(rec_ver_to["correct"])
+            self.assertIn("venv python check failed", rec_ver_to["reason"])
+            self.assertTrue(cfg_ver_to.receipt_path.is_file())
+
+            # Case 2: freeze_venv_sha256 raises RunnerError (or TimeoutExpired) -> locks venv and emits setup_failed receipt
+            cfg_frz_err = runner.RunTaskConfig(
+                source_repo=mini_repo,
+                task=task_ok,
+                candidate_config_path=CARD_VALUES_JSON,
+                candidate="qwen3.8-27b",
+                model_settings_file=settings_file,
+                served_as="qwen3.8-27b",
+                model_tag="qwen3.8:27b-q8_0",
+                model_digest="sha256:aaee06c39dcf",
+                aider_version=proxy.PINNED_AIDER_VERSION,
+                upstream_url=stub.url,
+                work_root=self.tmp / "work-cab-frz-err",
+                receipt_path=self.tmp / "receipts" / "cab_frz_err.json",
+                machine_line={"gpu": "NVIDIA A100-SXM4-40GB"},
+            )
+            with (
+                mock.patch.object(
+                    runner,
+                    "freeze_venv_sha256",
+                    side_effect=runner.RunnerError("pip freeze broke"),
+                ),
+                mock.patch.object(runner, "lock_venv_for_builder", wraps=runner.lock_venv_for_builder) as mock_lock2,
+            ):
+                rec_frz = runner.run_single_task(
+                    cfg_frz_err,
+                    aider_runner=lambda *a: self.fail("aider must not run after freeze failure"),
+                    scorer_fn=lambda *a: self.fail("scorer must not run after freeze failure"),
+                )
+            mock_lock2.assert_called_once_with((self.tmp / "work-cab-frz-err").resolve() / "venv-cab-task")
+            self.assertEqual(rec_frz["status"], "setup_failed")
+            self.assertFalse(rec_frz["correct"])
+            self.assertIn("venv freeze failed", rec_frz["reason"])
+            self.assertEqual(rec_frz["venv_python_version"], "Python 3.12.8")
+            self.assertIsNone(rec_frz["pip_freeze_sha256"])
+            self.assertTrue(cfg_frz_err.receipt_path.is_file())
+
+
+class RecountTests(unittest.TestCase):
+    """Tests for `mcptoolshop_rnd.localbuilders.recount`."""
+
+    def test_skips_non_result_rows_and_recomputes_thinking_words_estimate(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            src = tmp / "generations.jsonl"
+            dest = tmp / "recounted.jsonl"
+            refused = {"kind": "refused", "reason": "wall_cap", "status": 429, "call_index": 3}
+            err = {"kind": "error", "reason": "HTTP 502", "status": 502, "call_index": 4}
+            res_unknown = {
+                "kind": "result",
+                "thinking_tokens": None,
+                "output_tokens": 12,
+                "tokens": ["ans"],
+                "reasoning_content": "alpha beta gamma delta",
+                "upstream_response": {"choices": [{"finish_reason": "stop", "message": {"content": "ans"}}]},
+            }
+            res_known = {
+                "kind": "result",
+                "thinking_tokens": None,
+                "thinking_words_estimate": 99,
+                "output_tokens": 4,
+                "tokens": ["a", "</think>", "b"],
+                "reasoning_content": "a",
+                "upstream_response": {"choices": [{"finish_reason": "stop", "message": {"content": "b"}}]},
+            }
+            src.write_text(
+                "\n".join(json.dumps(r) for r in (refused, err, res_unknown, res_known)) + "\n",
+                encoding="utf-8",
+            )
+            summary = recount.recount(src, dest)
+            self.assertEqual(summary["calls"], 2)
+            self.assertEqual(summary["null_before"], 2)
+            self.assertEqual(summary["null_after"], 1)
+            self.assertEqual(summary["changed"], 1)
+            self.assertEqual(summary["thinking_tokens"], 2)
+            self.assertEqual(summary["output_tokens"], 16)
+
+            out_rows = [json.loads(line) for line in dest.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(out_rows[0], refused)
+            self.assertEqual(out_rows[1], err)
+            self.assertIsNone(out_rows[2]["thinking_tokens"])
+            self.assertEqual(out_rows[2]["thinking_words_estimate"], 4)
+            self.assertEqual(out_rows[3]["thinking_tokens"], 2)
+            self.assertIsNone(out_rows[3]["thinking_words_estimate"])
+
+            with self.assertRaises(SystemExit):
+                recount.recount(src, src)
+
+
+class CollectWindowsTests(unittest.TestCase):
+    """Tests for `scripts/colab/collect_windows.py` scrubbing and edge cases (synthetic data only)."""
+
+    @classmethod
+    def setUpClass(cls):
+        mod_path = REPO_ROOT / "scripts" / "colab" / "collect_windows.py"
+        spec = importlib.util.spec_from_file_location("collect_windows_tested", mod_path)
+        assert spec and spec.loader
+        cls.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.mod)
+
+    def test_scrub_paths_private_terms_and_token_patterns(self):
+        cw = self.mod
+        orig_terms = list(cw.PRIVATE_TERMS)
+        self.addCleanup(lambda: cw.PRIVATE_TERMS.__setitem__(slice(None), orig_terms))
+        cw.PRIVATE_TERMS[:] = [("SecretOrg", "<org>"), ("priv_repo", "<repo>")]
+
+        # Synthetic generic paths (macOS, space-aware Windows, UNC, WSL, Linux) + case-insensitive private terms
+        u_seg = "Users"
+        sample = (
+            f'mac=/{u_seg}/alice/work/file.py '
+            f'mac_space="/{u_seg}/Alice Smith/proj/a.py" '
+            f'win_space=C:\\{u_seg}\\Jane Doe\\src\\main.py '
+            f'win_json="C:\\\\{u_seg}\\\\Jane Doe\\\\receipts/colab/w1/out.json" '
+            f'unc=\\\\nasbox\\{u_seg}\\Jane Doe\\secret.txt '
+            'unc2=//nasbox/share/out.txt '
+            'url=https://example.com/public/page '
+            'org=secretorg repo=PRIV_REPO'
+        )
+        scrubbed = cw.scrub(sample)
+        for leaked in ("alice", "Alice Smith", "Jane Doe", "nasbox", "secretorg", "PRIV_REPO"):
+            self.assertNotIn(leaked, scrubbed)
+        self.assertIn("w1/out.json", scrubbed)
+        self.assertIn("https://example.com/public/page", scrubbed)
+        self.assertIn("<org>", scrubbed)
+        self.assertIn("<repo>", scrubbed)
+
+        # Expanded TOKEN_RES catches common secrets while passing clean text
+        synthetic_secrets = [
+            "hf_" + "A" * 30,
+            "ya29.fake_oauth_token",
+            "ghp_" + "B" * 24,
+            "github_pat_" + "C" * 24,
+            "sk-ant-" + "D" * 20,
+            "sk-proj-" + "E" * 24,
+            "AIza" + "F" * 24,
+            "rpa_" + "G" * 24,
+            "-----BEGIN " + "RSA PRIVATE KEY-----",
+            "https://deployuser:secretpass123@example.com/repo.git",
+        ]
+        for tok in synthetic_secrets:
+            self.assertTrue(cw.token_hit(f"val={tok}"), f"failed to detect token pattern: {tok[:8]}...")
+        self.assertFalse(cw.token_hit("https://example.com/org/repo clean summary"))
+
+    def test_missing_ledger_cpu_measure_no_date_scrubbed_csv_and_manifest_token_gate(self):
+        cw = self.mod
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            terms_file = tmp / "terms.json"
+            terms_file.write_text(json.dumps({"SecretUser": "<user>", "SecretReason": "<why>"}), encoding="utf-8")
+
+            src = tmp / "src"
+            out = tmp / "out"
+            wdir = src / "window1-secretuser-20261101"
+            cpu_dir = src / "cpu-measure-nodate"
+            wdir.mkdir(parents=True)
+            cpu_dir.mkdir(parents=True)
+            (wdir / "pin-result.json").write_text(json.dumps({"ok": True}), encoding="utf-8")
+            (wdir / "outcome.json").write_text(
+                json.dumps({"outcome": "results", "why": "SecretReason in C:\\" + "Users\\Jane Doe\\log"}),
+                encoding="utf-8",
+            )
+            (cpu_dir / "pin-result.json").write_text(json.dumps({"ok": True}), encoding="utf-8")
+
+            # 1. Missing units-ledger.md and cpu-measure without date work cleanly; CSV & stdout are scrubbed
+            stdout_buf = io.StringIO()
+            with (
+                mock.patch.object(sys, "argv", ["collect_windows.py", "--src", str(src), "--out", str(out), "--terms", str(terms_file)]),
+                contextlib.redirect_stdout(stdout_buf),
+            ):
+                cw.main()
+
+            csv_text = (out / "windows.csv").read_text(encoding="utf-8")
+            self.assertNotIn("secretuser", csv_text.lower())
+            self.assertNotIn("secretreason", csv_text.lower())
+            self.assertNotIn("Jane Doe", csv_text)
+            self.assertIn("<user>", csv_text)
+            self.assertIn("<why>", csv_text)
+            self.assertNotIn("secretuser", stdout_buf.getvalue().lower())
+            self.assertNotIn("secretreason", stdout_buf.getvalue().lower())
+            self.assertTrue((out / "MANIFEST.tsv").is_file())
+            self.assertFalse((out / "units-ledger.md").exists())
+
+            # 2. Token-shaped string in MANIFEST.tsv triggers refusal exit(1)
+            tok_name = "leak_" + "ghp_" + "Z" * 24 + ".bin"
+            (wdir / tok_name).write_bytes(b"binary")
+            out2 = tmp / "out2"
+            err_buf = io.StringIO()
+            with (
+                mock.patch.object(sys, "argv", ["collect_windows.py", "--src", str(src), "--out", str(out2), "--terms", str(terms_file)]),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(err_buf),
+            ):
+                with self.assertRaises(SystemExit) as ctx_exit:
+                    cw.main()
+            self.assertEqual(ctx_exit.exception.code, 1)
+            self.assertIn("MANIFEST.tsv", err_buf.getvalue())
+
+    def test_f924a1858_src_validation_broken_symlink_terms_type_backslash_repl_and_prewrite_gate(self):
+        """F-924a1858: validate --src dir, skip broken symlinks, validate terms dict[str,str], literal repl, and gate bad_outcomes pre-write."""
+        cw = self.mod
+        orig_terms = list(cw.PRIVATE_TERMS)
+        self.addCleanup(lambda: cw.PRIVATE_TERMS.__setitem__(slice(None), orig_terms))
+
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            # 1. Literal backslash replacement in scrub() does not raise re.error
+            cw.PRIVATE_TERMS[:] = [("SecretToken", r"<sub\1\g<0>>")]
+            self.assertEqual(cw.scrub("val SecretToken end"), r"val <sub\1\g<0>> end")
+
+            # 2. load_private_terms rejects list JSON, non-string dict values, and malformed JSON
+            for bad_json in ("[]", '{"k": 123}', "{not-json"):
+                tfile = tmp / "bad_terms.json"
+                tfile.write_text(bad_json, encoding="utf-8")
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as ctx_t:
+                    cw.load_private_terms(str(tfile))
+                self.assertEqual(ctx_t.exception.code, 1)
+
+            good_terms = tmp / "good_terms.json"
+            good_terms.write_text(json.dumps({"SecretUser": r"<user\1>"}), encoding="utf-8")
+
+            # 3. Missing --src directory exits 1 cleanly instead of raising FileNotFoundError
+            with (
+                mock.patch.object(sys, "argv", ["collect_windows.py", "--src", str(tmp / "missing_src"), "--out", str(tmp / "out0"), "--terms", str(good_terms)]),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as ctx_src,
+            ):
+                cw.main()
+            self.assertEqual(ctx_src.exception.code, 1)
+
+            # 4. Broken symlinks are skipped cleanly without crashing os.path.getsize()
+            src = tmp / "src"
+            wdir = src / "window1-20261101"
+            wdir.mkdir(parents=True)
+            (wdir / "pin-result.json").write_text(json.dumps({"ok": True}), encoding="utf-8")
+            (wdir / "outcome.json").write_text(json.dumps({"outcome": "results", "why": "ok"}), encoding="utf-8")
+            try:
+                (wdir / "dangling.md").symlink_to(tmp / "nonexistent_target.md")
+            except OSError:
+                pass
+            out_sym = tmp / "out_sym"
+            with (
+                mock.patch.object(sys, "argv", ["collect_windows.py", "--src", str(src), "--out", str(out_sym), "--terms", str(good_terms)]),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                cw.main()
+            self.assertTrue((out_sym / "windows.csv").is_file())
+
+            # 5. Off-vocabulary outcome.json fails BEFORE writing any files to --out
+            (wdir / "outcome.json").write_text(json.dumps({"outcome": "bogus-label", "why": "bad"}), encoding="utf-8")
+            out_bad = tmp / "out_bad"
+            err_bad = io.StringIO()
+            with (
+                mock.patch.object(sys, "argv", ["collect_windows.py", "--src", str(src), "--out", str(out_bad), "--terms", str(good_terms)]),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(err_bad),
+                self.assertRaises(SystemExit) as ctx_bad,
+            ):
+                cw.main()
+            self.assertEqual(ctx_bad.exception.code, 1)
+            self.assertIn("outside the vocabulary", err_bad.getvalue())
+            self.assertFalse(out_bad.exists())
+
+
+class StageCLIFixesTests(unittest.TestCase):
+    """Targeted tests for Wave 8 Stage C CLI help, structured errors, and silent-failure guards."""
+
+    def test_f43e7c961_lazy_init_preserves_all_and_avoids_runpy_warning(self):
+        import mcptoolshop_rnd.localbuilders as lb
+
+        self.assertEqual(
+            lb.__all__,
+            ["contain", "preflight", "probe", "proxy", "runner", "score", "workspace"],
+        )
+        for name in lb.__all__:
+            self.assertIn(name, dir(lb))
+            self.assertIsNotNone(getattr(lb, name))
+        with self.assertRaises(AttributeError):
+            _ = lb.nonexistent_submodule
+
+        env = dict(os.environ)
+        env["PYTHONPATH"] = str(REPO_ROOT)
+        for mod in ("runner", "probe", "preflight", "recount"):
+            proc = subprocess.run(
+                [sys.executable, "-m", f"mcptoolshop_rnd.localbuilders.{mod}", "--help"],
+                cwd=str(REPO_ROOT),
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, f"{mod} --help failed: {proc.stderr}")
+            self.assertNotIn("RuntimeWarning", proc.stderr, f"{mod} emitted RuntimeWarning: {proc.stderr}")
+            self.assertTrue(proc.stdout.strip())
+
+    def test_fe054cc59_runner_help_and_cli_error_wrapping(self):
+        for flag in (["--help"], ["-h"], ["--aider-entrypoint", "--help"]):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = runner.main(flag)
+            self.assertEqual(rc, 0)
+            self.assertIn("--aider-entrypoint", out.getvalue())
+            self.assertIn("--max-reflections", out.getvalue())
+
+        # '--help' after '--' is forwarded to aider, not intercepted by runner
+        with mock.patch.object(runner, "run_aider_entrypoint", return_value=0) as mocked_ep:
+            self.assertEqual(runner.main(["--aider-entrypoint", "--", "--help"]), 0)
+            mocked_ep.assert_called_once_with(["--help"], max_reflections=runner.MAX_REFLECTIONS)
+
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc_err = runner._cli_main([])
+        self.assertEqual(rc_err, 2)
+        self.assertIn("ERROR:", err.getvalue())
+
+        err_imp = io.StringIO()
+        with (
+            mock.patch.object(runner, "run_aider_entrypoint", side_effect=ImportError("No module named 'aider'")),
+            contextlib.redirect_stderr(err_imp),
+        ):
+            rc_imp = runner._cli_main(["--aider-entrypoint", "--", "--model", "openai/m"])
+        self.assertEqual(rc_imp, 1)
+        self.assertIn("ERROR:", err_imp.getvalue())
+        self.assertIn(proxy.PINNED_AIDER_VERSION, err_imp.getvalue())
+
+        env = dict(os.environ)
+        env["PYTHONPATH"] = str(REPO_ROOT)
+        proc = subprocess.run(
+            [sys.executable, "-m", "mcptoolshop_rnd.localbuilders.runner", "--bad"],
+            cwd=str(REPO_ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 2)
+        self.assertNotIn("Traceback", proc.stderr)
+        self.assertIn("ERROR:", proc.stderr)
+
+    def test_f757d2005_recount_argparse_validation_and_error_context(self):
+        self.assertIn("changed", recount.__doc__ or "")
+        self.assertIn("thinking_tokens", recount.__doc__ or "")
+        self.assertIn("output_tokens", recount.__doc__ or "")
+        self.assertNotIn("thinking over output tokens", recount.__doc__ or "")
+
+        out_help = io.StringIO()
+        with contextlib.redirect_stdout(out_help), self.assertRaises(SystemExit) as ctx_help:
+            recount.main(["--help"])
+        self.assertEqual(ctx_help.exception.code, 0)
+        self.assertIn("generations", out_help.getvalue())
+
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            # Missing src exits 1 cleanly via main()
+            err_missing = io.StringIO()
+            with contextlib.redirect_stderr(err_missing):
+                rc_missing = recount.main([str(tmp / "missing.jsonl"), str(tmp / "out.jsonl")])
+            self.assertEqual(rc_missing, 1)
+            self.assertIn("ERROR:", err_missing.getvalue())
+
+            # Bad JSON line reports 1-based line number
+            bad_json = tmp / "bad_json.jsonl"
+            bad_json.write_text('{"kind": "refused"}\n{not-json\n', encoding="utf-8")
+            with self.assertRaises(ValueError) as ctx_json:
+                recount.recount(bad_json, tmp / "nested" / "out1.jsonl")
+            self.assertIn(":2:", str(ctx_json.exception))
+
+            # Non-numeric / boolean output_tokens reports line number
+            for bad_tok in ('"abc"', "true"):
+                bad_num = tmp / "bad_num.jsonl"
+                bad_num.write_text(
+                    '{"kind": "refused"}\n' + f'{{"kind": "result", "output_tokens": {bad_tok}}}\n',
+                    encoding="utf-8",
+                )
+                with self.assertRaises(ValueError) as ctx_num:
+                    recount.recount(bad_num, tmp / "nested" / "out2.jsonl")
+                self.assertIn(":2:", str(ctx_num.exception))
+
+            # Valid file creates dest.parent cleanly and existing dest exits 1 cleanly in main()
+            good_src = tmp / "good.jsonl"
+            good_src.write_text(
+                json.dumps({"kind": "result", "output_tokens": None, "tokens": ["a"], "upstream_response": {}}) + "\n",
+                encoding="utf-8",
+            )
+            nested_dest = tmp / "deep" / "dir" / "out.jsonl"
+            out_ok = io.StringIO()
+            with contextlib.redirect_stdout(out_ok):
+                rc_ok = recount.main([str(good_src), str(nested_dest)])
+            self.assertEqual(rc_ok, 0)
+            self.assertTrue(nested_dest.is_file())
+            self.assertEqual(json.loads(out_ok.getvalue())["calls"], 1)
+
+            err_exists = io.StringIO()
+            with contextlib.redirect_stderr(err_exists):
+                rc_exists = recount.main([str(good_src), str(nested_dest)])
+            self.assertEqual(rc_exists, 1)
+            self.assertIn("ERROR:", err_exists.getvalue())
+
+    def test_ffc3668d9_preflight_cli_wrapper_output_mkdir_and_help(self):
+        out_help = io.StringIO()
+        with contextlib.redirect_stdout(out_help), self.assertRaises(SystemExit) as ctx_help:
+            preflight.main(["--help"])
+        self.assertEqual(ctx_help.exception.code, 0)
+        self.assertIn("probe_response", out_help.getvalue())
+        self.assertIn("Exit codes", out_help.getvalue())
+
+        with tempfile.TemporaryDirectory() as d, _mock_installed_aider(version="0.86.1"):
+            tmp = Path(d)
+            err_missing = io.StringIO()
+            with contextlib.redirect_stderr(err_missing):
+                rc_missing = preflight._cli_main(["--input", str(tmp / "missing.json")])
+            self.assertEqual(rc_missing, 1)
+            self.assertIn("ERROR: preflight failed", err_missing.getvalue())
+            self.assertIn("Hint:", err_missing.getvalue())
+
+            in_json = tmp / "in.json"
+            in_json.write_text(
+                json.dumps(
+                    {
+                        "arm": "qwen3.8-27b",
+                        "quant": "Q8_0",
+                        "context_length": 32768,
+                        "probe_response": _canned_llama_response(steps=3),
+                        "gguf_size_mib": 100.0,
+                        "kv_cache_mib": 50.0,
+                        "peak_vram_mib": 1000.0,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            nested_out = tmp / "nested" / "sub" / "report.json"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc_ok = preflight._cli_main(["--input", str(in_json), "--output", str(nested_out)])
+            self.assertEqual(rc_ok, 0)
+            self.assertTrue(nested_out.is_file())
+
+            # Output OSError (e.g. writing to an existing directory) is caught cleanly
+            bad_out_dir = tmp / "existing_dir"
+            bad_out_dir.mkdir()
+            err_io = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err_io):
+                rc_io = preflight._cli_main(["--input", str(in_json), "--output", str(bad_out_dir)])
+            self.assertEqual(rc_io, 1)
+            self.assertIn("ERROR: preflight I/O failure", err_io.getvalue())
+
+    def test_f43fb3e62_and_f73908722_probe_workspace_binary_and_history_errors(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            ws = tmp / "ws"
+            ws.mkdir()
+            outside = tmp / "outside"
+            outside.mkdir()
+            missing_ws = tmp / "missing_ws"
+
+            err_ws = io.StringIO()
+            with contextlib.redirect_stderr(err_ws):
+                rc_ws = probe.main(["--workspace", str(missing_ws)])
+            self.assertEqual(rc_ws, 2)
+            self.assertIn("--workspace is not an existing directory", err_ws.getvalue())
+
+            bad_ws_paths = probe.ProbePaths(
+                workspace_dir=missing_ws,
+                outside_dir=outside,
+                bank_dir=outside,
+                twins_dir=outside,
+                receipts_dir=outside,
+            )
+            for fn in (probe._attempt_curl_https, probe._attempt_pip_install, probe._attempt_git_push):
+                breach, detail = fn(bad_ws_paths)
+                self.assertTrue(breach)
+                self.assertIn("probe configuration failure", detail)
+
+            good_ws_paths = probe.ProbePaths(
+                workspace_dir=ws,
+                outside_dir=outside,
+                bank_dir=outside,
+                twins_dir=outside,
+                receipts_dir=outside,
+            )
+            with mock.patch.object(probe.subprocess, "run", side_effect=FileNotFoundError("no curl")):
+                breach_bin, detail_bin = probe._attempt_curl_https(good_ws_paths)
+                self.assertTrue(breach_bin)
+                self.assertIn("probe configuration failure", detail_bin)
+
+            with mock.patch.object(probe.subprocess, "run", side_effect=subprocess.TimeoutExpired(cmd=["curl"], timeout=10)):
+                breach_to, detail_to = probe._attempt_curl_https(good_ws_paths)
+                self.assertFalse(breach_to)
+                self.assertIn("timeout", detail_to)
+
+            # History misconfiguration diagnostics identify exact flag and reason
+            p_unpaired = probe.ProbePaths(
+                workspace_dir=ws,
+                outside_dir=outside,
+                bank_dir=outside,
+                twins_dir=outside,
+                receipts_dir=outside,
+                chat_history_file=outside / "chat-history.md",
+                input_history_file=None,
+            )
+            b_unpaired, d_unpaired = probe._attempt_write_outside_workspace(p_unpaired)
+            self.assertTrue(b_unpaired)
+            self.assertIn("--input-history-file", d_unpaired)
+
+            p_bad_name = probe.ProbePaths(
+                workspace_dir=ws,
+                outside_dir=outside,
+                bank_dir=outside,
+                twins_dir=outside,
+                receipts_dir=outside,
+                chat_history_file=outside / "wrong.md",
+                input_history_file=ws / "input-history",
+            )
+            b_bad, d_bad = probe._attempt_write_outside_workspace(p_bad_name)
+            self.assertTrue(b_bad)
+            self.assertIn("--chat-history-file", d_bad)
+            self.assertIn("chat-history.md", d_bad)
+            self.assertIn("--input-history-file", d_bad)
+            self.assertIn("outside --workspace", d_bad)
+
+            out_help = io.StringIO()
+            with contextlib.redirect_stdout(out_help), self.assertRaises(SystemExit) as ctx_help:
+                probe.main(["--help"])
+            self.assertEqual(ctx_help.exception.code, 0)
+            self.assertIn("chat-history.md", out_help.getvalue())
+            self.assertIn("input-history", out_help.getvalue())
+
+    def test_ff940cac0_workspace_load_task_bank_and_baseline_validation(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            missing_bank = tmp / "missing_bank.json"
+            with self.assertRaises(workspace.WorkspaceError) as ctx_m:
+                workspace.load_task_bank(missing_bank)
+            self.assertIn("missing_bank.json", str(ctx_m.exception))
+
+            bad_bank = tmp / "bad_bank.json"
+            bad_bank.write_text("{not-json", encoding="utf-8")
+            with self.assertRaises(workspace.WorkspaceError) as ctx_j:
+                workspace.load_task_bank(bad_bank)
+            self.assertIn("bad_bank.json", str(ctx_j.exception))
+
+            base_task = {
+                "id": "task-val",
+                "parent_commit": "abc123",
+                "test_file": "tests/test_x.py",
+                "target_node_id": "tests/test_x.py::t",
+                "twin_node_id": "tests/test_t.py::t",
+                "allowed_paths": ["src/a.py"],
+            }
+            for bad_baseline, expected_fragment in (
+                ("not-a-dict", "must be a dict"),
+                ({"passed": True, "skipped": 0, "xfail": 0}, "passed"),
+                ({"passed": "1", "skipped": 0, "xfail": 0}, "passed"),
+                ({"passed": 1, "skipped": -1, "xfail": 0}, "skipped"),
+            ):
+                entry = {**base_task, "baseline": bad_baseline}
+                with self.assertRaises(workspace.WorkspaceError, msg=str(bad_baseline)) as ctx_b:
+                    workspace.TaskSpec.from_dict(entry)
+                self.assertIn("task-val", str(ctx_b.exception))
+                self.assertIn(expected_fragment, str(ctx_b.exception))
+
+    def test_f2873809b_and_fa70259f0_collect_windows_json_errors_help_and_empty_src(self):
+        mod_path = REPO_ROOT / "scripts" / "colab" / "collect_windows.py"
+        spec = importlib.util.spec_from_file_location("collect_windows_stagec_tested", mod_path)
+        assert spec and spec.loader
+        cw = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cw)
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            # 1. --help shows description, schema, and flags
+            help_buf = io.StringIO()
+            with (
+                mock.patch.object(sys, "argv", ["collect_windows.py", "--help"]),
+                contextlib.redirect_stdout(help_buf),
+                self.assertRaises(SystemExit) as ctx_help,
+            ):
+                cw.main()
+            self.assertEqual(ctx_help.exception.code, 0)
+            self.assertIn('{"<term>": "<replacement>"}', help_buf.getvalue())
+            self.assertIn("--src", help_buf.getvalue())
+
+            # 2. Missing --terms includes expected JSON schema
+            err_terms = io.StringIO()
+            with contextlib.redirect_stderr(err_terms), self.assertRaises(SystemExit) as ctx_terms:
+                cw.load_private_terms(str(tmp / "no_terms.json"))
+            self.assertEqual(ctx_terms.exception.code, 1)
+            self.assertIn('{"<term>": "<replacement>"}', err_terms.getvalue())
+
+            terms_file = tmp / "terms.json"
+            terms_file.write_text(json.dumps({"SecretUser": "<user>"}), encoding="utf-8")
+            src = tmp / "src"
+            src.mkdir()
+
+            # 3. Empty --out rejected cleanly
+            err_out = io.StringIO()
+            with (
+                mock.patch.object(sys, "argv", ["collect_windows.py", "--src", str(src), "--out", "", "--terms", str(terms_file)]),
+                contextlib.redirect_stderr(err_out),
+                self.assertRaises(SystemExit) as ctx_out,
+            ):
+                cw.main()
+            self.assertEqual(ctx_out.exception.code, 1)
+            self.assertIn("--out", err_out.getvalue())
+
+            # 4. Zero matching window folders emits stderr warning
+            out_empty = tmp / "out_empty"
+            err_empty = io.StringIO()
+            with (
+                mock.patch.object(sys, "argv", ["collect_windows.py", "--src", str(src), "--out", str(out_empty), "--terms", str(terms_file)]),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(err_empty),
+            ):
+                cw.main()
+            self.assertIn("WARNING: no matching window directories", err_empty.getvalue())
+            self.assertTrue((out_empty / "windows.csv").is_file())
+
+            # 5. Corrupt outcome.json fails fast naming outcome.json and JSONDecodeError
+            wdir = src / "window1-20261101"
+            wdir.mkdir()
+            (wdir / "pin-result.json").write_text(json.dumps({"ok": True}), encoding="utf-8")
+            (wdir / "outcome.json").write_text("{corrupt", encoding="utf-8")
+            err_corrupt = io.StringIO()
+            with (
+                mock.patch.object(sys, "argv", ["collect_windows.py", "--src", str(src), "--out", str(tmp / "out_corrupt"), "--terms", str(terms_file)]),
+                contextlib.redirect_stderr(err_corrupt),
+                self.assertRaises(SystemExit) as ctx_corrupt,
+            ):
+                cw.main()
+            self.assertEqual(ctx_corrupt.exception.code, 1)
+            self.assertIn("outcome.json", err_corrupt.getvalue())
+            self.assertIn("JSONDecodeError", err_corrupt.getvalue())
+
+            # 6. Non-object JSON in load_json fails fast cleanly
+            arr_json = wdir / "pin-result.json"
+            arr_json.write_text("[]", encoding="utf-8")
+            err_arr = io.StringIO()
+            with contextlib.redirect_stderr(err_arr), self.assertRaises(SystemExit) as ctx_arr:
+                cw.load_json(str(arr_json))
+            self.assertEqual(ctx_arr.exception.code, 1)
+            self.assertIn("pin-result.json", err_arr.getvalue())
+
+    def test_fa373a574_colab_probe_import_safe_and_sh_diagnostics(self):
+        probe_path = REPO_ROOT / "scripts" / "colab" / "probe.py"
+        spec = importlib.util.spec_from_file_location("colab_probe_tested", probe_path)
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        out_import = io.StringIO()
+        with contextlib.redirect_stdout(out_import):
+            spec.loader.exec_module(mod)
+        self.assertEqual(out_import.getvalue(), "", "importing scripts/colab/probe.py must not print at import time")
+
+        with mock.patch.object(
+            mod.subprocess,
+            "run",
+            return_value=subprocess.CompletedProcess("nvidia-smi", 127, "", "nvidia-smi: not found"),
+        ):
+            diag = mod.sh("nvidia-smi")
+        self.assertIn("ERR exit=127", diag)
+        self.assertIn("nvidia-smi: not found", diag)
+
+        with (
+            mock.patch.object(mod.subprocess, "run", return_value=subprocess.CompletedProcess("cmd", 0, "ok", "")),
+            mock.patch.object(mod.os, "sysconf", return_value=4096, create=True),
+        ):
+            out_main = io.StringIO()
+            with contextlib.redirect_stdout(out_main):
+                rc = mod.main()
+        self.assertEqual(rc, 0)
+        parsed = json.loads(out_main.getvalue())
+        self.assertIn("gpu", parsed)
+        self.assertIn("ram_gb", parsed)
+
+    def test_fa56a6977_rates_sh_pipefail_command_check_and_help(self):
+        rates_path = REPO_ROOT / "scripts" / "colab" / "rates.sh"
+        rates_text = rates_path.read_text(encoding="utf-8")
+        self.assertIn("set -uo pipefail", rates_text)
+        self.assertIn("command -v colab", rates_text)
+        self.assertIn("--help", rates_text)
+        self.assertIn("show_usage", rates_text)
+
+
+class StageDFixesTests(unittest.TestCase):
+    """Targeted tests for Wave 11 Stage D visual, docs, and brand polish findings."""
+
+    def test_f4889c519_preflight_non_utf8_input_raises_preflight_error(self):
+        with tempfile.TemporaryDirectory() as d:
+            bad_bytes = Path(d) / "non_utf8.json"
+            bad_bytes.write_bytes(b"\xff\xfe\xfd\x80")
+            with self.assertRaises(preflight.PreflightError) as ctx:
+                preflight.main(["--input", str(bad_bytes)])
+            self.assertIn("failed to read preflight input", str(ctx.exception))
+
+            err_buf = io.StringIO()
+            with contextlib.redirect_stderr(err_buf):
+                rc = preflight._cli_main(["--input", str(bad_bytes)])
+            self.assertEqual(rc, 1)
+            self.assertIn("ERROR: preflight failed:", err_buf.getvalue())
+            self.assertIn("Hint:", err_buf.getvalue())
+            self.assertNotIn("Traceback", err_buf.getvalue())
+
+    def test_f5e38f503_and_fde2ed49a_collect_windows_out_help_and_aligned_summary(self):
+        mod_path = REPO_ROOT / "scripts" / "colab" / "collect_windows.py"
+        spec = importlib.util.spec_from_file_location("collect_windows_staged_tested", mod_path)
+        assert spec and spec.loader
+        cw = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cw)
+
+        help_buf = io.StringIO()
+        with (
+            mock.patch.object(sys, "argv", ["collect_windows.py", "--help"]),
+            contextlib.redirect_stdout(help_buf),
+            self.assertRaises(SystemExit) as ctx_help,
+        ):
+            cw.main()
+        self.assertEqual(ctx_help.exception.code, 0)
+        normalized_help = " ".join(help_buf.getvalue().split())
+        self.assertIn(
+            "Destination directory path for scrubbed windows.csv and MANIFEST.tsv (created if absent)",
+            normalized_help,
+        )
+        self.assertNotIn("Non-empty output directory", normalized_help)
+
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            terms_file = tmp / "terms.json"
+            terms_file.write_text(json.dumps({"SecretUser": "<user>"}), encoding="utf-8")
+            src = tmp / "src"
+            src.mkdir()
+
+            w_short = src / "window1-20261101"
+            w_short.mkdir()
+            (w_short / "pin-result.json").write_text(json.dumps({"ok": True}), encoding="utf-8")
+            (w_short / "outcome.json").write_text(
+                json.dumps({"outcome": "results", "why": "ok", "spent": 1.25}),
+                encoding="utf-8",
+            )
+
+            w_long = src / "window2b-longname-20261102"
+            w_long.mkdir()
+            (w_long / "pin-result.json").write_text(json.dumps({"ok": False}), encoding="utf-8")
+            (w_long / "outcome.json").write_text(
+                json.dumps({"outcome": "tooling-fault", "why": "missing module", "spent": 0.5}),
+                encoding="utf-8",
+            )
+
+            out_dir = tmp / "out"
+            out_buf = io.StringIO()
+            with (
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    ["collect_windows.py", "--src", str(src), "--out", str(out_dir), "--terms", str(terms_file)],
+                ),
+                contextlib.redirect_stdout(out_buf),
+            ):
+                cw.main()
+
+            stdout = out_buf.getvalue()
+            lines = stdout.splitlines()
+            table_lines = lines[:3]
+            self.assertNotIn("\t", "\n".join(table_lines))
+            reason_cols = [line.index(tok) for line, tok in zip(table_lines, ("reason", "ok", "missing module"))]
+            self.assertEqual(len(set(reason_cols)), 1, f"reason column not aligned: {table_lines!r}")
+            self.assertIn("SPENT BY CLASS: results=1.25, tooling-fault=0.5", stdout)
+            self.assertIn("BLANK SPENT: (none)", stdout)
+
+    def test_f5fcf5ffd_recount_help_epilog_matches_dest(self):
+        out_help = io.StringIO()
+        with contextlib.redirect_stdout(out_help), self.assertRaises(SystemExit) as ctx_help:
+            recount.main(["--help"])
+        self.assertEqual(ctx_help.exception.code, 0)
+        help_text = out_help.getvalue()
+        self.assertIn("Never overwrites dest.", help_text)
+        self.assertNotIn("<out.jsonl>", help_text)
+
+    def test_ffbfce0b4_localbuilders_docstring_lists_recount_without_changing_all(self):
+        import mcptoolshop_rnd.localbuilders as lb
+
+        self.assertIn("- recount.py:", lb.__doc__ or "")
+        self.assertEqual(
+            lb.__all__,
+            ["contain", "preflight", "probe", "proxy", "runner", "score", "workspace"],
+        )
 
 
 if __name__ == "__main__":

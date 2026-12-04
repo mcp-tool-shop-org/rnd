@@ -2,6 +2,7 @@
 
 import json
 import os
+import subprocess
 from pathlib import Path
 from unittest import mock
 
@@ -95,6 +96,65 @@ class SizeTests(LayoutBase):
         with mock.patch.object(layout.subprocess, "run", side_effect=OSError("no git")):
             self.assertEqual(self.errors(), [])
 
+    def test_git_failure_or_timeout_inside_git_repo_does_not_bypass_gitignore(self):
+        self.experiment("demo", files={"staging/huge.jsonl": "x" * (layout.FILE_LIMIT * 2)})
+        write(self.root, ".gitignore", ".venv/\n")
+        write(self.root, ".venv/ignored.txt", "x")
+        # Directory .git and worktree-style file .git both refuse silent os.walk fallback on git errors/timeouts.
+        git_dir = self.root / ".git"
+        git_dir.mkdir()
+        with mock.patch.object(
+            layout.subprocess,
+            "run",
+            side_effect=subprocess.CalledProcessError(128, ["git"], stderr=b"corrupt index"),
+        ):
+            with self.assertRaises(layout.LayoutError) as ctx:
+                layout.library_files(self.root)
+            self.assertIn("corrupt index", str(ctx.exception))
+            probs = layout.check(self.root)
+            self.assertTrue(any(lvl == "error" and where == "git" and "corrupt index" in msg for lvl, where, msg in probs))
+
+        with mock.patch.object(
+            layout.subprocess,
+            "run",
+            side_effect=subprocess.TimeoutExpired(["git", "ls-files"], 60),
+        ):
+            with self.assertRaises(layout.LayoutError) as ctx:
+                layout.library_files(self.root)
+            self.assertIn("timed out", str(ctx.exception))
+
+        # FileNotFoundError (git binary absent) still falls back safely to _walk_library_files.
+        with mock.patch.object(layout.subprocess, "run", side_effect=FileNotFoundError("no git")):
+            files = layout.library_files(self.root)
+        self.assertIn("experiments/demo/README.md", files)
+        git_dir.rmdir()
+
+        # Worktree `.git` file marker also rejects git errors.
+        git_dir.write_text("gitdir: /some/worktree\n", encoding="utf-8")
+        with mock.patch.object(
+            layout.subprocess,
+            "run",
+            side_effect=subprocess.CalledProcessError(1, ["git"], stderr=b"bad index"),
+        ):
+            with self.assertRaises(layout.LayoutError):
+                layout.library_files(self.root)
+
+    def test_single_pass_chunk_scan_boundaries_and_missing_file_oserror(self):
+        # Force small chunks so both \r\n and PRIVATE_TAG straddle chunk boundaries.
+        p_crlf = write(self.root, "experiments/demo/data/split.txt", "")
+        p_crlf.write_bytes((b"a" * 15) + b"\r\n" + (b"b" * 15))
+        p_tag = write(self.root, "entries/split-tag.md", "")
+        p_tag.write_bytes((b"x" * 10) + TAG.encode() + (b"y" * 10))
+        with mock.patch.object(layout, "SCAN_CHUNK_BYTES", 16):
+            self.assertEqual(layout.size_of(p_crlf), 31)
+            errs = self.errors()
+        self.assertIn(("entries/split-tag.md", "carries the private tag; private files live in rnd-data-private"), errs)
+
+        # File vanishing mid-check produces a clean file error instead of crashing.
+        ghost_files = layout.library_files(self.root) + ["entries/vanished.md"]
+        probs = layout.check(self.root, files=ghost_files)
+        self.assertTrue(any(lvl == "error" and where == "entries/vanished.md" and "could not read file" in msg for lvl, where, msg in probs))
+
     def test_a_bad_baseline_is_an_error(self):
         write(self.root, layout.BASELINE, "{not json")
         self.assertTrue(any(w == layout.BASELINE and "not valid JSON" in m for w, m in self.errors()))
@@ -185,6 +245,29 @@ class RecordTests(LayoutBase):
         write(self.root, "experiments/demo/experiment.json", "{oops")
         self.assertTrue(any("not valid JSON" in m for _, m in self.errors()))
 
+    def test_non_finite_numbers_are_rejected_and_big_ints_accepted(self):
+        self.assertTrue(layout._number(10**400))
+        for bad_num in (float("nan"), float("inf"), float("-inf")):
+            self.assertFalse(layout._number(bad_num))
+            rec = record(
+                "demo",
+                budgets=[{
+                    "cost_unit": "colab_units",
+                    "cap": bad_num,
+                    "set_by": "the Director",
+                    "reconciled": [{"runs": ["r1", "r2"], "measured": bad_num, "why": "shared"}],
+                    "phases": [{"name": "p1", "cap": bad_num, "set_by": "the Director", "from": "2026-10-19"}],
+                }],
+                runs=[{**RUN, "id": "r1", "cost": bad_num, "cap": bad_num, "projected_cost": bad_num}, {**RUN, "id": "r2"}],
+            )
+            msgs = " | ".join(layout.validate_data(self.root, "demo", rec))
+            self.assertIn("budgets[0].cap must be a positive number", msgs)
+            self.assertIn("reconciled[0].measured must be a number", msgs)
+            self.assertIn("phases[0].cap must be a positive number", msgs)
+            self.assertIn("runs[0].cost must be a number", msgs)
+            self.assertIn("runs[0].cap must be a positive number", msgs)
+            self.assertIn("runs[0].projected_cost must be a number", msgs)
+
     def test_machine_paths_are_refused(self):
         for value in ("E:/AI/rnd-local/x", "D:\\backup\\y", "see /home/me/z", "~/notes", "\\\\server\\share\\f",
                       # Built in parts so this file carries no home path for the identity scan to flag.
@@ -205,6 +288,32 @@ class RecordTests(LayoutBase):
         self.assertEqual(layout.registry_ids(self.root), {"a", "b"})
         write(self.root, "licences/registry.json", "{bad")
         self.assertIsNone(layout.registry_ids(self.root))
+
+    def test_design_and_template_reject_traversal_and_absolute_paths(self):
+        write(self.root, "README.md", "# outside\n")
+        write(self.root, "site/src/content/docs/handbook/model-comparisons.md", "x")
+        self.experiment("demo")
+        for bad_design in ("../../README.md", "../demo/README.md", "/etc/passwd", str(self.root / "README.md")):
+            msgs = " | ".join(layout.validate_data(self.root, "demo", record("demo", design=bad_design)))
+            self.assertIn("design must name a file in the experiment folder", msgs, bad_design)
+        for bad_tpl in ("../../README", "../handbook/model-comparisons", "sub/page", ""):
+            msgs = " | ".join(layout.validate_data(self.root, "demo", record("demo", template=bad_tpl)))
+            self.assertIn("template must name a handbook page", msgs, bad_tpl)
+
+    def test_private_root_resolves_relative_root_and_library_files_handles_non_utf8(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("RND_DATA_PRIVATE", None)
+            prev = Path.cwd()
+            try:
+                os.chdir(self.root)
+                self.assertEqual(layout.private_root(Path(".")), self.root.resolve().parent / "rnd-data-private")
+            finally:
+                os.chdir(prev)
+
+        fake_stdout = b"entries/2026/2026-01-02-sample.md\x00entries/2026/\xffbad.md\x00"
+        with mock.patch.object(layout.subprocess, "run", return_value=mock.Mock(stdout=fake_stdout)):
+            files = layout.library_files(self.root)
+        self.assertEqual(files, ["entries/2026/2026-01-02-sample.md"])
 
 
 class VocabularyTests(LayoutBase):
@@ -281,6 +390,10 @@ class CommandTests(LayoutBase):
         self.assertEqual(code, 2)
         code, _, err = self.run_cli("new-experiment", "other", "--template", "nope")
         self.assertIn("no handbook page", err)
+        for bad_tpl in ("../../README", "../model-comparisons", "sub/page", ""):
+            code, _, err = self.run_cli("new-experiment", "other2", "--template", bad_tpl)
+            self.assertEqual(code, 2, bad_tpl)
+            self.assertIn("no handbook page", err, bad_tpl)
 
     def test_layout_baseline_keeps_reasons_and_refuses_growth(self):
         self.experiment("demo", files={"data/big.jsonl": "x" * (layout.FILE_LIMIT + 1), "data/blind_in.json": "{}"})

@@ -64,7 +64,7 @@ python -m rnd search cuda graphs            # full-text over entries + catalogue
 python -m rnd search --exact PAIR           # whole words, same case: the product, not the word
 python -m rnd probe https://github.com/NVIDIA/NeMo-Relay   # licence, release, telemetry hits, already in rnd?
 python -m rnd show 2026-10-07-cuda-graphs   # one entry, with backlinks
-python -m rnd list --relevance act          # what needs doing
+python -m rnd list --relevance act --since 2026-11-01 --limit 20  # what needs doing
 python -m rnd tools                         # instruments this seat can use
 python -m rnd readouts splice glitch --any  # search the readouts knowledge bases too
 python -m rnd catalog lanes                 # NVIDIA skills by lane, with studio fit
@@ -72,9 +72,9 @@ python -m rnd catalog list --fit adjacent   # skills worth using when the need a
 python -m rnd new "Paper title" --kind paper --field audio --tag pitch
 python -m rnd new-question "Why does X happen?" --field audio
 python -m rnd sync --check                  # verify numbers bound to experiments/<id>/results.json
-python -m rnd check                         # validate every file (exit 1 on errors)
-python -m rnd similar 2026-10-07-cuda-graphs --limit 3  # closest claims in other entries (read-only)
-python -m rnd digest --since v1.1.24.0.14   # entries, claims and questions changed since a tag or date
+python -m rnd check                         # validate every file (--json, --errors-only; exit 1 on errors)
+python -m rnd similar 2026-10-07-cuda-graphs --limit 3  # closest claims in other entries (or --text "…")
+python -m rnd digest --since v1.1.24.0.14   # entries, claims and questions changed (--until, --field, --kind)
 python -m rnd sql "SELECT tier, count(*) FROM sources GROUP BY tier"
 python -m rnd change "what changed"         # add a changelog fragment under changes/ (nano by default)
 python -m rnd bump --note "release note"    # release PR: apply changes/ fragments, bump version + CHANGELOG
@@ -181,11 +181,11 @@ git-diff behaviour. Both `__init__.py` and `CHANGELOG.md` are staged through
 temp files and swapped with `os.replace`, rolling back `__init__.py` if the
 CHANGELOG swap fails. If a crash leaves `__init__.py` ahead of `CHANGELOG.md`,
 re-running at the matching level completes the bump and any other level
-refuses with `BAD_CHANGELOG`. One gap remains: a crash after both files are
-swapped but before the fragments under `changes/` are deleted leaves them in
-place, and a re-run would bump a second time, so delete those fragments by
-hand first. `rnd check` reports any
-malformed fragment as an error.
+refuses with `BAD_CHANGELOG`. If a crash leaves fragments under `changes/`
+after both files are swapped, re-running `rnd bump` sees that the top
+`CHANGELOG.md` section already matches `__version__` and holds every fragment
+bullet, and deletes the leftover fragments without creating a second bump.
+`rnd check` reports any malformed fragment as an error.
 
 ## Bound numbers
 
@@ -207,8 +207,8 @@ The judge scored 84.2%<!-- rnd:experiments/e4b/results.json#accuracy:.1% --> on 
   experiment while still holding unbound numbers—ignoring plain integers (with
   no decimal point, percent sign, thousands separator or trailing unit) that
   pair with the preceding word in the entry's own title or tags or follow
-  `RTX` or `GTX` (3–4 digits) or `CUDA`, `PTX`, `Gemma`, `Llama`, `Qwen`,
-  `Claude`, `GPT` or `Phi` (1–2 digits).
+  `RTX` or `GTX` (3–4 digits), `CUDA` or `PTX` (1–2 digits), or `Gemma`,
+  `Llama`, `Qwen`, `Claude`, `GPT` or `Phi` (1 digit).
 
 ## Claim ids and links
 
@@ -216,14 +216,16 @@ Claims can carry stable deterministic `c-<hex>` ids and explicit relations
 (`supersedes`, `contradicts`, `supports`) to older claims by id:
 
 ```bash
-python -m rnd claims                               # list indexed claims (--state superseded, --json)
+python -m rnd claims                               # list indexed claims (--state, --entry, --field, --unlinked, --since/--until, --limit, --json)
 python -m rnd claims assign <entry>                # add deterministic c-<hex> ids to one entry's claims
-python -m rnd similar <entry> [--limit 5]          # closest claims in other entries (read-only)
+python -m rnd similar <entry> [--limit 5]          # closest claims in other entries (or --text "…", --claim, --state, --field)
 python -m rnd reconcile <entry>                    # mark older claims (superseded / disputed / supported-by)
 ```
 
-`rnd similar <entry>` runs a read-only SQLite FTS5 BM25 query over `claims_fts`
-for each claim of `<entry>` against other entries (`--limit` defaults to 5),
+`rnd similar [<entry> | --text "…"]` runs a read-only SQLite FTS5 BM25 query
+over `claims_fts` for each claim of `<entry>` (or one `--claim`, or a candidate
+sentence passed via `--text` before an entry file exists) against other entries
+(`--limit` defaults to 5, filterable by repeatable `--state` and `--field`),
 flags `superseded` or `disputed` hits with what replaced or contradicted them,
 prints the exact `(supersedes: id)` / `(contradicts: id)` / `(supports: id)`
 clauses and `rnd reconcile <entry>` command, and never writes `rnd.db` or any
@@ -242,13 +244,14 @@ claim that replaced or contradicted them.
 
 ## What changed (digest)
 
-`rnd digest --since <git ref or YYYY-MM-DD> [--json]` compares the library at an
-earlier commit (parsed from git objects in memory without touching the working
-tree, git index, `rnd.db` or temp files) against the current tree:
+`rnd digest --since <git ref or YYYY-MM-DD> [--until <git ref or YYYY-MM-DD>] [--field …] [--kind …] [--json]`
+compares the library at an earlier commit (parsed from git objects in memory
+without touching the working tree, git index, `rnd.db` or temp files) against
+the current tree or an optional `--until` commit:
 
 ```bash
 python -m rnd digest --since v1.1.24.0.14
-python -m rnd digest --since 2026-11-19 --json
+python -m rnd digest --since 2026-11-19 --until 2026-12-03 --field gpu-computing --json
 ```
 
 It reports entries added, claims added, claims removed, claim state changes
@@ -267,7 +270,7 @@ Open questions live as individual Markdown files under `questions/` with status
 
 ```bash
 python -m rnd new-question "Does X hold on Y?" --field systems
-python -m rnd questions --status open --json
+python -m rnd questions --status open --tag cuda --since 2026-11-01 --limit 20 --json
 ```
 
 When a question's `status` is `answered`, its frontmatter `answered_by` list

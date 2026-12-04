@@ -123,6 +123,149 @@ class DatapackUnitTests(unittest.TestCase):
         m["totals"]["bytes"] += 1
         self.assertIn("totals do not match", " ".join(datapack.validate(m, hashed=False)))
 
+    def test_validate_rejects_booleans_traversal_and_malformed_totals(self):
+        m = self.build()
+        m["files"][0]["bytes"] = True
+        problems = " | ".join(datapack.validate(m, hashed=False))
+        self.assertIn("files[0] needs path, bytes and a sha256", problems)
+
+        m2 = self.build()
+        m2["totals"] = None
+        self.assertIn("totals must be an object", " | ".join(datapack.validate(m2, hashed=False)))
+
+        for bad_path in ("..", ".", "a/..", "a\\b", "\\abs", "C:/x", "C:x"):
+            m3 = self.build()
+            m3["files"][0]["path"] = bad_path
+            self.assertIn("must stay inside the pack", " | ".join(datapack.validate(m3, hashed=False)), bad_path)
+
+    def test_verify_stops_on_invalid_manifest_and_symlink_escape(self):
+        import os
+
+        m = self.build()
+        outside = self.tmp / "outside.txt"
+        outside.write_text("secret", encoding="utf-8")
+        # Tampered path inside manifest must fail before touching disk
+        m_bad = json.loads(json.dumps(m))
+        m_bad["files"][0]["path"] = "C:outside.txt"
+        rep = datapack.verify(m_bad, self.src)
+        self.assertFalse(rep["ok"])
+        self.assertEqual(rep["files_ok"], 0)
+        self.assertTrue(rep["manifest_problems"])
+
+        # Valid manifest hash, but symlink inside copy escapes copy directory
+        link = self.src / "data" / "answers.json"
+        link.unlink()
+        try:
+            os.symlink(outside, link)
+        except OSError:
+            self.skipTest("file symlinks require privileges on this Windows host")
+        rep2 = datapack.verify(m, self.src)
+        self.assertFalse(rep2["ok"])
+        self.assertTrue(any("escapes copy directory" in p for p in rep2["manifest_problems"]))
+
+    def test_check_all_rejects_non_object_hosted_json(self):
+        pack_dir = self.tmp / "datapacks" / "demo"
+        pack_dir.mkdir(parents=True)
+        m = self.build()
+        datapack.write(m, pack_dir)
+        (pack_dir / "hosted.json").write_text("[]", encoding="utf-8")
+        problems = datapack.check_all(self.tmp)
+        self.assertTrue(any("hosted.json must be a JSON object" in msg for _, msg in problems))
+
+    def test_case_sensitive_globs_non_string_name_and_symlinks(self):
+        import os
+
+        # Case-sensitive include/exclude and licence globs on all platforms (including Windows)
+        self.assertEqual(datapack.collect(self.src, ["DATA/*.json"]), [])
+        with self.assertRaises(datapack.DatapackError) as cm:
+            self.build(licences=[
+                {"applies_to": "data/Answers.json", "licence": "MIT"},
+                {"applies_to": "data/labels.json", "licence": "MIT"},
+            ])
+        self.assertEqual(cm.exception.code, "INVALID")
+
+        # Non-string name fails cleanly with DatapackError instead of TypeError
+        for bad_name in (None, 123, ["demo"]):
+            with self.assertRaises(datapack.DatapackError) as cm:
+                self.build(name=bad_name)
+            self.assertEqual(cm.exception.code, "BAD_NAME")
+
+        # Symlink inside source resolving outside source is skipped by collect()
+        outside = self.tmp / "outside.json"
+        outside.write_text('{"leak": true}\n', encoding="utf-8")
+        link = self.src / "data" / "escape.json"
+        try:
+            os.symlink(outside, link)
+        except OSError:
+            self.skipTest("file symlinks require privileges on this Windows host")
+        collected = [p.relative_to(self.src).as_posix() for p in datapack.collect(self.src, ["data/*.json"], ["data/skip*"])]
+        self.assertNotIn("data/escape.json", collected)
+        self.assertEqual(collected, ["data/answers.json", "data/labels.json"])
+
+    def test_verify_missing_copy_unreadable_file_and_string_globs(self):
+        from unittest import mock
+
+        m = self.build()
+        # F-05bb3e79: missing copy directory returns immediate manifest problem instead of flooding missing[]
+        rep = datapack.verify(m, self.tmp / "nonexistent-copy")
+        self.assertFalse(rep["ok"])
+        self.assertEqual(rep["missing"], [])
+        self.assertTrue(any("does not exist" in p for p in rep["manifest_problems"]))
+
+        # F-05bb3e79: OSError from sha256_file records problem instead of crashing
+        with mock.patch.object(datapack, "sha256_file", side_effect=PermissionError("locked")):
+            rep_err = datapack.verify(m, self.src)
+        self.assertFalse(rep_err["ok"])
+        self.assertTrue(any("cannot read" in p for p in rep_err["manifest_problems"]))
+
+        # F-05bb3e79: bare string include/exclude arguments are rejected cleanly
+        for bad_kw in (dict(include="data/*.json"), dict(exclude="data/skip*"), dict(include=[123])):
+            with self.assertRaises(datapack.DatapackError) as ctx:
+                self.build(**bad_kw)
+            self.assertEqual(ctx.exception.code, "BAD_GLOBS")
+            self.assertTrue(ctx.exception.hint)
+        with self.assertRaises(datapack.DatapackError) as ctx:
+            datapack.collect(self.src, "*.json")
+        self.assertEqual(ctx.exception.code, "BAD_GLOBS")
+
+    def test_unlicensed_remaining_count_error_hints_and_docstrings(self):
+        # F-8938f695: >5 uncovered files show (+N more); <=5 omit (+N more)
+        many_src = self.tmp / "many"
+        (many_src / "data").mkdir(parents=True)
+        for i in range(7):
+            (many_src / "data" / f"f{i}.json").write_bytes(b"{}\n")
+        with self.assertRaises(datapack.DatapackError) as ctx:
+            datapack.build(
+                many_src,
+                name="many-demo",
+                title="Many",
+                description="Seven files",
+                include=["data/*.json"],
+                licences=[{"applies_to": "data/f0.json", "licence": "MIT"}],
+                generators=[],
+                host={"kind": "none"},
+                origin={"source": "experiments/many"},
+                today="2026-10-08",
+            )
+        self.assertEqual(ctx.exception.code, "INVALID")
+        self.assertTrue(ctx.exception.hint)
+        self.assertIn("no licence covers: data/f1.json, data/f2.json, data/f3.json, data/f4.json, data/f5.json (+1 more)",
+                      str(ctx.exception))
+
+        # F-c0242fcf: DatapackError hints on NO_SOURCE / UNREADABLE and public docstrings
+        with self.assertRaises(datapack.DatapackError) as ctx:
+            datapack.build(self.tmp / "absent", name="demo", title="t", description="d", include=["*"],
+                           licences=[], generators=[], host={"kind": "none"}, origin={})
+        self.assertEqual(ctx.exception.code, "NO_SOURCE")
+        self.assertTrue(ctx.exception.hint)
+        with self.assertRaises(datapack.DatapackError) as ctx:
+            datapack.load(self.tmp / "absent.json")
+        self.assertEqual(ctx.exception.code, "UNREADABLE")
+        self.assertTrue(ctx.exception.hint)
+        for obj in (datapack.DatapackError, datapack.canonical, datapack.sha256_file,
+                    datapack.manifest_hash, datapack.load, datapack.write, datapack.manifests):
+            self.assertTrue(bool(obj.__doc__), obj)
+
 
 class DatapackCliTests(CliBase):
     def setUp(self):

@@ -461,6 +461,7 @@ class BashDetector(unittest.TestCase):
 class TempCleanup(unittest.TestCase):
     def test_the_run_users_files_go_from_the_shared_temporary_trees(self):
         root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
         (root / "notes").mkdir()
         (root / "notes" / "left.txt").write_text("for the next attempt", encoding="utf-8")
         (root / "mine.txt").write_text("x", encoding="utf-8")
@@ -468,7 +469,6 @@ class TempCleanup(unittest.TestCase):
         run.clear_user_files(uid, roots=(str(root),))
         self.assertEqual(list(root.iterdir()), [])
         run.clear_user_files(uid, roots=(str(root / "absent"),))
-        shutil.rmtree(root)
 
 
 class Debrief(unittest.TestCase):
@@ -607,6 +607,7 @@ class Cleanup(unittest.TestCase):
     def test_remove_tree_takes_a_read_only_file_and_a_missing_path(self):
         # The probe's own repository: git writes its objects read-only on Windows.
         root = Path(tempfile.mkdtemp())
+        self.addCleanup(run.remove_tree, root)
         target = root / "repo"
         (target / "objects").mkdir(parents=True)
         locked = target / "objects" / "pack"
@@ -615,11 +616,6 @@ class Cleanup(unittest.TestCase):
         run.remove_tree(target)
         self.assertFalse(target.exists())
         run.remove_tree(target)
-        shutil.rmtree(root)
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class Containment(unittest.TestCase):
@@ -648,6 +644,7 @@ class Containment(unittest.TestCase):
         # The first mechanism-A probe: a failed sign-in blanked the file, and
         # every later attempt would have failed the same way (amendment 8).
         home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
         (home / ".claude" / "projects" / "x").mkdir(parents=True)
         (home / ".claude" / "projects" / "x" / "session.jsonl").write_text("an earlier run", encoding="utf-8")
         (home / ".claude" / ".credentials.json").write_text('{"accessToken": ""}', encoding="utf-8")
@@ -655,14 +652,14 @@ class Containment(unittest.TestCase):
         (home / "notes.txt").write_text("left by an earlier run", encoding="utf-8")
         run.reset_home(home)
         self.assertEqual(list(home.iterdir()), [])
-        pristine = Path(tempfile.mkdtemp()) / "pristine.json"
+        pristine_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, pristine_dir, True)
+        pristine = pristine_dir / "pristine.json"
         pristine.write_text('{"accessToken": "placeholder"}', encoding="utf-8")
         run.install_credentials(home, pristine)
         left = sorted(p.relative_to(home).as_posix() for p in home.rglob("*"))
         self.assertEqual(left, [".claude", ".claude/.credentials.json"])
         self.assertEqual((home / ".claude" / ".credentials.json").read_text(encoding="utf-8"), '{"accessToken": "placeholder"}')
-        shutil.rmtree(home)
-        shutil.rmtree(pristine.parent)
 
     def test_the_cli_gets_the_sandbox_proxy_and_nothing_else_of_the_harness(self):
         # Without the proxy the placeholder sign-in goes direct and fails; the
@@ -1114,3 +1111,7 @@ class SecondAudit(unittest.TestCase):
             first = run.probe_identity(allow, tools)
             package.write_text('{"version": "1.26.0", "rebuilt": true}', encoding="utf-8")
             self.assertNotEqual(first, run.probe_identity(allow, tools))
+
+
+if __name__ == "__main__":
+    unittest.main()

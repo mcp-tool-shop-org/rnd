@@ -2,7 +2,7 @@
 title: Dataset builds
 description: A design template for a generated training set that teaches a role, with variety floors and fingerprint controls as the gates, and the checks a design passes before anything is written or paid for.
 sidebar:
-  order: 6
+  order: 12
 ---
 
 A dataset build makes items that teach a role one quality at a time, through a generator that enforces the method in code. Its value is settled before the first paid call: a set that passes every gate and teaches the generator's habits instead of the role is clean, confident and useless. Fill in every section, have an outside model review the design, and get the Director's approval. Then build.
@@ -84,7 +84,7 @@ Pairs built by editing one side from the other carry the edit as a label. Prefer
 Train, validation, a frozen exam, a never-tuned final set, the held-out family, the natural set. The split is a file, committed before the batch, and an item moves between splits only by a dated amendment that says why.
 
 **The generation record (provenance evidence).** Every model call that produces text the experiment keeps
-(writer, critic, judge or candidate) is also logged in the [dataminer](/rnd/handbook/ab-dataminer/)'s record format,
+(writer, critic, judge or candidate) is also logged in the [dataminer](../ab-dataminer/)'s record format,
 `generations.jsonl`, with:
 - one `result` row per call: `arm` (the model's registry name), `prompt` (the call id), `tokens`, and the top-K
   log-probabilities per step (`top`, K = 5 by default);

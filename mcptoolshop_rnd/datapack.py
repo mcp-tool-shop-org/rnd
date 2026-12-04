@@ -19,9 +19,11 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import json
+import os
 import re
+from collections.abc import Iterable
 from datetime import date
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 SCHEMA = "rnd-datapack/v1"
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
@@ -34,16 +36,20 @@ HOSTED = "hosted.json"
 
 
 class DatapackError(Exception):
+    """Structured error raised by data pack operations."""
+
     def __init__(self, code, message, hint=""):
         super().__init__(message)
         self.code, self.hint = code, hint
 
 
 def canonical(obj) -> bytes:
+    """Serialize `obj` as canonical sorted compact UTF-8 JSON bytes."""
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
 def sha256_file(path: Path) -> str:
+    """Return the lowercase hex SHA-256 digest of the file at `path`."""
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):
@@ -52,19 +58,49 @@ def sha256_file(path: Path) -> str:
 
 
 def manifest_hash(manifest: dict) -> str:
+    """Return the SHA-256 digest of `manifest` excluding `manifest_sha256`."""
     body = {k: v for k, v in manifest.items() if k != "manifest_sha256"}
     return hashlib.sha256(canonical(body)).hexdigest()
 
 
+def _normalize_globs(globs, label: str, *, allow_none: bool = False) -> list[str]:
+    if globs is None and allow_none:
+        return []
+    if isinstance(globs, (str, bytes, dict)) or not isinstance(globs, Iterable):
+        raise DatapackError(
+            "BAD_GLOBS",
+            f"{label} must be a list of glob strings, not {type(globs).__name__}",
+            f'pass a list of strings like ["data/*.json"] for {label}',
+        )
+    out = []
+    for i, g in enumerate(globs):
+        if not isinstance(g, str) or not g:
+            raise DatapackError(
+                "BAD_GLOBS",
+                f"{label}[{i}] must be a non-empty glob string",
+                f'pass glob strings like "data/*.json" in {label}',
+            )
+        out.append(g)
+    return out
+
+
 def collect(source: Path, include: list[str], exclude: list[str] | None = None) -> list[Path]:
     """Files under `source` matching any include glob (relative, POSIX) and no exclude glob."""
-    exclude = exclude or []
+    include = _normalize_globs(include, "include", allow_none=False)
+    exclude = _normalize_globs(exclude, "exclude", allow_none=True)
+    source_res = source.resolve()
     out = []
     for p in sorted(source.rglob("*")):
-        if not p.is_file():
+        if p.is_symlink() or not p.is_file():
+            continue
+        try:
+            p_res = p.resolve()
+        except OSError:
+            continue
+        if not p_res.is_relative_to(source_res):
             continue
         rel = p.relative_to(source).as_posix()
-        if any(fnmatch.fnmatch(rel, g) for g in include) and not any(fnmatch.fnmatch(rel, g) for g in exclude):
+        if any(fnmatch.fnmatchcase(rel, g) for g in include) and not any(fnmatch.fnmatchcase(rel, g) for g in exclude):
             out.append(p)
     return out
 
@@ -73,16 +109,21 @@ def build(source: Path, *, name: str, title: str, description: str, include: lis
           exclude: list[str] | None = None, licences: list[dict], generators: list[dict],
           host: dict, origin: dict, version: str = "1", today: str | None = None) -> dict:
     """A manifest for the matching files under `source`. Raises DatapackError on bad input."""
-    if not NAME_RE.match(name):
+    if not isinstance(name, str) or not NAME_RE.match(name):
         raise DatapackError("BAD_NAME", f"pack name {name!r} must be lowercase letters, digits and hyphens",
                             "e.g. natural-errors")
     if not source.is_dir():
-        raise DatapackError("NO_SOURCE", f"{source} is not a directory")
+        raise DatapackError("NO_SOURCE", f"{source} is not a directory",
+                            "pass an existing source directory containing the pack files")
     files = collect(source, include, exclude)
     if not files:
         raise DatapackError("NO_FILES", f"no files under {source} match {include}", "check the --include globs")
-    entries = [{"path": p.relative_to(source).as_posix(), "bytes": p.stat().st_size, "sha256": sha256_file(p)}
-               for p in files]
+    try:
+        entries = [{"path": p.relative_to(source).as_posix(), "bytes": p.stat().st_size, "sha256": sha256_file(p)}
+                   for p in files]
+    except OSError as exc:
+        raise DatapackError("UNREADABLE", f"cannot read file in {source}: {exc}",
+                            "check file permissions in the source directory") from exc
     manifest = {
         "schema": SCHEMA,
         "name": name,
@@ -99,9 +140,22 @@ def build(source: Path, *, name: str, title: str, description: str, include: lis
     }
     problems = validate(manifest, hashed=False)
     if problems:
-        raise DatapackError("INVALID", "; ".join(problems))
+        raise DatapackError("INVALID", "; ".join(problems),
+                            "fix the manifest spec or source files so validation passes")
     manifest["manifest_sha256"] = manifest_hash(manifest)
     return manifest
+
+
+def _is_safe_relpath(p) -> bool:
+    if not isinstance(p, str) or not p or "\x00" in p or "\\" in p or ":" in p:
+        return False
+    if os.path.splitdrive(p)[0] or PureWindowsPath(p).drive or PureWindowsPath(p).is_absolute() or p.startswith("/"):
+        return False
+    return not any(part in ("", ".", "..") for part in p.split("/"))
+
+
+def _is_nonneg_int(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 0
 
 
 def validate(m: dict, hashed: bool = True) -> list[str]:
@@ -142,29 +196,39 @@ def validate(m: dict, hashed: bool = True) -> list[str]:
         out.append("files must list at least one file")
     else:
         seen = set()
+        valid_files = []
         for i, f in enumerate(files):
             if not isinstance(f, dict) or not isinstance(f.get("path"), str) \
                     or not re.fullmatch(r"[0-9a-f]{64}", str(f.get("sha256", ""))) \
-                    or not isinstance(f.get("bytes"), int) or f["bytes"] < 0:
+                    or not _is_nonneg_int(f.get("bytes")):
                 out.append(f"files[{i}] needs path, bytes and a sha256")
                 continue
-            if f["path"].startswith(("/", "../")) or "/../" in f["path"]:
+            if not _is_safe_relpath(f["path"]):
                 out.append(f"files[{i}] path must stay inside the pack: {f['path']}")
+                continue
             if f["path"] in seen:
                 out.append(f"files[{i}] repeats {f['path']}")
             seen.add(f["path"])
+            valid_files.append(f)
         for i, l in enumerate(lic if isinstance(lic, list) else []):
             if isinstance(l, dict) and isinstance(l.get("applies_to"), str) \
-                    and not any(fnmatch.fnmatch(f.get("path", ""), l["applies_to"]) for f in files if isinstance(f, dict)):
+                    and not any(fnmatch.fnmatchcase(f["path"], l["applies_to"]) for f in valid_files):
                 out.append(f"licences[{i}] applies_to {l['applies_to']!r} matches no file")
-        unlicensed = [f["path"] for f in files if isinstance(f, dict) and isinstance(f.get("path"), str)
-                      and not any(isinstance(l, dict) and fnmatch.fnmatch(f["path"], str(l.get("applies_to", "")))
-                                  for l in (lic if isinstance(lic, list) else []))]
+        unlicensed = [f["path"] for f in valid_files
+                      if not any(isinstance(l, dict) and isinstance(l.get("applies_to"), str)
+                                 and fnmatch.fnmatchcase(f["path"], l["applies_to"])
+                                 for l in (lic if isinstance(lic, list) else []))]
         if unlicensed:
-            out.append(f"no licence covers: {', '.join(unlicensed[:5])}")
-        tot = m.get("totals", {})
-        if tot.get("files") != len(files) or tot.get("bytes") != sum(f.get("bytes", 0) for f in files if isinstance(f, dict)):
-            out.append("totals do not match the file list")
+            extra = f" (+{len(unlicensed) - 5} more)" if len(unlicensed) > 5 else ""
+            out.append(f"no licence covers: {', '.join(unlicensed[:5])}{extra}")
+        tot = m.get("totals")
+        if not isinstance(tot, dict):
+            out.append("totals must be an object")
+        else:
+            tf, tb = tot.get("files"), tot.get("bytes")
+            if not _is_nonneg_int(tf) or not _is_nonneg_int(tb) \
+                    or tf != len(files) or tb != sum(f["bytes"] for f in valid_files):
+                out.append("totals do not match the file list")
     if hashed:
         if m.get("manifest_sha256") != manifest_hash(m):
             out.append("manifest_sha256 does not match the manifest (edited after build?)")
@@ -174,12 +238,34 @@ def validate(m: dict, hashed: bool = True) -> list[str]:
 def verify(manifest: dict, copy: Path) -> dict:
     """Recompute every file under `copy` against the manifest. Returns a report; `ok` is the verdict."""
     problems = validate(manifest)
+    if problems:
+        return {"ok": False, "manifest_problems": problems, "files_ok": 0, "missing": [], "changed": []}
+    copy = Path(copy)
+    if not copy.is_dir():
+        return {"ok": False, "manifest_problems": [f"copy directory does not exist: {copy}"],
+                "files_ok": 0, "missing": [], "changed": []}
+    copy_root = copy.resolve()
     missing, changed, ok_files = [], [], 0
-    for f in manifest.get("files", []):
+    for f in manifest["files"]:
         p = copy / f["path"]
-        if not p.is_file():
+        try:
+            p_res = p.resolve()
+        except OSError:
             missing.append(f["path"])
-        elif p.stat().st_size != f["bytes"] or sha256_file(p) != f["sha256"]:
+            continue
+        if not p_res.is_relative_to(copy_root):
+            problems.append(f"files path escapes copy directory: {f['path']}")
+            continue
+        if not p_res.is_file():
+            missing.append(f["path"])
+            continue
+        try:
+            size_ok = p_res.stat().st_size == f["bytes"]
+            matches = size_ok and sha256_file(p_res) == f["sha256"]
+        except OSError as exc:
+            problems.append(f"cannot read {f['path']}: {exc}")
+            continue
+        if not matches:
             changed.append(f["path"])
         else:
             ok_files += 1
@@ -188,20 +274,30 @@ def verify(manifest: dict, copy: Path) -> dict:
 
 
 def load(path: Path) -> dict:
+    """Read and decode a JSON manifest or hosted receipt from `path`."""
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise DatapackError("UNREADABLE", f"cannot read {path}: {exc}")
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise DatapackError("UNREADABLE", f"cannot read {path}: {exc}",
+                            "verify the JSON file exists, is readable, and contains valid UTF-8 JSON")
 
 
 def write(manifest: dict, out_dir: Path) -> Path:
+    """Atomically write `manifest` as `datapack.json` inside `out_dir`."""
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / MANIFEST
-    path.write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+        tmp.replace(path)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
     return path
 
 
 def manifests(root: Path) -> list[Path]:
+    """Return sorted `datapack.json` paths under `root/datapacks/`."""
     d = root / DIR
     return sorted(d.glob(f"*/{MANIFEST}")) if d.is_dir() else []
 
@@ -225,6 +321,9 @@ def check_all(root: Path) -> list[tuple[str, str]]:
                 h = load(hosted)
             except DatapackError as exc:
                 out.append((path.parent.name, str(exc)))
+                continue
+            if not isinstance(h, dict):
+                out.append((path.parent.name, "hosted.json must be a JSON object"))
                 continue
             if h.get("manifest_sha256") != m.get("manifest_sha256"):
                 out.append((path.parent.name, "hosted.json records a different manifest: rebuild and re-upload, or update it"))

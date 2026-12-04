@@ -10,3 +10,76 @@
   --sl-color-accent-high: #13284d;
 }
 
+/* Framed, scrollable containers for light-canvas chart & handbook visual SVGs */
+.sl-markdown-content p:has(> img[src*="/charts/"]),
+.sl-markdown-content p:has(> img[src*="/handbook/visuals/"]) {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  border-radius: 0.75rem;
+  border: 1px solid var(--sl-color-hairline-light);
+  background-color: #ffffff;
+  padding: 0.5rem;
+  box-shadow: var(--sl-shadow-sm);
+}
+
+:root:not([data-theme='light']) .sl-markdown-content p:has(> img[src*="/charts/"]),
+:root:not([data-theme='light']) .sl-markdown-content p:has(> img[src*="/handbook/visuals/"]) {
+  border-color: var(--sl-color-gray-5);
+  box-shadow: var(--sl-shadow-md);
+}
+
+.sl-markdown-content img[src*="/charts/"],
+.sl-markdown-content img[src*="/handbook/visuals/"] {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+}
+
+/* Keep 1140px chart labels and 688px visual diagrams legible on 320px-480px viewports */
+@media (max-width: 48rem) {
+  .sl-markdown-content img[src*="/charts/"] {
+    min-width: 45rem;
+    max-width: none;
+  }
+
+  .sl-markdown-content img[src*="/handbook/visuals/"] {
+    min-width: 34rem;
+    max-width: none;
+  }
+}
+
+/* Framed horizontal-scroll polish for wide handbook and brief Markdown tables */
+.sl-markdown-content table:not(:where(.not-content *)) {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  border: 1px solid var(--sl-color-hairline-light);
+  border-radius: 0.625rem;
+  border-spacing: 0;
+  font-size: 0.9375rem;
+}
+
+.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+  padding: 0.6rem 0.875rem;
+}
+
+.sl-markdown-content thead th:not(:where(.not-content *)) {
+  background-color: var(--sl-color-bg-nav);
+}
+
+.sl-markdown-content tbody tr:last-child td:not(:where(.not-content *)) {
+  border-bottom: 0;
+}
+
+.sl-markdown-content a:focus-visible:not(:where(.not-content *)) {
+  outline: 2px solid var(--sl-color-accent-high);
+  outline-offset: 2px;
+  border-radius: 0.125rem;
+}
+

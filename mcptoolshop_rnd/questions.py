@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from . import frontmatter, model
+from . import frontmatter, model, release
 
 QUESTIONS_DIR = "questions"
 STATUSES = ("open", "investigating", "answered", "parked")
@@ -76,6 +76,11 @@ def load_text(text, rel):
     qdate = str(meta.get("date") or "")
     if not model.DATE_RE.match(qdate):
         err(f"'date' must be YYYY-MM-DD, got {qdate!r}")
+    else:
+        try:
+            date.fromisoformat(qdate)
+        except ValueError:
+            err(f"'date' must be a valid YYYY-MM-DD calendar date, got {qdate!r}")
     status = str(meta.get("status") or "open")
     if status not in STATUSES:
         err(f"'status' must be one of {', '.join(STATUSES)}; got {status!r}")
@@ -143,6 +148,31 @@ def _yaml_scalar(value: str) -> str:
     return "|-\n  " + "\n  ".join(value.splitlines())
 
 
+def _yaml_inline_scalar(value: str) -> str:
+    """Serialize one string safely as an item inside a YAML inline `[...]` list."""
+    raw = str(value)
+    cleaned = " ".join(raw.strip().splitlines()).strip()
+    needs_quote = (
+        not cleaned
+        or cleaned != raw
+        or "," in cleaned
+        or "[" in cleaned
+        or "]" in cleaned
+        or "{" in cleaned
+        or "}" in cleaned
+        or " #" in cleaned
+        or ": " in cleaned
+        or cleaned.endswith(":")
+        or "\\" in cleaned
+        or cleaned[:1] in ("'", '"', "[", "{", "|", ">", "#", "&", "*", "!", "%", "@", "`", "?", "-", ":")
+    )
+    if not needs_quote:
+        return cleaned
+    if '"' not in cleaned and "\\" not in cleaned:
+        return f'"{cleaned}"'
+    return "'" + cleaned.replace("'", "''") + "'"
+
+
 def new_question(
     root,
     title: str,
@@ -159,10 +189,18 @@ def new_question(
     if not title_clean:
         raise QuestionError("BAD_TITLE", "question title must not be empty", 'rnd new-question "What needs checking?"')
     if status not in STATUSES:
-        raise QuestionError("BAD_STATUS", f"'status' must be one of {', '.join(STATUSES)}; got {status!r}")
-    day = today or date.today().isoformat()
+        raise QuestionError(
+            "BAD_STATUS",
+            f"'status' must be one of {', '.join(STATUSES)}; got {status!r}",
+            f"pass --status with one of: {', '.join(STATUSES)}",
+        )
+    day = today if today is not None else date.today().isoformat()
     if not model.DATE_RE.match(day):
-        raise QuestionError("BAD_DATE", f"'date' must be YYYY-MM-DD, got {day!r}")
+        raise QuestionError("BAD_DATE", f"'date' must be YYYY-MM-DD, got {day!r}", "pass --date as YYYY-MM-DD, e.g. 2026-11-19")
+    try:
+        date.fromisoformat(day)
+    except ValueError:
+        raise QuestionError("BAD_DATE", f"'date' {day!r} is not a valid calendar date", "pass a valid YYYY-MM-DD calendar date") from None
     slug = qid or f"{day}-{_slugify(title_clean) or 'question'}"
     if not model.ID_RE.match(slug):
         raise QuestionError("BAD_ID", f"id {slug!r} is not valid", "use lower-case letters, digits and '-'")
@@ -192,20 +230,23 @@ def new_question(
     if path.exists():
         raise QuestionError("EXISTS", f"{path.relative_to(root).as_posix()} already exists", "pick another title or --id")
     folder.mkdir(parents=True, exist_ok=True)
+    fields_yaml = ", ".join(_yaml_inline_scalar(f) for f in field_list)
+    tags_yaml = ", ".join(_yaml_inline_scalar(t) for t in tag_list)
+    ans_yaml = ", ".join(_yaml_inline_scalar(a) for a in ans_list)
     content = (
         f"---\n"
         f"id: {slug}\n"
         f"title: {_yaml_scalar(title_clean)}\n"
         f"date: {day}\n"
         f"status: {status}\n"
-        f"fields: [{', '.join(field_list)}]\n"
-        f"tags: [{', '.join(tag_list)}]\n"
-        f"answered_by: [{', '.join(ans_list)}]\n"
+        f"fields: [{fields_yaml}]\n"
+        f"tags: [{tags_yaml}]\n"
+        f"answered_by: [{ans_yaml}]\n"
         f"---\n\n"
         f"## Question\n\n"
         f"{title_clean}\n\n"
         f"## Notes\n\n"
         f"- \n"
     )
-    path.write_text(content, encoding="utf-8", newline="\n")
+    release._atomic_write_bytes(path, content.encode("utf-8"))
     return path.relative_to(root).as_posix()

@@ -14,7 +14,7 @@ import json
 import re
 from pathlib import Path
 
-from . import layout, model, questions
+from . import layout, model, questions, release
 
 COMMENT_RE = re.compile(r"<!--\s*rnd:([\s\S]*?)-->")
 RESULTS_FILE_RE = re.compile(r"^experiments/([a-z0-9][a-z0-9._-]*)/results\.json$")
@@ -33,17 +33,21 @@ NAME_NUM_RE = re.compile(
     r"(?<![A-Za-z0-9_.'\u2019-])([A-Za-z][A-Za-z0-9._-]{1,})\s+([1-9]\d*)(?!%|\.\d|,\d|/\d|[A-Za-z0-9_:])"
 )
 TRAILING_UNIT_RE = re.compile(
-    r"^\s*(?:u?s|ms|ns|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|days?|"
+    r"^\s*(?:(?:u?s|ms|ns|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|days?|"
     r"[KMGTPE]?i?B|bytes?|bits?|[kMG]?Hz|W|kW|dB|dBFS|LUFS|fps|px|"
-    r"tokens?|tok(?:/s)?|pairs?|records?|phrases?|samples?|examples?|items?|"
-    r"prompts?|answers?|sentences?|repeats?|starts?|calls?|requests?)\b"
+    r"(?i:tokens?|tok(?:/s)?|pairs?|records?|phrases?|samples?|examples?|items?|"
+    r"prompts?|answers?|sentences?|repeats?|starts?|calls?|requests?|"
+    r"models?|variants?|runs?|trials?|tasks?|cases?|pass(?:es)?|layers?|heads?|"
+    r"params?|parameters?|experts?|benchmarks?|datasets?|splits?|folds?|seeds?|"
+    r"steps?|epochs?|batch(?:es)?|files?|lines?|tests?|checks?|errors?|warnings?|"
+    r"bugs?|fix(?:es)?|judges?|raters?|votes?|scores?|points?|wins?|loss(?:es)?|"
+    r"ties?|hits?|miss(?:es)?|rounds?|waves?|stages?|ways?|times?|out\s+of))\b|/\s*\d)"
 )
 PRODUCT_NAME_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("RTX/GTX GPU model (3-4 digits)", re.compile(r"^(?:RTX|GTX)\s+[1-9]\d{2,3}$", re.I)),
     ("CUDA/PTX major version (1-2 digits)", re.compile(r"^(?:CUDA|PTX)\s+[1-9]\d?$", re.I)),
-    ("Model family generation (1-2 digits)", re.compile(r"^(?:Gemma|Llama|Qwen|Claude|GPT|Phi)\s+[1-9]\d?$", re.I)),
+    ("Model family generation (1 digit)", re.compile(r"^(?:Gemma|Llama|Qwen|Claude|GPT|Phi)\s+[1-9]$", re.I)),
 )
-FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
 
 class NumbersError(Exception):
@@ -57,6 +61,41 @@ def _read_raw_text(path: Path) -> str:
         return fh.read()
 
 
+def _plain_code_spans(seg: str) -> list[tuple[int, int]]:
+    """Return [start, end) ranges in `seg` outside balanced inline-code backtick spans."""
+    out: list[tuple[int, int]] = []
+    idx = 0
+    chunk_start = 0
+    while idx < len(seg):
+        if seg[idx] != "`":
+            idx += 1
+            continue
+        ticks = 1
+        while idx + ticks < len(seg) and seg[idx + ticks] == "`":
+            ticks += 1
+        close = seg.find("`" * ticks, idx + ticks)
+        while close != -1 and close + ticks < len(seg) and seg[close + ticks] == "`":
+            # Skip longer backtick runs that do not close this inline code span.
+            run_end = close + ticks
+            while run_end < len(seg) and seg[run_end] == "`":
+                run_end += 1
+            close = seg.find("`" * ticks, run_end)
+        if close == -1:
+            idx += ticks
+            continue
+        if idx > chunk_start:
+            out.append((chunk_start, idx))
+        idx = close + ticks
+        chunk_start = idx
+    if chunk_start < len(seg):
+        out.append((chunk_start, len(seg)))
+    return out
+
+
+def _strip_inline_code(text: str) -> str:
+    return " ".join(text[s:e] for s, e in _plain_code_spans(text))
+
+
 def _non_code_ranges(text: str) -> list[tuple[int, int]]:
     """Return [start, end) character ranges outside frontmatter, fenced blocks, and inline code spans."""
     lines = text.splitlines(keepends=True)
@@ -67,34 +106,24 @@ def _non_code_ranges(text: str) -> list[tuple[int, int]]:
         offsets.append(pos)
         pos += len(line)
 
-    i = 0
-    first_line = lines[0][1:] if lines and lines[0].startswith("\ufeff") else (lines[0] if lines else "")
-    if lines and first_line.strip() == "---":
-        for j in range(1, n_lines):
-            if lines[j].strip() == "---":
-                i = j + 1
-                break
+    i = model._body_start_line(lines)
 
     plain_spans: list[tuple[int, int]] = []
     cur_start: int | None = None
-    fence_char = ""
-    fence_len = 0
+    fence: tuple[str, int] | None = None
     while i < n_lines:
-        line = lines[i]
-        stripped = line.lstrip()
-        if fence_char:
-            if stripped.startswith(fence_char * fence_len) and stripped[fence_len:].strip() == "":
-                fence_char = ""
-                fence_len = 0
+        line_body = lines[i].rstrip("\r\n")
+        if fence is not None:
+            if model._is_closing_fence(line_body, *fence):
+                fence = None
             i += 1
             continue
-        fm = FENCE_RE.match(line)
-        if fm:
+        opened = model._opening_fence(line_body)
+        if opened is not None:
             if cur_start is not None:
                 plain_spans.append((cur_start, offsets[i]))
                 cur_start = None
-            fence_char = fm.group(1)[0]
-            fence_len = len(fm.group(1))
+            fence = opened
             i += 1
             continue
         if cur_start is None:
@@ -105,32 +134,8 @@ def _non_code_ranges(text: str) -> list[tuple[int, int]]:
 
     out: list[tuple[int, int]] = []
     for span_start, span_end in plain_spans:
-        seg = text[span_start:span_end]
-        idx = 0
-        chunk_start = 0
-        while idx < len(seg):
-            if seg[idx] != "`":
-                idx += 1
-                continue
-            ticks = 1
-            while idx + ticks < len(seg) and seg[idx + ticks] == "`":
-                ticks += 1
-            close = seg.find("`" * ticks, idx + ticks)
-            while close != -1 and close + ticks < len(seg) and seg[close + ticks] == "`":
-                # Skip longer backtick runs that do not close this inline code span.
-                run_end = close + ticks
-                while run_end < len(seg) and seg[run_end] == "`":
-                    run_end += 1
-                close = seg.find("`" * ticks, run_end)
-            if close == -1:
-                idx += ticks
-                continue
-            if idx > chunk_start:
-                out.append((span_start + chunk_start, span_start + idx))
-            idx = close + ticks
-            chunk_start = idx
-        if chunk_start < len(seg):
-            out.append((span_start + chunk_start, span_end))
+        for chunk_start, chunk_end in _plain_code_spans(text[span_start:span_end]):
+            out.append((span_start + chunk_start, span_start + chunk_end))
     return out
 
 
@@ -205,14 +210,26 @@ def format_bound_value(data: dict, rel_file: str, key: str, fmt: str, md_path: s
         hint = f"add {key!r} to {rel_file} or update the binding" + (f" in {md_path}" if md_path else "")
         raise NumbersError("MISSING_KEY", f"{prefix}{rel_file} has no key {key!r}", hint) from None
     if not isinstance(val, (int, float)) or isinstance(val, bool):
-        raise NumbersError("BAD_VALUE", f"{rel_file}#{key} must be a number, got {type(val).__name__}")
+        raise NumbersError(
+            "BAD_VALUE",
+            f"{rel_file}#{key} must be a number, got {type(val).__name__}",
+            f"bind a numeric key from {rel_file} instead of {key!r}",
+        )
     try:
         expected = format(val, fmt)
     except (ValueError, TypeError) as exc:
-        raise NumbersError("BAD_FORMAT", f"invalid format {fmt!r} for {rel_file}#{key}: {exc}") from None
+        raise NumbersError(
+            "BAD_FORMAT",
+            f"invalid format {fmt!r} for {rel_file}#{key}: {exc}",
+            "use a Python format spec matching the value type, e.g. '.1%', '.2f', or ',d'",
+        ) from None
     m = LITERAL_BEFORE_RE.search(expected)
     if not m or m.group(1) != expected:
-        raise NumbersError("BAD_FORMAT", f"formatted value {expected!r} from {fmt!r} is not a plain numeric literal")
+        raise NumbersError(
+            "BAD_FORMAT",
+            f"formatted value {expected!r} from {fmt!r} is not a plain numeric literal",
+            "use a format spec that produces a plain number or percentage without extra text, e.g. '.1%', '.2f', or ',d'",
+        )
     return expected
 
 
@@ -276,7 +293,12 @@ def _resolve_sync_paths(root: Path, raw_paths: list[str] | None) -> list[Path]:
         if not cand.exists():
             raise NumbersError("NOT_FOUND", f"no file or folder {raw!r}", "pass paths inside the library", exit_code=2)
         if not cand.is_relative_to(root_res):
-            raise NumbersError("OUTSIDE_LIBRARY", f"{raw!r} is outside the library", exit_code=2)
+            raise NumbersError(
+                "OUTSIDE_LIBRARY",
+                f"{raw!r} is outside the library",
+                "pass paths inside the library (entries/, questions/, briefs/, or experiments/)",
+                exit_code=2,
+            )
         if cand.is_dir():
             for p in sorted(cand.rglob("*.md")):
                 if p.resolve() not in seen:
@@ -301,7 +323,15 @@ def sync_files(root: Path, paths: list[str] | None = None, check: bool = False) 
 
     for path in targets:
         rel = path.relative_to(root.resolve()).as_posix() if path.is_absolute() else path.as_posix()
-        text = _read_raw_text(path)
+        try:
+            text = _read_raw_text(path)
+        except (OSError, UnicodeDecodeError) as exc:
+            raise NumbersError(
+                "UNREADABLE",
+                f"{rel}: unreadable ({exc})",
+                "check file permissions and UTF-8 encoding",
+                exit_code=1,
+            ) from None
         bindings = find_bindings(text)
         if not bindings:
             continue
@@ -316,13 +346,15 @@ def sync_files(root: Path, paths: list[str] | None = None, check: bool = False) 
                 rel_file, key, fmt = parse_spec(b["raw_spec"])
                 data, err = load_results_file(root, rel_file, cache)
                 if err:
-                    raise NumbersError("BAD_RESULTS", err)
-                expected = format_bound_value(data, rel_file, key, fmt)
+                    raise NumbersError(
+                        "BAD_RESULTS",
+                        err,
+                        f"create or fix {rel_file} as valid public-safe JSON",
+                    )
+                expected = format_bound_value(data, rel_file, key, fmt, md_path=rel)
             except NumbersError as exc:
-                hint = exc.hint or (
-                    f"add {key!r} to {rel_file} or update the binding in {rel}" if exc.code == "MISSING_KEY" else ""
-                )
-                raise NumbersError(exc.code, f"{rel}: {exc}", hint, exc.exit_code) from None
+                msg = str(exc) if str(exc).startswith(f"{rel}: ") else f"{rel}: {exc}"
+                raise NumbersError(exc.code, msg, exc.hint, exc.exit_code) from None
             if b["literal"] != expected:
                 changed.append({
                     "path": rel,
@@ -343,14 +375,16 @@ def sync_files(root: Path, paths: list[str] | None = None, check: bool = False) 
             new_text = text
             for start, end, was_lit, expected in sorted(replacements, reverse=True):
                 if new_text[start:end] != was_lit:
-                    raise NumbersError("SYNC_MISMATCH", f"{rel}: expected {was_lit!r} at bound offset before write")
+                    raise NumbersError(
+                        "SYNC_MISMATCH",
+                        f"{rel}: expected {was_lit!r} at bound offset before write",
+                        "check for overlapping or malformed <!-- rnd:... --> bindings in this file",
+                    )
                 new_text = new_text[:start] + expected + new_text[end:]
             pending_writes.append((path, new_text))
 
-    if not check:
-        for path, body in pending_writes:
-            with open(path, "w", encoding="utf-8", newline="") as fh:
-                fh.write(body)
+    if not check and pending_writes:
+        release._atomic_write_many([(path, body.encode("utf-8")) for path, body in pending_writes])
 
     return {
         "checked_files": len(targets),
@@ -399,7 +433,7 @@ def _strip_name_numbers(cleaned: str, title: str = "", tags: tuple[str, ...] | l
 def _unbound_numbers(text: str, title: str = "", tags: tuple[str, ...] | list[str] = ()) -> list[str]:
     cleaned = BOUND_PAIR_RE.sub(" ", text)
     cleaned = re.sub(r"<!--[\s\S]*?-->", " ", cleaned)
-    cleaned = re.sub(r"`[^`]+`", " ", cleaned)
+    cleaned = _strip_inline_code(cleaned)
     cleaned = re.sub(r"\]\([^)]+\)", "]()", cleaned)
     cleaned = re.sub(r"\[\[[^\]]+\]\]", " ", cleaned)
     cleaned = re.sub(r"\b\d{4}-\d{2}-\d{2}\b", " ", cleaned)
@@ -436,16 +470,21 @@ def check_all(root: Path, entries: list[model.Entry] | None = None) -> list[mode
             try:
                 rel_file, key, fmt = parse_spec(b["raw_spec"])
             except NumbersError as exc:
-                problems.append(model.Problem("error", rel, str(exc)))
+                msg = f"{exc} ({exc.hint})" if exc.hint else str(exc)
+                problems.append(model.Problem("error", rel, msg))
                 continue
             data, err = load_results_file(root, rel_file, cache)
             if err:
                 problems.append(model.Problem("error", rel, err))
                 continue
             try:
-                expected = format_bound_value(data, rel_file, key, fmt)
+                expected = format_bound_value(data, rel_file, key, fmt, md_path=rel)
             except NumbersError as exc:
-                problems.append(model.Problem("error", rel, str(exc)))
+                err_msg = str(exc)
+                if err_msg.startswith(f"{rel}: "):
+                    err_msg = err_msg[len(rel) + 2:]
+                msg = f"{err_msg} ({exc.hint})" if exc.hint else err_msg
+                problems.append(model.Problem("error", rel, msg))
                 continue
             if b["literal"] != expected:
                 problems.append(model.Problem(
@@ -465,9 +504,9 @@ def check_all(root: Path, entries: list[model.Entry] | None = None) -> list[mode
                     continue
                 nums = _unbound_numbers(c["text"], title=e.title, tags=e.tags)
                 if nums:
-                    preview = re.sub(r"<!--[\s\S]*?-->", "", c["text"]).strip()[:60]
+                    preview = model.truncate_text(re.sub(r"<!--[\s\S]*?-->", "", c["text"]).strip(), 60)
                     problems.append(model.Problem(
                         "warning", e.path,
                         f"[verified] claim via experiment {matched[0]!r} has unbound number(s) "
-                        f"({', '.join(nums[:3])}): {preview!r}"))
+                        f"({', '.join(nums[:3])}): {preview!r} — bind via <!-- rnd:experiments/<id>/results.json#<key>:<fmt> -->"))
     return problems

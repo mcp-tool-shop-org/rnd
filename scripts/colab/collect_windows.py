@@ -34,11 +34,34 @@ TOP_COPY = {"highmem-rate-probe.txt"}  # top-level files that are copied (to win
 
 # ---------------------------------------------------------------- scrubbing
 PATH_RES = [
-    re.compile(r"/mnt/[a-z](?:/[^\s\"'`,;)\]>]*)?"),
+    re.compile(r"/mnt/[a-z]/Users/[^/\r\n\"'`,;)\]>]+(?:/[^\s\"'`,;)\]>]*)+"),
+    re.compile(r"/Users/[^/\r\n\"'`,;)\]>]+(?:/[^\s\"'`,;)\]>]*)+"),
+    re.compile(r"(?<=[\"'])/Users/[^/\r\n\"'`,;)\]>]+"),
+    re.compile(r"/Users/[A-Za-z0-9_.-]+(?:/[^\s\"'`,;)\]>]*)?"),
+    re.compile(r"/home/[^/\r\n\"'`,;)\]>]+(?:/[^\s\"'`,;)\]>]*)+"),
+    re.compile(r"(?<=[\"'])/home/[^/\r\n\"'`,;)\]>]+"),
     re.compile(r"/home/[A-Za-z0-9_.-]+(?:/[^\s\"'`,;)\]>]*)?"),
-    re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s\"'`,;)\]>]*"),
+    re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]+Users[\\/]+[^\\/\r\n\"'`,;)\]>]+(?:[\\/]+[^\s\"'`,;)\]>]*)+"),
+    re.compile(r"(?<=[\"'])[A-Za-z]:[\\/]+Users[\\/]+[^\\/\r\n\"'`,;)\]>]+"),
+    re.compile(r"(?<=[\"'])\\\\+[A-Za-z0-9_.-]+[\\/]+[^\"'\r\n]+"),
+    re.compile(r"\\\\+[A-Za-z0-9_.-]+[\\/]+(?:Users|home)[\\/]+[^\\/\r\n\"'`,;)\]>]+(?:[\\/]+[^\s\"'`,;)\]>]*)*"),
+    re.compile(r"\\\\+[A-Za-z0-9_.-]+[\\/]+[^\s\"'`,;)\]>]*"),
+    re.compile(r"(?<![A-Za-z0-9:])//[A-Za-z0-9_.-]+/[^\s\"'`,;)\]>]*"),
+    re.compile(r"/mnt/[a-z](?:/[^\s\"'`,;)\]>]*)?"),
+    re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]+[^\s\"'`,;)\]>]*"),
 ]
-TOKEN_RES = [re.compile(r"hf_[A-Za-z0-9]{30,}"), re.compile(r"ya29\.")]
+TOKEN_RES = [
+    re.compile(r"hf_[A-Za-z0-9]{20,}"),
+    re.compile(r"ya29\."),
+    re.compile(r"gh[pousr]_[A-Za-z0-9_]{20,}"),
+    re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
+    re.compile(r"sk-ant-[A-Za-z0-9_-]{16,}"),
+    re.compile(r"sk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}"),
+    re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
+    re.compile(r"rpa_[A-Za-z0-9]{20,}"),
+    re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----"),
+    re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s/@\"'`,;<>]+:[^\s/@\"'`,;<>]+@"),
+]
 
 
 def _path_sub(m):
@@ -59,11 +82,27 @@ PRIVATE_TERMS: list = []
 
 def load_private_terms(path: str) -> list:
     if not os.path.exists(path):
-        print(f"REFUSED: no private scrub terms at {path}; the collector won't write public data without them",
-              file=sys.stderr)
+        print(
+            f"REFUSED: no private scrub terms at {path}; the collector won't write public data without them.\n"
+            'Expected JSON object schema: {"<term>": "<replacement>"}',
+            file=sys.stderr,
+        )
         sys.exit(1)
-    with open(path, encoding="utf-8") as f:
-        terms = json.load(f)
+    try:
+        with open(path, encoding="utf-8") as f:
+            terms = json.load(f)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        print(f"REFUSED: invalid private scrub terms JSON at {path}: {exc}", file=sys.stderr)
+        sys.exit(1)
+    if not isinstance(terms, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in terms.items()
+    ):
+        print(
+            f"REFUSED: private scrub terms at {path} must be a JSON object mapping strings to strings "
+            '({"<term>": "<replacement>"})',
+            file=sys.stderr,
+        )
+        sys.exit(1)
     return sorted(terms.items(), key=lambda kv: -len(kv[0]))  # longest first: a repo id before the account in it
 
 
@@ -71,7 +110,13 @@ def scrub(text):
     for rx in PATH_RES:
         text = rx.sub(_path_sub, text)
     for term, repl in PRIVATE_TERMS:
-        text = re.sub(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", repl, text)
+        if term:
+            text = re.sub(
+                r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])",
+                lambda _m, r=repl: r,
+                text,
+                flags=re.IGNORECASE,
+            )
     text = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "<email>", text)
     text = re.sub(r"m-s-[a-z0-9-]+", "<session>", text)
     return text
@@ -173,10 +218,24 @@ def read_text(p):
 
 
 def load_json(p):
-    try:
-        return json.loads(read_text(p))
-    except Exception:
+    if not os.path.exists(p):
         return None
+    label = f"{scrub(os.path.basename(os.path.dirname(p)))}/{os.path.basename(p)}"
+    try:
+        data = json.loads(read_text(p))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(
+            f"REFUSED: failed to load JSON file {label} ({type(exc).__name__}: {exc})",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if not isinstance(data, dict):
+        print(
+            f"REFUSED: expected JSON object in {label}, got {type(data).__name__}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    return data
 
 
 def hash_file(p):
@@ -228,21 +287,50 @@ def short_purpose(body):
 
 
 def main():
-    sys.stdout.reconfigure(encoding="utf-8")
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--src", required=True)
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--terms", default=os.path.join(os.path.expanduser("~"), ".config", "rnd", "collect-scrub.json"))
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    default_terms = os.path.join(os.path.expanduser("~"), ".config", "rnd", "collect-scrub.json")
+    ap = argparse.ArgumentParser(
+        description="Collect Colab receipts into a scrubbed public data folder (windows.csv, MANIFEST.tsv, units-ledger.md).",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Private scrub terms file (--terms) JSON schema:\n"
+            '  {"<term>": "<replacement>"}\n'
+            "Default --terms path: ~/.config/rnd/collect-scrub.json"
+        ),
+    )
+    ap.add_argument("--src", required=True, help="Existing source receipts/colab directory to read (never modified)")
+    ap.add_argument("--out", required=True, help="Destination directory path for scrubbed windows.csv and MANIFEST.tsv (created if absent)")
+    ap.add_argument(
+        "--terms",
+        default=default_terms,
+        help='Path to private scrub terms JSON ({"<term>": "<replacement>"}); default: ~/.config/rnd/collect-scrub.json',
+    )
     a = ap.parse_args()
     src, out = a.src, a.out
+    if not os.path.isdir(src):
+        print(f"REFUSED: --src is not an existing directory: {src}", file=sys.stderr)
+        sys.exit(1)
+    if not out or not out.strip():
+        print("REFUSED: --out must be a non-empty directory path", file=sys.stderr)
+        sys.exit(1)
     PRIVATE_TERMS[:] = load_private_terms(a.terms)
 
     files = []
+    sizes = {}
     for root, dirs, fs in os.walk(src):
         dirs.sort()
         for f in sorted(fs):
-            files.append(os.path.relpath(os.path.join(root, f), src).replace(os.sep, "/"))
-    sizes = {r: os.path.getsize(os.path.join(src, r)) for r in files}
+            full = os.path.join(root, f)
+            if os.path.islink(full) and not os.path.exists(full):
+                continue
+            try:
+                sz = os.path.getsize(full)
+            except OSError:
+                continue
+            rel = os.path.relpath(full, src).replace(os.sep, "/")
+            files.append(rel)
+            sizes[rel] = sz
 
     outputs = {}
     copied = {}
@@ -252,9 +340,13 @@ def main():
         if ok:
             dest = ("windows/_top/" + r) if "/" not in r else ("windows/" + r)
             outputs[dest] = scrub(read_text(os.path.join(src, r)))
-    ledger_raw = read_text(os.path.join(src, "units-ledger.md"))
-    outputs["units-ledger.md"] = scrub(ledger_raw)
-    copied["units-ledger.md"] = (True, "scrubbed copy at units-ledger.md")
+    ledger_path = os.path.join(src, "units-ledger.md")
+    if os.path.isfile(ledger_path):
+        ledger_raw = read_text(ledger_path)
+        outputs["units-ledger.md"] = scrub(ledger_raw)
+        copied["units-ledger.md"] = (True, "scrubbed copy at units-ledger.md")
+    else:
+        ledger_raw = ""
 
     ledger = parse_ledger(ledger_raw)
     earlier = dict((k, float(v)) for k, v in re.findall(r"window (\w+) spent (\d+(?:\.\d+)?)", ledger_raw))
@@ -269,6 +361,11 @@ def main():
     folders = sorted(d for d in os.listdir(src) if os.path.isdir(os.path.join(src, d))
                      and (re.match(r"^window\w*-(?:[a-z0-9.-]+-)?\d{8}$", d) or d == "token-scope-check"
                           or d.startswith("cpu-measure")))
+    if not folders:
+        print(
+            f"WARNING: no matching window directories found in --src ({src}); writing empty windows.csv",
+            file=sys.stderr,
+        )
     cols = ["window", "date", "card", "role", "purpose", "cap_units", "spent_units", "spent_basis", "exec_wall_s",
             "ok", "outcome_class", "outcome_source", "outcome_why", "rate_units_per_hr", "ledger_text"]
     rows = []
@@ -280,7 +377,8 @@ def main():
         if m:
             key, date8 = m.group(1), m.group(2)
         elif d.startswith("cpu-measure"):
-            key, date8 = "cpu-measure", re.search(r"(\d{8})", d).group(1)
+            m_date = re.search(r"(\d{8})", d)
+            key, date8 = "cpu-measure", (m_date.group(1) if m_date else "")
         else:
             key, date8 = "", ""
         date = (date8[:4] + "-" + date8[4:6] + "-" + date8[6:]) if date8 else ""
@@ -384,39 +482,29 @@ def main():
             cls, owhy = OUTCOME_OVERRIDES[key]
             source = "r&d"
         oc = load_json(os.path.join(dp, "outcome.json")) or {}
+        scrubbed_d = scrub(d)
         if oc.get("outcome"):
             cls, owhy, source = oc["outcome"], oc.get("why", ""), "outcome.json"
             if cls not in OUTCOMES:  # a label outside the vocabulary is kept, flagged, and fails the run at the end
-                print(f"OFF-VOCABULARY outcome {cls!r} in {d}/outcome.json", file=sys.stderr)
-                bad_outcomes.append(d)
+                print(f"OFF-VOCABULARY outcome {cls!r} in {scrubbed_d}/outcome.json", file=sys.stderr)
+                bad_outcomes.append(scrubbed_d)
             if spent is None and isinstance(oc.get("spent"), (int, float)):
                 spent, basis = oc["spent"], oc.get("basis", "")
             if not cap and oc.get("cap") is not None:
                 cap = str(oc["cap"])
-        why = owhy
-        rows.append({"window": d, "date": date, "card": card, "role": role, "purpose": scrub(purpose),
+        scrubbed_why = scrub(owhy or "")
+        rows.append({"window": scrubbed_d, "date": date, "card": card, "role": role, "purpose": scrub(purpose),
                      "cap_units": cap, "spent_units": "" if spent is None else "%g" % spent,
                      "spent_basis": basis, "exec_wall_s": wall, "ok": ok, "outcome_class": cls,
-                     "outcome_source": source, "outcome_why": scrub(owhy or ""),
+                     "outcome_source": source, "outcome_why": scrubbed_why,
                      "rate_units_per_hr": rate, "ledger_text": scrub(what)})
-        reasons.append((d, cls, why))
+        reasons.append((scrubbed_d, cls, scrubbed_why))
 
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=cols, lineterminator="\n")
     w.writeheader()
     w.writerows(rows)
     outputs["windows.csv"] = buf.getvalue()
-
-    for rel, txt in sorted(outputs.items()):
-        if token_hit(txt):
-            print("REFUSED: token-shaped string in output file " + rel + " (match not shown)", file=sys.stderr)
-            sys.exit(1)
-
-    for rel, txt in outputs.items():
-        dest = os.path.join(out, rel)
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
-        with open(dest, "w", encoding="utf-8", newline="\n") as f:
-            f.write(txt)
 
     total = 0
     lines = ["relative_path\tbytes\tsha256\tcopied\treason"]
@@ -429,13 +517,31 @@ def main():
             ncopied += 1
         else:
             nhash += 1
-        lines.append("\t".join([scrub(r), str(n), digest, "yes" if ok else "no", why]))
-    with open(os.path.join(out, "MANIFEST.tsv"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(lines) + "\n")
+        lines.append("\t".join([scrub(r), str(n), digest, "yes" if ok else "no", scrub(why)]))
+    outputs["MANIFEST.tsv"] = "\n".join(lines) + "\n"
 
-    print("window\tclass\treason")
+    for rel, txt in sorted(outputs.items()):
+        if token_hit(txt):
+            print("REFUSED: token-shaped string in output file " + rel + " (match not shown)", file=sys.stderr)
+            sys.exit(1)
+
+    if bad_outcomes:
+        print("REFUSED: outcome.json labels outside the vocabulary in " + ", ".join(bad_outcomes), file=sys.stderr)
+        sys.exit(1)
+
+    for rel, txt in outputs.items():
+        dest = os.path.join(out, rel)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest, "w", encoding="utf-8", newline="\n") as f:
+            f.write(txt)
+
+    table_rows = [("window", "class", "reason")]
     for d, c, why in reasons:
-        print("%s\t%s\t%s" % (d, c or "(blank)", why or "-"))
+        table_rows.append((d, c or "(blank)", why or "-"))
+    w_width = max(len(row[0]) for row in table_rows)
+    c_width = max(len(row[1]) for row in table_rows)
+    for w_col, c_col, r_col in table_rows:
+        print(f"{w_col:<{w_width}}  {c_col:<{c_width}}  {r_col}")
     tot = {}
     blanks = []
     for r in rows:
@@ -444,13 +550,11 @@ def main():
             blanks.append(r["window"])
         else:
             tot[c] = tot.get(c, 0) + float(r["spent_units"])
-    print("\nSPENT BY CLASS:", {k: round(v, 2) for k, v in sorted(tot.items())})
-    print("BLANK SPENT:", ", ".join(blanks))
+    spent_summary = ", ".join(f"{k}={round(v, 2)}" for k, v in sorted(tot.items())) or "(none)"
+    print(f"\nSPENT BY CLASS: {spent_summary}")
+    print(f"BLANK SPENT: {', '.join(blanks) if blanks else '(none)'}")
     print("\nwindows rows=%d copied=%d hashed_only=%d (files=%d) bytes_hashed=%d"
           % (len(rows), ncopied, nhash, len(files), total))
-    if bad_outcomes:
-        print("REFUSED: outcome.json labels outside the vocabulary in " + ", ".join(bad_outcomes), file=sys.stderr)
-        sys.exit(1)
 
 
 if __name__ == "__main__":

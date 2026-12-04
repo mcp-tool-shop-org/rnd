@@ -13,21 +13,37 @@ import subprocess
 
 def sh(cmd: str) -> str:
     try:
-        return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=60, check=False).stdout.strip()
+        proc = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=60, check=False)
     except Exception as e:  # noqa: BLE001 (a probe line must never stop the probe)
         return f"ERR {e}"
+    out = proc.stdout.strip()
+    if proc.returncode != 0:
+        err = proc.stderr.strip()
+        if out and err:
+            return f"ERR exit={proc.returncode}: {err} | {out}"
+        if err:
+            return f"ERR exit={proc.returncode}: {err}"
+        if out:
+            return f"ERR exit={proc.returncode}: {out}"
+        return f"ERR exit={proc.returncode}"
+    return out
 
 
-print(
-    json.dumps(
-        {
-            "gpu": sh("nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader"),
-            "cuda": sh("nvidia-smi | grep -o 'CUDA Version: [0-9.]*'"),
-            "cpu": sh("nproc") + " cores," + sh("grep -m1 'model name' /proc/cpuinfo | cut -d: -f2"),
-            "ram_gb": round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30, 1),
-            "disk": sh("df -h / | tail -1"),
-            "python": platform.python_version(),
-        },
-        indent=1,
-    )
-)
+def collect_probe() -> dict:
+    return {
+        "gpu": sh("nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader"),
+        "cuda": sh("nvidia-smi | grep -o 'CUDA Version: [0-9.]*'"),
+        "cpu": sh("nproc") + " cores," + sh("grep -m1 'model name' /proc/cpuinfo | cut -d: -f2"),
+        "ram_gb": round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30, 1),
+        "disk": sh("df -h / | tail -1"),
+        "python": platform.python_version(),
+    }
+
+
+def main() -> int:
+    print(json.dumps(collect_probe(), indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

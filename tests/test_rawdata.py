@@ -724,3 +724,279 @@ class VerifyJsonTests(CliBase):
         rules = {p["rule"] for p in json.loads(out)["problems"]}
         self.assertEqual(code, 1)
         self.assertTrue({"BAD_MANIFEST", "MISSING", "BLOB_MISSING", "HASH_DIFFERS"} <= rules, rules)
+
+
+class HardeningTests(unittest.TestCase):
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp())
+        self.addCleanup(rmtree_force, self.base)
+        self.public, self.private, self.blobs = make_stores(self.base)
+        env = mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_update_drops_orphan_private_blob_copies_and_stages_atomically(self):
+        src = self.base / "src"
+        write(src, "run1/outcome.json", '{"w": 1}\n')
+        big_priv = src / "run1" / "big_blind.bin"
+        big_priv.write_bytes(b"p" * (rawdata.SMALL_LIMIT + 10))
+        write(src, "run2/outcome.json", '{"w": 2}\n')
+
+        def classify(rel):
+            return "blind" if rel.endswith("big_blind.bin") else None
+
+        rawdata.ingest_tree(src, self.public, self.private, "rec", classify)
+        pm1 = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(pm1["copies"]), 1)
+
+        # Drop big_blind.bin and update: orphan copy in store 'd' must be removed
+        big_priv.unlink()
+        write(src, "run1/outcome.json", '{"w": 1, "v": 2}\n')
+        rawdata.ingest_tree(src, self.public, self.private, "rec", classify, update=True)
+        pm2 = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(pm2["files"], [])
+        self.assertEqual(pm2["copies"], [])
+        self.assertEqual(rawdata.verify(self.public, self.private, deep=True), [])
+
+        # Atomic staging: if run2 fails RUN_CHANGED (or COPY_HASH), run1 is not partially committed
+        src2 = self.base / "src2"
+        write(src2, "g1/a.txt", "a\n")
+        write(src2, "g2/b.txt", "b\n")
+        rawdata.ingest_tree(src2, self.public, self.private, "stage", lambda r: None)
+        write(src2, "g1/a.txt", "a2\n")
+        write(src2, "g2/b.txt", "b2\n")
+        m1_before = (self.public / "runs/stage--g1/manifest.json").read_bytes()
+        with mock.patch.object(rawdata, "_stage_copy", side_effect=[
+            self.public / "runs/stage--g1/files/a.txt.tmp",
+            rawdata.RawError("COPY_HASH", "simulated hash mismatch"),
+        ]):
+            # Ensure clean temp file for first call before second raises
+            (self.public / "runs/stage--g1/files/a.txt.tmp").write_text("a2\n", encoding="utf-8")
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.ingest_tree(src2, self.public, self.private, "stage", lambda r: None, update=True)
+            self.assertEqual(ctx.exception.code, "COPY_HASH")
+        self.assertEqual((self.public / "runs/stage--g1/manifest.json").read_bytes(), m1_before)
+        self.assertFalse((self.public / "runs/stage--g1/files/a.txt.tmp").exists())
+
+    def test_readonly_windows_files_do_not_break_tmp_copy_or_update(self):
+        src = self.base / "ro_src"
+        write(src, "r1/outcome.json", '{"ok": 1}\n')
+        write(src, "r1/blind_ro.txt", "secret\n")
+        big = src / "r1" / "big.bin"
+        big.write_bytes(b"z" * (rawdata.SMALL_LIMIT + 5))
+        for p in (src / "r1/outcome.json", src / "r1/blind_ro.txt", big):
+            os.chmod(p, stat.S_IREAD)
+
+        # Pre-plant a read-only .tmp blob file
+        sha = rawdata.sha256_file(big)
+        blob_tmp = (self.blobs / rawdata.blob_rel(sha)).with_name(sha + ".tmp")
+        blob_tmp.parent.mkdir(parents=True, exist_ok=True)
+        blob_tmp.write_bytes(b"stale")
+        os.chmod(blob_tmp, stat.S_IREAD)
+
+        rawdata.ingest_tree(src, self.public, self.private, "ro", lambda r: "blind" if "blind" in r else None)
+        # Git copies must be writable even when source was read-only
+        copied_pub = self.public / "runs/ro--r1/files/outcome.json"
+        self.assertTrue(copied_pub.stat().st_mode & stat.S_IWRITE)
+
+        # _copy_checked on hash mismatch leaves no corrupt dst
+        dst = self.base / "dst.txt"
+        with self.assertRaises(rawdata.RawError):
+            rawdata._copy_checked(src / "r1/outcome.json", dst, "0" * 64)
+        self.assertFalse(dst.exists())
+
+        # Read-only existing files in public/private unlink cleanly on update=True
+        os.chmod(copied_pub, stat.S_IREAD)
+        priv_copy = self.private / "runs/ro--r1/blind_ro.txt"
+        os.chmod(priv_copy, stat.S_IREAD)
+        os.chmod(src / "r1/outcome.json", stat.S_IREAD | stat.S_IWRITE)
+        (src / "r1/outcome.json").write_text('{"ok": 2}\n', encoding="utf-8")
+        os.chmod(src / "r1/blind_ro.txt", stat.S_IREAD | stat.S_IWRITE)
+        (src / "r1/blind_ro.txt").unlink()
+        rawdata.ingest_tree(src, self.public, self.private, "ro", lambda r: "blind" if "blind" in r else None, update=True)
+        self.assertFalse(priv_copy.exists())
+
+    def test_path_traversal_and_bad_prefixes_are_refused(self):
+        src = self.base / "in"
+        write(src, "a.txt", "ok\n")
+        for bad in ("../evil", "a/b", "C:evil", ".."):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.ingest_tree(src, self.public, self.private, bad, lambda r: None)
+            self.assertEqual(ctx.exception.code, "BAD_NAME")
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.ingest_private(src, self.private, bad, lambda r: "item-text")
+            self.assertEqual(ctx.exception.code, "BAD_NAME")
+
+        outside = self.base / "outside.txt"
+        outside.write_text("secret", encoding="utf-8")
+        sha = rawdata.sha256_file(outside)
+        m_dir = self.public / "runs" / "bad-run"
+        m_dir.mkdir(parents=True)
+        (m_dir / "manifest.json").write_text(json.dumps({
+            "schema": rawdata.RUN_SCHEMA, "id": "bad-run", "files": [{"path": "x", "sha256": sha, "bytes": 6, "visibility": "public"}],
+            "copies": [{"sha256": sha, "store": "rnd-data", "location": "../../outside.txt"}],
+        }), encoding="utf-8")
+        probs = rawdata.verify(self.public, self.private)
+        self.assertIn("BAD_PATH", {getattr(p, "rule", "") for p in probs})
+
+    def test_rules_and_verify_handle_malformed_inputs(self):
+        for bad in ([], {"schema": rawdata.RULES_SCHEMA, "default": "unapproved", "content_markers": [{"marker": "", "reason": "item-text"}]},
+                    {"schema": rawdata.RULES_SCHEMA, "default": "unapproved", "licences": [{"name": "*.py"}]}):
+            p = write(self.base, "bad_rules.json", json.dumps(bad))
+            with self.assertRaises(rawdata.RawError):
+                rawdata.load_rules(p)
+        self.assertFalse(rawdata._has_marker(self.base / "missing.bin", b"X"))
+        self.assertFalse(rawdata._has_marker(self.base / "missing.bin", b""))
+
+        m_dir = self.public / "runs" / "malformed"
+        m_dir.mkdir(parents=True)
+        (m_dir / "manifest.json").write_text(json.dumps({"id": "malformed", "files": ["bad"], "copies": [{}]}),
+                                             encoding="utf-8")
+        probs = rawdata.verify(self.public, self.private)
+        self.assertIn("BAD_MANIFEST", {getattr(p, "rule", "") for p in probs})
+        self.assertTrue(all(getattr(p, "rule", "") == "BAD_MANIFEST" for p in probs))
+
+    def test_update_rejects_escaping_private_manifest_paths_and_symlinks(self):
+        src = self.base / "src_priv"
+        write(src, "run1/outcome.json", '{"v": 1}\n')
+        write(src, "run1/blind_a.txt", "secret1\n")
+        rawdata.ingest_tree(src, self.public, self.private, "rec", lambda r: "blind" if "blind" in r else None)
+
+        outside = self.base / "victim.txt"
+        outside.write_text("do not delete", encoding="utf-8")
+
+        # 1. Crafted traversal path in private/manifest.json must fail before touching outside file
+        pm_path = self.private / "manifest.json"
+        pm = json.loads(pm_path.read_text(encoding="utf-8"))
+        pm["files"].append({"path": "runs/rec--run1/../../victim.txt", "sha256": "0" * 64, "bytes": 1, "reason": "blind"})
+        pm_path.write_text(json.dumps(pm), encoding="utf-8")
+        write(src, "run1/outcome.json", '{"v": 2}\n')
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_tree(src, self.public, self.private, "rec", lambda r: "blind" if "blind" in r else None, update=True)
+        self.assertIn(ctx.exception.code, ("BAD_PATH", "BAD_MANIFEST"))
+        self.assertTrue(outside.exists())
+
+        # 2. Directory symlink inside private/runs/<rid>/ escaping private store must abort before public mutation
+        pm["files"] = [f for f in pm["files"] if ".." not in f["path"]]
+        pm["files"].append({"path": "runs/rec--run1/sub/victim.txt", "sha256": "0" * 64, "bytes": 1, "reason": "blind"})
+        pm_path.write_text(json.dumps(pm), encoding="utf-8")
+        outside_dir = self.base / "outside_dir"
+        outside_dir.mkdir()
+        (outside_dir / "victim.txt").write_text("keep", encoding="utf-8")
+        pub_before = (self.public / "runs/rec--run1/manifest.json").read_bytes()
+        try:
+            os.symlink(outside_dir, self.private / "runs/rec--run1/sub", target_is_directory=True)
+        except OSError:
+            self.skipTest("directory symlinks require privileges on this Windows host")
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_tree(src, self.public, self.private, "rec", lambda r: "blind" if "blind" in r else None, update=True)
+        self.assertEqual(ctx.exception.code, "BAD_PATH")
+        self.assertTrue((outside_dir / "victim.txt").exists())
+        self.assertEqual((self.public / "runs/rec--run1/manifest.json").read_bytes(), pub_before)
+
+    def test_load_private_relicense_and_streaming_lines_matching(self):
+        # _load_private validates entry dict shapes before any mutation
+        pm_path = self.private / "manifest.json"
+        for bad_pm in (
+            {"files": ["bad-entry"], "copies": []},
+            {"files": [{}], "copies": []},
+            {"files": [], "copies": ["bad-copy"]},
+            {"files": [], "copies": [{"store": "d"}]},
+        ):
+            pm_path.write_text(json.dumps(bad_pm), encoding="utf-8")
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata._load_private(self.private)
+            self.assertEqual(ctx.exception.code, "BAD_MANIFEST")
+
+        # relicense validates prefix and handles corrupt/malformed manifests cleanly
+        rules = rawdata.load_rules(RULES)
+        for bad_prefix in ("", "../bad", "a/b"):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.relicense(self.public, rules, bad_prefix)
+            self.assertEqual(ctx.exception.code, "BAD_NAME")
+
+        m_dir = self.public / "runs" / "bad-relicense"
+        m_dir.mkdir(parents=True)
+        for bad_manifest in ("{broken", "[]", '{"source": 123}', '{"source": "rec", "files": "nope"}',
+                             '{"source": "rec", "files": ["bad"]}', '{"source": "rec", "files": [{"visibility": "public"}]}'):
+            (m_dir / "manifest.json").write_text(bad_manifest, encoding="utf-8")
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.relicense(self.public, rules, "rec")
+            self.assertEqual(ctx.exception.code, "BAD_MANIFEST")
+
+        # _lines_matching streams lines accurately including CRLF and invalid UTF-8 bytes
+        p = self.base / "stream.log"
+        p.write_bytes(b"clean\r\n\xff/home/alice/x\r\nok\nC:/" + b"Users/bob/y\n")
+        self.assertEqual(rawdata._lines_matching(p, layout.HOME_PATH_RE), [2, 4])
+
+    def test_store_root_validation_hint_preservation_and_unreadable_hash(self):
+        # F-1a0faf6c: missing/blank/non-string store roots fail clearly and verify() keeps exc.hint
+        src = self.base / "src_store"
+        write(src, "r1/outcome.json", '{"v": 1}\n')
+        (src / "r1" / "big.bin").write_bytes(b"b" * (rawdata.SMALL_LIMIT + 1))
+        rawdata.ingest_tree(src, self.public, self.private, "st", lambda r: None)
+
+        missing_root = self.base / "unmounted_drive"
+        with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(missing_root)}):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.store_root(self.public)
+            self.assertEqual(ctx.exception.code, "NO_STORE_ROOT")
+            self.assertIn("RND_DATA_STORE_D", ctx.exception.hint)
+            probs = rawdata.verify(self.public, self.private)
+            self.assertEqual(len(probs), 1)
+            self.assertEqual(getattr(probs[0], "rule", ""), "NO_STORE_ROOT")
+            self.assertIn("hint:", probs[0])
+            self.assertIn("RND_DATA_STORE_D", probs[0])
+
+        with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": "   "}):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.store_root(self.public)
+            self.assertEqual(ctx.exception.code, "NO_STORE_ROOT")
+
+        with mock.patch.dict(os.environ, {}, clear=True):
+            write(self.public, "store.local.json", json.dumps({"d": ["bad"]}))
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.store_root(self.public)
+            self.assertEqual(ctx.exception.code, "STORE_LOCAL")
+            self.assertTrue(ctx.exception.hint)
+            write(self.public, "store.local.json", json.dumps({"d": str(missing_root)}))
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.store_root(self.public)
+            self.assertEqual(ctx.exception.code, "NO_STORE_ROOT")
+            self.assertIn("store.local.json", ctx.exception.hint)
+
+        # F-41aae430: non-string unhashable location in copies must report BAD_MANIFEST, not TypeError
+        mp = self.public / "runs" / "st--r1" / "manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        m["copies"].append({"sha256": m["files"][0]["sha256"], "store": "rnd-data", "location": ["bad"]})
+        mp.write_text(json.dumps(m), encoding="utf-8")
+        probs = rawdata.verify(self.public, self.private)
+        self.assertIn("BAD_MANIFEST", {getattr(p, "rule", "") for p in probs})
+
+        # F-1b9274a5: OSError from sha256_file records UNREADABLE_FILE on both git copies and --deep blobs
+        m["copies"].pop()
+        mp.write_text(json.dumps(m), encoding="utf-8")
+        with mock.patch.object(rawdata, "sha256_file", side_effect=PermissionError("denied")):
+            probs = rawdata.verify(self.public, self.private, deep=True)
+        unreadable = [p for p in probs if getattr(p, "rule", "") == "UNREADABLE_FILE"]
+        self.assertEqual(len(unreadable), 2)
+        self.assertTrue(all("cannot read" in p for p in unreadable))
+
+        # F-79b8f962: missing source dir and non-store verify targets fail clearly
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_tree(self.base / "missing-src", self.public, self.private, "x", lambda r: None)
+        self.assertEqual(ctx.exception.code, "NO_SOURCE")
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_private(self.base / "missing-src", self.private, "x", lambda r: "blind")
+        self.assertEqual(ctx.exception.code, "NO_SOURCE")
+        empty_dir = self.base / "empty_dir"
+        empty_dir.mkdir()
+        probs_pub = rawdata.verify(empty_dir)
+        self.assertEqual([getattr(p, "rule", "") for p in probs_pub], ["NOT_A_STORE"])
+        probs_priv = rawdata.verify(self.public, empty_dir)
+        self.assertEqual([getattr(p, "rule", "") for p in probs_priv], ["NOT_A_STORE"])
+
+        # F-c0242fcf: public docstrings on rawdata API
+        for obj in (rawdata.RawError, rawdata.sha256_file, rawdata.store_root,
+                    rawdata.blob_rel, rawdata.run_id, rawdata.plan_runs):
+            self.assertTrue(bool(obj.__doc__), obj)

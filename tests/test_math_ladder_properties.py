@@ -74,16 +74,17 @@ class Properties(unittest.TestCase):
     def test_near_miss_distance_is_what_its_level_declares(self, level, true, naive, seed):
         value, why = gen.near_miss(level, true, naive, random.Random(seed))
         diff = abs(value - true)
+        ctx = f"(level={level}, value={value}, true={true}, naive={naive}, why={why!r})"
         if level == 3 and naive != true:
-            self.assertEqual(value, naive)
-            self.assertIn("naive", why)
+            self.assertEqual(value, naive, ctx)
+            self.assertIn("naive", why, ctx)
         elif level >= 2:
-            self.assertEqual(diff, 1)
+            self.assertEqual(diff, 1, ctx)
         elif level == 1:
-            self.assertGreaterEqual(diff, 2)
-            self.assertLessEqual(diff, max(2, round(abs(true) * 0.2)))
+            self.assertGreaterEqual(diff, 2, ctx)
+            self.assertLessEqual(diff, max(2, round(abs(true) * 0.2)), ctx)
         else:
-            self.assertGreaterEqual(diff, 5)
+            self.assertGreaterEqual(diff, 5, ctx)
 
     @settings(max_examples=25, deadline=None, print_blob=True)
     @given(seed=st.integers(0, 2**32 - 1),
@@ -95,7 +96,9 @@ class Properties(unittest.TestCase):
         self.assertEqual(len(rows), 10)
         self.assertEqual({r["label"] for r in rows}, {"supported", "unsupported"})
         for r in rows:
-            x, value = map(int, CLAIM.fullmatch(r["claim"]).groups())
+            m = CLAIM.fullmatch(r["claim"])
+            self.assertIsNotNone(m, f"claim did not match expected pattern for {r['id']!r}: {r['claim']!r}")
+            x, value = map(int, m.groups())
             truth = execute(r["context"][0]["text"], x)
             self.assertEqual(truth, r["ladder"]["true"])
             self.assertEqual(value == truth, r["label"] == "supported", r["id"])

@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import mcptoolshop_rnd
 
@@ -21,7 +22,7 @@ PYPROJECT = (REPO / "pyproject.toml").read_text(encoding="utf-8")
 
 
 def run_py(cwd, *args):
-    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "RND_ROOT")}
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONSAFEPATH", "RND_ROOT")}
     return subprocess.run([sys.executable, *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=60)
 
 
@@ -58,6 +59,7 @@ class WithoutTheShimTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn(mcptoolshop_rnd.__version__, r.stdout)
         target = re.search(r'^rnd = "([\w.]+):(\w+)"', PYPROJECT, re.M)
+        self.assertIsNotNone(target, "pyproject.toml must define the rnd console script")
         r = run_py(self.tmp, "-c", f"import importlib, sys; m = importlib.import_module({target.group(1)!r}); "
                                    f"sys.exit(getattr(m, {target.group(2)!r})(['--version']))")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -71,6 +73,10 @@ class WithoutTheShimTests(unittest.TestCase):
         clash.mkdir()
         (clash / "__init__.py").write_text("raise ImportError('the unrelated rnd package')\n", encoding="utf-8")
         self.check_works()
+
+    def test_python_safepath_is_stripped(self):
+        with mock.patch.dict(os.environ, {"PYTHONSAFEPATH": "1"}):
+            self.check_works()
 
 
 class ManifestTests(unittest.TestCase):

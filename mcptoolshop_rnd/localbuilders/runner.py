@@ -52,7 +52,7 @@ from .proxy import (
     ProxyState,
     load_candidate_config,
 )
-from .score import DEFAULT_SCORE_TIMEOUT_S, run_pytest_and_score
+from .score import DEFAULT_SCORE_TIMEOUT_S, path_is_allowed, run_pytest_and_score
 from .workspace import (
     PreparedWorkspace,
     TaskSpec,
@@ -61,6 +61,7 @@ from .workspace import (
     fill_command_placeholders,
     is_test_path,
     normal_rel_path,
+    validate_task_id,
 )
 
 MAX_REFLECTIONS = 29
@@ -169,8 +170,6 @@ def prepare_task_history_files(
         lambda p, u: _default_chown_builder(p, u, allow_uncontained=allow_uncontained)
     )
 
-    if hdir.parent.exists():
-        do_chmod(hdir.parent, HISTORY_DIR_MODE)
     do_chmod(hdir, HISTORY_DIR_MODE)
 
     chat_history = hdir / CHAT_HISTORY_FILENAME
@@ -206,6 +205,91 @@ def prepare_builder_log_files(
         do_chown(fpath, builder_user)
         out.append(fpath)
     return out
+
+
+def prepare_workspace_permissions(
+    prepared: PreparedWorkspace,
+    allowed_paths: list[str],
+    *,
+    builder_user: str = BUILDER_USER,
+    allow_uncontained: bool = False,
+    chown_fn: Callable[[Path, str], None] | None = None,
+    chmod_fn: Callable[[Path, int], None] | None = None,
+) -> None:
+    """Chown `home_dir`, non-`.git`/non-test workspace dirs, and `allowed_paths` to `builder_user`.
+
+    Keeps `.git/` and test directories/files root-owned (`0755`/`0644`) so `builder` cannot tamper
+    with `.git/config` or test files while still being able to edit `allowed_paths` and write
+    `.aider.tags.cache.v4` / `.pytest_cache` / `HOME` state.
+    """
+    do_chmod = chmod_fn or os.chmod
+    do_chown = chown_fn or (
+        lambda p, u: _default_chown_builder(p, u, allow_uncontained=allow_uncontained)
+    )
+
+    home = Path(prepared.home_dir).resolve()
+    if home.exists() and not home.is_symlink():
+        do_chown(home, builder_user)
+        for root_str, dirnames, filenames in os.walk(home):
+            root_p = Path(root_str)
+            for dname in dirnames:
+                dp = root_p / dname
+                if not dp.is_symlink():
+                    do_chown(dp, builder_user)
+            for fname in filenames:
+                fp = root_p / fname
+                if not fp.is_symlink():
+                    do_chown(fp, builder_user)
+
+    ws = Path(prepared.workspace_dir).resolve()
+    if not ws.exists() or ws.is_symlink():
+        return
+    do_chown(ws, builder_user)
+
+    git_dir = ws / ".git"
+    if git_dir.exists() and not git_dir.is_symlink():
+        do_chmod(git_dir, 0o755)
+        for root_str, dirnames, filenames in os.walk(git_dir):
+            root_p = Path(root_str)
+            for dname in dirnames:
+                dp = root_p / dname
+                if not dp.is_symlink():
+                    do_chmod(dp, 0o755)
+            for fname in filenames:
+                fp = root_p / fname
+                if not fp.is_symlink():
+                    cur_mode = stat.S_IMODE(fp.stat().st_mode)
+                    do_chmod(fp, 0o755 if (cur_mode & stat.S_IXUSR) else 0o644)
+
+    for root_str, dirnames, filenames in os.walk(ws):
+        root_p = Path(root_str)
+        if ".git" in dirnames:
+            dirnames.remove(".git")
+        rel_dir = normal_rel_path(root_p.relative_to(ws)) if root_p != ws else ""
+        in_tests_dir = bool(rel_dir) and ("tests" in rel_dir.split("/"))
+
+        for dname in dirnames:
+            dp = root_p / dname
+            if dp.is_symlink():
+                continue
+            rel_sub = normal_rel_path(dp.relative_to(ws))
+            if "tests" in rel_sub.split("/"):
+                do_chmod(dp, 0o755)
+            else:
+                do_chown(dp, builder_user)
+
+        for fname in filenames:
+            fp = root_p / fname
+            if fp.is_symlink():
+                continue
+            rel_file = normal_rel_path(fp.relative_to(ws))
+            if in_tests_dir or is_test_path(rel_file):
+                do_chmod(fp, 0o644)
+            elif path_is_allowed(rel_file, allowed_paths):
+                do_chown(fp, builder_user)
+            else:
+                cur_mode = stat.S_IMODE(fp.stat().st_mode)
+                do_chmod(fp, 0o755 if (cur_mode & stat.S_IXUSR) else 0o644)
 
 
 @dataclass(frozen=True)
@@ -398,6 +482,7 @@ def setup_task_venv(
       with the reported version recorded on the receipt.
     """
     spec = task if isinstance(task, TaskSpec) else TaskSpec.from_dict(task, bank_dir=bank_dir)
+    validate_task_id(spec.id)
     wroot = Path(work_root).resolve()
     ws_dir = Path(workspace_dir).resolve()
     venv_dir = wroot / f"venv-{spec.id}"
@@ -452,15 +537,12 @@ def setup_task_venv(
         if run_cmd is not None:
             res = run_cmd(filled_install_cmd, cwd=str(ws_dir), env=install_env, shell=True)
         else:
-            res = subprocess.run(
+            res = run_bounded_subprocess(
                 filled_install_cmd,
-                shell=True,
-                cwd=str(ws_dir),
+                cwd=ws_dir,
                 env=install_env,
-                capture_output=True,
-                text=True,
-                check=False,
                 timeout=timeout,
+                shell=True,
             )
         install_rc = int(res.returncode)
         out_str = res.stdout or ""
@@ -498,7 +580,7 @@ def setup_task_venv(
 
     try:
         py_ver = venv_python_version(venv_dir, vpy, env=install_env, run_cmd=run_cmd)
-    except (RunnerError, OSError) as exc:
+    except (RunnerError, OSError, subprocess.TimeoutExpired) as exc:
         lock_venv_for_builder(venv_dir)
         return TaskEnvSetupResult(
             ok=False,
@@ -528,7 +610,23 @@ def setup_task_venv(
             stderr=err_str,
         )
 
-    freeze_sha = freeze_venv_sha256(venv_dir, vpy, env=install_env, run_cmd=run_cmd)
+    try:
+        freeze_sha = freeze_venv_sha256(venv_dir, vpy, env=install_env, run_cmd=run_cmd)
+    except (RunnerError, OSError, subprocess.TimeoutExpired) as exc:
+        lock_venv_for_builder(venv_dir)
+        return TaskEnvSetupResult(
+            ok=False,
+            venv_dir=venv_dir,
+            python_executable=vpy,
+            install_cmd=filled_install_cmd,
+            install_exit_code=install_rc,
+            pip_freeze_sha256=None,
+            venv_python_version=py_ver,
+            reason=f"venv freeze failed: {exc}",
+            stdout=out_str,
+            stderr=err_str,
+        )
+
     lock_venv_for_builder(venv_dir)
     return TaskEnvSetupResult(
         ok=True,
@@ -834,6 +932,8 @@ def build_receipt(
     tool_calls: dict[str, int] | None = None,
     retries: int | None = None,
     partition: str = DEFAULT_PARTITION,
+    aider_exit_code: int | None = None,
+    aider_stderr_tail: str | None = None,
 ) -> dict[str, Any]:
     """Construct a section-7 receipt and validate that every required field is present."""
     prompt_text = format_task_prompt(task.target_node_id)
@@ -886,11 +986,14 @@ def build_receipt(
 
     grade_status = str(grade_result.get("status") or "")
     grade_reason = str(grade_result.get("reason") or "")
-    status_str = (
-        "setup_failed"
-        if (grade_status == "setup_failed" or grade_reason == "setup_failed")
-        else ("passed" if grade_result.get("correct") else "failed")
-    )
+    if grade_status == "setup_failed" or grade_reason == "setup_failed":
+        status_str = "setup_failed"
+    elif grade_status == "aider_failed" or grade_reason == "aider_failed":
+        status_str = "aider_failed"
+    elif grade_result.get("correct"):
+        status_str = "passed"
+    else:
+        status_str = "failed"
 
     receipt: dict[str, Any] = {
         "partition": partition,
@@ -899,6 +1002,8 @@ def build_receipt(
         "difficulty": task.difficulty,
         "status": status_str,
         "reason": grade_reason,
+        "aider_exit_code": aider_exit_code,
+        "aider_stderr_tail": aider_stderr_tail,
         "model": {
             "tag": model_tag,
             "digest": model_digest,
@@ -1050,6 +1155,7 @@ def run_single_task(
     """
     if not cfg.use_sudo_builder and not cfg._test_allow_uncontained:
         raise RunnerError("refusing non-test run with use_sudo_builder=False (F9 containment required)")
+    validate_task_id(cfg.task.id)
     if str(cfg.aider_version).strip() != PINNED_AIDER_VERSION:
         raise RunnerError(
             f"cfg.aider_version {cfg.aider_version!r} does not match pinned {PINNED_AIDER_VERSION!r}"
@@ -1104,6 +1210,8 @@ def run_single_task(
         wall_limit_s=cfg.wall_limit_s,
     )
 
+    aider_exit_code: int | None = None
+    aider_stderr_tail: str | None = None
     if not setup_res.ok or setup_res.install_exit_code != 0:
         grade_res = _failed_grade_for_reason(
             cfg.task,
@@ -1112,7 +1220,14 @@ def run_single_task(
         )
         wall_s = 0.0
     else:
+        prepare_workspace_permissions(
+            prepared,
+            cfg.task.allowed_paths,
+            builder_user=BUILDER_USER,
+            allow_uncontained=cfg._test_allow_uncontained,
+        )
         aider_timed_out = False
+        aider_launch_error: str | None = None
         resolved_test_cmd = resolve_test_cmd_for_venv(
             cfg.task.test_cmd,
             setup_res.venv_dir,
@@ -1142,21 +1257,55 @@ def run_single_task(
             )
             try:
                 if aider_runner is not None:
-                    aider_runner(cmd, prepared.workspace_dir, env)
+                    ar_res = aider_runner(cmd, prepared.workspace_dir, env)
+                    if isinstance(ar_res, subprocess.CompletedProcess):
+                        aider_exit_code = int(ar_res.returncode)
+                        if aider_exit_code != 0:
+                            tail = ((ar_res.stderr or "") or (ar_res.stdout or ""))[-2000:].strip()
+                            aider_stderr_tail = tail or None
+                    elif ar_res is not None:
+                        aider_exit_code = int(ar_res)
                 else:
-                    run_bounded_subprocess(
+                    aider_proc = run_bounded_subprocess(
                         cmd,
                         cwd=prepared.workspace_dir,
                         env=env,
                         timeout=float(cfg.wall_limit_s) + 30.0,
                     )
+                    aider_exit_code = int(aider_proc.returncode)
+                    if aider_exit_code != 0:
+                        tail = ((aider_proc.stderr or "") or (aider_proc.stdout or ""))[-2000:].strip()
+                        aider_stderr_tail = tail or None
             except subprocess.TimeoutExpired:
                 aider_timed_out = True
+            except OSError as exc:
+                aider_exit_code = -1
+                aider_stderr_tail = str(exc)[-2000:].strip() or None
+                aider_launch_error = str(exc)
         wall_s = time.monotonic() - t0
 
         # Score ONLY after Aider has exited and the proxy has closed.
         if aider_timed_out:
             grade_res = _failed_grade_for_reason(cfg.task, "aider_timeout")
+        elif aider_launch_error is not None or (
+            aider_exit_code is not None
+            and aider_exit_code != 0
+            and state.call_count == 0
+            and state.call_cap_hits == 0
+            and state.wall_cap_hits == 0
+        ):
+            detail = (
+                f"aider exited with code {aider_exit_code}"
+                + (f": {aider_stderr_tail}" if aider_stderr_tail else "")
+            )
+            grade_res = _failed_grade_for_reason(
+                cfg.task,
+                "aider_failed",
+                detail_reason=detail,
+            )
+            grade_res["aider_exit_code"] = aider_exit_code
+            if aider_stderr_tail:
+                grade_res["stderr_tail"] = aider_stderr_tail
         else:
             try:
                 if scorer_fn is not None:
@@ -1199,6 +1348,8 @@ def run_single_task(
         energy_joules=cfg.energy_joules,
         tool_calls=analytics if analytics["total"] > 0 else None,
         retries=analytics["retries"] if analytics["retries"] > 0 else None,
+        aider_exit_code=aider_exit_code,
+        aider_stderr_tail=aider_stderr_tail,
     )
     cfg.receipt_path.parent.mkdir(parents=True, exist_ok=True)
     cfg.receipt_path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
@@ -1206,21 +1357,56 @@ def run_single_task(
     return receipt
 
 
+_RUNNER_HELP = """\
+usage: python -m mcptoolshop_rnd.localbuilders.runner [-h] --aider-entrypoint [--max-reflections N] -- <aider args...>
+
+Single-task J2 Aider entrypoint wrapper that pins Coder.max_reflections (default 29).
+
+options:
+  -h, --help             Show this help message and exit (must appear before '--')
+  --aider-entrypoint     Run Aider with the max_reflections Coder.create wrapper
+  --max-reflections N    Non-negative integer cap for Coder.max_reflections (default: 29)
+
+examples:
+  python -m mcptoolshop_rnd.localbuilders.runner --aider-entrypoint -- --model openai/qwen --no-stream
+  python -m mcptoolshop_rnd.localbuilders.runner --aider-entrypoint --max-reflections 29 -- --yes-always
+"""
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point supporting `--aider-entrypoint --max-reflections 29 -- <aider args...>`."""
     args = list(sys.argv[1:] if argv is None else argv)
+    pre_sep = args[: args.index("--")] if "--" in args else args
+    if any(tok in ("-h", "--help") for tok in pre_sep):
+        print(_RUNNER_HELP, end="")
+        return 0
     if args and args[0] == "--aider-entrypoint":
         max_refl = MAX_REFLECTIONS
         idx = 1
+        saw_sep = False
         while idx < len(args):
             if args[idx] == "--":
                 idx += 1
+                saw_sep = True
                 break
-            if args[idx] == "--max-reflections" and idx + 1 < len(args):
-                max_refl = int(args[idx + 1])
+            if args[idx] == "--max-reflections":
+                if idx + 1 >= len(args):
+                    raise RunnerError("--max-reflections requires an integer value")
+                raw_refl = args[idx + 1]
+                try:
+                    max_refl = int(raw_refl)
+                except ValueError as exc:
+                    raise RunnerError(f"--max-reflections must be an integer; got {raw_refl!r}") from exc
+                if max_refl < 0:
+                    raise RunnerError(f"--max-reflections must be non-negative; got {max_refl}")
                 idx += 2
             else:
-                idx += 1
+                raise RunnerError(f"unknown argument before '--': {args[idx]!r}")
+        if not saw_sep:
+            raise RunnerError(
+                "missing '--' separator; usage: python -m mcptoolshop_rnd.localbuilders.runner "
+                "--aider-entrypoint [--max-reflections 29] -- <aider args>"
+            )
         aider_args = args[idx:]
         return run_aider_entrypoint(aider_args, max_reflections=max_refl)
     raise RunnerError(
@@ -1228,5 +1414,20 @@ def main(argv: list[str] | None = None) -> int:
     )
 
 
+def _cli_main(argv: list[str] | None = None) -> int:
+    """CLI wrapper that converts RunnerError/ImportError into clean stderr diagnostics."""
+    try:
+        return main(argv)
+    except RunnerError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    except ImportError as exc:
+        print(
+            f"ERROR: missing runtime dependency ({exc}); ensure pinned aider-chat=={PINNED_AIDER_VERSION} is installed.",
+            file=sys.stderr,
+        )
+        return 1
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(_cli_main())

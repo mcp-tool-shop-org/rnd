@@ -45,21 +45,21 @@
 
 - [x] `[all]` `verify` script exists (test + build + smoke in one command) (2026-12-03) — `verify.sh`, run in CI
 - [x] `[all]` Version in manifest matches git tag (2026-12-03) — `pyproject.toml` reads `mcptoolshop_rnd.__version__`; tags are `v<version>`, and `release.yml` refuses to publish when the release tag and the package version differ
-- [ ] `[all]` SKIP: no runtime dependencies (standard library only); the site's npm tree is covered by `shipcheck deps`
-- [x] `[all]` No known high/critical vulnerabilities in any dependency tree (2026-12-03) — Python: none (stdlib); site/: `npm audit --audit-level=high` clean (`0` high/critical; `2` moderate in `astro <=7.4.6` and `fast-xml-parser <=5.12.0`)
-- [ ] `[all]` SKIP: optional; no runtime dependencies to update
-- [ ] `[npm]` SKIP: not published to npm
-- [ ] `[npm]` SKIP: not published to npm
-- [x] `[npm]` Runtime declared (2026-12-03) — not on npm; PyPI `mcptoolshop-rnd` declares `requires-python = ">=3.10"`
-- [ ] `[npm]` SKIP: not published to npm or PyPI (site/package-lock.json is committed)
+- [x] `[all]` Dependency scanning runs in CI (2026-12-03) — Python: `pip-audit --strict .` in `ci.yml`; `site/`: `npm audit --audit-level=high` in `pages.yml`
+- [x] `[all]` No known high/critical vulnerabilities in any dependency tree (2026-12-03) — Python: none (stdlib, `pip-audit --strict .` clean); `site/`: `npm audit` clean (`0` vulnerabilities across all severities)
+- [ ] `[all]` SKIP: optional; no Python runtime dependencies to update
+- [x] `[pypi]` Published via OIDC trusted publishing (2026-12-03) — `release.yml` publishes `mcptoolshop-rnd` to PyPI via `pypa/gh-action-pypi-publish` OIDC (`pypi` environment, no stored token)
+- [ ] `[npm]` SKIP: not published to npm (`mcptoolshop-rnd` publishes to PyPI)
+- [x] `[pypi]` Runtime declared (2026-12-03) — PyPI `mcptoolshop-rnd` declares `requires-python = ">=3.10"`
+- [x] `[pypi]` Clean wheel + sdist build; lockfiles committed (2026-12-03) — `python -m build` + `twine check --strict dist/*` + clean-venv wheel & sdist install smokes in `ci.yml` and `release.yml`; `uv.lock` and `site/package-lock.json` committed
 - [ ] `[vsix]` SKIP: not a VS Code extension
 - [ ] `[desktop]` SKIP: not a desktop app
 
 ## E. Identity (soft gate — does not block ship)
 
 - [x] `[all]` Logo in README header (2026-12-03) — brand repo logos/rnd
-- [x] `[all]` Translations (polyglot-mcp, 8 languages) (2026-12-03) — TranslateGemma 27B locally, 7 + English (synced for `1.3.0.0.16`; README unchanged in `1.3.0.0.17`–`1.3.0.0.18`)
-- [x] `[org]` Landing page (@mcptoolshop/site-theme) (2026-12-03) — https://mcp-tool-shop-org.github.io/rnd/ with a 17-page handbook, 22 briefs, and 4 watch logs (`46` built pages)
+- [x] `[all]` Translations (polyglot-mcp, 8 languages) (2026-12-03) — TranslateGemma 27B locally, 7 + English (synced for `1.4.0.0.0`)
+- [x] `[org]` Landing page (@mcptoolshop/site-theme) (2026-12-03) — https://mcp-tool-shop-org.github.io/rnd/ with a 17-page handbook, interactive brief directory (22 briefs), 4 watch logs, and static `rss.xml` + `feed.json` feeds (`47` built pages)
 - [x] `[all]` GitHub repo metadata: description, homepage, topics (2026-12-03)
 
 ---

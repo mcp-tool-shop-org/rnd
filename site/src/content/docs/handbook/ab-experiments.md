@@ -2,14 +2,14 @@
 title: A/B experiments
 description: A design template for comparing two setups of an agent or a model, and the checks a design passes before anything runs.
 sidebar:
-  order: 4
+  order: 8
 ---
 
 An A/B experiment compares two setups that differ in one thing, on the same tasks, and decides something. Most of its value is settled before the first run: a design that measures the wrong thing produces a clean, confident, useless answer. Fill in every section below, have an outside model review the design, and get the Director's approval. Then build.
 
 For agent experiments, the [agent-ab-harness instrument](https://github.com/mcp-tool-shop-org/rnd/blob/main/instruments/agent-ab-harness.md) runs the arms.
 
-For runs that compare backends, builds or settings of one model, [`rnd abmine`](/rnd/handbook/ab-dataminer/) mines the record: where the arms fork, Δz per step, drift and tie-breaks.
+For runs that compare backends, builds or settings of one model, [`rnd abmine`](../ab-dataminer/) mines the record: where the arms fork, Δz per step, drift and tie-breaks.
 
 ## 0. Licences first
 
@@ -83,7 +83,7 @@ Check each of these, and write down how each is held equal:
 5. **Plan or paid runs** wait for the Director's go.
 
 **The generation record (provenance evidence).** Every model call that produces text the experiment keeps
-(writer, critic, judge or candidate) is also logged in the [dataminer](/rnd/handbook/ab-dataminer/)'s record format,
+(writer, critic, judge or candidate) is also logged in the [dataminer](../ab-dataminer/)'s record format,
 `generations.jsonl`, with:
 - one `result` row per call: `arm` (the model's registry name), `prompt` (the call id), `tokens`, and the top-K
   log-probabilities per step (`top`, K = 5 by default);

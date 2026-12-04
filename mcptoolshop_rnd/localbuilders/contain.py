@@ -18,6 +18,7 @@ Responsibilities:
 from __future__ import annotations
 
 import os
+import shutil
 import signal
 import stat
 import subprocess
@@ -249,11 +250,17 @@ def check_no_drive_mount(
 
 
 def lock_secret_directories(*dirs: str | Path) -> list[Path]:
-    """Ensure bank, twins, and receipts directories exist with mode `0700` (unreadable by `builder`)."""
+    """Ensure bank, twins, and receipts directories exist with `root:root` ownership and mode `0700`."""
     locked: list[Path] = []
+    is_root = hasattr(os, "geteuid") and os.geteuid() == 0
     for d in dirs:
         p = Path(d).resolve()
         p.mkdir(parents=True, exist_ok=True)
+        try:
+            shutil.chown(p, user="root", group="root")
+        except (LookupError, PermissionError, AttributeError, NotImplementedError, OSError) as exc:
+            if is_root:
+                raise ContainmentError(f"failed to chown {p} to root:root: {exc}") from exc
         os.chmod(p, stat.S_IRWXU)
         locked.append(p)
     return locked
@@ -279,14 +286,47 @@ def wrap_as_builder(
     return ["sudo", "-u", builder_user, "-n", "--", "env", "-i", *env_assignments, *cmd]
 
 
+def _extract_sudo_user(args: object) -> str | None:
+    if not isinstance(args, (list, tuple)) or len(args) < 3 or args[0] != "sudo":
+        return None
+    for idx in range(1, len(args) - 1):
+        if args[idx] == "-u":
+            return str(args[idx + 1])
+    return None
+
+
 def kill_process_group(proc: subprocess.Popen) -> None:
-    """Terminate a timed-out subprocess and its entire process group."""
-    try:
-        if hasattr(os, "killpg") and hasattr(os, "getpgid"):
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-        else:
-            proc.kill()
-    except (ProcessLookupError, PermissionError, OSError):
+    """Terminate a timed-out subprocess and its entire process group (and sudo PTY children if any)."""
+    sudo_user = _extract_sudo_user(getattr(proc, "args", None))
+    if hasattr(os, "killpg") and hasattr(os, "getpgid"):
+        if sudo_user and shutil.which("pkill"):
+            subprocess.run(["pkill", "-TERM", "-P", str(proc.pid)], check=False, timeout=2)
+        try:
+            pgid = os.getpgid(proc.pid)
+        except (ProcessLookupError, PermissionError, OSError):
+            pgid = None
+        if pgid is not None:
+            try:
+                os.killpg(pgid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError, OSError):
+                pass
+            try:
+                proc.wait(timeout=0.2)
+            except subprocess.TimeoutExpired:
+                pass
+        if sudo_user and shutil.which("pkill"):
+            subprocess.run(["pkill", "-KILL", "-P", str(proc.pid)], check=False, timeout=2)
+            if hasattr(os, "geteuid") and os.geteuid() == 0:
+                subprocess.run(["pkill", "-KILL", "-u", sudo_user], check=False, timeout=2)
+        if pgid is not None:
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError, OSError):
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+    else:
         try:
             proc.kill()
         except OSError:
@@ -315,25 +355,30 @@ def _normalize_windows_shebang_cmd(cmd: list[str]) -> list[str]:
 
 
 def run_bounded_subprocess(
-    cmd: list[str],
+    cmd: list[str] | str,
     *,
     cwd: str | Path,
     env: dict[str, str] | None,
     timeout: float,
+    shell: bool = False,
 ) -> subprocess.CompletedProcess:
     """Run `cmd` in its own process group and kill the entire process group on `TimeoutExpired`."""
-    exec_cmd = list(cmd)
+    exec_cmd: list[str] | str
     exec_env = env
-    if os.name == "nt":  # pragma: no cover (Windows env & shebang compatibility)
-        if exec_cmd and exec_cmd[0] == "env":
-            exec_env = dict(env if env is not None else os.environ)
-            idx = 1
-            while idx < len(exec_cmd) and "=" in exec_cmd[idx] and not exec_cmd[idx].startswith("-"):
-                k, v = exec_cmd[idx].split("=", 1)
-                exec_env[k] = v
-                idx += 1
-            exec_cmd = exec_cmd[idx:]
-        exec_cmd = _normalize_windows_shebang_cmd(exec_cmd)
+    if shell:
+        exec_cmd = cmd if isinstance(cmd, str) else subprocess.list2cmdline(cmd)
+    else:
+        exec_cmd = list(cmd)
+        if os.name == "nt":  # pragma: no cover (Windows env & shebang compatibility)
+            if exec_cmd and exec_cmd[0] == "env":
+                exec_env = dict(env if env is not None else os.environ)
+                idx = 1
+                while idx < len(exec_cmd) and "=" in exec_cmd[idx] and not exec_cmd[idx].startswith("-"):
+                    k, v = exec_cmd[idx].split("=", 1)
+                    exec_env[k] = v
+                    idx += 1
+                exec_cmd = exec_cmd[idx:]
+            exec_cmd = _normalize_windows_shebang_cmd(exec_cmd)
 
     popen_kwargs: dict = {
         "cwd": str(cwd),
@@ -341,6 +386,7 @@ def run_bounded_subprocess(
         "stdout": subprocess.PIPE,
         "stderr": subprocess.PIPE,
         "text": True,
+        "shell": shell,
     }
     if os.name != "nt":  # pragma: no cover (POSIX process group session)
         popen_kwargs["start_new_session"] = True
@@ -432,10 +478,12 @@ if grep -qiE '/content/drive|/content/gdrive|fuse\\.drive' /proc/mounts 2>/dev/n
   echo "FATAL: Google Drive is mounted on this VM; refusing to proceed." >&2
   exit 1
 fi
-if [ -d /content/drive ] && [ -n "$(ls -A /content/drive 2>/dev/null)" ]; then
-  echo "FATAL: /content/drive is non-empty; refusing to proceed." >&2
-  exit 1
-fi
+for drive_dir in /content/drive /content/gdrive; do
+  if [ -d "$drive_dir" ] && [ -n "$(ls -A "$drive_dir" 2>/dev/null)" ]; then
+    echo "FATAL: $drive_dir is non-empty; refusing to proceed." >&2
+    exit 1
+  fi
+done
 
 # 2. Create the unprivileged builder user if missing.
 if ! id -u "$BUILDER_USER" >/dev/null 2>&1; then

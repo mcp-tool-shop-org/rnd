@@ -174,8 +174,8 @@ link, and a `[verified]` claim whose `(via: …)` names one of this repo's
 experiments while its text still holds an unbound number—ignoring plain integers
 (with no decimal point, percent sign, thousands separator or trailing unit) that
 pair with the preceding word in the entry's title or tags or follow `RTX` or
-`GTX` (3–4 digits) or `CUDA`, `PTX`, `Gemma`, `Llama`, `Qwen`, `Claude`, `GPT`
-or `Phi` (1–2 digits).
+`GTX` (3–4 digits), `CUDA` or `PTX` (1–2 digits), or `Gemma`, `Llama`, `Qwen`,
+`Claude`, `GPT` or `Phi` (1 digit).
 
 ## Writing rules
 

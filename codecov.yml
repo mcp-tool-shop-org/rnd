@@ -1,4 +1,4 @@
-# Coverage bar: 90%, for the whole of rnd/ and for every change.
+# Coverage bar: 90%, for the whole of mcptoolshop_rnd/ (with rnd/ as compatibility shim) and for every change.
 coverage:
   status:
     project:

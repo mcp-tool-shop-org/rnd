@@ -12,6 +12,8 @@ from pathlib import Path, PurePosixPath
 from . import model, questions
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+GIT_TIMEOUT_SECONDS = 60
+_PARSE_ERR_PREFIXES = ("unreadable:", "missing frontmatter", "duplicate id", "unclosed code fence")
 
 
 class DigestError(Exception):
@@ -20,7 +22,12 @@ class DigestError(Exception):
         self.code, self.hint, self.exit_code = code, hint, exit_code
 
 
-def _run_git(root: Path, *args: str, input_bytes: bytes | None = None) -> subprocess.CompletedProcess:
+def _run_git(
+    root: Path,
+    *args: str,
+    input_bytes: bytes | None = None,
+    timeout: int | float = GIT_TIMEOUT_SECONDS,
+) -> subprocess.CompletedProcess:
     env = {**os.environ, "GIT_NO_LAZY_FETCH": "1"}
     try:
         return subprocess.run(
@@ -28,7 +35,15 @@ def _run_git(root: Path, *args: str, input_bytes: bytes | None = None) -> subpro
             input=input_bytes,
             capture_output=True,
             env=env,
+            timeout=timeout,
         )
+    except subprocess.TimeoutExpired as exc:
+        raise DigestError(
+            "GIT_FAILED",
+            f"git {' '.join(args[:2])} timed out after {timeout}s",
+            "check git locks, filters, or stalled remote operations",
+            exit_code=3,
+        ) from exc
     except OSError as exc:
         raise DigestError("GIT_FAILED", f"git could not run: {exc}", "install git and ensure it is on PATH", exit_code=3) from exc
 
@@ -106,7 +121,9 @@ def resolve_since(root: Path, spec: str) -> tuple[str, str]:
     return sha, commit_date
 
 
-def _load_snapshot_at_commit(root: Path, sha: str) -> tuple[list[model.Entry], list[questions.Question]]:
+def _load_snapshot_at_commit(
+    root: Path, sha: str, skipped: list[dict] | None = None, side: str = "since"
+) -> tuple[list[model.Entry], list[questions.Question]]:
     """Load entries and questions from `sha` in memory from git objects without writing to disk."""
     tree_proc = _run_git(root, "ls-tree", "-r", "-z", sha, "--", "entries", "instruments", "questions")
     if tree_proc.returncode != 0:
@@ -133,11 +150,30 @@ def _load_snapshot_at_commit(root: Path, sha: str) -> tuple[list[model.Entry], l
             raise DigestError("GIT_FAILED", detail or f"git cat-file failed for {sha[:8]}", exit_code=3)
         out = cat_proc.stdout
         pos = 0
-        for _, rel_path in blobs:
-            nl = out.index(b"\n", pos)
-            header = out[pos:nl].decode("ascii").split()
-            size = int(header[2])
+        for b_sha, rel_path in blobs:
+            try:
+                nl = out.index(b"\n", pos)
+            except ValueError as exc:
+                raise DigestError("GIT_FAILED", f"unexpected git cat-file output for {sha[:8]}", exit_code=3) from exc
+            header = out[pos:nl].decode("ascii", errors="replace").split()
+            if len(header) != 3 or header[1] == "missing":
+                raise DigestError(
+                    "GIT_FAILED",
+                    f"missing or corrupt git object {b_sha[:12]} for {rel_path} at {sha[:8]}",
+                    "re-fetch full git history (`git fetch --unshallow` or re-clone)",
+                    exit_code=3,
+                )
+            try:
+                size = int(header[2])
+            except ValueError as exc:
+                raise DigestError(
+                    "GIT_FAILED",
+                    f"unexpected git cat-file header for {rel_path}: {header!r}",
+                    exit_code=3,
+                ) from exc
             pos = nl + 1
+            if pos + size > len(out):
+                raise DigestError("GIT_FAILED", f"truncated git cat-file blob for {rel_path} at {sha[:8]}", exit_code=3)
             raw_blobs[rel_path] = out[pos:pos + size]
             pos += size + 1
 
@@ -147,12 +183,22 @@ def _load_snapshot_at_commit(root: Path, sha: str) -> tuple[list[model.Entry], l
             paths = sorted((p for p in raw_blobs if p.startswith(prefix)), key=lambda p: PurePosixPath(p).parts)
             for rel_path in paths:
                 try:
-                    item, _ = loader(raw_blobs[rel_path].decode("utf-8"), rel_path)
-                except UnicodeDecodeError:
+                    item, probs = loader(raw_blobs[rel_path].decode("utf-8"), rel_path)
+                except UnicodeDecodeError as exc:
+                    if skipped is not None:
+                        skipped.append({"side": side, "path": rel_path, "reason": f"unreadable: {exc}"})
                     continue
-                if item is not None and item.id not in seen:
-                    seen.add(item.id)
-                    items.append(item)
+                if item is None:
+                    if skipped is not None:
+                        reason = "; ".join(p.message for p in probs if p.level == "error") or "failed to parse"
+                        skipped.append({"side": side, "path": rel_path, "reason": reason})
+                    continue
+                if item.id in seen:
+                    if skipped is not None:
+                        skipped.append({"side": side, "path": rel_path, "reason": f"duplicate id {item.id!r}"})
+                    continue
+                seen.add(item.id)
+                items.append(item)
         return items
 
     return (
@@ -165,17 +211,63 @@ def _rel_targets(rels: dict, rel_key: str, owner_map: dict[str, str]) -> list[di
     return [{"id": tid, "entry_id": owner_map.get(tid, "")} for tid in rels.get(rel_key, [])]
 
 
-def compute_digest(root, since_spec: str) -> dict:
-    """Compare the library at `since_spec` (in git) against the current tree without writing anything."""
+def _normalize_filter_set(values) -> set[str] | None:
+    if not values:
+        return None
+    if isinstance(values, str):
+        cleaned = values.strip()
+        return {cleaned} if cleaned else None
+    cleaned_set = {str(v).strip() for v in values if str(v).strip()}
+    return cleaned_set or None
+
+
+def compute_digest(
+    root,
+    since_spec: str,
+    until_spec: str | None = None,
+    fields=None,
+    kinds=None,
+) -> dict:
+    """Compare the library at `since_spec` (in git) against `until_spec` or the current tree without writing anything."""
+    field_set = _normalize_filter_set(fields)
+    kind_set = _normalize_filter_set(kinds)
     root_path = Path(root)
     sha, since_date = resolve_since(root_path, since_spec)
-    old_all_entries, old_qs = _load_snapshot_at_commit(root_path, sha)
-    new_all_entries, _ = model.load_all(root_path)
-    known_new_ids = {c["id"] for e in new_all_entries for c in e.claims if c["id"]}
-    new_qs, _ = questions.load_all(root_path, known_claim_ids=known_new_ids)
+    skipped: list[dict] = []
+    old_all_entries, old_qs = _load_snapshot_at_commit(root_path, sha, skipped=skipped, side="since")
+    if until_spec is not None:
+        until_sha, until_date = resolve_since(root_path, until_spec)
+        new_all_entries, new_qs = _load_snapshot_at_commit(root_path, until_sha, skipped=skipped, side="until")
+    else:
+        until_sha, until_date = None, None
+        new_all_entries, entry_probs = model.load_all(root_path)
+        known_new_ids = {c["id"] for e in new_all_entries for c in e.claims if c["id"]}
+        new_qs, q_probs = questions.load_all(root_path, known_claim_ids=known_new_ids)
+        for prob in (*entry_probs, *q_probs):
+            if prob.level == "error" and prob.message.startswith(_PARSE_ERR_PREFIXES):
+                skipped.append({"side": "worktree", "path": prob.path, "reason": prob.message})
+    warnings = [f"{s['side']} {s['path']}: {s['reason']}" for s in skipped]
 
-    old_entries = [e for e in old_all_entries if not e.path.startswith("instruments/")]
-    new_entries = [e for e in new_all_entries if not e.path.startswith("instruments/")]
+    def _keep_entry(e: model.Entry) -> bool:
+        if e.path.startswith("instruments/"):
+            return False
+        if field_set is not None and not (field_set & set(e.fields)):
+            return False
+        if kind_set is not None and e.kind not in kind_set:
+            return False
+        return True
+
+    def _keep_question(q: questions.Question) -> bool:
+        if kind_set is not None and "question" not in kind_set:
+            return False
+        if field_set is not None and not (field_set & set(q.fields)):
+            return False
+        return True
+
+    old_entries = [e for e in old_all_entries if _keep_entry(e)]
+    new_entries = [e for e in new_all_entries if _keep_entry(e)]
+    old_qs = [q for q in old_qs if _keep_question(q)]
+    new_qs = [q for q in new_qs if _keep_question(q)]
     old_entry_ids = {e.id for e in old_entries}
 
     entries_added = [
@@ -186,7 +278,13 @@ def compute_digest(root, since_spec: str) -> dict:
 
     old_claims = [(e.id, ord_idx, c) for e in old_entries for ord_idx, c in enumerate(e.claims)]
     new_claims = [(e.id, ord_idx, c) for e in new_entries for ord_idx, c in enumerate(e.claims)]
-    new_owner = {c["id"]: eid for eid, _, c in new_claims if c["id"]}
+    new_owner = {
+        c["id"]: e.id
+        for e in new_all_entries
+        if not e.path.startswith("instruments/")
+        for c in e.claims
+        if c["id"]
+    }
 
     old_by_id: dict[str, deque[int]] = {}
     for idx, (_, _, c) in enumerate(old_claims):
@@ -301,10 +399,16 @@ def compute_digest(root, since_spec: str) -> dict:
                 "previous_status": old_status,
             })
 
-    return {
+    rep = {
         "since": since_spec,
         "since_commit": sha,
         "since_date": since_date,
+    }
+    if until_spec is not None:
+        rep["until"] = until_spec
+        rep["until_commit"] = until_sha
+        rep["until_date"] = until_date
+    rep.update({
         "counts": {
             "entries_added": len(entries_added),
             "claims_added": len(claims_added),
@@ -321,14 +425,24 @@ def compute_digest(root, since_spec: str) -> dict:
         "questions_opened": questions_opened,
         "questions_answered": questions_answered,
         "questions_parked": questions_parked,
-    }
+        "skipped": skipped,
+        "warnings": warnings,
+    })
+    return rep
 
 
 def render_digest(rep: dict) -> str:
     """Format `compute_digest` output for humans."""
     c = rep["counts"]
+    if rep.get("until") is not None:
+        header = (
+            f"Digest: {rep['since']} ({rep['since_commit'][:12]}, {rep['since_date']}) "
+            f"-> {rep['until']} ({rep['until_commit'][:12]}, {rep['until_date']})"
+        )
+    else:
+        header = f"Digest since {rep['since']} ({rep['since_commit'][:12]}, {rep['since_date']})"
     lines = [
-        f"Digest since {rep['since']} ({rep['since_commit'][:12]}, {rep['since_date']})",
+        header,
         (
             f"Summary: {c['entries_added']} entries added, {c['claims_added']} claims added, "
             f"{c['claims_removed']} claims removed, {c['claims_state_changed']} claim state change(s), "
@@ -343,12 +457,12 @@ def render_digest(rep: dict) -> str:
     lines.extend(["", f"Claims added ({c['claims_added']})"])
     for cl in rep["claims_added"]:
         cid = cl["id"] or f"{cl['entry_id']}#{cl['ord']}"
-        lines.append(f"  [{cl['state']}] {cid} ({cl['entry_id']}): {cl['text']}")
+        lines.append(f"  [{cl['state']}] {cid} ({cl['entry_id']}): {model.strip_binding_comments(cl['text'])}")
 
     lines.extend(["", f"Claims removed ({c['claims_removed']})"])
     for cl in rep["claims_removed"]:
         cid = cl["id"] or f"{cl['entry_id']}#{cl['ord']}"
-        lines.append(f"  [{cl['state']}] {cid} ({cl['entry_id']}): {cl['text']}")
+        lines.append(f"  [{cl['state']}] {cid} ({cl['entry_id']}): {model.strip_binding_comments(cl['text'])}")
 
     lines.extend(["", f"Claim state changes ({c['claims_state_changed']})"])
     for ch in rep["claims_state_changed"]:
@@ -360,7 +474,7 @@ def render_digest(rep: dict) -> str:
         if ch["contradicted_by"]:
             by_txt = ", ".join(f"{b['id']} ({b['entry_id']})" if b.get("entry_id") else b["id"] for b in ch["contradicted_by"])
             detail += f" — contradicted by {by_txt}"
-        lines.append(f"  {ch['old_state']} -> {ch['new_state']}  {cid} ({ch['entry_id']}): {ch['text']}{detail}")
+        lines.append(f"  {ch['old_state']} -> {ch['new_state']}  {cid} ({ch['entry_id']}): {model.strip_binding_comments(ch['text'])}{detail}")
 
     lines.extend(["", f"Questions opened ({c['questions_opened']})"])
     for q in rep["questions_opened"]:
@@ -373,5 +487,10 @@ def render_digest(rep: dict) -> str:
     lines.extend(["", f"Questions parked ({c['questions_parked']})"])
     for q in rep["questions_parked"]:
         lines.append(f"  {q['date']}  {q['id']}: {q['title']}")
+
+    if rep.get("warnings"):
+        lines.extend(["", f"Warnings ({len(rep['warnings'])})"])
+        for w in rep["warnings"]:
+            lines.append(f"  {w}")
 
     return "\n".join(lines)

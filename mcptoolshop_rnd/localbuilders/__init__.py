@@ -8,10 +8,12 @@ Implements:
 - contain.py: unprivileged builder user, iptables owner rules and VM setup (F9)
 - probe.py: section-8 containment probe verifying every refusal as builder (F9)
 - preflight.py: J2 context sizing, top-5 logprobs check and non-exiting VRAM fit report (F5, F6, F13)
+- recount.py: re-measure thinking token counts from saved generations JSONL files without rerunning
 """
 from __future__ import annotations
 
-from . import contain, preflight, probe, proxy, runner, score, workspace
+import importlib
+from typing import Any
 
 __all__ = [
     "contain",
@@ -22,3 +24,19 @@ __all__ = [
     "score",
     "workspace",
 ]
+
+_LAZY_SUBMODULES = frozenset(__all__) | {"recount"}
+
+
+def __getattr__(name: str) -> Any:
+    """Lazily import submodules on attribute access (PEP 562) to avoid runpy RuntimeWarnings."""
+    if name in _LAZY_SUBMODULES:
+        mod = importlib.import_module(f".{name}", __name__)
+        globals()[name] = mod
+        return mod
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    """Include lazily loaded submodule names in dir(localbuilders)."""
+    return sorted(set(globals()) | set(__all__))

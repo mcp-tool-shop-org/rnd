@@ -6,33 +6,48 @@ Its root index.json lists each KB with its database and FTS5 table, so one searc
 can fan out across all of them without copying anything into this repo.
 """
 
+import contextlib
 import json
 import os
 import re
 import sqlite3
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 DEFAULT_ROOT = "E:/AI/readouts"
 
 
 class ReadoutsError(RuntimeError):
+    """Structured error raised when reading or searching readouts knowledge bases."""
+
     def __init__(self, code, message, hint=""):
         super().__init__(message)
         self.code, self.hint = code, hint
 
 
 def root_dir(override=None):
+    """Return the readouts checkout path from `override`, `$RND_READOUTS`, or `DEFAULT_ROOT`."""
     return Path(override or os.environ.get("RND_READOUTS") or DEFAULT_ROOT)
 
 
 def knowledge_bases(root):
+    """Load and validate knowledge base entries from `root/index.json`."""
     index = Path(root) / "index.json"
     if not index.is_file():
         raise ReadoutsError("READOUTS_MISSING", f"no readouts index at {index.as_posix()}",
                             "clone readouts there, or set RND_READOUTS / --root to its checkout")
     try:
-        return json.loads(index.read_text(encoding="utf-8"))["knowledge_bases"]
-    except (ValueError, KeyError) as exc:
+        data = json.loads(index.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("knowledge_bases"), list):
+            raise ValueError("'knowledge_bases' must be a list")
+        kbs = data["knowledge_bases"]
+        for i, entry in enumerate(kbs):
+            if not isinstance(entry, dict):
+                raise ValueError(f"knowledge_bases[{i}] must be an object")
+            kb_name = entry.get("name") or entry.get("kb")
+            if not isinstance(kb_name, str) or not kb_name.strip():
+                raise ValueError(f"knowledge_bases[{i}] requires a non-empty 'name' or 'kb'")
+        return kbs
+    except (OSError, UnicodeDecodeError, ValueError, KeyError) as exc:
         raise ReadoutsError("READOUTS_INDEX_INVALID", f"{index.as_posix()} is not a readouts index: {exc}",
                             "regenerate it with readouts' shared/gen_root_index.py")
 
@@ -46,29 +61,58 @@ def prefix_query(text, any_word=False):
 
 def search(root, text, limit=5, kb=None, any_word=False):
     """Return (results, problems). Results are grouped per KB in best-match order."""
+    if not isinstance(text, str):
+        raise ReadoutsError("READOUTS_BAD_QUERY", "search query must be a string", "pass text words to search")
+    kbs = knowledge_bases(root)
+    if kb is not None:
+        avail = sorted({str(entry.get("name") or entry.get("kb")) for entry in kbs})
+        if kb not in avail:
+            hint = f"available knowledge bases: {', '.join(avail)}" if avail else "no knowledge bases listed in index.json"
+            raise ReadoutsError("READOUTS_UNKNOWN_KB", f"unknown knowledge base {kb!r}", hint)
     query = prefix_query(text, any_word)
     if not query:
+        if text.strip():
+            return [], [f"query {text!r} contains no searchable tokens (letters, digits, '_', '.', '+', or '#')"]
         return [], []
+    root_res = Path(root).resolve()
     results, problems = [], []
-    for entry in knowledge_bases(root):
+    for entry in kbs:
         name = entry.get("name") or entry.get("kb")
-        if kb and name != kb:
+        if kb is not None and name != kb:
             continue
         fts, db_rel = entry.get("fts"), entry.get("db")
-        if not fts or not re.fullmatch(r"\w+", fts) or not db_rel:
+        if not isinstance(fts, str) or not fts or not re.fullmatch(r"\w+", fts) or not isinstance(db_rel, str) or not db_rel:
             problems.append(f"{name}: index entry has no usable fts/db")
             continue
+        if (
+            "\x00" in db_rel
+            or "\\" in db_rel
+            or ":" in db_rel
+            or os.path.splitdrive(db_rel)[0]
+            or PureWindowsPath(db_rel).drive
+            or PureWindowsPath(db_rel).is_absolute()
+            or db_rel.startswith("/")
+        ):
+            problems.append(f"{name}: database path escapes readouts root: {db_rel}")
+            continue
         db = Path(root) / db_rel
-        if not db.is_file():
+        try:
+            db_res = db.resolve()
+        except OSError as exc:
+            problems.append(f"{name}: {exc}")
+            continue
+        if not db_res.is_relative_to(root_res):
+            problems.append(f"{name}: database path escapes readouts root: {db_rel}")
+            continue
+        if not db_res.is_file():
             problems.append(f"{name}: database missing at {db_rel}")
             continue
         try:
-            con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)
-            rows = con.execute(
-                f"SELECT slug, name, snippet({fts}, -1, '[', ']', ' … ', 14), bm25({fts}) "
-                f"FROM {fts} WHERE {fts} MATCH ? ORDER BY bm25({fts}) LIMIT ?",
-                (query, limit)).fetchall()
-            con.close()
+            with contextlib.closing(sqlite3.connect(db_res.as_uri() + "?mode=ro", uri=True)) as con:
+                rows = con.execute(
+                    f"SELECT slug, name, snippet({fts}, -1, '[', ']', ' … ', 14), bm25({fts}) "
+                    f"FROM {fts} WHERE {fts} MATCH ? ORDER BY bm25({fts}) LIMIT ?",
+                    (query, limit)).fetchall()
         except sqlite3.Error as exc:
             problems.append(f"{name}: {exc}")
             continue
@@ -77,6 +121,7 @@ def search(root, text, limit=5, kb=None, any_word=False):
                             "snip": " ".join((snip or "").split()), "rank": rank, "db": db_rel})
     best = {}
     for r in results:
-        best[r["kb"]] = min(best.get(r["kb"], 0.0), r["rank"])
-    results.sort(key=lambda r: (best[r["kb"]], r["kb"], r["rank"]))
+        rank = r["rank"] if r["rank"] is not None else float("inf")
+        best[r["kb"]] = min(best.get(r["kb"], float("inf")), rank)
+    results.sort(key=lambda r: (best[r["kb"]], r["kb"], r["rank"] if r["rank"] is not None else float("inf")))
     return results, problems

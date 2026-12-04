@@ -9,12 +9,13 @@ body as tagged list items so the file stays readable in any editor:
     - [unverified] Rubin is compute capability 10.7 (via: aggregator summary)
 """
 
+import datetime as dt
 import hashlib
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import frontmatter
+from . import frontmatter, release
 
 KINDS = (
     "finding",     # a fact or result learned from a source
@@ -64,6 +65,7 @@ VIA_RE = re.compile(r"\(via:\s*([^)]+)\)\s*$")
 WIKILINK_RE = re.compile(r"\[\[([a-z0-9][a-z0-9._-]*)\]\]")
 HEADING_LINE_RE = re.compile(r"^##\s+(.+?)\s*$")
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+BINDING_COMMENT_RE = re.compile(r"<!--\s*rnd:[\s\S]*?-->")
 
 
 class ReconcileError(Exception):
@@ -107,6 +109,34 @@ def _as_list(value):
     if isinstance(value, list):
         return [str(v) for v in value if str(v).strip()]
     return [str(value)]
+
+
+def strip_binding_comments(text: str) -> str:
+    """Strip inline ``<!-- rnd:... -->`` binding comments for terminal display."""
+    if not text or "<!--" not in text:
+        return text or ""
+    cleaned = BINDING_COMMENT_RE.sub("", text)
+    return re.sub(r"[ \t]{2,}", " ", cleaned).strip()
+
+
+def truncate_text(text: str, width: int) -> str:
+    """Truncate ``text`` to at most ``width`` chars with ``…`` at a word boundary when possible."""
+    s = text or ""
+    if width <= 0:
+        return ""
+    if len(s) <= width:
+        return s
+    if width == 1:
+        return "…"
+    cut = s[: width - 1]
+    if not s[width - 1].isspace() and not cut[-1].isspace():
+        m = re.search(r"\s+\S*$", cut)
+        if m and m.start() >= (width - 1) // 3:
+            cut = cut[: m.start()]
+    cut = cut.rstrip(" \t\r\n,;:")
+    if not cut:
+        cut = s[: width - 1].rstrip() or s[: width - 1]
+    return f"{cut}…"
 
 
 def _read_raw_text(path):
@@ -394,9 +424,14 @@ def load_text(text, rel):
     title = str(meta.get("title") or "").strip()
     if not title:
         err("missing 'title'")
-    date = str(meta.get("date") or "")
-    if not DATE_RE.match(date):
-        err(f"'date' must be YYYY-MM-DD, got {date!r}")
+    entry_date = str(meta.get("date") or "")
+    if not DATE_RE.match(entry_date):
+        err(f"'date' must be YYYY-MM-DD, got {entry_date!r}")
+    else:
+        try:
+            dt.date.fromisoformat(entry_date)
+        except ValueError:
+            err(f"'date' must be a valid YYYY-MM-DD calendar date, got {entry_date!r}")
     kind = str(meta.get("kind") or "")
     if kind not in KINDS:
         err(f"'kind' must be one of {', '.join(KINDS)}; got {kind!r}")
@@ -462,7 +497,7 @@ def load_text(text, rel):
         problems.append(Problem("warning", rel, "no '## Sources' items"))
 
     entry = Entry(
-        id=entry_id, path=rel, title=title, date=date, kind=kind,
+        id=entry_id, path=rel, title=title, date=entry_date, kind=kind,
         relevance=relevance, status=status, fields=fields, tags=tags,
         body=body, sources=sources, claims=claims,
         links=sorted(set(WIKILINK_RE.findall(body))),
@@ -733,30 +768,52 @@ def _apply_claim_line_edits(path, edits_by_ord, root=None):
     new_raw = _plan_claim_line_edits(path, edits_by_ord, root=root)
     if new_raw is None:
         return False
-    with open(path, "w", encoding="utf-8", newline="") as fh:
-        fh.write(new_raw)
+    release._atomic_write_bytes(Path(path), new_raw.encode("utf-8"))
     return True
 
 
+def _raise_for_unreadable(rel, probs):
+    if rel.startswith("instruments/"):
+        raise ReconcileError(
+            "INSTRUMENTS_PROTECTED",
+            f"{rel} is an instrument file and cannot be modified by this command",
+            "instrument files are edited only by the R&D seat in a reviewed diff",
+            exit_code=2,
+        )
+    msg = probs[0].message if probs else "unreadable entry"
+    detail = msg if msg.startswith(f"{rel}: ") else f"{rel}: {msg}"
+    raise ReconcileError("UNREADABLE", detail, "fix the entry's encoding or frontmatter", exit_code=1)
+
+
 def resolve_entry(root, target):
-    """Locate an entry by id or file path. Raises ReconcileError on missing or instrument entry."""
+    """Locate an entry by id or file path. Raises ReconcileError on missing, unreadable, or instrument entry."""
     root = Path(root)
+    root_res = root.resolve()
     target_path = Path(target)
     if not target_path.is_absolute():
         candidate = (Path.cwd() / target_path).resolve()
         if not candidate.is_file():
-            candidate = (root / target_path).resolve()
+            candidate = (root_res / target_path).resolve()
     else:
         candidate = target_path.resolve()
 
+    target_posix = Path(target).as_posix()
     loaded = []
-    for path in entry_paths(root):
-        entry, probs = load(path, root)
-        if entry is not None:
-            loaded.append((entry, path.resolve()))
+    unreadable_by_stem = None
+    for path in entry_paths(root_res):
+        res = path.resolve()
+        rel = res.relative_to(root_res).as_posix()
+        entry, probs = load(res, root_res)
+        if entry is None:
+            if res == candidate or rel == target_posix:
+                _raise_for_unreadable(rel, probs)
+            if res.stem == target and unreadable_by_stem is None:
+                unreadable_by_stem = (rel, probs)
+            continue
+        loaded.append((entry, res))
 
     for entry, resolved in loaded:
-        if entry.id == target or entry.path == Path(target).as_posix() or resolved == candidate:
+        if entry.id == target or entry.path == target_posix or resolved == candidate:
             if entry.path.startswith("instruments/"):
                 raise ReconcileError(
                     "INSTRUMENTS_PROTECTED",
@@ -765,6 +822,22 @@ def resolve_entry(root, target):
                     exit_code=2,
                 )
             return entry, resolved, [e for e, _ in loaded]
+
+    if unreadable_by_stem is not None:
+        _raise_for_unreadable(*unreadable_by_stem)
+
+    if candidate.is_file():
+        rel = (
+            candidate.relative_to(root_res).as_posix()
+            if candidate.is_relative_to(root_res)
+            else candidate.name
+        )
+        if candidate.is_relative_to((root_res / "instruments").resolve()):
+            _raise_for_unreadable(rel, [])
+        load_root = root_res if candidate.is_relative_to(root_res) else candidate.parent
+        entry, probs = load(candidate, load_root)
+        if entry is None:
+            _raise_for_unreadable(rel, probs)
 
     raise ReconcileError("NOT_FOUND", f"no entry {target!r}", "pass an entry id or path under entries/", exit_code=2)
 
@@ -860,7 +933,7 @@ def reconcile_entry(root, target):
                     raise ReconcileError(
                         "CLAIM_NOT_FOUND",
                         f"claim id {tid!r} does not exist in the library",
-                        "check `rnd claims` or run `rnd claims assign <older-entry>` first",
+                        "check `rnd claims` or run `rnd claims assign <target-entry>` first",
                         exit_code=1,
                     )
                 dst_entry, dst_ord, dst_claim = found
@@ -903,9 +976,7 @@ def reconcile_entry(root, target):
         if new_raw is not None:
             planned_writes.append((p, new_raw))
 
-    changed_files = []
-    for p, new_raw in planned_writes:
-        with open(p, "w", encoding="utf-8", newline="") as fh:
-            fh.write(new_raw)
-        changed_files.append(p.relative_to(root).as_posix())
+    if planned_writes:
+        release._atomic_write_many([(p, new_raw.encode("utf-8")) for p, new_raw in planned_writes])
+    changed_files = [p.relative_to(root).as_posix() for p, _ in planned_writes]
     return {"entry": entry.id, "links": links, "changed_files": changed_files}

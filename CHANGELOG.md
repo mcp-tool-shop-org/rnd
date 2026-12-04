@@ -11,6 +11,18 @@ NANO an ordinary library update (entries filed or revised, results added).
 
 ## [Unreleased]
 
+## [1.4.0.0.0] - 2026-12-03
+
+- `rnd check` adds `--json` and `--errors-only` for machine-readable validation results while preserving exit codes `0`/`1`
+- `rnd list`, `rnd questions`, and `rnd claims` add read-only `--since`, `--until`, and `--limit` filters, plus `--tag` on `rnd questions` and `--entry`, `--field`, and `--unlinked` on `rnd claims`
+- `rnd digest` adds `--until <ref|YYYY-MM-DD>` in-memory commit-range comparisons and repeatable `--field` / `--kind` filters
+- `rnd similar` adds pre-write `--text "<claim>"` lookup, `--claim` selector, and repeatable `--state` / `--field` filters
+- `rnd catalog sync`, `rnd datapack build`, and `rnd runs record` emit structured JSON when `--json` is passed; `rnd sql` adds bounded `--limit` and `--header`
+- `rnd watch` and `rnd probe` add bounded `ThreadPoolExecutor` concurrency (`probe_many`, parallel GitHub secondary fetches) with deterministic ordering and per-source failure isolation
+- `rnd bump` automatically cleans up leftover `changes/*.md` fragments on re-run after an interrupted post-swap unlink without bumping twice; `numbers.py` narrows model-family name patterns (`Gemma`, `Llama`, `Qwen`, `Claude`, `GPT`, `Phi`) to single-digit generations
+- Astro/Starlight site adds zero-dependency interactive brief filtering and search (`BriefDirectory.astro`), static RSS 2.0 (`/rnd/rss.xml`) and JSON Feed 1.1 (`/rnd/feed.json`) endpoints, custom `404` page, XSS-safe watch highlights, OpenGraph metadata, and `0` npm vulnerabilities
+- Hardened SQLite connection closing, path/symlink/URI/SSRF/XML validation, `localbuilders` CLI/proxy/containment guards, CI OIDC job isolation, Python `3.10`/`3.12`/`3.13`/`3.14` + `windows-latest` CI smoke coverage, and 7-language README translations
+
 ## [1.3.0.0.18] - 2026-12-03
 
 - seed 72 COMPACT!, merchant-league v0.4.0-v0.5.0 live Testnet qualification, Colab pilots & multi-pool ceilings, dogfood swarm v2 readout, and 2026-12-03 landing page/watch/briefs refresh

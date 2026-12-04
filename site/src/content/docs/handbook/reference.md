@@ -43,7 +43,8 @@ it. `search` marks them the same way, and both also return question files.
 ### `list`
 
 Entries, newest first. Filters: `--kind`, `--relevance act|watch|reference`,
-`--status active|draft|superseded`, `--field`, `--tag`.
+`--status active|draft|superseded`, `--field`, `--tag`, `--since YYYY-MM-DD`,
+`--until YYYY-MM-DD`, `--limit N`.
 
 ### `tools`
 
@@ -60,35 +61,42 @@ log (see [Security and trust](../security/)).
 ### `claims [list|assign <entry>]`
 
 `claims` (or `claims list`) lists indexed claims with their id, state and
-relations; `--state verified|unverified|disputed|wrong|superseded` filters and
-`--json` prints machine-readable output. `claims assign <entry>` adds a stable
+relations; `--state verified|unverified|disputed|wrong|superseded`, `--entry ID`,
+`--field FIELD`, `--unlinked`, `--since YYYY-MM-DD`, `--until YYYY-MM-DD`, and
+`--limit N` filter, and `--json` prints machine-readable output. `claims assign <entry>` adds a stable
 `c-<hex>` id to each claim of one entry that has none, refusing
 (`MULTIPLE_CLAIMS_HEADINGS`) without writing if the entry has more than one real
 `## Claims` heading. Ids are never renumbered, and existing entries are not
 rewritten in bulk.
 
-### `similar <entry>`
+### `similar [<entry> | --text "<claim>"]`
 
 Read-only FTS5 lookup of the closest claims in other entries for each claim in
-`<entry>` (id or path). Options: `--limit N` (default `5`), `--json`. Shows
+`<entry>` (id or path), or for a candidate sentence via `--text "<claim>"` before
+an entry file exists on disk. Options: `--claim ID_OR_ORD` (target one claim in
+`<entry>`), `--state STATE` (repeatable), `--field FIELD` (repeatable),
+`--limit N` (default `5`), `--json`. Shows
 each hit's claim id (or `entry#position` when unassigned), state, entry, date,
 BM25 score and text, marks `superseded` / `disputed` hits with what replaced or
 contradicted them, and prints `(supersedes: …)`, `(contradicts: …)`,
-`(supports: …)` and `python -m rnd reconcile <entry>`. Never writes `rnd.db` or
-any Markdown file, and exits `0` on any readable entry.
+`(supports: …)` and `rnd reconcile <entry>`. Never writes `rnd.db` or
+any Markdown file, and exits `0` on any readable entry or query text.
 
 ```bash
 python -m rnd similar 2026-10-07-cuda-graphs --limit 3
+python -m rnd similar --text "CUDA graphs lower launch overhead on short kernels" --state verified
 ```
 
-### `digest --since <ref|YYYY-MM-DD>`
+### `digest --since <ref|YYYY-MM-DD> [--until <ref|YYYY-MM-DD>]`
 
 Read-only summary of entries added, claims added, claims removed, claim state
 changes (with what replaced or contradicted them), and questions opened, answered
 (with answering claim ids) or parked since `<ref>` (git tag, branch, commit SHA)
-or `<YYYY-MM-DD>`. A `<YYYY-MM-DD>` date resolves to the latest commit along the
+or `<YYYY-MM-DD>`, compared against the working tree or an optional `--until
+<ref|YYYY-MM-DD>` snapshot. Repeatable `--field FIELD` and `--kind KIND` filter
+the scope. A `<YYYY-MM-DD>` date resolves to the latest commit along the
 first-parent line of the current branch (`HEAD`) whose committer date is on or
-before that day. Parses the older commit's blobs from git in memory without
+before that day. Parses historical commit blobs from git in memory without
 writing temporary files or touching the working tree, git index or `rnd.db`.
 Claims match by `id` when both sides have one, otherwise by `(entry, exact text)`,
 so a reworded claim without an id appears as one claim removed and one claim
@@ -98,13 +106,14 @@ clones), and running outside a git repository exits `3` (`GIT_FAILED`).
 
 ```bash
 python -m rnd digest --since v1.1.24.0.14
+python -m rnd digest --since 2026-11-20 --until 2026-12-03 --field gpu-computing
 ```
 
 ### `questions`
 
 Lists the question files under `questions/`. Filters: `--status
-open|investigating|answered|parked`, `--field`. `--json` for machine-readable
-output.
+open|investigating|answered|parked`, `--field`, `--tag`, `--since YYYY-MM-DD`,
+`--until YYYY-MM-DD`, `--limit N`. `--json` for machine-readable output.
 
 ### `readouts [words…]`
 
@@ -121,7 +130,7 @@ full-text table, with prefix matching (`listener` also finds `listeners`).
 
 ### `sql "<query>"`
 
-A read-only SQL query against the index. Tables: `entries`, `entry_fields`,
+A read-only SQL query against the index (`--limit N` caps rows, default `1000`, max `5000`; `--header` prints column names; `--json` returns objects). Tables: `entries`, `entry_fields`,
 `entry_tags`, `sources`, `claims`, `claim_relations`, `links`, `questions`,
 `question_fields`, `catalogs`, `catalog_items`, `meta`, plus the FTS tables
 `entries_fts`, `claims_fts`, `questions_fts` and `catalog_fts`.
@@ -233,7 +242,8 @@ or if the line it is about to change is not the claim it read (`CLAIM_MISMATCH`)
 ### `check`
 
 Validate every entry, question, changelog fragment, instrument and catalogue file
-without touching the index. Exits 1 on any error. See
+without touching the index. Options: `--errors-only` (suppress warnings), `--json`
+(`{ok, entries, datapacks, errors, warnings, problems}`). Exits 1 on any error. See
 [Filing research](../filing-research/) for the rules.
 
 ### `build`

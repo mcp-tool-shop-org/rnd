@@ -13,40 +13,40 @@
   <a href="https://mcp-tool-shop-org.github.io/rnd/"><img src="https://img.shields.io/badge/Landing_Page-live-blue" alt="Landing Page"></a>
 </p>
 
-工作室的研究工作台。来自任何领域的研究成果会以简短的 Markdown 条目形式快速呈现，每个来源都会被标记，并且每个声明都会被标记为已验证或未验证。实验与它们所测试的条目并列。外部目录会被镜像和评估，并且一个注册表会列出工作室可以使用的研究工具。一个命令可以搜索所有内容。
+工作室的研究平台。来自任何领域的研究成果会以简短的 Markdown 条目形式快速呈现，每个来源都会被标记，并且每个结论都会被标记为已验证或未验证。实验结果与它们所测试的条目并列。外部目录会被镜像和评估，并且一个注册表会列出工作室可以使用的研究工具。一个命令可以搜索所有内容。
 
-## 它所在的位置：位于 readouts 前面的工作台
+## 它所处的位置：位于 readouts 之前的工作台
 
 两个存储空间保存着工作室的知识，并且它们执行不同的任务。
 
-| | 研究与开发（此仓库） | [readouts](https://github.com/mcp-tool-shop-org/readouts) |
+| | 研发（此仓库） | [readouts](https://github.com/mcp-tool-shop-org/readouts) |
 |---|---|---|
 | 角色 | 工作台：接收、实验、开放性问题 | 书架：经过验证的知识库 |
-| 速度 | 几分钟内完成一个条目，声明从 `unverified` 开始 | 由研究团队构建和验证 |
+| 速度 | 几分钟内完成一个条目，结论从 `unverified` 开始 | 由研究团队构建和验证 |
 | 形式 | Markdown 条目，每个条目一个主题 | 每个领域一个 SQLite 知识库 |
-| 混乱程度 | 有目的地混乱：有争议的声明、死胡同和临时结果会一直显示 | 完全不混乱：每一行都有来源并经过验证 |
+| 混乱程度 | 有目的地混乱：有争议的结论、死胡同和临时结果会一直显示 | 完全不混乱：每一行都有来源并经过验证 |
 
 知识的流动方向：
 
-1. **工作台。** 一个研究成果以条目的形式呈现在这里。它的声明从 `[unverified]` 开始，并且只有在附带已验证它的内容的说明时，才会标记为 `[verified]`。
-在我们的机器上进行的测量结果会以 `rig` 来源的形式呈现，其配置位于 `experiments/` 中。
-2. **内部书架。** 一旦某个主题的关键声明得到证实，它就会被构建到 readouts 的私有工作仓库中的知识库中，或者添加到现有的知识库中。**推广是完成实验的一部分**（主管，2026-10-09）。当实验结果提交到这里时，其 readouts-internal 更新将在同一会话或下一个会话中进行，并附带其图表。没有任何内容会在工作台上停留超过一周的时间。定期的少量更新胜过一次大型更新。实验的 README 文件会记录其推广情况，并在其结果下方添加一行：“已推广：readouts-internal `<kb>` 波次 `<n>`，`<date>`”，或者说明为什么尚未推广。
-3. **公共书架。** 当知识库被添加到导出允许列表中时，它就会发布到公共 readouts 仓库中。
+1. **工作台。** 研究成果以条目的形式在此处呈现。其结论从 `[unverified]` 开始，并且只有在记录了验证内容后才会标记为 `[verified]`。
+在我们的机器上进行的测量结果会以 `rig` 来源的形式记录，其配置位于 `experiments/` 中。
+2. **内部书架。** 一旦某个主题的关键结论得到证实，它就会被构建到 readouts 的私有工作仓库中的知识库中，或者添加到现有的知识库中。**完成实验是将其添加到书架中的一部分**（主管，2026-10-09）。当实验结果在此处提交时，其 readouts-internal 更新将在同一会话或下一个会话中进行，并附带图表。没有任何内容会在工作台上停留超过一周的时间。定期的少量更新胜过一次大型更新。实验的 README 文件会将其添加到书架中的记录为结果下方的行：“添加到书架：readouts-internal `<kb>` 波次 `<n>`，`<date>`”，或者说明为什么还没有添加到书架中。
+3. **公共书架。** 当知识库被添加到导出允许列表中时，它将被发布到公共 readouts 仓库。
 
-`rnd readouts` 从这里搜索每个 readouts 知识库，因此一个席位可以访问这两个存储空间。首先搜索工作台，然后搜索书架，最后研究差距。
+从这里开始，`rnd readouts`会搜索每一个readouts知识库，这样一来，只需一个座位就能同时到达两家商店。首先搜索长凳，然后搜索架子，最后研究缝隙。
 
-这里的研究不仅限于工作室自己的领域。每个条目都会分别记录两件事：知识是什么，以及它对工作室意味着什么（`relevance: act | watch | reference`）。`reference` 是一种很好的结论。
+这里的研究不仅限于工作室自己的领域。每个条目都会分别记录两件事：知识是什么，以及它对工作室意味着什么（`relevance: act | watch | reference`）。`reference` 是一个明确的结论。
 
 ## 使用方法
 
-需要 Python 3.10 或更高版本，并且不需要其他任何东西（仅使用标准库）。可在 Windows、macOS 和 Linux 上运行。从仓库根目录：
+需要 Python 3.10 或更高版本，并且不需要其他任何东西（仅使用标准库）。可以在 Windows、macOS 和 Linux 上运行。从仓库根目录：
 
 ```bash
 python -m rnd search cuda graphs            # full-text over entries + catalogues (stemmed: pair finds pairs)
 python -m rnd search --exact PAIR           # whole words, same case: the product, not the word
 python -m rnd probe https://github.com/NVIDIA/NeMo-Relay   # licence, release, telemetry hits, already in rnd?
 python -m rnd show 2026-10-07-cuda-graphs   # one entry, with backlinks
-python -m rnd list --relevance act          # what needs doing
+python -m rnd list --relevance act --since 2026-11-01 --limit 20  # what needs doing
 python -m rnd tools                         # instruments this seat can use
 python -m rnd readouts splice glitch --any  # search the readouts knowledge bases too
 python -m rnd catalog lanes                 # NVIDIA skills by lane, with studio fit
@@ -54,9 +54,9 @@ python -m rnd catalog list --fit adjacent   # skills worth using when the need a
 python -m rnd new "Paper title" --kind paper --field audio --tag pitch
 python -m rnd new-question "Why does X happen?" --field audio
 python -m rnd sync --check                  # verify numbers bound to experiments/<id>/results.json
-python -m rnd check                         # validate every file (exit 1 on errors)
-python -m rnd similar 2026-10-07-cuda-graphs --limit 3  # closest claims in other entries (read-only)
-python -m rnd digest --since v1.1.24.0.14   # entries, claims and questions changed since a tag or date
+python -m rnd check                         # validate every file (--json, --errors-only; exit 1 on errors)
+python -m rnd similar 2026-10-07-cuda-graphs --limit 3  # closest claims in other entries (or --text "…")
+python -m rnd digest --since v1.1.24.0.14   # entries, claims and questions changed (--until, --field, --kind)
 python -m rnd sql "SELECT tier, count(*) FROM sources GROUP BY tier"
 python -m rnd change "what changed"         # add a changelog fragment under changes/ (nano by default)
 python -m rnd bump --note "release note"    # release PR: apply changes/ fragments, bump version + CHANGELOG
@@ -64,7 +64,7 @@ python -m rnd bump --note "release note"    # release PR: apply changes/ fragmen
 
 每个列表命令都支持供代理（agent）使用的 `--json` 参数。`rnd.cmd`（Windows）和 `rnd.sh`（POSIX shell）是简单的包装器，因此该命令可以从任何目录运行。
 
-要从其他项目中使用该工具，请从 PyPI 安装它：
+要从其他项目中使用的工具，请从 PyPI 安装它：
 
 ```bash
 pip install mcptoolshop-rnd
@@ -72,27 +72,27 @@ pip install mcptoolshop-rnd
 
 这会安装 `rnd` 命令，而不是库：条目存储在这个仓库中。该命令会按照以下顺序查找库：`--library DIR`，然后 `$RND_ROOT`，然后是当前目录或其上方目录中包含 `entries/` 和 `instruments/` 的最近文件夹。在库外部，它会停止并显示 `NO_LIBRARY`；只有 `rnd readouts` 可以在没有库的情况下工作。
 
-在 Python 中，导入 `mcptoolshop_rnd`：这个名称始终有效。`rnd` 作为兼容性别名保留，但一个不相关的 PyPI 包也称为 `rnd`，如果同时安装了这两个包，它可能会取代该别名。`rnd` 命令和 `python -m mcptoolshop_rnd` 无论如何都会继续工作。
+在 Python 中，导入 `mcptoolshop_rnd`：这个名称始终有效。`rnd` 作为兼容性别名保留，但一个不相关的 PyPI 包也称为 `rnd`，如果两者都已安装，它可能会取代该别名。`rnd` 命令和 `python -m mcptoolshop_rnd` 无论如何都会继续工作。
 
 该库每天都会发生变化，因此版本有五个部分，格式为 `MAJOR.MINOR.PATCH.MICRO.NANO`。前三段用于标识 `rnd` 工具的版本；MICRO 表示库的结构性更改，而 NANO 表示普通更新。普通更新会在 `changes/` 下添加一个变更日志片段，通过 `rnd change`；在发布时，`rnd bump` 会使用所有片段，通过最高的片段级别将版本提升一次，并编写一个 CHANGELOG 部分。
 
-退出代码：`0` 正常 · `1` 无效的库文件 · `2` 用法错误或未找到 · `3` 运行时失败（外部工具或意外错误）。错误会打印一个代码、一条消息和一个提示；`--debug` 会添加堆栈跟踪。
+退出代码：`0` 正常 · `1` 无效的库文件 · `2` 用法错误或未找到 · `3` 运行时失败（外部工具或意外错误）。错误会打印代码、消息和提示；`--debug` 会添加回溯信息。
 
 ## 布局
 
 | 路径 | 内容 | 谁编辑 |
 |------|------|-----------|
 | `entries/YYYY/*.md` | 研究条目：事实的来源 | 人和代理 |
-| `questions/*.md` | 开放的和已解答的研究问题 | 人和代理 |
-| `changes/*.md` | 未发布的变更日志片段（`rnd change`） | 人和代理（`rnd bump` 使用） |
-| `experiments/<name>/` | 配置、固定的输入、`results.json` 和结果收据 | 人和代理 |
+| `questions/*.md` | 开放的和已解决的研究问题 | 人和代理 |
+| `changes/*.md` | 未发布的变更日志片段（`rnd change`） | 人和代理（`rnd bump` 消耗） |
+| `experiments/<name>/` | 配置、固定输入、`results.json` 和结果收据 | 人和代理 |
 | `experiments/<name>/collect.json` | 从工具仓库中收集的记录，记录在固定的提交点（`rnd collect`） | 人 |
-| `instruments/*.md` | 工作室工具和协议，席位可以调用（`kind: instrument`） | 仅供研发席位使用（已审核的差异） |
-| `licences/registry.json` | 经源码核验的模型、数据集与依赖许可证（由 `licences/snapshot.py` 检查） | 研发席位（已审核的差异） |
+| `instruments/*.md` | 工作室工具和协议，席位可以调用（`kind: instrument`） | 仅限研发席位（已审核的差异） |
+| `licences/registry.json` | 经过来源审核的模型、数据集和依赖项许可证（由 `licences/snapshot.py` 审核） | 研发席位（已审核的差异） |
 | `catalogs/<name>/source.json` | 目录的来源 | 人 |
 | `catalogs/<name>/catalog.json` | 从 `rnd catalog sync` 固定的快照 | 生成；绝不手动编辑 |
 | `catalogs/<name>/review.json` | 工作室适配和每个系列和项目的说明 | 人 |
-| `datapacks/<name>/spec.json` | 数据包包含的内容：包含 glob、许可证、生成器、主机 | 人 |
+| `datapacks/<name>/spec.json` | 数据包包含的内容：包括 glob 模式、许可证、生成器、主机 | 人 |
 | `datapacks/<name>/datapack.json` | 来自 `rnd datapack build` 的清单：每个文件的 SHA-256、许可证、固定版本 | 生成；绝不手动编辑 |
 | `datapacks/<name>/hosted.json` | 上传的位置（仓库修订版） | 上传后 |
 | `mcptoolshop_rnd/` | 命令行界面 | 代码 |
@@ -129,8 +129,7 @@ tags: [cuda-graphs, pytorch]
 
 ## 变更日志片段
 
-更新不会直接编辑 `mcptoolshop_rnd/__init__.py` 或 `CHANGELOG.md`，因此，
-并行分支在版本线上不会发生冲突：
+更新不会直接编辑 `mcptoolshop_rnd/__init__.py` 或 `CHANGELOG.md`，因此并行分支永远不会在版本行上发生冲突：
 
 ```bash
 python -m rnd change "Add study of XYZ"                # writes changes/YYYY-MM-DD-<hex>-<slug>.md (level: nano)
@@ -139,49 +138,49 @@ python -m rnd bump --dry-run                           # preview version bump fr
 python -m rnd bump                                     # release PR: bump once, update CHANGELOG.md, delete fragments
 ```
 
-如果 `changes/` 下没有文件，则 `rnd bump [nano|micro|…] [--note …]` 将保留其
-git-diff 行为。 `__init__.py` 和 `CHANGELOG.md` 均通过临时文件暂存并通过 `os.replace` 原子替换；如果
-CHANGELOG 替换失败，则会回滚 `__init__.py`。如果崩溃导致 `__init__.py` 的版本超前于 `CHANGELOG.md`，
-以匹配的级别重新运行即可完成版本提升，而其他任何级别都会拒绝执行并返回 `BAD_CHANGELOG`。仍然存在一个差距：在两个文件都交换后，但在删除 `changes/` 下的片段之前发生崩溃，这会导致这些片段保留在原位，并且重新运行会导致第二次更新，因此首先手动删除这些片段。 `rnd check` 会将任何
-格式不正确的片段报告为错误。
+如果没有 `changes/` 下的文件，`rnd bump [nano|micro|…] [--note …]` 将保持其 git-diff 行为。`__init__.py` 和 `CHANGELOG.md` 都通过临时文件进行暂存，并与 `os.replace` 交换，如果 CHANGELOG 交换失败，则回滚 `__init__.py`。如果崩溃导致 `__init__.py` 领先于 `CHANGELOG.md`，则重新运行该级别可以完成更新，并且任何其他级别都会拒绝并显示 `BAD_CHANGELOG`。如果崩溃导致在交换这两个文件后，在 `changes/` 下存在片段，则重新运行 `rnd bump` 会发现顶部 `CHANGELOG.md` 部分已经与 `__version__` 匹配，并且包含每个片段的要点，并且会删除剩余的片段，而不会创建第二个更新。`rnd check` 会将任何格式错误的片段报告为错误。
 
-## 绑定数字
+## 边界数字
 
-一个实验可以将公共安全摘要数字保存在 `experiments/<id>/results.json` 中，并将条目、摘要或实验注释中的数字直接绑定在文字之后：
+一个实验可以将公共安全摘要编号保存在 `experiments/<id>/results.json` 中，并在条目、摘要或实验注释中直接绑定编号，位于文字之后：
 
 ```markdown
 The judge scored 84.2%<!-- rnd:experiments/e4b/results.json#accuracy:.1% --> on the held-out split.
 ```
 
 - 原始 Markdown、`grep` 和 SQLite 索引保留纯文本（`84.2%`）；
-GitHub 和 Starlight 渲染 `84.2%`，不显示任何可见标记或链接。
-- `rnd sync [paths…]` 使用 Python 格式规范重写来自 `results.json` 的绑定文本；如果任何文本不同，则 `rnd sync --check` 会退出 `1`，而不进行写入。
-- `rnd check` 将任何不同步的绑定字面量、缺失的文件或缺失的键视为错误，并对 `(via: …)` 指向仓库内实验但仍包含未绑定数字的 `[verified]` 声明发出警告——但会忽略满足以下命名规则的纯整数（不含小数点、百分号、千位分隔符或尾随单位）：在条目自身的标题或标签中与前一个词配对出现的整数，或紧跟在 `RTX`、`GTX` 后的 3–4 位数字，或紧跟在 `CUDA`、`PTX`、`Gemma`、`Llama`、`Qwen`、`Claude`、`GPT`、`Phi` 后的 1–2 位数字。
+GitHub 和 Starlight 以没有可见标记或链接的方式呈现 `84.2%`。
+- `rnd sync [paths…]` 使用 Python 格式规范重写来自 `results.json` 的已绑定文字；如果任何文字不同，`rnd sync --check` 将退出 `1`，且不进行写入。
+- `rnd check` 将任何不同步的已绑定文字、缺失的文件或缺失的键视为错误，并在 `[verified]` 上发出警告，该警告指出，当某个声明的 `(via: …)` 名称为仓库实验时，仍然保留未绑定的编号——忽略纯整数（没有小数、百分号、千位分隔符或尾随单位），这些整数与条目标题或标签中的前一个单词配对，或者位于 `RTX` 或 `GTX`（3-4 位数字）、`CUDA` 或 `PTX`（1-2 位数字），或者 `Gemma`、`Llama`、`Qwen`、`Claude`、`GPT` 或 `Phi`（1 位数字）之后。
 
 ## 声明 ID 和链接
 
-声明可以携带稳定的确定性 `c-<hex>` ID 和与旧声明的显式关系（`supersedes`、`contradicts`、`supports`），通过 ID 进行关联：
+声明可以携带稳定的确定性 `c-<hex>` ID，并通过 ID 与较早的声明建立明确的关系（`supersedes`、`contradicts`、`supports`）：
 
 ```bash
-python -m rnd claims                               # list indexed claims (--state superseded, --json)
+python -m rnd claims                               # list indexed claims (--state, --entry, --field, --unlinked, --since/--until, --limit, --json)
 python -m rnd claims assign <entry>                # add deterministic c-<hex> ids to one entry's claims
-python -m rnd similar <entry> [--limit 5]          # closest claims in other entries (read-only)
+python -m rnd similar <entry> [--limit 5]          # closest claims in other entries (or --text "…", --claim, --state, --field)
 python -m rnd reconcile <entry>                    # mark older claims (superseded / disputed / supported-by)
 ```
 
-`rnd similar <entry>` 会将 `<entry>` 中的每条声明与其他条目进行比对，在 `claims_fts` 上执行只读的 SQLite FTS5 BM25 查询（`--limit` 默认为 5），标记 `superseded` 或 `disputed` 匹配项并注明替换或反驳它们的声明，打印确切的 `(supersedes: id)` / `(contradicts: id)` / `(supports: id)` 子句和 `rnd reconcile <entry>` 命令，并且绝不会写入 `rnd.db` 或任何条目。`rnd reconcile <entry>` 仅在旧声明所在文件的对应行上写入 ID（如果缺失）、更新后的状态和反向关系（`superseded-by`、`contradicted-by`、`supported-by`），而不会触及该行的正文句子或其他任何行（当 `[wrong]` 声明被反驳时，仍保持其 `[wrong]` 状态不变）。
-如果某个条目包含多个实际的 `## Claims` 标题，`rnd claims assign` 和 `rnd reconcile` 都会拒绝执行（`MULTIPLE_CLAIMS_HEADINGS`）且不进行任何写入。
-`rnd check` 会在目标 ID 损坏、单向链接（提示运行 `rnd reconcile`，或删除该子句并重置 `superseded` 或 `disputed` 状态）或未关闭的代码块时报错，
-并在没有 `(superseded-by: …)` 链接的 `[superseded]` 声明时发出警告。
+`rnd similar [<entry> | --text "…"]` 执行一个只读的 SQLite FTS5 BM25 查询，
+针对 `claims_fts` 中的每个 `<entry>` 声明（或者一个 `--claim`，或者通过 `--text` 传递的候选句子，在存在条目文件之前），与其他条目进行比较（`--limit` 默认值为 5，可以通过可重复的 `--state` 和 `--field` 进行筛选）。
+它会标记 `superseded` 或 `disputed` 匹配项，并显示替换或否定它们的条目，
+打印确切的 `(supersedes: id)` / `(contradicts: id)` / `(supports: id)` 子句和 `rnd reconcile <entry>` 命令，并且绝不会写入 `rnd.db` 或任何条目。
+`rnd reconcile <entry>` 仅将 ID（如果缺失）、更新后的状态和反向关系（`superseded-by`、`contradicted-by`、`supported-by`）写入到旧声明的行中，位于其自身的文件中，且不会触及该声明的句子或任何其他行（留下一个被否定的 `[wrong]` 声明 `[wrong]`）。
+`rnd claims assign` 和 `rnd reconcile` 都会拒绝（`MULTIPLE_CLAIMS_HEADINGS`），如果一个条目包含多于一个实际的 `## Claims` 标题，则不会写入。
+`rnd check` 会在目标 ID 损坏、单向链接（提示运行 `rnd reconcile`，或者删除该子句并重置 `superseded` 或 `disputed` 状态）或未关闭的代码块时报错，
+并且会在没有 `(superseded-by: …)` 链接的 `[superseded]` 声明时发出警告。
 `rnd search` 和 `rnd show` 会标记 `superseded` 和 `disputed` 声明，并命名替换或否定它们的声明。
 
-## 更改内容（摘要）
+## 已更改的内容（摘要）
 
-`rnd digest --since <git ref or YYYY-MM-DD> [--json]` 将早期提交时的库状态（从内存中的 git 对象解析，不触及工作树、git 索引、`rnd.db` 或临时文件）与当前目录树进行比较：
+`rnd digest --since <git ref or YYYY-MM-DD> [--until <git ref or YYYY-MM-DD>] [--field …] [--kind …] [--json]` 将早期提交（从内存中的 git 对象解析，不触及工作树、git 索引、`rnd.db` 或临时文件）的库与当前树或可选的 `--until` 提交进行比较：
 
 ```bash
 python -m rnd digest --since v1.1.24.0.14
-python -m rnd digest --since 2026-11-19 --json
+python -m rnd digest --since 2026-11-19 --until 2026-12-03 --field gpu-computing --json
 ```
 
 它会报告添加的条目、添加的声明、删除的声明、声明状态更改（`old_state -> new_state` 以及替换或反驳它们的项），以及打开、回答（带有回答声明 ID）和搁置的问题，以及计数。 `YYYY-MM-DD` 日期会解析为当前分支（`HEAD`）的第一个父系行中，提交者日期在该日期或之前，最新的提交。当双方都有 `id` 时，声明通过 `id` 匹配，否则通过 `(entry, exact text)` 匹配；因此，没有 ID 的声明在改写后会显示为删除一条声明并新增一条声明，绝不会显示为状态更改。
@@ -192,25 +191,23 @@ python -m rnd digest --since 2026-11-19 --json
 
 ```bash
 python -m rnd new-question "Does X hold on Y?" --field systems
-python -m rnd questions --status open --json
+python -m rnd questions --status open --tag cuda --since 2026-11-01 --limit 20 --json
 ```
 
 当问题的 `status` 为 `answered` 时，其前置元数据（frontmatter）中的 `answered_by` 列表必须包含至少一个现有的声明 ID；`rnd check` 会将没有现有声明 ID 的 `answered` 问题视为错误。问题在 `rnd.db` 中被索引，并由 `rnd search` 和 `rnd show` 返回。
 
 ## 本地搜索失败日志
 
-当 `rnd search` 没有返回任何匹配项时，它会将一个 JSON 行（`time` 和 `query`）附加到 `rnd.db` 旁边的本地 `.misses.jsonl` 文件中（`rnd.misses.jsonl` 在仓库根目录中，git 忽略；或者 `<stem>.misses.jsonl` 位于 `--db` / `RND_DB` 旁边，因此 `--db foo.db` 会在其旁边写入 `foo.misses.jsonl`，而不是 `foo.db.misses.jsonl`）。
-不会记录其他任何内容，也不会通过网络发送任何内容，`RND_NO_USAGE=1` 会关闭日志记录，并且删除该文件会完全删除它。
-`rnd stats --usage` 会打印总的未命中计数和最频繁的未命中查询。
+当 `rnd search` 没有返回任何匹配项时，它会将一行 JSON 数据（`time` 和 `query`）附加到本地 `.misses.jsonl` 文件中，该文件位于 `rnd.db` 旁边（`rnd.misses.jsonl` 位于仓库根目录中，git 忽略；或者 `<stem>.misses.jsonl` 位于 `--db` / `RND_DB` 旁边，因此 `--db foo.db` 会在其旁边写入 `foo.misses.jsonl`，而不是 `foo.db.misses.jsonl`）。不会记录其他任何内容，也不会通过网络发送任何内容，`RND_NO_USAGE=1` 会关闭日志记录，并且删除该文件会完全删除它。`rnd stats --usage` 会打印总的失败计数和最频繁的失败查询。
 
 ## 工具文件和可选附加组件
 
-- **工具文件（`instruments/*.md`）：** 仅由研发人员在经过审查的差异中进行编辑，其描述列出了每个更改的工具文件，而不是由汇总外部内容的步骤或命令进行编辑（`rnd watch`、`rnd probe`、`rnd collect`、`rnd catalog sync`）。
-- **核心依赖项和附加组件：** `rnd` 的核心仅保留 Python 标准库。任何可选附加组件都位于可选组中，并且是延迟导入的；如果需要一个缺失的附加组件，则命令将失败，并显示 `MISSING_EXTRA` 和安装提示。
+- **工具文件（`instruments/*.md`）：** 仅由研发人员在经过审核的差异中进行编辑，该差异的描述列出了每个已更改的工具文件，绝不会由汇总外部内容的步骤或命令进行编辑（`rnd watch`、`rnd probe`、`rnd collect`、`rnd catalog sync`）。
+- **核心依赖项和附加组件：** `rnd` 的核心仅保留 Python 标准库。任何可选附加组件都位于可选组中，并且是延迟导入的；如果需要缺失的附加组件，则命令将失败，并显示 `MISSING_EXTRA` 和安装提示。
 
 ## 数据包
 
-对于克隆来说太大或太多的处理数据，会提供一个 **数据包**：字节存储在 Hugging Face 数据集仓库中（在发布之前是私有的），库仅保留一个小的清单。完整性模型来自 [research-packs](https://github.com/mcp-tool-shop-org/research-packs)：一个清单、每个文件一个 SHA-256、一个单命令验证和一个列表。
+对于克隆来说太大或太多的已处理数据，可以作为 **数据包** 提供：字节存储在 Hugging Face 数据集仓库（在发布之前是私有的）中，库仅保留一个小型清单。完整性模型来自 [research-packs](https://github.com/mcp-tool-shop-org/research-packs)：一个清单、每个文件一个 SHA-256、一个单命令验证和一个列表。
 
 ```bash
 rnd datapack build natural-errors --source experiments/natural-errors  # reads datapacks/natural-errors/spec.json
@@ -219,14 +216,14 @@ hf download mcp-tool-shop/rnd-natural-errors --repo-type dataset --local-dir ne
 rnd datapack verify natural-errors --copy ne/files                      # PASS when every byte matches
 ```
 
-- **每个文件都需要许可证**，在规范中。模型输出携带其模型的条款（例如，对于 Llama 3.1 输出，“基于 Llama 构建”）。 `rnd datapack build` 会拒绝缺少文件许可证的数据包。
-- **每个生成模型都会被固定**（Ollama 摘要、HF 版本或 API 模型 ID），并带有其角色。
-- `rnd check` 会验证每个清单，并在手动编辑的清单中失败。
-- 上传会携带 `datapack.json`，与文件一起，因此任何人都可以进行验证，而无需使用此仓库：`pip install mcptoolshop-rnd`。
+- **每个文件都需要许可证**，如规范中所述。模型输出携带其模型的条款（例如，对于 Llama 3.1 输出，为“基于 Llama 构建”）。`rnd datapack build` 拒绝包含未覆盖文件的包。
+- **每个生成模型都已固定**（Ollama 摘要、HF 版本或 API 模型 ID），并带有其角色。
+- **`rnd check` 验证每个清单**，并在手动编辑的清单中失败。
+- 上传时，会携带 `datapack.json` 与文件一起，因此任何人都可以无需此仓库进行验证：`pip install mcptoolshop-rnd`。
 
 ## 收集的实验记录
 
-一个工具仓库会提交其自身的预注册规范和运行记录（interlock 的收据），就像每个仓库提交其 Atlas 地图一样。库仅发布库中数字的精简副本，由 `rnd collect` 从工具仓库中的固定提交中创建：
+一个工具仓库会提交其自身预先注册的规范和运行记录（interlock 的收据），就像每个仓库提交其 Atlas 地图一样。该库仅发布经过修剪的副本，该副本由 `rnd collect` 从工具仓库中的固定提交中生成：
 
 ```bash
 rnd collect                 # list the experiments that collect records
@@ -239,20 +236,20 @@ rnd collect e4b --check     # recompute every output; exit 1 if any differs from
 - **每个记录都包含来源信息：** 仓库、源路径以及修剪后的字节的 SHA-256 值。
 - **在写入之前，每个输出都必须是安全的。** 不会保留任何机器路径、主目录或环境变量。实验的模块可以添加更严格的保护措施。一旦发生任何拒绝，将不会写入任何内容。
 
-## 在试用之前测试工具
+## 在试验之前测试工具
 
-`rnd probe <url> …` 通过每个源的 API 回答关于工具或模型的第一批问题，而不是从网页摘要中获取：
+`rnd probe <url> …` 回答有关每个来源的工具或模型的第一组问题，这些问题来自其自身的 API，而不是来自网页摘要：
 
-- **GitHub**（通过 `gh api`，因此它使用您的 GitHub CLI 登录）：许可证、是否已存档、上次推送、最新发布以及代码中是否存在“遥测”字样的搜索。找到匹配项表示可以进一步研究，但绝不是确凿的证据；没有找到匹配项也不是确凿的证据。
-- **Hugging Face：** 许可证标签，或者对于“其他”，是卡片中的许可证名称和链接；访问控制；上次更改。
+- **GitHub**（通过 `gh api`，因此它使用您的 GitHub CLI 登录）：许可证、是否已存档、上次推送、最新版本以及代码中是否存在“遥测”的搜索。匹配项是需要阅读的线索，而不是确凿的证据；没有匹配项也不是证据。
+- **Hugging Face：** 许可证标签，或者对于“其他”，是卡片的许可证名称和链接；门禁；上次更改。
 - **PyPI 和 npm：** 许可证、最新版本以及发布时间。
-- **rnd 本身：** 对名称进行精确匹配的搜索，以便您知道库是否已经包含它。
+- **rnd 本身：** 对名称进行精确的单词搜索，以便您知道该库是否已包含该名称。
 
-无法访问的源将被报告为未知，并附带原因。
+无法访问的来源将被报告为未知，并附带原因。
 
-## 监控源
+## 监控来源
 
-`rnd watch` 检查 [docs/watchlist.json](docs/watchlist.json) 中的源，并报告自上次检查以来有哪些新内容：
+`rnd watch` 检查 [docs/watchlist.json](docs/watchlist.json) 中的来源，并报告自上次检查以来发生的新情况：
 
 - NVIDIA 的技术博客；
 - CUDA 工具包版本；
@@ -269,7 +266,7 @@ python -m rnd watch --only ollama    # one source
 它所看到的内容将保存在仓库外部的状态文件中（`--state`，否则 `$RND_WATCH_STATE`，否则 `Path.home() / ".rnd" / "watch-state.json"`，`~/.rnd/watch-state.json`），除非传递了 `--no-save`。
 源的首次检查是基准：它会记录当前的项目，并且不报告任何新项目。预发布版本绝不会作为源的最新版本报告；如果有更新的预发布版本，会在最新版本旁边一并显示。GitHub 发布说明和提交消息将保存在 JSON 输出中，因此读者不必逐个获取每个页面。无法访问的源将被报告为未知，并且其状态保持不变，因此不会静默地跳过任何内容。
 
-该命令是每周例行程序中确定性的一半（Director，2026-10-13）。侦察员会读取新项目，使用 `rnd probe` 探测任何候选工具，使用 `rnd search --exact` 检查库，并编写一份简短的排序报告：哪些需要归档，哪些需要尝试，哪些需要跳过。通过提交拉取请求来添加源，并说明其重要性。
+该命令是每周例行程序中确定性的一半（主管，2026-10-13）。一名评估员会阅读新的项目，使用`rnd probe`测试任何候选工具，使用`rnd search --exact`检查库，并撰写一份简短的排序报告：哪些需要归档，哪些需要尝试，哪些可以跳过。通过提交拉取请求添加来源，并说明其重要性。
 
 ## 与其他工作室工具的关系
 
@@ -278,9 +275,9 @@ python -m rnd watch --only ollama    # one source
 - **repo-knowledge** 索引工作室自己的仓库；此库涵盖来自外部的知识。
 - 在设计过程中收集的发现也应该包含在其中，以便它们能够超越产生它们的会话。
 
-请参阅 `python -m rnd tools` 以获取完整的工具注册表，并参阅 [docs/standards.md](docs/standards.md) 以了解工作流程如何符合工作室的工作流程标准。
+有关完整的工具注册表，请参阅`python -m rnd tools`，有关工作流程如何符合工作室的工作流程标准，请参阅[docs/standards.md](docs/standards.md)。
 
-## 安全性和信任
+## 安全与信任
 
 - **写入的数据**（按落盘位置划分）：
   - **在此仓库内**（即库：`--library`，否则为 `$RND_ROOT`，否则为工作目录或其上级目录中包含 `entries/` 和 `instruments/` 的最近文件夹，否则为运行该软件包所在的检出仓库）：`rnd new`（在 `entries/` 或 `instruments/` 下创建一个新文件，绝不覆盖现有文件）、`rnd new-question`（`questions/`）、`rnd new-experiment`、`rnd runs record` 和 `rnd collect <name>`（`experiments/<name>/`）、`rnd claims assign`、`rnd reconcile` 和 `rnd sync`（现有 Markdown 文件中的声明行和绑定数字）、`rnd change`（`changes/`）、`rnd bump`（通过各自旁边的临时文件写入 `mcptoolshop_rnd/__init__.py` 和 `CHANGELOG.md`，并删除其使用过的 `changes/` 片段）、`rnd catalog sync`（`catalogs/<name>/catalog.json`）、`rnd datapack build`（`datapacks/<name>/datapack.json`）以及 `rnd layout`（`docs/layout.json`）。
@@ -296,7 +293,7 @@ python -m rnd watch --only ollama    # one source
 - **仅限本地的使用日志：** 不会收集任何数据，也不会发送到任何地方。当 `rnd search` 没有返回匹配项时，它会向 `rnd.db` 旁边的 `rnd.misses.jsonl` 追加一行（UTC 时间和查询内容）（在仓库中被 Git 忽略；使用 `--db foo.db` 时，会在其旁边写入 `foo.misses.jsonl` 而不是 `foo.db.misses.jsonl`，`$RND_DB` 同理）。设置 `RND_NO_USAGE=1` 可将其关闭，且随时删除 `.misses.jsonl` 文件即可清空记录。不记录任何其他使用数据。
 - **公共仓库卫生检查：** 每次推送（push）之前，都会扫描目录树以检查是否存在主目录路径和操作员身份信息。
 
-如 [SECURITY.md](SECURITY.md) 中所述，报告漏洞。
+如[SECURITY.md](SECURITY.md)中所述，报告漏洞。
 
 ## 测试
 
@@ -307,8 +304,7 @@ python -m unittest discover -s tests -t .    # tests only
 
 ## 状态和许可
 
-由工作室维护，并每天使用。代码：[MIT](LICENSE)。条目：CC BY 4.0。位于 `catalogs/nvidia-skills/catalog.json` 中的 NVIDIA 技能镜像
-以该项目的许可（代码为 Apache-2.0，技能文本为 CC-BY-4.0）的方式，重现了 [NVIDIA/skills](https://github.com/NVIDIA/skills) 中的技能名称和描述。
+由工作室维护，并每日使用。代码：[MIT](LICENSE)。条目：CC BY 4.0。`catalogs/nvidia-skills/catalog.json`中的 NVIDIA 技能镜像重现了来自[NVIDIA/skills](https://github.com/NVIDIA/skills)的技能名称和描述，并遵循该项目的许可（代码为 Apache-2.0，技能文本为CC-BY-4.0）。
 
 ---
 

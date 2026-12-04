@@ -6060,7 +6060,7 @@
       "files": [
         {
           "constantOnly": true,
-          "hash": "7a042e4147ef4379807836cba85b5696c80f2db85d239b29cf5660fe3c43cf16",
+          "hash": "111d74b48204ba72c4d24e6e2d744579c674f3ffd709afef46e0cb0ef6b5089c",
           "path": "mcptoolshop_rnd/__init__.py"
         },
         {
@@ -12067,7 +12067,7 @@
           "path": ".polyglot-terms.json"
         },
         {
-          "hash": "32fd7128b09fd1f0258bd87da3f3fb8e373f42f13a8aec08aa6e2db49c76eed0",
+          "hash": "3dd94fade8be28a9eec5ca51c74deeb1cd85bcdddcd0cadb735fafe081c8b0c7",
           "path": "CHANGELOG.md"
         },
         {
@@ -12075,35 +12075,35 @@
           "path": "LICENSE"
         },
         {
-          "hash": "d73de208be73f2ca80f2d228ba8a2780b2b966a0bb9eee2ce2714a68b49c5347",
+          "hash": "58524e53e626c016c5ed84efe2eec4c547da0f14906482766560993f09a90461",
           "path": "README.es.md"
         },
         {
-          "hash": "556987f4dcb7a074382667d9f19d3eda75d77c9e8b744f160d711a8c66fea0cb",
+          "hash": "246ca6dcce145346d8a1013d42dec65472a55cf89ddfc29fd9efbf3d608841ef",
           "path": "README.fr.md"
         },
         {
-          "hash": "02106c24c6b83a80aaa6fdef79cbe7f1a6716ab875d6c3654cbe340bf78c503f",
+          "hash": "ab0cf128f0e183a39c554167fb888f2708ad9233e8227e11d93fe4608fa462dc",
           "path": "README.hi.md"
         },
         {
-          "hash": "d26e6fd27b1353a2017fbc420923e8adeccd2ead740a4e2e0a4020aa19b4b0d9",
+          "hash": "c788326d4a5c8ef12a8235e249c678e5ab68a6b8a8e3f65b51a5b43ec26c2724",
           "path": "README.it.md"
         },
         {
-          "hash": "4741b290ac7380da8c564f59d04ce61b5534e32bd3fdd24614494266aa620324",
+          "hash": "7ead1dcc45fdc01ec92f3648527946e6caf84e8e95c419dcb9426a81f0d306b0",
           "path": "README.ja.md"
         },
         {
-          "hash": "977698ea102109a81f31674e5f48ff3797d20f6f3202c6106e2c5c4cd52da070",
+          "hash": "eb3a6d7c24079ddf738e1082066407864bd6857262461f9af3a4b051b0ede552",
           "path": "README.md"
         },
         {
-          "hash": "319b1fe55d7b2c84d0625fd589493a26eac45fd8bbade8d37a225448382415de",
+          "hash": "549f061db70d1a565996276a5eddeb1dd991343f5dd232b102ac77b0071bec68",
           "path": "README.pt-BR.md"
         },
         {
-          "hash": "74a19356af603e2ecc765be6b2adfc5dfff9d83dfb90bc0a8fad49e6c7b7a776",
+          "hash": "de4a07d6310cd32d7a8f79d419d696a5aed8c0c873c5a92e98507c9f6d86a9bb",
           "path": "README.zh.md"
         },
         {
@@ -12111,11 +12111,11 @@
           "path": "SCORECARD.md"
         },
         {
-          "hash": "9500a1db644ecc12723c248532bf1e1017ff0f6b83db761599c83ddb315122a1",
+          "hash": "367edb9488c4e07bbdc54f7745f83dc7c3c267cd2242ae227c61540c248bb805",
           "path": "SECURITY.md"
         },
         {
-          "hash": "e056f95b8fc9581803ac24f3b088acfbe03d584570da98a61ffc1a338aa15f4b",
+          "hash": "3dd6b77f06ef457c242eb7796105d654f9e72a746bb4795ae638b023704a70f0",
           "path": "SHIP_GATE.md"
         },
         {
@@ -12807,7 +12807,7 @@
           "path": "site/src/content/docs/handbook/outside-model-briefs.md"
         },
         {
-          "hash": "93d85b761355ae2c53b94bbe51587dda658f9c9cae7741f75d49cdb89699e15e",
+          "hash": "745347e324f7dfe175d391dab2a17bbaf6a387b7f5e5094e688d712743836cd1",
           "path": "site/src/content/docs/handbook/reference.md"
         },
         {
@@ -14709,7 +14709,7 @@
   ],
   "engine": "1.27.0",
   "generatedFrom": {
-    "commit": "82b420b7f51bc66175f7ed0ebd5d538d3846a041",
+    "commit": "ef77c5448fdd2dfb5eb6de9bc6185545103938cc",
     "tracked": 1232
   },
   "landings": [

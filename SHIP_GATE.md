@@ -58,8 +58,8 @@
 ## E. Identity (soft gate — does not block ship)
 
 - [x] `[all]` Logo in README header (2026-12-03) — brand repo logos/rnd
-- [x] `[all]` Translations (polyglot-mcp, 8 languages) (2026-12-03) — TranslateGemma 27B locally, 7 + English (synced for `1.3.0.0.16`; README unchanged in `1.3.0.0.17`–`1.3.0.0.18`)
-- [x] `[org]` Landing page (@mcptoolshop/site-theme) (2026-12-03) — https://mcp-tool-shop-org.github.io/rnd/ with a 17-page handbook, 22 briefs, and 4 watch logs (`46` built pages)
+- [x] `[all]` Translations (polyglot-mcp, 8 languages) (2026-12-03) — TranslateGemma 27B locally, 7 + English (synced for `1.4.0.0.0`)
+- [x] `[org]` Landing page (@mcptoolshop/site-theme) (2026-12-03) — https://mcp-tool-shop-org.github.io/rnd/ with a 17-page handbook, interactive brief directory (22 briefs), 4 watch logs, and static `rss.xml` + `feed.json` feeds (`47` built pages)
 - [x] `[all]` GitHub repo metadata: description, homepage, topics (2026-12-03)
 
 ---

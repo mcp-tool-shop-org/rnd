@@ -1,6 +1,6 @@
 # rnd: how it works
 
-Mapped at 2026-12-04 from commit 5c42014 by Atlas 1.27.0.
+Mapped at 2026-12-04 from commit adcbf5b by Atlas 1.27.0.
 
 ## What this is
 
@@ -8,9 +8,9 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 
 17 parts, mostly Python (152 files), shell (30), Astro (3), TypeScript (3), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 4 doors; the busiest is CI, which reaches 7 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-04 (49d5bf1)
+## What changed since 2026-12-04 (5c42014)
 
-Nothing structural changed since 2026-12-04; 3 files changed content.
+Nothing structural changed since 2026-12-04; 1 file changed content.
 
 ## What comes in
 
@@ -63,7 +63,7 @@ the repository root holds only shell files, which this map does not read, so wha
 
 Confidence is low: fewer than 25 source files reach 10 revisions in the window.
 
-Window: 180 days; a pair counts from 3 shared commits, since 10 source files reach 10 revisions; the floor rises to 10 when 25 do.
+Window: 180 days; a pair counts from 3 shared commits, since 11 source files reach 10 revisions; the floor rises to 10 when 25 do.
 
 ## What no test touches
 

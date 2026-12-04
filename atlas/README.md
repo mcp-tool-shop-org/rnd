@@ -1,27 +1,29 @@
 # rnd: how it works
 
-Mapped at 2026-12-04 from commit b221b9f by Atlas 1.27.0.
+Mapped at 2026-12-04 from commit 82b420b by Atlas 1.27.0.
 
 ## What this is
 
 The studio research bench: Markdown entries with tiered sources and checked claims, rig experiments, an instrument registry and rated catalogues, indexed and searched by the rnd CLI (Python, standard library only). (written by a person)
 
-17 parts, mostly Python (152 files), shell (30), Astro (3), TypeScript (3), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 4 doors; the busiest is CI, which reaches 7 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
+17 parts, mostly Python (152 files), shell (30), TypeScript (6), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 4 doors; the busiest is CI, which reaches 7 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-04 (adcbf5b)
+## What changed since 2026-12-04 (b221b9f)
 
-Nothing structural changed since 2026-12-04; 1 file changed content.
+- CI now also runs mcptoolshop_rnd/__main__.py.
+- CI now also checks rnd.cmd.
+- 5 files added, 1 removed and 17 changed content, across 5 parts.
 
 ## What comes in
 
-1. **CI.** On a pull request to main; on a push to main touching 19 paths; or by hand. Runs verify.sh and tests/; checks mcptoolshop_rnd/.
+1. **CI.** On a pull request to main; on a push to main touching 19 paths; or by hand. Runs mcptoolshop_rnd/__main__.py, verify.sh and tests/; checks mcptoolshop_rnd/ and rnd.cmd.
 2. **Release.** When a release is published; or by hand. Runs mcptoolshop_rnd/__init__.py and verify.sh; checks mcptoolshop_rnd/.
 3. **Deploy site to GitHub Pages.** On a push to main touching 2 paths; or by hand. Runs site/astro.config.mjs and site/src/.
 4. **rnd** (a command people run). Runs mcptoolshop_rnd/cli.py.
 
 ## What happens through CI
 
-1. The workflow runs verify.sh in the repository root and tests/ in tests; it checks mcptoolshop_rnd/ in mcptoolshop_rnd.
+1. The workflow runs mcptoolshop_rnd/__main__.py in mcptoolshop_rnd, verify.sh in the repository root and tests/ in tests; it checks mcptoolshop_rnd/ in mcptoolshop_rnd and rnd.cmd in the repository root.
 2. That reaches experiments (7 files), licences (1 file), rnd (1 file) and scripts (2 files).
 3. It writes to experiments/charts/ and site/public/charts/.
 4. It uploads coverage to Codecov.
@@ -55,9 +57,9 @@ the repository root holds only shell files, which this map does not read, so wha
 
 - **experiments/atlas-mcp-utility/run.py** and **tests/test_atlas_mcp_utility_run.py** changed together in 15 of 15 commits.
 - **mcptoolshop_rnd/model.py** and **mcptoolshop_rnd/numbers.py** changed together in 6 of 6 commits, inside the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/similar.py** and **tests/test_similar_digest.py** changed together in 6 of 6 commits, and the tests part imports the mcptoolshop_rnd part.
 - **mcptoolshop_rnd/questions.py** and **mcptoolshop_rnd/release.py** changed together in 5 of 5 commits, inside the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/similar.py** and **tests/test_similar_digest.py** changed together in 5 of 5 commits, and the tests part imports the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/model.py** and **mcptoolshop_rnd/questions.py** changed together in 5 of 6 commits, inside the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/digest.py** and **mcptoolshop_rnd/similar.py** changed together in 5 of 6 commits, inside the mcptoolshop_rnd part.
 
 7 files changed together with their own tests, as expected.
 
@@ -116,9 +118,9 @@ People write .claude/, .github/, changes/, docs/, entries/, instruments/ and que
 
 ## Where to start
 
-mcptoolshop_rnd/cli.py → mcptoolshop_rnd/catalog.py → mcptoolshop_rnd/frontmatter.py
+.github/workflows/ci.yml → mcptoolshop_rnd/__main__.py → mcptoolshop_rnd/cli.py → mcptoolshop_rnd/catalog.py → mcptoolshop_rnd/frontmatter.py
 
-Read those in order to follow one run of rnd end to end. This path follows rnd (a command people run) from its entry, since CI runs only tests and checks.
+Read those in order to follow one pull request end to end.
 
 ## What this map cannot see
 

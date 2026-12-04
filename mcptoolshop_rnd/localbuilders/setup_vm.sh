@@ -14,10 +14,12 @@ if grep -qiE '/content/drive|/content/gdrive|fuse\.drive' /proc/mounts 2>/dev/nu
   echo "FATAL: Google Drive is mounted on this VM; refusing to proceed." >&2
   exit 1
 fi
-if [ -d /content/drive ] && [ -n "$(ls -A /content/drive 2>/dev/null)" ]; then
-  echo "FATAL: /content/drive is non-empty; refusing to proceed." >&2
-  exit 1
-fi
+for drive_dir in /content/drive /content/gdrive; do
+  if [ -d "$drive_dir" ] && [ -n "$(ls -A "$drive_dir" 2>/dev/null)" ]; then
+    echo "FATAL: $drive_dir is non-empty; refusing to proceed." >&2
+    exit 1
+  fi
+done
 
 # 2. Create the unprivileged builder user if missing.
 if ! id -u "$BUILDER_USER" >/dev/null 2>&1; then

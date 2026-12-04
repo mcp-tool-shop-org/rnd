@@ -26,12 +26,15 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import http.client
 import http.server
 import json
 import os
+import re
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -41,6 +44,23 @@ DEFAULT_MAX_CALLS = 30
 DEFAULT_WALL_LIMIT_S = 15 * 60.0  # 15 minutes
 TOP_LOGPROBS_K = 5
 PROXY_FILE_MODE = 0o600
+MAX_BODY_BYTES = 32 * 1024 * 1024  # 32 MiB
+CLIENT_SOCKET_TIMEOUT_S = 30.0
+ALLOWED_POST_PATHS: tuple[str, ...] = ("/v1/chat/completions", "/chat/completions")
+_CONTENT_LENGTH_RE = re.compile(r"^[0-9]+$")
+_DEFAULT_URLOPEN = urllib.request.urlopen
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _open_upstream(req: urllib.request.Request, timeout: float):
+    if urllib.request.urlopen is not _DEFAULT_URLOPEN:
+        return urllib.request.urlopen(req, timeout=timeout)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirectHandler())
+    return opener.open(req, timeout=timeout)
 
 PINNED_AIDER_VERSION = "0.86.1"
 
@@ -373,17 +393,11 @@ def apply_reattach_thinking(
         strip_h = sha256_text(content.strip())
 
         found_entry_idx: int | None = None
-        # 1. Exact sha256(content) match in FIFO order
-        for entry_idx, (r_sha, _s_sha, _rc) in enumerate(logged_replies):
-            if entry_idx not in used_indices and r_sha == raw_h:
+        # Match earliest unused entry in FIFO order (exact or stripped) so whitespace-stripped turns keep FIFO order
+        for entry_idx, (r_sha, s_sha, _rc) in enumerate(logged_replies):
+            if entry_idx not in used_indices and (r_sha == raw_h or s_sha == strip_h):
                 found_entry_idx = entry_idx
                 break
-        # 2. Fallback to sha256(content.strip()) in FIFO order
-        if found_entry_idx is None:
-            for entry_idx, (_r_sha, s_sha, _rc) in enumerate(logged_replies):
-                if entry_idx not in used_indices and s_sha == strip_h:
-                    found_entry_idx = entry_idx
-                    break
 
         if found_entry_idx is not None:
             used_indices.add(found_entry_idx)
@@ -573,6 +587,7 @@ def transform_request_body(
     out = copy.deepcopy(body)
     # F1: Always force stream: false upstream so --reasoning-format deepseek separates thinking.
     out["stream"] = False
+    out.pop("stream_options", None)
     # F3 & D1: Strip any Aider-supplied sampling parameters and send every key in config.sampling.
     for key in SAMPLING_KEYS:
         out.pop(key, None)
@@ -624,6 +639,11 @@ class ProxyState:
         wall_limit_s: float = DEFAULT_WALL_LIMIT_S,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        parsed_upstream = urllib.parse.urlparse(upstream_url)
+        if parsed_upstream.scheme.lower() not in ("http", "https") or not parsed_upstream.netloc:
+            raise ProxyConfigError(
+                f"upstream_url must use http or https scheme with host: {upstream_url!r}"
+            )
         self.upstream_url = upstream_url.rstrip("/")
         self.config = (
             config
@@ -715,8 +735,73 @@ class ProxyState:
                 "generations_sha256": self.generations_sha256(),
             }
 
+    def _record_wall_cap(self, prompt_idx: int, call_number: int, call_wall_s: float) -> tuple[int, dict]:
+        self.wall_cap_hits += 1
+        refusal = {
+            "kind": "refused",
+            "reason": "wall_cap",
+            "status": 429,
+            "arm": self.config.arm,
+            "prompt": prompt_idx,
+            "call_index": call_number,
+            "wall_time_s": round(call_wall_s, 6),
+            "wall_limit_s": self.wall_limit_s,
+            "transforms": list(self.config.transforms),
+            "reattach_max_turns": self.config.reattach_max_turns,
+            "injected": self.config.injected_dict,
+        }
+        self._append_record(refusal)
+        return 429, {
+            "error": {
+                "message": f"Task wall time limit ({self.wall_limit_s}s) exceeded during call",
+                "type": "wall_cap_exceeded",
+                "code": 429,
+            }
+        }
+
+    def _record_upstream_error(
+        self,
+        prompt_idx: int,
+        call_number: int,
+        call_wall_s: float,
+        reason: str,
+        *,
+        upstream_status: int | None = None,
+    ) -> tuple[int, dict]:
+        err_row: dict[str, Any] = {
+            "kind": "error",
+            "reason": reason,
+            "status": 502,
+            "arm": self.config.arm,
+            "prompt": prompt_idx,
+            "call_index": call_number,
+            "wall_time_s": round(call_wall_s, 6),
+            "transforms": list(self.config.transforms),
+            "reattach_max_turns": self.config.reattach_max_turns,
+            "injected": self.config.injected_dict,
+        }
+        if upstream_status is not None:
+            err_row["upstream_status"] = int(upstream_status)
+        self._append_record(err_row)
+        err_payload: dict[str, Any] = {
+            "message": f"Upstream error: {reason}",
+            "type": "upstream_error",
+            "code": 502,
+        }
+        if upstream_status is not None:
+            err_payload["upstream_status"] = int(upstream_status)
+        return 502, {"error": err_payload}
+
     def handle_completion(self, path: str, body: dict) -> tuple[int, dict]:
         """Process one chat/completion request and return (http_status, response_dict)."""
+        if not isinstance(body, dict):
+            return 400, {
+                "error": {
+                    "message": "Request JSON body must be a JSON object",
+                    "type": "invalid_request_error",
+                    "code": 400,
+                }
+            }
         with self._lock:
             elapsed_before = self.clock() - self.start_time
             if elapsed_before >= self.wall_limit_s:
@@ -780,7 +865,8 @@ class ProxyState:
             logged_replies=replies_snapshot,
             transform_stats_out=transform_stats,
         )
-        target_url = f"{self.upstream_url}/{path.lstrip('/')}"
+        clean_path = urllib.parse.urlsplit(path).path
+        target_url = f"{self.upstream_url}/{clean_path.lstrip('/')}"
         req_bytes = json.dumps(upstream_body).encode("utf-8")
         req = urllib.request.Request(
             target_url,
@@ -791,49 +877,53 @@ class ProxyState:
 
         call_t0 = self.clock()
         try:
-            with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            with _open_upstream(req, timeout=timeout_s) as resp:
                 status = resp.status
                 raw_reply = resp.read().decode("utf-8")
+            upstream_json = json.loads(raw_reply)
+            if not isinstance(upstream_json, dict):
+                raise ValueError(
+                    f"upstream response JSON must be an object, got {type(upstream_json).__name__}"
+                )
+        except urllib.error.HTTPError as exc:
+            call_wall_s = self.clock() - call_t0
+            detail_body = ""
+            try:
+                detail_body = exc.read(2048).decode("utf-8", errors="replace").strip()
+            except Exception:  # noqa: BLE001
+                pass
+            finally:
+                try:
+                    exc.close()
+                except Exception:  # noqa: BLE001
+                    pass
+            reason = f"HTTP {exc.code}: {exc.reason}" + (f" ({detail_body})" if detail_body else "")
+            with self._lock:
+                if (self.clock() - self.start_time) >= self.wall_limit_s:
+                    return self._record_wall_cap(prompt_idx, call_number, call_wall_s)
+                return self._record_upstream_error(
+                    prompt_idx,
+                    call_number,
+                    call_wall_s,
+                    reason,
+                    upstream_status=int(exc.code),
+                )
         except (TimeoutError, urllib.error.URLError) as exc:
             call_wall_s = self.clock() - call_t0
+            is_timeout = (
+                isinstance(exc, TimeoutError)
+                or isinstance(getattr(exc, "reason", None), TimeoutError)
+            )
             with self._lock:
-                if isinstance(exc, TimeoutError) or (self.clock() - self.start_time) >= self.wall_limit_s:
-                    self.wall_cap_hits += 1
-                    refusal = {
-                        "kind": "refused",
-                        "reason": "wall_cap",
-                        "status": 429,
-                        "arm": self.config.arm,
-                        "prompt": prompt_idx,
-                        "call_index": call_number,
-                        "wall_time_s": round(call_wall_s, 6),
-                        "wall_limit_s": self.wall_limit_s,
-                        "transforms": list(self.config.transforms),
-                        "reattach_max_turns": self.config.reattach_max_turns,
-                        "injected": self.config.injected_dict,
-                    }
-                    self._append_record(refusal)
-                    return 429, {
-                        "error": {
-                            "message": f"Task wall time limit ({self.wall_limit_s}s) exceeded during call",
-                            "type": "wall_cap_exceeded",
-                            "code": 429,
-                        }
-                    }
-                err_row = {
-                    "kind": "error",
-                    "reason": str(exc),
-                    "status": 502,
-                    "arm": self.config.arm,
-                    "prompt": prompt_idx,
-                    "call_index": call_number,
-                    "wall_time_s": round(call_wall_s, 6),
-                    "transforms": list(self.config.transforms),
-                    "reattach_max_turns": self.config.reattach_max_turns,
-                    "injected": self.config.injected_dict,
-                }
-                self._append_record(err_row)
-                return 502, {"error": {"message": f"Upstream error: {exc}", "type": "upstream_error", "code": 502}}
+                if is_timeout or (self.clock() - self.start_time) >= self.wall_limit_s:
+                    return self._record_wall_cap(prompt_idx, call_number, call_wall_s)
+                return self._record_upstream_error(prompt_idx, call_number, call_wall_s, str(exc))
+        except (http.client.HTTPException, OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+            call_wall_s = self.clock() - call_t0
+            with self._lock:
+                if (self.clock() - self.start_time) >= self.wall_limit_s:
+                    return self._record_wall_cap(prompt_idx, call_number, call_wall_s)
+                return self._record_upstream_error(prompt_idx, call_number, call_wall_s, str(exc))
 
         call_wall_s = self.clock() - call_t0
         with self._lock:
@@ -841,7 +931,6 @@ class ProxyState:
             self.reattach_synthetic_total += int(transform_stats.get("synthetic", 0))
             self.reattach_mismatch_total += int(transform_stats.get("mismatch", 0))
 
-            upstream_json = json.loads(raw_reply)
             tokens, top = extract_abmine_logprobs(upstream_json)
             content, reasoning_content = _extract_reasoning_and_content(upstream_json)
             if reasoning_content is not None:
@@ -949,6 +1038,11 @@ class ProxyState:
 
 class _ProxyHandler(http.server.BaseHTTPRequestHandler):
     state: ProxyState
+    timeout = CLIENT_SOCKET_TIMEOUT_S
+
+    def setup(self) -> None:
+        self.timeout = CLIENT_SOCKET_TIMEOUT_S
+        super().setup()
 
     def log_message(self, format: str, *args) -> None:  # noqa: A002
         return  # Keep stderr clean during test and harness runs
@@ -962,10 +1056,11 @@ class _ProxyHandler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self) -> None:  # noqa: N802
-        if self.path.rstrip("/") in ("/health", "/v1/health"):
+        clean_path = urllib.parse.urlsplit(self.path).path.rstrip("/")
+        if clean_path in ("/health", "/v1/health"):
             self._send_json(200, {"status": "ok", "call_count": self.state.call_count})
             return
-        if self.path.rstrip("/") in ("/v1/models", "/models"):
+        if clean_path in ("/v1/models", "/models"):
             self._send_json(
                 200,
                 {"object": "list", "data": [{"id": self.state.config.arm, "object": "model"}]},
@@ -974,14 +1069,49 @@ class _ProxyHandler(http.server.BaseHTTPRequestHandler):
         self._send_json(404, {"error": {"message": f"Unsupported GET path: {self.path}"}})
 
     def do_POST(self) -> None:  # noqa: N802
-        length = int(self.headers.get("Content-Length", "0"))
+        clean_path = urllib.parse.urlsplit(self.path).path.rstrip("/")
+        if clean_path not in ALLOWED_POST_PATHS:
+            self.close_connection = True
+            self._send_json(404, {"error": {"message": f"Unsupported POST path: {self.path}"}})
+            return
+        te_headers = [v for v in (self.headers.get_all("Transfer-Encoding") or []) if v.strip()]
+        if te_headers:
+            self.close_connection = True
+            self._send_json(501, {"error": {"message": "Transfer-Encoding is not supported"}})
+            return
+        cl_headers = self.headers.get_all("Content-Length") or []
+        if len(cl_headers) > 1:
+            self.close_connection = True
+            self._send_json(400, {"error": {"message": "Multiple Content-Length headers are not allowed"}})
+            return
+        if len(cl_headers) == 1:
+            cl_raw = cl_headers[0].strip()
+            if not _CONTENT_LENGTH_RE.fullmatch(cl_raw):
+                self.close_connection = True
+                self._send_json(400, {"error": {"message": f"Invalid Content-Length header: {cl_headers[0]!r}"}})
+                return
+            length = int(cl_raw)
+            if length > MAX_BODY_BYTES:
+                self.close_connection = True
+                self._send_json(413, {"error": {"message": f"Request body exceeds {MAX_BODY_BYTES} bytes"}})
+                return
+        else:
+            length = 0
+
         raw = self.rfile.read(length) if length > 0 else b"{}"
+        if length > 0 and len(raw) != length:
+            self.close_connection = True
+            self._send_json(400, {"error": {"message": "Incomplete request body"}})
+            return
         try:
             body = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             self._send_json(400, {"error": {"message": f"Invalid JSON request: {exc}"}})
             return
-        status, reply = self.state.handle_completion(self.path, body)
+        if not isinstance(body, dict):
+            self._send_json(400, {"error": {"message": "Request JSON body must be a JSON object"}})
+            return
+        status, reply = self.state.handle_completion(clean_path, body)
         self._send_json(status, reply)
 
 

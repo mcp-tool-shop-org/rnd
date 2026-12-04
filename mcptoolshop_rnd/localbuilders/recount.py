@@ -28,10 +28,15 @@ def recount(src: Path, dest: Path) -> dict:
         if not line.strip():
             continue
         r = json.loads(line)
+        if not isinstance(r, dict) or r.get("kind", "result") != "result":
+            out.append(line)
+            continue
         summary["calls"] += 1
         before = r.get("thinking_tokens")
         upstream = r.get("upstream_response") if isinstance(r.get("upstream_response"), dict) else {}
-        n, source = _thinking_count(upstream, list(r.get("tokens") or []), r.get("reasoning_content"), int(r.get("output_tokens") or 0))
+        reasoning = r.get("reasoning_content")
+        output_tokens = int(r.get("output_tokens") or 0)
+        n, source = _thinking_count(upstream, list(r.get("tokens") or []), reasoning, output_tokens)
         if before is None:
             summary["null_before"] += 1
         if n is None:
@@ -43,7 +48,11 @@ def recount(src: Path, dest: Path) -> dict:
         if n is not None:
             r["thinking_words_estimate"] = None
             summary["thinking_tokens"] += n
-        summary["output_tokens"] += int(r.get("output_tokens") or 0)
+        else:
+            r["thinking_words_estimate"] = (
+                len(reasoning.split()) if isinstance(reasoning, str) and reasoning.strip() else None
+            )
+        summary["output_tokens"] += output_tokens
         out.append(json.dumps(r, ensure_ascii=False))
     dest.write_text("".join(x + "\n" for x in out), encoding="utf-8", newline="\n")
     return summary

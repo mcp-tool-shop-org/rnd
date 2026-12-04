@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import math
 import re
@@ -330,19 +331,41 @@ def _read_gguf_string(stream: BinaryIO, count_fmt: str) -> str:
     return raw.decode("utf-8", errors="replace")
 
 
+def _skip_exact(stream: BinaryIO, n: int) -> None:
+    if n < 0:
+        raise ValueError(f"negative GGUF metadata skip length: {n}")
+    if n == 0:
+        return
+    if stream.seekable():
+        cur = stream.tell()
+        end = stream.seek(0, io.SEEK_END)
+        if cur + n > end:
+            raise ValueError(
+                f"unexpected EOF in GGUF header (wanted {n} bytes, only {max(0, end - cur)} available)"
+            )
+        stream.seek(cur + n, io.SEEK_SET)
+        return
+    remaining = n
+    while remaining > 0:
+        chunk = stream.read(min(remaining, 65536))
+        if not chunk:
+            raise ValueError(f"unexpected EOF in GGUF header (wanted {n} bytes, short by {remaining})")
+        remaining -= len(chunk)
+
+
 def _skip_gguf_value(stream: BinaryIO, vtype: int, count_fmt: str) -> None:
     if vtype in _GGUF_SCALAR_SIZES:
-        _read_exact(stream, _GGUF_SCALAR_SIZES[vtype])
+        _skip_exact(stream, _GGUF_SCALAR_SIZES[vtype])
         return
     if vtype == _GGUF_TYPE_STRING:
         (length,) = struct.unpack(count_fmt, _read_exact(stream, struct.calcsize(count_fmt)))
-        _read_exact(stream, int(length))
+        _skip_exact(stream, int(length))
         return
     if vtype == _GGUF_TYPE_ARRAY:
         (elem_type,) = struct.unpack("<I", _read_exact(stream, 4))
         (count,) = struct.unpack(count_fmt, _read_exact(stream, struct.calcsize(count_fmt)))
         if elem_type in _GGUF_SCALAR_SIZES:
-            _read_exact(stream, _GGUF_SCALAR_SIZES[elem_type] * int(count))
+            _skip_exact(stream, _GGUF_SCALAR_SIZES[elem_type] * int(count))
         else:
             for _ in range(int(count)):
                 _skip_gguf_value(stream, elem_type, count_fmt)
@@ -360,6 +383,8 @@ def read_gguf_chat_template(gguf_path: str | Path) -> str | None:
         if magic != b"GGUF":
             return None
         (version,) = struct.unpack("<I", _read_exact(f, 4))
+        if version not in (1, 2, 3):
+            raise ValueError(f"unsupported GGUF version: {version}")
         count_fmt = "<I" if version == 1 else "<Q"
         _tensor_count = struct.unpack(count_fmt, _read_exact(f, struct.calcsize(count_fmt)))[0]
         kv_count = struct.unpack(count_fmt, _read_exact(f, struct.calcsize(count_fmt)))[0]
@@ -382,6 +407,11 @@ def check_gguf_template(
 
     Reports match or mismatch for R&D to read and never exits.
     """
+    exp = (
+        str(expected_template_sha256).strip().lower() or None
+        if expected_template_sha256 is not None
+        else None
+    )
     if embedded_template is None and gguf_path is not None:
         try:
             embedded_template = read_gguf_chat_template(gguf_path)
@@ -389,7 +419,7 @@ def check_gguf_template(
             return {
                 "checked": True,
                 "matches": False,
-                "expected_sha256": expected_template_sha256,
+                "expected_sha256": exp,
                 "embedded_sha256": None,
                 "status": "error",
                 "report": f"failed to read GGUF template: {exc}",
@@ -397,9 +427,9 @@ def check_gguf_template(
 
     if embedded_template is None:
         return {
-            "checked": bool(expected_template_sha256 is not None),
+            "checked": bool(exp is not None),
             "matches": False,
-            "expected_sha256": expected_template_sha256,
+            "expected_sha256": exp,
             "embedded_sha256": None,
             "status": "missing_template",
             "report": "no tokenizer.chat_template found in GGUF",
@@ -409,7 +439,6 @@ def check_gguf_template(
     raw_bytes = embedded_template.encode("utf-8")
     norm_sha = hashlib.sha256(norm_bytes).hexdigest()
     raw_sha = hashlib.sha256(raw_bytes).hexdigest()
-    exp = str(expected_template_sha256).strip() if expected_template_sha256 else None
     matches = bool(exp and exp in (norm_sha, raw_sha))
     actual_sha = raw_sha if (exp and exp == raw_sha) else norm_sha
 
@@ -496,7 +525,12 @@ def assert_top_logprobs(
                 tok, lp = cand["token"], cand["logprob"]
             else:
                 raise PreflightError(f"step {step_idx} candidate {cand_idx} is malformed: {cand!r}")
-            if not isinstance(tok, str) or not isinstance(lp, (int, float)) or not math.isfinite(float(lp)):
+            if (
+                not isinstance(tok, str)
+                or isinstance(lp, bool)
+                or not isinstance(lp, (int, float))
+                or not math.isfinite(float(lp))
+            ):
                 raise PreflightError(
                     f"step {step_idx} candidate {cand_idx} has invalid token/logprob: {(tok, lp)!r}"
                 )
@@ -675,6 +709,10 @@ def main(argv: list[str] | None = None) -> int:
         runs_used = list(sizing["runs_used"])
     elif ctx is None and "validation_calls" in data:
         ctx = compute_j2_context(data["validation_calls"])
+    if ctx is None or isinstance(ctx, bool):
+        raise PreflightError(
+            "preflight input must provide 'context_length', 'validation_runs', or 'validation_calls'"
+        )
 
     report = evaluate_candidate_fit(
         arm=data["arm"],

@@ -11,10 +11,23 @@
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 export COLUMNS=150
+active_session=""
+cleanup_session() {
+  if [ -n "${active_session:-}" ]; then
+    local target="$active_session"
+    active_session=""
+    colab stop -s "$target" 2>&1 | tail -2 || true
+  fi
+}
+trap 'cleanup_session; exit 130' INT
+trap 'cleanup_session; exit 143' TERM
+trap 'cleanup_session' EXIT
+
 for gpu in ${GPUS:-T4 L4 A100}; do
   s="rate-$gpu"
   echo "===== $gpu $(date -u +%FT%TZ)"
   colab usage 2>&1 | grep -E "balance|rate"
+  active_session="$s"
   if colab new --gpu "$gpu" -s "$s" 2>&1 | tail -3; then
     sleep 20
     echo "-- during"
@@ -22,6 +35,7 @@ for gpu in ${GPUS:-T4 L4 A100}; do
     timeout 180 colab exec -s "$s" -f "$here/probe.py" --timeout 90 2>&1 | tail -25
   fi
   colab stop -s "$s" 2>&1 | tail -2
+  active_session=""
   sleep 5
   echo "-- after"
   colab usage 2>&1 | grep -E "balance|rate|assign"

@@ -34,11 +34,34 @@ TOP_COPY = {"highmem-rate-probe.txt"}  # top-level files that are copied (to win
 
 # ---------------------------------------------------------------- scrubbing
 PATH_RES = [
-    re.compile(r"/mnt/[a-z](?:/[^\s\"'`,;)\]>]*)?"),
+    re.compile(r"/mnt/[a-z]/Users/[^/\r\n\"'`,;)\]>]+(?:/[^\s\"'`,;)\]>]*)+"),
+    re.compile(r"/Users/[^/\r\n\"'`,;)\]>]+(?:/[^\s\"'`,;)\]>]*)+"),
+    re.compile(r"(?<=[\"'])/Users/[^/\r\n\"'`,;)\]>]+"),
+    re.compile(r"/Users/[A-Za-z0-9_.-]+(?:/[^\s\"'`,;)\]>]*)?"),
+    re.compile(r"/home/[^/\r\n\"'`,;)\]>]+(?:/[^\s\"'`,;)\]>]*)+"),
+    re.compile(r"(?<=[\"'])/home/[^/\r\n\"'`,;)\]>]+"),
     re.compile(r"/home/[A-Za-z0-9_.-]+(?:/[^\s\"'`,;)\]>]*)?"),
-    re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/][^\s\"'`,;)\]>]*"),
+    re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]+Users[\\/]+[^\\/\r\n\"'`,;)\]>]+(?:[\\/]+[^\s\"'`,;)\]>]*)+"),
+    re.compile(r"(?<=[\"'])[A-Za-z]:[\\/]+Users[\\/]+[^\\/\r\n\"'`,;)\]>]+"),
+    re.compile(r"(?<=[\"'])\\\\+[A-Za-z0-9_.-]+[\\/]+[^\"'\r\n]+"),
+    re.compile(r"\\\\+[A-Za-z0-9_.-]+[\\/]+(?:Users|home)[\\/]+[^\\/\r\n\"'`,;)\]>]+(?:[\\/]+[^\s\"'`,;)\]>]*)*"),
+    re.compile(r"\\\\+[A-Za-z0-9_.-]+[\\/]+[^\s\"'`,;)\]>]*"),
+    re.compile(r"(?<![A-Za-z0-9:])//[A-Za-z0-9_.-]+/[^\s\"'`,;)\]>]*"),
+    re.compile(r"/mnt/[a-z](?:/[^\s\"'`,;)\]>]*)?"),
+    re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]+[^\s\"'`,;)\]>]*"),
 ]
-TOKEN_RES = [re.compile(r"hf_[A-Za-z0-9]{30,}"), re.compile(r"ya29\.")]
+TOKEN_RES = [
+    re.compile(r"hf_[A-Za-z0-9]{20,}"),
+    re.compile(r"ya29\."),
+    re.compile(r"gh[pousr]_[A-Za-z0-9_]{20,}"),
+    re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
+    re.compile(r"sk-ant-[A-Za-z0-9_-]{16,}"),
+    re.compile(r"sk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}"),
+    re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
+    re.compile(r"rpa_[A-Za-z0-9]{20,}"),
+    re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----"),
+    re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s/@\"'`,;<>]+:[^\s/@\"'`,;<>]+@"),
+]
 
 
 def _path_sub(m):
@@ -71,7 +94,13 @@ def scrub(text):
     for rx in PATH_RES:
         text = rx.sub(_path_sub, text)
     for term, repl in PRIVATE_TERMS:
-        text = re.sub(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", repl, text)
+        if term:
+            text = re.sub(
+                r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])",
+                repl,
+                text,
+                flags=re.IGNORECASE,
+            )
     text = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "<email>", text)
     text = re.sub(r"m-s-[a-z0-9-]+", "<session>", text)
     return text
@@ -228,7 +257,8 @@ def short_purpose(body):
 
 
 def main():
-    sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", required=True)
     ap.add_argument("--out", required=True)
@@ -252,9 +282,13 @@ def main():
         if ok:
             dest = ("windows/_top/" + r) if "/" not in r else ("windows/" + r)
             outputs[dest] = scrub(read_text(os.path.join(src, r)))
-    ledger_raw = read_text(os.path.join(src, "units-ledger.md"))
-    outputs["units-ledger.md"] = scrub(ledger_raw)
-    copied["units-ledger.md"] = (True, "scrubbed copy at units-ledger.md")
+    ledger_path = os.path.join(src, "units-ledger.md")
+    if os.path.isfile(ledger_path):
+        ledger_raw = read_text(ledger_path)
+        outputs["units-ledger.md"] = scrub(ledger_raw)
+        copied["units-ledger.md"] = (True, "scrubbed copy at units-ledger.md")
+    else:
+        ledger_raw = ""
 
     ledger = parse_ledger(ledger_raw)
     earlier = dict((k, float(v)) for k, v in re.findall(r"window (\w+) spent (\d+(?:\.\d+)?)", ledger_raw))
@@ -280,7 +314,8 @@ def main():
         if m:
             key, date8 = m.group(1), m.group(2)
         elif d.startswith("cpu-measure"):
-            key, date8 = "cpu-measure", re.search(r"(\d{8})", d).group(1)
+            m_date = re.search(r"(\d{8})", d)
+            key, date8 = "cpu-measure", (m_date.group(1) if m_date else "")
         else:
             key, date8 = "", ""
         date = (date8[:4] + "-" + date8[4:6] + "-" + date8[6:]) if date8 else ""
@@ -384,39 +419,29 @@ def main():
             cls, owhy = OUTCOME_OVERRIDES[key]
             source = "r&d"
         oc = load_json(os.path.join(dp, "outcome.json")) or {}
+        scrubbed_d = scrub(d)
         if oc.get("outcome"):
             cls, owhy, source = oc["outcome"], oc.get("why", ""), "outcome.json"
             if cls not in OUTCOMES:  # a label outside the vocabulary is kept, flagged, and fails the run at the end
-                print(f"OFF-VOCABULARY outcome {cls!r} in {d}/outcome.json", file=sys.stderr)
-                bad_outcomes.append(d)
+                print(f"OFF-VOCABULARY outcome {cls!r} in {scrubbed_d}/outcome.json", file=sys.stderr)
+                bad_outcomes.append(scrubbed_d)
             if spent is None and isinstance(oc.get("spent"), (int, float)):
                 spent, basis = oc["spent"], oc.get("basis", "")
             if not cap and oc.get("cap") is not None:
                 cap = str(oc["cap"])
-        why = owhy
-        rows.append({"window": d, "date": date, "card": card, "role": role, "purpose": scrub(purpose),
+        scrubbed_why = scrub(owhy or "")
+        rows.append({"window": scrubbed_d, "date": date, "card": card, "role": role, "purpose": scrub(purpose),
                      "cap_units": cap, "spent_units": "" if spent is None else "%g" % spent,
                      "spent_basis": basis, "exec_wall_s": wall, "ok": ok, "outcome_class": cls,
-                     "outcome_source": source, "outcome_why": scrub(owhy or ""),
+                     "outcome_source": source, "outcome_why": scrubbed_why,
                      "rate_units_per_hr": rate, "ledger_text": scrub(what)})
-        reasons.append((d, cls, why))
+        reasons.append((scrubbed_d, cls, scrubbed_why))
 
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=cols, lineterminator="\n")
     w.writeheader()
     w.writerows(rows)
     outputs["windows.csv"] = buf.getvalue()
-
-    for rel, txt in sorted(outputs.items()):
-        if token_hit(txt):
-            print("REFUSED: token-shaped string in output file " + rel + " (match not shown)", file=sys.stderr)
-            sys.exit(1)
-
-    for rel, txt in outputs.items():
-        dest = os.path.join(out, rel)
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
-        with open(dest, "w", encoding="utf-8", newline="\n") as f:
-            f.write(txt)
 
     total = 0
     lines = ["relative_path\tbytes\tsha256\tcopied\treason"]
@@ -429,9 +454,19 @@ def main():
             ncopied += 1
         else:
             nhash += 1
-        lines.append("\t".join([scrub(r), str(n), digest, "yes" if ok else "no", why]))
-    with open(os.path.join(out, "MANIFEST.tsv"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(lines) + "\n")
+        lines.append("\t".join([scrub(r), str(n), digest, "yes" if ok else "no", scrub(why)]))
+    outputs["MANIFEST.tsv"] = "\n".join(lines) + "\n"
+
+    for rel, txt in sorted(outputs.items()):
+        if token_hit(txt):
+            print("REFUSED: token-shaped string in output file " + rel + " (match not shown)", file=sys.stderr)
+            sys.exit(1)
+
+    for rel, txt in outputs.items():
+        dest = os.path.join(out, rel)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest, "w", encoding="utf-8", newline="\n") as f:
+            f.write(txt)
 
     print("window\tclass\treason")
     for d, c, why in reasons:

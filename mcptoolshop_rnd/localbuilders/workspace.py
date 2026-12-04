@@ -15,11 +15,15 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tarfile
 from dataclasses import dataclass, field
 from pathlib import Path
+
+_DRIVE_PREFIX_RE = re.compile(r"^[A-Za-z]:(?!:)")
+_SAFE_TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 DESIGN_NOTE_GLOBS = (
     "DESIGN.md",
@@ -44,14 +48,47 @@ class WorkspaceError(Exception):
     """Raised when workspace creation or task bank validation fails."""
 
 
+def validate_task_id(task_id: str) -> str:
+    """Validate that `task_id` is safe for workspace/venv/receipt path construction."""
+    tid = str(task_id or "").strip()
+    if not tid or ".." in tid or "/" in tid or "\\" in tid or not _SAFE_TASK_ID_RE.fullmatch(tid):
+        raise WorkspaceError(f"invalid task id (unsafe characters or traversal): {task_id!r}")
+    return tid
+
+
 def normal_rel_path(path: str | Path) -> str:
-    """Normalize a relative path to forward slashes without leading './'."""
-    text = str(path).strip().replace("\\", "/")
+    """Normalize a relative path to forward slashes without leading './', rejecting absolute or traversing paths."""
+    raw = str(path).strip()
+    if not raw:
+        return ""
+    if "\x00" in raw:
+        raise WorkspaceError(f"invalid path (NUL byte): {path!r}")
+    text = raw.replace("\\", "/")
+    if text.startswith("/") or _DRIVE_PREFIX_RE.match(text):
+        raise WorkspaceError(f"absolute or drive-prefixed path is not allowed: {path!r}")
     while text.startswith("./"):
         text = text[2:]
     while "//" in text:
         text = text.replace("//", "/")
-    return text.rstrip("/")
+    text = text.rstrip("/")
+    if not text:
+        return ""
+    parts = text.split("/")
+    if ".." in parts:
+        raise WorkspaceError(f"path traversal ('..') is not allowed: {path!r}")
+    return text
+
+
+def resolve_within(root: str | Path, rel_path: str | Path, *, label: str = "path") -> Path:
+    """Resolve `rel_path` under `root` and ensure it cannot escape `root`."""
+    norm = normal_rel_path(rel_path)
+    if not norm:
+        raise WorkspaceError(f"{label} must not be empty")
+    root_res = Path(root).resolve()
+    target = (root_res / norm).resolve()
+    if not target.is_relative_to(root_res) or target == root_res:
+        raise WorkspaceError(f"{label} {rel_path!r} resolves outside root {root_res}")
+    return target
 
 
 def is_scorer_ignored(rel_path: str | Path) -> bool:
@@ -173,6 +210,9 @@ class TaskSpec:
     repo_url: str = ""
     fix_commit: str = ""
 
+    def __post_init__(self) -> None:
+        validate_task_id(self.id)
+
     @property
     def target_node_id(self) -> str:
         return self.target_nodes[0]
@@ -219,7 +259,7 @@ class TaskSpec:
         if not isinstance(data, dict) or not data.get("id"):
             raise WorkspaceError("task entry must be a dict with an 'id'")
         eff_dir = bank_dir if bank_dir is not None else base_dir
-        task_id = str(data["id"])
+        task_id = validate_task_id(str(data["id"]))
         parent_commit = str(data.get("parent_commit") or "").strip()
         if not parent_commit:
             raise WorkspaceError(f"task {task_id}: missing parent_commit")
@@ -233,6 +273,11 @@ class TaskSpec:
         if not isinstance(raw_targets, list) or not raw_targets:
             raise WorkspaceError(f"task {task_id}: missing target_nodes / target_node_id")
         target_nodes = [str(n) for n in raw_targets]
+        for n in target_nodes:
+            if "::" in n:
+                n_file = normal_rel_path(n.split("::", 1)[0])
+                if not n_file:
+                    raise WorkspaceError(f"task {task_id}: invalid target node path {n!r}")
 
         raw_twins = data.get("twin_nodes")
         if raw_twins is None and data.get("twin_node_id"):
@@ -240,6 +285,11 @@ class TaskSpec:
         if not isinstance(raw_twins, list) or not raw_twins:
             raise WorkspaceError(f"task {task_id}: missing twin_nodes / twin_node_id")
         twin_nodes = [str(n) for n in raw_twins]
+        for n in twin_nodes:
+            if "::" in n:
+                n_file = normal_rel_path(n.split("::", 1)[0])
+                if not n_file:
+                    raise WorkspaceError(f"task {task_id}: invalid twin node path {n!r}")
 
         allowed_paths = validate_allowed_paths(list(data.get("allowed_paths") or []))
         test_cmd = str(data.get("test_cmd") or f"pytest {target_nodes[0]}").strip()
@@ -552,7 +602,7 @@ def build_workspace(
 
     # F7: Add the PR's scrubbed test
     scrubbed_text = spec.read_scrubbed_test()
-    target_test_path = dest / spec.test_file
+    target_test_path = resolve_within(dest, spec.test_file, label="test_file")
     target_test_path.parent.mkdir(parents=True, exist_ok=True)
     target_test_path.write_text(scrubbed_text, encoding="utf-8", newline="\n")
 
@@ -564,7 +614,7 @@ def build_workspace(
                 f"task {spec.id}: companion_tests path {comp_rel!r} must be a test file"
             )
         comp_text = spec.read_companion_test(comp_norm, bank_dir=bank_dir)
-        comp_dest = dest / comp_norm
+        comp_dest = resolve_within(dest, comp_norm, label="companion_test")
         comp_dest.parent.mkdir(parents=True, exist_ok=True)
         comp_dest.write_text(comp_text, encoding="utf-8", newline="\n")
 

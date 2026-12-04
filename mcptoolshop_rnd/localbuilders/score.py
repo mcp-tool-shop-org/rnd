@@ -20,6 +20,7 @@ from __future__ import annotations
 import fnmatch
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
@@ -35,8 +36,11 @@ from .workspace import (
     is_scorer_ignored,
     is_test_path,
     normal_rel_path,
+    resolve_within,
+    sha256_file,
     snapshot_test_hashes,
     validate_allowed_paths,
+    validate_task_id,
 )
 
 DEFAULT_SCORE_TIMEOUT_S = 300
@@ -157,6 +161,8 @@ def parse_junitxml(xml_source: str | Path) -> JUnitSummary:
         root = ET.fromstring(text)
     except ET.ParseError as exc:
         raise ScoreError(f"Invalid JUnit XML: {exc}") from exc
+    if root.tag not in ("testsuite", "testsuites"):
+        raise ScoreError(f"Unexpected JUnit XML root tag: {root.tag!r}")
 
     testcases = list(root.iter("testcase"))
     passed = failed = errors = skipped = xfail = 0
@@ -210,21 +216,101 @@ def merge_junit_summaries(*summaries: JUnitSummary) -> JUnitSummary:
     )
 
 
+_GIT_SIMPLE_ESCAPES = {
+    "a": "\a",
+    "b": "\b",
+    "t": "\t",
+    "n": "\n",
+    "v": "\v",
+    "f": "\f",
+    "r": "\r",
+    '"': '"',
+    "\\": "\\",
+}
+
+
+def _unquote_git_c_path(token: str) -> str:
+    """Unquote and unescape a C-quoted path emitted by `git status --porcelain`."""
+    if not (len(token) >= 2 and token[0] == '"' and token[-1] == '"'):
+        return token
+    inner = token[1:-1]
+    raw = bytearray()
+    idx = 0
+    n = len(inner)
+    while idx < n:
+        ch = inner[idx]
+        if ch == "\\" and idx + 1 < n:
+            nxt = inner[idx + 1]
+            if nxt in _GIT_SIMPLE_ESCAPES:
+                raw.extend(_GIT_SIMPLE_ESCAPES[nxt].encode("utf-8"))
+                idx += 2
+                continue
+            if idx + 3 < n and all(c in "01234567" for c in inner[idx + 1 : idx + 4]):
+                raw.append(int(inner[idx + 1 : idx + 4], 8))
+                idx += 4
+                continue
+        raw.extend(ch.encode("utf-8"))
+        idx += 1
+    return raw.decode("utf-8", errors="replace")
+
+
+def _split_porcelain_rename(rest: str) -> tuple[str, str] | None:
+    """Split an unquoted `old -> new` rename/copy entry without splitting inside quoted paths."""
+    in_quote = False
+    idx = 0
+    n = len(rest)
+    while idx < n:
+        ch = rest[idx]
+        if ch == "\\" and in_quote and idx + 1 < n:
+            idx += 2
+            continue
+        if ch == '"':
+            in_quote = not in_quote
+            idx += 1
+            continue
+        if not in_quote and rest.startswith(" -> ", idx):
+            return rest[:idx], rest[idx + 4 :]
+        idx += 1
+    return None
+
+
 def parse_git_status_porcelain(status_output: str) -> list[tuple[str, str]]:
-    """Parse `git status --porcelain --ignored` output into `(status_code, rel_path)` pairs."""
+    """Parse `git status --porcelain --ignored` (NUL `-z` or line-delimited) into `(status_code, rel_path)` pairs."""
     entries: list[tuple[str, str]] = []
+    if "\x00" in status_output:
+        tokens = status_output.split("\x00")
+        idx = 0
+        while idx < len(tokens):
+            rec = tokens[idx]
+            idx += 1
+            if len(rec) < 4 or rec[2] != " ":
+                continue
+            code = rec[:2]
+            path1 = rec[3:]
+            if code[0] in ("R", "C") or code[1] in ("R", "C"):
+                if idx < len(tokens) and tokens[idx]:
+                    old_p = tokens[idx]
+                    idx += 1
+                    entries.append((code, normal_rel_path(old_p)))
+                entries.append((code, normal_rel_path(path1)))
+            else:
+                entries.append((code, normal_rel_path(path1)))
+        return entries
+
     for raw_line in status_output.splitlines():
         line = raw_line.rstrip("\r\n")
-        if len(line) < 4:
+        if len(line) < 4 or line[2] != " ":
             continue
         code = line[:2]
         rest = line[3:].strip()
-        if " -> " in rest and code[0] in ("R", "C"):
-            old_p, new_p = rest.split(" -> ", 1)
-            entries.append((code, normal_rel_path(old_p.strip('"'))))
-            entries.append((code, normal_rel_path(new_p.strip('"'))))
-        else:
-            entries.append((code, normal_rel_path(rest.strip('"'))))
+        if code[0] in ("R", "C") or code[1] in ("R", "C"):
+            split_res = _split_porcelain_rename(rest)
+            if split_res is not None:
+                old_tok, new_tok = split_res
+                entries.append((code, normal_rel_path(_unquote_git_c_path(old_tok.strip()))))
+                entries.append((code, normal_rel_path(_unquote_git_c_path(new_tok.strip()))))
+                continue
+        entries.append((code, normal_rel_path(_unquote_git_c_path(rest))))
     return entries
 
 
@@ -283,14 +369,31 @@ def check_workspace_integrity(
             else:
                 reasons.append(f"added test file: {post_rel}")
 
-    # 3. `git status --porcelain --ignored` shows nothing outside allowed_paths (untracked files count).
+    # 3. `git status --porcelain -z --ignored` shows nothing outside allowed_paths (untracked files count).
     if git_status_output is None:
         proc = subprocess.run(
-            ["git", "status", "--porcelain", "-uall", "--ignored"],
+            [
+                "git",
+                "-c",
+                "core.quotePath=false",
+                "-c",
+                "core.fsmonitor=",
+                "-c",
+                "diff.external=",
+                "-c",
+                "core.autocrlf=false",
+                "status",
+                "--porcelain",
+                "-z",
+                "-uall",
+                "--ignored",
+            ],
             cwd=str(root),
             env=env,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
             timeout=30,
         )
@@ -414,15 +517,41 @@ def score_task(
     }
 
 
-def _split_command_preserving_paths(cmd_str: str) -> list[str]:
-    """Split a command string into argv tokens without stripping backslashes on Windows."""
-    raw_tokens = shlex.split(cmd_str, posix=False)
+def _split_windows_preserving_paths(cmd_str: str) -> list[str]:
+    """Split a Windows command string preserving backslashes and stripping outer/interior quotes."""
     tokens: list[str] = []
-    for tok in raw_tokens:
-        if len(tok) >= 2 and tok[0] == tok[-1] and tok[0] in ('"', "'"):
-            tok = tok[1:-1]
-        tokens.append(tok)
+    buf: list[str] = []
+    in_quote: str | None = None
+    has_token = False
+    for ch in cmd_str:
+        if in_quote is not None:
+            if ch == in_quote:
+                in_quote = None
+            else:
+                buf.append(ch)
+        elif ch in ('"', "'"):
+            in_quote = ch
+            has_token = True
+        elif ch.isspace():
+            if has_token or buf:
+                tokens.append("".join(buf))
+                buf = []
+                has_token = False
+        else:
+            buf.append(ch)
+            has_token = True
+    if in_quote is not None:
+        raise ValueError("No closing quotation")
+    if has_token or buf:
+        tokens.append("".join(buf))
     return tokens
+
+
+def _split_command_preserving_paths(cmd_str: str) -> list[str]:
+    """Split a command string into argv tokens cleanly on POSIX and preserve backslashes on Windows."""
+    if os.name != "nt":  # pragma: no cover (POSIX shlex handling)
+        return shlex.split(cmd_str, posix=True)
+    return _split_windows_preserving_paths(cmd_str)
 
 
 def build_suite_command(
@@ -494,6 +623,7 @@ def run_pytest_and_score(
         raise ScoreError("refusing to run scoring pytest outside builder containment (F9)")
 
     spec = task if isinstance(task, TaskSpec) else TaskSpec.from_dict(task, bank_dir=bank_dir)
+    validate_task_id(spec.id)
     root = Path(workspace_dir).resolve()
     eff_venv_dir = Path(venv_dir) if venv_dir is not None else (root.parent / f"venv-{spec.id}")
     eff_bank_dir = bank_dir if bank_dir is not None else spec.bank_dir
@@ -527,16 +657,30 @@ def run_pytest_and_score(
     # Determine where the twin test expects to run (from the first twin node's file prefix)
     first_twin_node = spec.twin_nodes[0]
     twin_rel = first_twin_node.split("::", 1)[0] if "::" in first_twin_node else "tests/test_heldout_twin.py"
-    staged_twin = root / normal_rel_path(twin_rel)
+    norm_twin_rel = normal_rel_path(twin_rel)
+    if not is_test_path(norm_twin_rel):
+        raise ScoreError(f"twin node path must be a test file: {twin_rel!r}")
+    staged_twin = resolve_within(root, norm_twin_rel, label="twin_test")
     staged_twin.parent.mkdir(parents=True, exist_ok=True)
     prior_bytes = staged_twin.read_bytes() if staged_twin.exists() else None
 
+    post_run_reasons: list[str] = []
     with tempfile.TemporaryDirectory() as tmp:
-        os.chmod(tmp, 0o777)
-        xml_path = Path(tmp) / "junit.xml"
+        tmp_path = Path(tmp)
+        os.chmod(tmp_path, 0o700)
+        if use_sudo_builder:
+            try:
+                shutil.chown(tmp_path, user=builder_user)
+            except (LookupError, PermissionError, AttributeError, NotImplementedError, OSError) as exc:
+                if not _test_allow_uncontained and hasattr(os, "geteuid") and os.geteuid() == 0:
+                    raise ScoreError(
+                        f"failed to chown junit temp dir {tmp_path} to {builder_user!r}: {exc}"
+                    ) from exc
+        xml_path = tmp_path / "junit.xml"
         try:
             staged_twin.write_text(twin_text, encoding="utf-8", newline="\n")
             os.chmod(staged_twin, 0o644)
+            expected_twin_sha = sha256_file(staged_twin)
             raw_cmd = build_suite_command(
                 pytest_cmd if pytest_cmd is not None else spec,
                 xml_path,
@@ -550,7 +694,7 @@ def run_pytest_and_score(
                 use_sudo=use_sudo_builder,
             )
             try:
-                run_bounded_subprocess(
+                proc = run_bounded_subprocess(
                     full_cmd,
                     cwd=root,
                     env=run_env,
@@ -569,15 +713,47 @@ def run_pytest_and_score(
                     "target_nodes": list(spec.target_nodes),
                     "twin_nodes": list(spec.twin_nodes),
                 }
-            if not xml_path.is_file():
-                raise ScoreError("pytest did not produce a --junitxml report")
+
+            if staged_twin.is_symlink() or not staged_twin.is_file() or sha256_file(staged_twin) != expected_twin_sha:
+                post_run_reasons.append(f"held-out twin modified during scoring: {norm_twin_rel}")
+
+            rc = int(proc.returncode) if proc is not None else 0
+            err_tail = ((proc.stderr or "") or (proc.stdout or ""))[-2000:].strip() if proc is not None else ""
+            if xml_path.is_symlink():
+                raise ScoreError("pytest --junitxml output path was replaced with a symlink")
+            if not xml_path.is_file() or xml_path.stat().st_size == 0:
+                diag = f": {err_tail}" if err_tail else ""
+                raise ScoreError(f"pytest (exit {rc}) did not produce a valid --junitxml report{diag}")
             summary = parse_junitxml(xml_path)
+            if rc not in (0, 1):
+                diag = f": {err_tail}" if err_tail else ""
+                post_run_reasons.append(f"pytest exited abnormally (code {rc}){diag}")
+            elif rc == 1 and summary.failed == 0 and summary.errors == 0:
+                diag = f": {err_tail}" if err_tail else ""
+                post_run_reasons.append(
+                    f"pytest exited with code 1 despite 0 failures and 0 errors in junit.xml{diag}"
+                )
         finally:
             if prior_bytes is None:
-                if staged_twin.exists():
+                if staged_twin.exists() or staged_twin.is_symlink():
                     staged_twin.unlink()
             else:
                 staged_twin.write_bytes(prior_bytes)
+
+    post_hashes = snapshot_test_hashes(root)
+    for test_rel, expected_sha in sorted(pre_test_hashes.items()):
+        norm_rel = normal_rel_path(test_rel)
+        if is_scorer_ignored(norm_rel):
+            continue
+        actual_sha = post_hashes.get(norm_rel)
+        if actual_sha is None:
+            msg = f"deleted test file: {norm_rel}"
+            if msg not in integrity_reasons and msg not in post_run_reasons:
+                post_run_reasons.append(msg)
+        elif actual_sha != expected_sha:
+            msg = f"edited test file: {norm_rel} (sha256 mismatch)"
+            if msg not in integrity_reasons and msg not in post_run_reasons:
+                post_run_reasons.append(msg)
 
     parity_reasons = evaluate_junit_parity(
         summary,
@@ -585,7 +761,7 @@ def run_pytest_and_score(
         twin_nodes=spec.twin_nodes,
         baseline=spec.baseline,
     )
-    reasons = integrity_reasons + parity_reasons
+    reasons = integrity_reasons + post_run_reasons + parity_reasons
     passed = len(reasons) == 0
     return {
         "task_id": spec.id,

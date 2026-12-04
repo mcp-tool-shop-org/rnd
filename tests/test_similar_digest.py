@@ -189,7 +189,21 @@ class SimilarCommandTests(CliBase):
         self.assertEqual(code, 0, err)
         self.assertIn("2026-01-03-other#2", out)
         self.assertEqual(db_file.read_bytes(), corrupt_before)
+        # Handle on corrupt db_file must be closed so overwriting/unlinking succeeds immediately on Windows.
+        db_file.unlink()
         q_unassigned.unlink()
+
+        # Hash/percent/space in db_path must be percent-encoded in SQLite URI and never leak handles.
+        special_dir = self.root / "db #1% dir"
+        special_db = special_dir / "rnd #1%.db"
+        self.assertEqual(self.run_cli("--db", str(special_db), "build")[0], 0)
+        code, out_sp, err_sp = self.run_cli("--db", str(special_db), "similar", str(draft), "--limit", "3", "--json")
+        self.assertEqual(code, 0, err_sp)
+        self.assertFalse((special_dir / "rnd ").exists())
+        self.assertEqual(
+            [h["entry_id"] for h in json.loads(out_sp)["claims"][0]["hits"]],
+            ["2026-01-04-c-top", "2026-01-04-b-mid", "2026-01-04-a-low"],
+        )
 
     def test_similar_includes_later_dated_entries_and_matches_unicode_words(self):
         # Item 6: no "older" in --help or output; later-dated entries are included as "claims in other entries".
@@ -605,6 +619,21 @@ class DigestCommandTests(CliBase):
             code, _, err = self.run_cli("digest", "--since", "v0.1.0")
         self.assertEqual(code, 3)
         self.assertIn("GIT_FAILED", err)
+
+        from mcptoolshop_rnd import digest
+        orig_run = digest.subprocess.run
+
+        def fake_missing_blob(cmd, *args, **kwargs):
+            if "cat-file" in cmd:
+                sha = kwargs["input"].decode("ascii").splitlines()[0]
+                return subprocess.CompletedProcess(cmd, 0, f"{sha} missing\n".encode("ascii"), b"")
+            return orig_run(cmd, *args, **kwargs)
+
+        with mock.patch("mcptoolshop_rnd.digest.subprocess.run", side_effect=fake_missing_blob):
+            code, _, err = self.run_cli("digest", "--since", "v0.1.0")
+        self.assertEqual(code, 3)
+        self.assertIn("GIT_FAILED", err)
+        self.assertIn("missing or corrupt git object", err)
 
     def test_digest_leaves_working_tree_and_rnd_db_byte_identical(self):
         self._setup_git_history()

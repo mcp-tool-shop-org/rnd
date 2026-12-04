@@ -133,11 +133,30 @@ def _load_snapshot_at_commit(root: Path, sha: str) -> tuple[list[model.Entry], l
             raise DigestError("GIT_FAILED", detail or f"git cat-file failed for {sha[:8]}", exit_code=3)
         out = cat_proc.stdout
         pos = 0
-        for _, rel_path in blobs:
-            nl = out.index(b"\n", pos)
-            header = out[pos:nl].decode("ascii").split()
-            size = int(header[2])
+        for b_sha, rel_path in blobs:
+            try:
+                nl = out.index(b"\n", pos)
+            except ValueError as exc:
+                raise DigestError("GIT_FAILED", f"unexpected git cat-file output for {sha[:8]}", exit_code=3) from exc
+            header = out[pos:nl].decode("ascii", errors="replace").split()
+            if len(header) != 3 or header[1] == "missing":
+                raise DigestError(
+                    "GIT_FAILED",
+                    f"missing or corrupt git object {b_sha[:12]} for {rel_path} at {sha[:8]}",
+                    "re-fetch full git history (`git fetch --unshallow` or re-clone)",
+                    exit_code=3,
+                )
+            try:
+                size = int(header[2])
+            except ValueError as exc:
+                raise DigestError(
+                    "GIT_FAILED",
+                    f"unexpected git cat-file header for {rel_path}: {header!r}",
+                    exit_code=3,
+                ) from exc
             pos = nl + 1
+            if pos + size > len(out):
+                raise DigestError("GIT_FAILED", f"truncated git cat-file blob for {rel_path} at {sha[:8]}", exit_code=3)
             raw_blobs[rel_path] = out[pos:pos + size]
             pos += size + 1
 

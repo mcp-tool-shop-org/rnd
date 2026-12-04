@@ -14,7 +14,7 @@ import json
 import re
 from pathlib import Path
 
-from . import layout, model, questions
+from . import layout, model, questions, release
 
 COMMENT_RE = re.compile(r"<!--\s*rnd:([\s\S]*?)-->")
 RESULTS_FILE_RE = re.compile(r"^experiments/([a-z0-9][a-z0-9._-]*)/results\.json$")
@@ -33,15 +33,20 @@ NAME_NUM_RE = re.compile(
     r"(?<![A-Za-z0-9_.'\u2019-])([A-Za-z][A-Za-z0-9._-]{1,})\s+([1-9]\d*)(?!%|\.\d|,\d|/\d|[A-Za-z0-9_:])"
 )
 TRAILING_UNIT_RE = re.compile(
-    r"^\s*(?:u?s|ms|ns|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|days?|"
+    r"^\s*(?:(?:u?s|ms|ns|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|days?|"
     r"[KMGTPE]?i?B|bytes?|bits?|[kMG]?Hz|W|kW|dB|dBFS|LUFS|fps|px|"
-    r"tokens?|tok(?:/s)?|pairs?|records?|phrases?|samples?|examples?|items?|"
-    r"prompts?|answers?|sentences?|repeats?|starts?|calls?|requests?)\b"
+    r"(?i:tokens?|tok(?:/s)?|pairs?|records?|phrases?|samples?|examples?|items?|"
+    r"prompts?|answers?|sentences?|repeats?|starts?|calls?|requests?|"
+    r"models?|variants?|runs?|trials?|tasks?|cases?|pass(?:es)?|layers?|heads?|"
+    r"params?|parameters?|experts?|benchmarks?|datasets?|splits?|folds?|seeds?|"
+    r"steps?|epochs?|batch(?:es)?|files?|lines?|tests?|checks?|errors?|warnings?|"
+    r"bugs?|fix(?:es)?|judges?|raters?|votes?|scores?|points?|wins?|loss(?:es)?|"
+    r"ties?|hits?|miss(?:es)?|rounds?|waves?|stages?|ways?|times?|out\s+of))\b|/\s*\d)"
 )
 PRODUCT_NAME_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("RTX/GTX GPU model (3-4 digits)", re.compile(r"^(?:RTX|GTX)\s+[1-9]\d{2,3}$", re.I)),
     ("CUDA/PTX major version (1-2 digits)", re.compile(r"^(?:CUDA|PTX)\s+[1-9]\d?$", re.I)),
-    ("Model family generation (1-2 digits)", re.compile(r"^(?:Gemma|Llama|Qwen|Claude|GPT|Phi)\s+[1-9]\d?$", re.I)),
+    ("Model family generation (1 digit)", re.compile(r"^(?:Gemma|Llama|Qwen|Claude|GPT|Phi)\s+[1-9]$", re.I)),
 )
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
@@ -55,6 +60,41 @@ class NumbersError(Exception):
 def _read_raw_text(path: Path) -> str:
     with open(path, "r", encoding="utf-8", newline="") as fh:
         return fh.read()
+
+
+def _plain_code_spans(seg: str) -> list[tuple[int, int]]:
+    """Return [start, end) ranges in `seg` outside balanced inline-code backtick spans."""
+    out: list[tuple[int, int]] = []
+    idx = 0
+    chunk_start = 0
+    while idx < len(seg):
+        if seg[idx] != "`":
+            idx += 1
+            continue
+        ticks = 1
+        while idx + ticks < len(seg) and seg[idx + ticks] == "`":
+            ticks += 1
+        close = seg.find("`" * ticks, idx + ticks)
+        while close != -1 and close + ticks < len(seg) and seg[close + ticks] == "`":
+            # Skip longer backtick runs that do not close this inline code span.
+            run_end = close + ticks
+            while run_end < len(seg) and seg[run_end] == "`":
+                run_end += 1
+            close = seg.find("`" * ticks, run_end)
+        if close == -1:
+            idx += ticks
+            continue
+        if idx > chunk_start:
+            out.append((chunk_start, idx))
+        idx = close + ticks
+        chunk_start = idx
+    if chunk_start < len(seg):
+        out.append((chunk_start, len(seg)))
+    return out
+
+
+def _strip_inline_code(text: str) -> str:
+    return " ".join(text[s:e] for s, e in _plain_code_spans(text))
 
 
 def _non_code_ranges(text: str) -> list[tuple[int, int]]:
@@ -105,32 +145,8 @@ def _non_code_ranges(text: str) -> list[tuple[int, int]]:
 
     out: list[tuple[int, int]] = []
     for span_start, span_end in plain_spans:
-        seg = text[span_start:span_end]
-        idx = 0
-        chunk_start = 0
-        while idx < len(seg):
-            if seg[idx] != "`":
-                idx += 1
-                continue
-            ticks = 1
-            while idx + ticks < len(seg) and seg[idx + ticks] == "`":
-                ticks += 1
-            close = seg.find("`" * ticks, idx + ticks)
-            while close != -1 and close + ticks < len(seg) and seg[close + ticks] == "`":
-                # Skip longer backtick runs that do not close this inline code span.
-                run_end = close + ticks
-                while run_end < len(seg) and seg[run_end] == "`":
-                    run_end += 1
-                close = seg.find("`" * ticks, run_end)
-            if close == -1:
-                idx += ticks
-                continue
-            if idx > chunk_start:
-                out.append((span_start + chunk_start, span_start + idx))
-            idx = close + ticks
-            chunk_start = idx
-        if chunk_start < len(seg):
-            out.append((span_start + chunk_start, span_end))
+        for chunk_start, chunk_end in _plain_code_spans(text[span_start:span_end]):
+            out.append((span_start + chunk_start, span_start + chunk_end))
     return out
 
 
@@ -347,10 +363,8 @@ def sync_files(root: Path, paths: list[str] | None = None, check: bool = False) 
                 new_text = new_text[:start] + expected + new_text[end:]
             pending_writes.append((path, new_text))
 
-    if not check:
-        for path, body in pending_writes:
-            with open(path, "w", encoding="utf-8", newline="") as fh:
-                fh.write(body)
+    if not check and pending_writes:
+        release._atomic_write_many([(path, body.encode("utf-8")) for path, body in pending_writes])
 
     return {
         "checked_files": len(targets),
@@ -399,7 +413,7 @@ def _strip_name_numbers(cleaned: str, title: str = "", tags: tuple[str, ...] | l
 def _unbound_numbers(text: str, title: str = "", tags: tuple[str, ...] | list[str] = ()) -> list[str]:
     cleaned = BOUND_PAIR_RE.sub(" ", text)
     cleaned = re.sub(r"<!--[\s\S]*?-->", " ", cleaned)
-    cleaned = re.sub(r"`[^`]+`", " ", cleaned)
+    cleaned = _strip_inline_code(cleaned)
     cleaned = re.sub(r"\]\([^)]+\)", "]()", cleaned)
     cleaned = re.sub(r"\[\[[^\]]+\]\]", " ", cleaned)
     cleaned = re.sub(r"\b\d{4}-\d{2}-\d{2}\b", " ", cleaned)

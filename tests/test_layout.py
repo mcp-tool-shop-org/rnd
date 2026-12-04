@@ -206,6 +206,32 @@ class RecordTests(LayoutBase):
         write(self.root, "licences/registry.json", "{bad")
         self.assertIsNone(layout.registry_ids(self.root))
 
+    def test_design_and_template_reject_traversal_and_absolute_paths(self):
+        write(self.root, "README.md", "# outside\n")
+        write(self.root, "site/src/content/docs/handbook/model-comparisons.md", "x")
+        self.experiment("demo")
+        for bad_design in ("../../README.md", "../demo/README.md", "/etc/passwd", str(self.root / "README.md")):
+            msgs = " | ".join(layout.validate_data(self.root, "demo", record("demo", design=bad_design)))
+            self.assertIn("design must name a file in the experiment folder", msgs, bad_design)
+        for bad_tpl in ("../../README", "../handbook/model-comparisons", "sub/page", ""):
+            msgs = " | ".join(layout.validate_data(self.root, "demo", record("demo", template=bad_tpl)))
+            self.assertIn("template must name a handbook page", msgs, bad_tpl)
+
+    def test_private_root_resolves_relative_root_and_library_files_handles_non_utf8(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("RND_DATA_PRIVATE", None)
+            prev = Path.cwd()
+            try:
+                os.chdir(self.root)
+                self.assertEqual(layout.private_root(Path(".")), self.root.resolve().parent / "rnd-data-private")
+            finally:
+                os.chdir(prev)
+
+        fake_stdout = b"entries/2026/2026-01-02-sample.md\x00entries/2026/\xffbad.md\x00"
+        with mock.patch.object(layout.subprocess, "run", return_value=mock.Mock(stdout=fake_stdout)):
+            files = layout.library_files(self.root)
+        self.assertEqual(files, ["entries/2026/2026-01-02-sample.md"])
+
 
 class VocabularyTests(LayoutBase):
     def test_the_shared_vocabulary_covers_the_publishers_outcomes(self):
@@ -281,6 +307,10 @@ class CommandTests(LayoutBase):
         self.assertEqual(code, 2)
         code, _, err = self.run_cli("new-experiment", "other", "--template", "nope")
         self.assertIn("no handbook page", err)
+        for bad_tpl in ("../../README", "../model-comparisons", "sub/page", ""):
+            code, _, err = self.run_cli("new-experiment", "other2", "--template", bad_tpl)
+            self.assertEqual(code, 2, bad_tpl)
+            self.assertIn("no handbook page", err, bad_tpl)
 
     def test_layout_baseline_keeps_reasons_and_refuses_growth(self):
         self.experiment("demo", files={"data/big.jsonl": "x" * (layout.FILE_LIMIT + 1), "data/blind_in.json": "{}"})

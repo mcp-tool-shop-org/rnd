@@ -137,6 +137,7 @@ class ModelTests(unittest.TestCase):
 class StoreTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
         write(self.root, "entries/2026/2026-01-02-sample.md", ENTRY)
         cat = self.root / "catalogs" / "demo"
         write(self.root, "catalogs/demo/source.json", json.dumps({"repo": "x/y", "families": ["nemo-rl"]}))
@@ -153,14 +154,12 @@ class StoreTests(unittest.TestCase):
         self.cat = cat
         self.db = self.root / "rnd.db"
 
-    def tearDown(self):
-        shutil.rmtree(self.root)
-
     def test_build_and_search(self):
         counts, problems = store.build(self.root, self.db)
         self.assertEqual(counts, {"entries": 1, "questions": 0, "catalogs": 1, "catalog_items": 2,
                                   "experiments": 0, "runs": 0, "files": 0})
         con, _ = store.connect(self.root, self.db)
+        self.addCleanup(con.close)
         ents, items = store.search(con, "cuda-graphs launch")  # the hyphen must not break FTS5
         self.assertEqual([e["id"] for e in ents], ["2026-01-02-sample"])
         _, items = store.search(con, "cuTile kernels")
@@ -172,6 +171,7 @@ class StoreTests(unittest.TestCase):
     def test_index_is_read_only(self):
         store.build(self.root, self.db)
         con, _ = store.connect(self.root, self.db)
+        self.addCleanup(con.close)
         with self.assertRaises(sqlite3.OperationalError):
             con.execute("DELETE FROM entries")
 
@@ -182,6 +182,7 @@ class StoreTests(unittest.TestCase):
         self.assertIsNone(counts)
         self.assertTrue(self.db.exists())
         con = sqlite3.connect(self.db)
+        self.addCleanup(con.close)
         self.assertEqual(con.execute("SELECT count(*) FROM entries").fetchone()[0], 1)
 
     def test_auto_rebuild_on_change(self):
@@ -189,7 +190,41 @@ class StoreTests(unittest.TestCase):
         write(self.root, "entries/2026/2026-01-05-new.md",
               ENTRY.replace("2026-01-02-sample", "2026-01-05-new").replace("Sample entry", "Newer entry"))
         con, _ = store.connect(self.root, self.db)
+        self.addCleanup(con.close)
         self.assertEqual(con.execute("SELECT count(*) FROM entries").fetchone()[0], 2)
+
+    def test_build_creates_parent_cleans_tmp_on_error_and_handles_uri_special_chars(self):
+        from unittest import mock
+        nested_db = self.root / "sub #1%" / "rnd #1%.db"
+        store.build(self.root, nested_db)
+        self.assertTrue(nested_db.is_file())
+        con, _ = store.connect(self.root, nested_db, rebuild=False)
+        self.addCleanup(con.close)
+        ents, _ = store.search(con, "cuda-graphs")
+        self.assertEqual([e["id"] for e in ents], ["2026-01-02-sample"])
+        self.assertFalse((self.root / "sub #1%" / "rnd ").exists())
+        con.close()
+
+        # Corrupt db triggers auto-rebuild cleanly without handle leak, and failing replace leaves no .db.tmp.
+        nested_db.write_bytes(b"corrupt")
+        con2, _ = store.connect(self.root, nested_db, rebuild=True)
+        self.addCleanup(con2.close)
+        self.assertEqual(con2.execute("SELECT count(*) FROM entries").fetchone()[0], 1)
+        con2.close()
+
+        with mock.patch.object(store.os, "replace", side_effect=OSError("denied")):
+            with self.assertRaises(OSError):
+                store.build(self.root, nested_db)
+        self.assertEqual(list((self.root / "sub #1%").glob("*.db.tmp")), [])
+
+    def test_read_search_misses_skips_non_dict_and_bad_bytes(self):
+        mp = store.misses_path(self.root, self.db)
+        mp.write_text('[]\n123\nnull\n{"query": "valid miss"}\n', encoding="utf-8")
+        rep = store.read_search_misses(self.root, self.db)
+        self.assertEqual(rep["misses"], 1)
+        self.assertEqual(rep["top_misses"], [{"query": "valid miss", "count": 1}])
+        mp.write_bytes(b"\xff\xfe")
+        self.assertEqual(store.read_search_misses(self.root, self.db)["misses"], 0)
 
     def test_review_rejects_unknown_fit_and_item(self):
         (self.cat / "review.json").write_text(json.dumps({
@@ -305,6 +340,58 @@ class ReleaseTests(unittest.TestCase):
         text = (root / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertLess(text.index("[Unreleased]"), text.index("[1.0.0.0.1]"))
         self.assertLess(text.index("[1.0.0.0.1]"), text.index("[1.0.0]"))
+
+
+class ShimAndMainTests(unittest.TestCase):
+    def test_rnd_shim_reload_all_submodules_and_main_entry(self):
+        import contextlib
+        import importlib
+        import io
+        import os
+        import runpy
+        import subprocess
+        import sys
+        from unittest import mock
+
+        import mcptoolshop_rnd
+        import rnd
+
+        reloaded = importlib.reload(rnd)
+        self.assertEqual(reloaded.__version__, mcptoolshop_rnd.__version__)
+        expected = {
+            "abmine", "catalog", "cli", "collect", "datapack", "digest", "frontmatter", "layout",
+            "model", "numbers", "probe", "questions", "rawdata", "readouts", "release", "runs",
+            "similar", "store", "watch",
+        }
+        self.assertEqual(set(reloaded._SUBMODULES), expected)
+        self.assertEqual(set(reloaded.__all__), {"__version__", *expected})
+        for name in expected:
+            self.assertIs(getattr(reloaded, name), getattr(mcptoolshop_rnd, name))
+            self.assertIs(sys.modules[f"rnd.{name}"], getattr(mcptoolshop_rnd, name))
+
+        # Preserve decoupling: mcptoolshop_rnd modules never import `rnd`.
+        pkg_dir = Path(mcptoolshop_rnd.__file__).resolve().parent
+        for py_file in pkg_dir.rglob("*.py"):
+            src = py_file.read_text(encoding="utf-8")
+            self.assertNotRegex(src, r"(?m)^\s*(?:import|from)\s+rnd\b", py_file.name)
+
+        # In-process __main__ execution covers rnd/__main__.py and mcptoolshop_rnd/__main__.py.
+        for mod_name in ("rnd", "mcptoolshop_rnd"):
+            out = io.StringIO()
+            with mock.patch.object(sys, "argv", [mod_name, "--version"]), \
+                    contextlib.redirect_stdout(out), \
+                    self.assertRaises(SystemExit) as ctx:
+                runpy.run_module(mod_name, run_name="__main__")
+            self.assertEqual(ctx.exception.code, 0)
+            self.assertIn(mcptoolshop_rnd.__version__, out.getvalue())
+
+        # Subprocess boundary: `python -m rnd --version`.
+        repo = Path(__file__).resolve().parent.parent
+        env = {**os.environ, "PYTHONPATH": str(repo)}
+        proc = subprocess.run([sys.executable, "-m", "rnd", "--version"], cwd=repo, env=env,
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn(mcptoolshop_rnd.__version__, proc.stdout)
 
 
 if __name__ == "__main__":

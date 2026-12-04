@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from mcptoolshop_rnd import catalog, cli, release
+from mcptoolshop_rnd import catalog, cli, frontmatter, release
 
 from .test_rnd import ENTRY, write
 
@@ -137,6 +137,10 @@ class ReadCommandTests(CliBase):
         code, _, err = self.run_cli("search", "AND", "OR", "--raw")
         self.assertEqual(code, 2)
         self.assertIn("QUERY_INVALID", err)
+        for bad_limit in ("0", "-1"):
+            code, _, err = self.run_cli("search", "cuda", "--limit", bad_limit)
+            self.assertEqual(code, 2)
+            self.assertIn("USAGE", err)
 
     def test_show_entry_item_and_missing(self):
         code, out, _ = self.run_cli("show", "2026-01-02-sample")
@@ -232,7 +236,8 @@ class NewCommandTests(CliBase):
         code, out, _ = self.run_cli("new", "A Test: Title!", "--date", "2026-02-03", "--field", "audio", "--tag", "x")
         self.assertEqual(out.strip(), "entries/2026/2026-02-03-a-test-title.md")
         text = (self.root / out.strip()).read_text(encoding="utf-8")
-        self.assertIn("title: A Test: Title!", text)
+        self.assertIn('title: "A Test: Title!"', text)
+        self.assertEqual(frontmatter.read(text)[0]["title"], "A Test: Title!")
         self.assertIn("fields: [audio]", text)
         code, out, _ = self.run_cli("new", "Kit", "--kind", "instrument", "--id", "kit")
         self.assertEqual(out.strip(), "instruments/kit.md")
@@ -241,6 +246,28 @@ class NewCommandTests(CliBase):
         self.assertIn("EXISTS", err)
         code, _, err = self.run_cli("new", "x", "--id", "Bad ID")
         self.assertIn("BAD_ID", err)
+
+    def test_new_validates_date_and_escapes_yaml_title(self):
+        for bad_date in ("../..", "2026-1-2", "2026-02-30", ""):
+            code, _, err = self.run_cli("new", "Safe title", "--date", bad_date, "--id", "safe-id")
+            self.assertEqual(code, 2, bad_date)
+            self.assertIn("BAD_DATE", err, bad_date)
+        code, _, err = self.run_cli("new", "   ", "--id", "empty-title")
+        self.assertEqual(code, 2)
+        self.assertIn("BAD_TITLE", err)
+
+        awkward = [
+            ("e-awk-1", "Summary #1 note"),
+            ("e-awk-2", "- leading dash: item"),
+            ("e-awk-3", 'Mix "double" and \'single\' # hash'),
+        ]
+        for eid, title in awkward:
+            code, out, err = self.run_cli("new", title, "--date", "2026-02-04", "--id", eid, "--field", "audio")
+            self.assertEqual(code, 0, err)
+            meta, _ = frontmatter.read((self.root / out.strip()).read_text(encoding="utf-8"))
+            self.assertEqual(meta["title"], title)
+        code, out, err = self.run_cli("check")
+        self.assertEqual(code, 0, err or out)
 
 
 class CatalogSyncTests(CliBase):
@@ -347,6 +374,71 @@ class BumpCommandTests(CliBase):
                 mock.patch.object(release, "changes", return_value=[]):
             code, _, err = self.run_cli("bump")
         self.assertIn("BAD_CHANGELOG", err)
+
+    def test_bump_handles_non_ascii_paths_without_quotepath_escaping(self):
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "init")
+        self.git("tag", "-a", "v1.0.0", "-m", "v1.0.0")
+        tracked_rel = "entries/2026/2026-01-08-naïve.md"
+        write(self.root, tracked_rel,
+              ENTRY.replace("2026-01-02-sample", "2026-01-08-naïve").replace("Sample entry", "Naïve note"))
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "add naive")
+        renamed_rel = "entries/2026/2026-01-08-résumé.md"
+        (self.root / tracked_rel).rename(self.root / renamed_rel)
+        self.git("add", "-A")
+        untracked_rel = "entries/2026/2026-01-10-café.md"
+        write(self.root, untracked_rel,
+              ENTRY.replace("2026-01-02-sample", "2026-01-10-café").replace("Sample entry", "Café note"))
+        self.assertEqual(
+            release.changes(self.root, "v1.0.0"),
+            [("A", renamed_rel), ("A", untracked_rel)],
+        )
+        code, out, err = self.run_cli("bump", "--dry-run")
+        self.assertEqual(code, 0, err)
+        self.assertIn("- Added `2026-01-08-résumé`: Naïve note", out)
+        self.assertIn("- Added `2026-01-10-café`: Café note", out)
+
+
+class RawStandaloneTests(unittest.TestCase):
+    def run_cli(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = cli.main(list(argv))
+            except SystemExit as exc:
+                code = exc.code
+        return code, out.getvalue(), err.getvalue()
+
+    def test_raw_ingest_and_private_work_when_root_is_none(self):
+        base = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, base, True)
+        public, private, blobs = base / "pub", base / "priv", base / "blobs"
+        write(public, "store.json", json.dumps({"schema": "rnd-data-store/v1"}))
+        write(private, "README.md", "# private\n")
+        blobs.mkdir()
+        src = base / "src"
+        write(src, "run1/log.txt", "clean output\n")
+        priv_src = base / "priv-src"
+        write(priv_src, "secret.txt", "top secret\n")
+
+        with mock.patch.object(cli, "ROOT", None), \
+                mock.patch.dict("os.environ", {"RND_DATA_STORE_D": str(blobs)}):
+            self.assertIsNone(cli._git_head())
+            self.assertEqual(cli._pinned_text(), "")
+            code, out, err = self.run_cli(
+                "raw", "ingest", str(src), "--prefix", "standalone",
+                "--public", str(public), "--private", str(private),
+            )
+            self.assertEqual(code, 0, err)
+            self.assertIn("ingested:", out)
+            code, out, err = self.run_cli(
+                "raw", "private", str(priv_src), "--as", "standalone-priv",
+                "--public", str(public), "--private", str(private),
+            )
+            self.assertEqual(code, 0, err)
+            self.assertIn("ingested:", out)
 
 
 class LibraryDiscoveryTests(CliBase):

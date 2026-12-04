@@ -13,7 +13,27 @@ import mcptoolshop_rnd as _pkg
 
 __version__ = _pkg.__version__
 
-_SUBMODULES = ("catalog", "cli", "datapack", "frontmatter", "model", "numbers", "questions", "readouts", "release", "store")
+_SUBMODULES = (
+    "abmine",
+    "catalog",
+    "cli",
+    "collect",
+    "datapack",
+    "digest",
+    "frontmatter",
+    "layout",
+    "model",
+    "numbers",
+    "probe",
+    "questions",
+    "rawdata",
+    "readouts",
+    "release",
+    "runs",
+    "similar",
+    "store",
+    "watch",
+)
 
 for _name in _SUBMODULES:
     _mod = importlib.import_module(f"mcptoolshop_rnd.{_name}")

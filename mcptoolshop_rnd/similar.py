@@ -113,41 +113,50 @@ def _open_claims_fts_readonly(root: Path, db_path=None):
 
     cand_db = Path(db_path or store.default_db(root))
     if cand_db.is_file():
+        con = None
         try:
-            con = sqlite3.connect(f"file:{cand_db.as_posix()}?mode=ro", uri=True)
+            con = sqlite3.connect(f"{cand_db.resolve().as_uri()}?mode=ro", uri=True)
             con.row_factory = sqlite3.Row
             has_fts = con.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='claims_fts'"
             ).fetchone()
             fp = con.execute("SELECT value FROM meta WHERE key='fingerprint'").fetchone()
             if has_fts and fp and fp[0] == store.fingerprint(root):
-                return con, provisional
-            con.close()
+                ret = con
+                con = None
+                return ret, provisional
         except sqlite3.DatabaseError:
             pass
+        finally:
+            if con is not None:
+                con.close()
 
     con = sqlite3.connect(":memory:")
-    con.row_factory = sqlite3.Row
-    con.executescript(
-        """
-        CREATE TABLE entries (id TEXT PRIMARY KEY, date TEXT, kind TEXT);
-        CREATE TABLE claims (entry_id TEXT, ord INTEGER, id TEXT, state TEXT, text TEXT, relations TEXT);
-        CREATE VIRTUAL TABLE claims_fts USING fts5(entry_id UNINDEXED, ord UNINDEXED, text, tokenize='porter unicode61');
-        """
-    )
-    for e in entries:
-        con.execute("INSERT INTO entries VALUES (?,?,?)", (e.id, e.date, e.kind))
-        if e.claims:
-            con.executemany(
-                "INSERT INTO claims VALUES (?,?,?,?,?,?)",
-                [(e.id, n, c["id"] or None, c["state"], c["text"], json.dumps(c["relations"], sort_keys=True))
-                 for n, c in enumerate(e.claims)],
-            )
-            con.executemany(
-                "INSERT INTO claims_fts VALUES (?,?,?)",
-                [(e.id, n, c["text"]) for n, c in enumerate(e.claims)],
-            )
-    return con, provisional
+    try:
+        con.row_factory = sqlite3.Row
+        con.executescript(
+            """
+            CREATE TABLE entries (id TEXT PRIMARY KEY, date TEXT, kind TEXT);
+            CREATE TABLE claims (entry_id TEXT, ord INTEGER, id TEXT, state TEXT, text TEXT, relations TEXT);
+            CREATE VIRTUAL TABLE claims_fts USING fts5(entry_id UNINDEXED, ord UNINDEXED, text, tokenize='porter unicode61');
+            """
+        )
+        for e in entries:
+            con.execute("INSERT INTO entries VALUES (?,?,?)", (e.id, e.date, e.kind))
+            if e.claims:
+                con.executemany(
+                    "INSERT INTO claims VALUES (?,?,?,?,?,?)",
+                    [(e.id, n, c["id"] or None, c["state"], c["text"], json.dumps(c["relations"], sort_keys=True))
+                     for n, c in enumerate(e.claims)],
+                )
+                con.executemany(
+                    "INSERT INTO claims_fts VALUES (?,?,?)",
+                    [(e.id, n, c["text"]) for n, c in enumerate(e.claims)],
+                )
+        return con, provisional
+    except BaseException:
+        con.close()
+        raise
 
 
 def find_similar(root, target: str, limit: int = 5, db_path=None) -> dict:

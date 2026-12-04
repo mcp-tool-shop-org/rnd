@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import frontmatter
+from . import frontmatter, release
 
 KINDS = (
     "finding",     # a fact or result learned from a source
@@ -733,8 +733,7 @@ def _apply_claim_line_edits(path, edits_by_ord, root=None):
     new_raw = _plan_claim_line_edits(path, edits_by_ord, root=root)
     if new_raw is None:
         return False
-    with open(path, "w", encoding="utf-8", newline="") as fh:
-        fh.write(new_raw)
+    release._atomic_write_bytes(Path(path), new_raw.encode("utf-8"))
     return True
 
 
@@ -903,9 +902,7 @@ def reconcile_entry(root, target):
         if new_raw is not None:
             planned_writes.append((p, new_raw))
 
-    changed_files = []
-    for p, new_raw in planned_writes:
-        with open(p, "w", encoding="utf-8", newline="") as fh:
-            fh.write(new_raw)
-        changed_files.append(p.relative_to(root).as_posix())
+    if planned_writes:
+        release._atomic_write_many([(p, new_raw.encode("utf-8")) for p, new_raw in planned_writes])
+    changed_files = [p.relative_to(root).as_posix() for p, _ in planned_writes]
     return {"entry": entry.id, "links": links, "changed_files": changed_files}

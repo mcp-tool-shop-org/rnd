@@ -5,6 +5,7 @@ Exit codes: 0 ok · 1 invalid library files · 2 usage or not found ·
 """
 
 import argparse
+import contextlib
 import importlib
 import json
 import os
@@ -74,6 +75,7 @@ def _in_instruments(path):
     return Path(path).resolve().is_relative_to((ROOT / "instruments").resolve())
 
 
+@contextlib.contextmanager
 def open_db(args):
     target = args.db or store.default_db(ROOT)
     if _in_instruments(target):
@@ -85,7 +87,10 @@ def open_db(args):
         sys.exit(fail("INDEX_INVALID", "the index could not be built", "run `rnd check` to see every problem", 1))
     if any(p.level == "error" for p in problems):
         print("warning: files have errors; showing the last good index (run `rnd check`)", file=sys.stderr)
-    return con
+    try:
+        yield con
+    finally:
+        con.close()
 
 
 def emit(args, data, text_fn):
@@ -138,19 +143,21 @@ def cmd_check(args):
 
 
 def cmd_search(args):
-    con = open_db(args)
+    if args.limit < 1:
+        return fail("USAGE", "--limit must be at least 1", "pass a positive integer, e.g. --limit 10")
     query_str = " ".join(args.query)
     include_questions = not args.catalog_only and args.kind in (None, "question")
-    try:
-        ents, items = store.search(con, query_str, limit=args.limit, raw=args.raw,
-                                   kind=args.kind, field=args.field,
-                                   catalogs=not args.entries_only, entries=not args.catalog_only,
-                                   exact=args.exact)
-        qs = (store.search_questions(con, query_str, limit=args.limit, raw=args.raw,
-                                     field=args.field, exact=args.exact)
-              if include_questions else [])
-    except sqlite3.OperationalError as exc:
-        return fail("QUERY_INVALID", str(exc), "drop --raw to search plain words")
+    with open_db(args) as con:
+        try:
+            ents, items = store.search(con, query_str, limit=args.limit, raw=args.raw,
+                                       kind=args.kind, field=args.field,
+                                       catalogs=not args.entries_only, entries=not args.catalog_only,
+                                       exact=args.exact)
+            qs = (store.search_questions(con, query_str, limit=args.limit, raw=args.raw,
+                                         field=args.field, exact=args.exact)
+                  if include_questions else [])
+        except sqlite3.OperationalError as exc:
+            return fail("QUERY_INVALID", str(exc), "drop --raw to search plain words")
 
     for r in ents + items + qs:
         r["snip"] = " ".join(r["snip"].replace("#", " ").split())
@@ -192,62 +199,62 @@ def cmd_search(args):
 
 
 def cmd_show(args):
-    con = open_db(args)
-    row = con.execute("SELECT * FROM entries WHERE id = ?", (args.id,)).fetchone()
-    if row is None:
-        item = None
-        if ":" in args.id:
-            cat, name = args.id.split(":", 1)
-            item = con.execute("SELECT * FROM catalog_items WHERE catalog=? AND name=?", (cat, name)).fetchone()
-        if item is not None:
-            data = dict(item)
-            emit(args, data, lambda d: print("\n".join(f"{k}: {v}" for k, v in d.items() if v)))
-            return 0
-        qrow = con.execute("SELECT * FROM questions WHERE id = ?", (args.id,)).fetchone()
-        if qrow is not None:
-            qdata = dict(qrow)
-            qdata["fields"] = json.loads(qdata["fields"] or "[]")
-            qdata["tags"] = json.loads(qdata["tags"] or "[]")
-            qdata["answered_by"] = json.loads(qdata["answered_by"] or "[]")
+    with open_db(args) as con:
+        row = con.execute("SELECT * FROM entries WHERE id = ?", (args.id,)).fetchone()
+        if row is None:
+            item = None
+            if ":" in args.id:
+                cat, name = args.id.split(":", 1)
+                item = con.execute("SELECT * FROM catalog_items WHERE catalog=? AND name=?", (cat, name)).fetchone()
+            if item is not None:
+                data = dict(item)
+                emit(args, data, lambda d: print("\n".join(f"{k}: {v}" for k, v in d.items() if v)))
+                return 0
+            qrow = con.execute("SELECT * FROM questions WHERE id = ?", (args.id,)).fetchone()
+            if qrow is not None:
+                qdata = dict(qrow)
+                qdata["fields"] = json.loads(qdata["fields"] or "[]")
+                qdata["tags"] = json.loads(qdata["tags"] or "[]")
+                qdata["answered_by"] = json.loads(qdata["answered_by"] or "[]")
 
-            def qtext(d):
-                print(f"{d['title']}\n{d['id']} · question · status:{d['status']} · {d['date']} · {d['path']}")
-                print(f"fields: {', '.join(d['fields'])}   tags: {', '.join(d['tags'])}")
-                if d["answered_by"]:
-                    print(f"answered_by: {', '.join(d['answered_by'])}")
-                print()
-                print((ROOT / d["path"]).read_text(encoding="utf-8").split("---", 2)[-1].strip())
-            emit(args, qdata, qtext)
-            return 0
-        hits = [r[0] for r in con.execute(
-            "SELECT id FROM entries WHERE id LIKE ? UNION SELECT id FROM questions WHERE id LIKE ? LIMIT 5",
-            (f"%{args.id}%", f"%{args.id}%"))]
-        return fail("NOT_FOUND", f"no entry {args.id!r}",
-                    f"did you mean: {', '.join(hits)}" if hits else "try `rnd search <words>`")
-    data = dict(row)
-    data["fields"], data["tags"] = json.loads(data["fields"]), json.loads(data["tags"])
-    data["extra"] = json.loads(data["extra"])
-    data["sources"] = [dict(r) for r in con.execute(
-        "SELECT tier, url, label FROM sources WHERE entry_id=? ORDER BY ord", (args.id,))]
-    claims = []
-    for r in con.execute("SELECT id, state, confidence, text, via, relations FROM claims WHERE entry_id=? ORDER BY ord",
-                         (args.id,)):
-        cd = dict(r)
-        rels = json.loads(cd["relations"] or "{}")
-        cd["relations"] = rels
-        if cd["state"] == "superseded":
-            cd["replaced_by"] = [
-                {"id": tid, "entry_id": (con.execute("SELECT entry_id FROM claims WHERE id=?", (tid,)).fetchone() or [""])[0]}
-                for tid in rels.get("superseded-by", [])
-            ]
-        if cd["state"] == "disputed":
-            cd["contradicted_by"] = [
-                {"id": tid, "entry_id": (con.execute("SELECT entry_id FROM claims WHERE id=?", (tid,)).fetchone() or [""])[0]}
-                for tid in rels.get("contradicted-by", [])
-            ]
-        claims.append(cd)
-    data["claims"] = claims
-    data["linked_from"] = [r[0] for r in con.execute("SELECT src FROM links WHERE dst=?", (args.id,))]
+                def qtext(d):
+                    print(f"{d['title']}\n{d['id']} · question · status:{d['status']} · {d['date']} · {d['path']}")
+                    print(f"fields: {', '.join(d['fields'])}   tags: {', '.join(d['tags'])}")
+                    if d["answered_by"]:
+                        print(f"answered_by: {', '.join(d['answered_by'])}")
+                    print()
+                    print((ROOT / d["path"]).read_text(encoding="utf-8").split("---", 2)[-1].strip())
+                emit(args, qdata, qtext)
+                return 0
+            hits = [r[0] for r in con.execute(
+                "SELECT id FROM entries WHERE id LIKE ? UNION SELECT id FROM questions WHERE id LIKE ? LIMIT 5",
+                (f"%{args.id}%", f"%{args.id}%"))]
+            return fail("NOT_FOUND", f"no entry {args.id!r}",
+                        f"did you mean: {', '.join(hits)}" if hits else "try `rnd search <words>`")
+        data = dict(row)
+        data["fields"], data["tags"] = json.loads(data["fields"]), json.loads(data["tags"])
+        data["extra"] = json.loads(data["extra"])
+        data["sources"] = [dict(r) for r in con.execute(
+            "SELECT tier, url, label FROM sources WHERE entry_id=? ORDER BY ord", (args.id,))]
+        claims = []
+        for r in con.execute("SELECT id, state, confidence, text, via, relations FROM claims WHERE entry_id=? ORDER BY ord",
+                             (args.id,)):
+            cd = dict(r)
+            rels = json.loads(cd["relations"] or "{}")
+            cd["relations"] = rels
+            if cd["state"] == "superseded":
+                cd["replaced_by"] = [
+                    {"id": tid, "entry_id": (con.execute("SELECT entry_id FROM claims WHERE id=?", (tid,)).fetchone() or [""])[0]}
+                    for tid in rels.get("superseded-by", [])
+                ]
+            if cd["state"] == "disputed":
+                cd["contradicted_by"] = [
+                    {"id": tid, "entry_id": (con.execute("SELECT entry_id FROM claims WHERE id=?", (tid,)).fetchone() or [""])[0]}
+                    for tid in rels.get("contradicted-by", [])
+                ]
+            claims.append(cd)
+        data["claims"] = claims
+        data["linked_from"] = [r[0] for r in con.execute("SELECT src FROM links WHERE dst=?", (args.id,))]
 
     def text(d):
         print(f"{d['title']}\n{d['id']} · {d['kind']} · relevance:{d['relevance']} · {d['date']} · {d['path']}")
@@ -276,7 +283,6 @@ def cmd_show(args):
 
 
 def cmd_list(args):
-    con = open_db(args)
     sql, params = "SELECT id, title, kind, relevance, date, status FROM entries WHERE 1=1", []
     for col, val in (("kind", args.kind), ("relevance", args.relevance), ("status", args.status)):
         if val:
@@ -289,7 +295,8 @@ def cmd_list(args):
         sql += " AND id IN (SELECT entry_id FROM entry_tags WHERE tag = ?)"
         params.append(args.tag)
     sql += " ORDER BY date DESC, id"
-    rows = [dict(r) for r in con.execute(sql, params)]
+    with open_db(args) as con:
+        rows = [dict(r) for r in con.execute(sql, params)]
 
     def text(rs):
         for r in rs:
@@ -300,13 +307,13 @@ def cmd_list(args):
 
 
 def cmd_tools(args):
-    con = open_db(args)
     rows = []
-    for r in con.execute("SELECT id, title, extra, relevance_note FROM entries WHERE kind='instrument' ORDER BY id"):
-        extra = json.loads(r["extra"])
-        if args.status and extra.get("instrument_status") != args.status:
-            continue
-        rows.append({"id": r["id"], "title": r["title"], **extra})
+    with open_db(args) as con:
+        for r in con.execute("SELECT id, title, extra, relevance_note FROM entries WHERE kind='instrument' ORDER BY id"):
+            extra = json.loads(r["extra"])
+            if args.status and extra.get("instrument_status") != args.status:
+                continue
+            rows.append({"id": r["id"], "title": r["title"], **extra})
 
     def text(rs):
         for r in rs:
@@ -320,19 +327,19 @@ def cmd_tools(args):
 
 
 def cmd_stats(args):
-    con = open_db(args)
-    q = lambda sql: [tuple(r) for r in con.execute(sql)]
-    data = {
-        "built_at": q("SELECT value FROM meta WHERE key='built_at'")[0][0],
-        "entries": q("SELECT count(*) FROM entries")[0][0],
-        "questions": q("SELECT count(*) FROM questions")[0][0],
-        "by_kind": q("SELECT kind, count(*) FROM entries GROUP BY kind ORDER BY 2 DESC"),
-        "by_relevance": q("SELECT relevance, count(*) FROM entries GROUP BY relevance ORDER BY 2 DESC"),
-        "by_field": q("SELECT field, count(*) FROM entry_fields GROUP BY field ORDER BY 2 DESC, 1"),
-        "sources_by_tier": q("SELECT tier, count(*) FROM sources GROUP BY tier ORDER BY 2 DESC"),
-        "claims_by_confidence": q("SELECT confidence, count(*) FROM claims GROUP BY confidence ORDER BY 2 DESC"),
-        "catalogs": q("SELECT name, count, substr(ref,1,12), synced_at FROM catalogs"),
-    }
+    with open_db(args) as con:
+        q = lambda sql: [tuple(r) for r in con.execute(sql)]
+        data = {
+            "built_at": q("SELECT value FROM meta WHERE key='built_at'")[0][0],
+            "entries": q("SELECT count(*) FROM entries")[0][0],
+            "questions": q("SELECT count(*) FROM questions")[0][0],
+            "by_kind": q("SELECT kind, count(*) FROM entries GROUP BY kind ORDER BY 2 DESC"),
+            "by_relevance": q("SELECT relevance, count(*) FROM entries GROUP BY relevance ORDER BY 2 DESC"),
+            "by_field": q("SELECT field, count(*) FROM entry_fields GROUP BY field ORDER BY 2 DESC, 1"),
+            "sources_by_tier": q("SELECT tier, count(*) FROM sources GROUP BY tier ORDER BY 2 DESC"),
+            "claims_by_confidence": q("SELECT confidence, count(*) FROM claims GROUP BY confidence ORDER BY 2 DESC"),
+            "catalogs": q("SELECT name, count, substr(ref,1,12), synced_at FROM catalogs"),
+        }
     if getattr(args, "usage", False):
         data["usage"] = store.read_search_misses(ROOT, args.db)
 
@@ -356,23 +363,35 @@ def slugify(text):
 
 
 def cmd_new(args):
-    today = args.date or date.today().isoformat()
-    slug = args.id or f"{today}-{slugify(args.title)}"
+    today = args.date if args.date is not None else date.today().isoformat()
+    if not model.DATE_RE.match(today):
+        return fail("BAD_DATE", f"date {today!r} must be YYYY-MM-DD", "pass a valid date like 2026-02-03")
+    try:
+        date.fromisoformat(today)
+    except ValueError:
+        return fail("BAD_DATE", f"date {today!r} is not a valid calendar date", "pass a valid YYYY-MM-DD date")
+    title_clean = " ".join((args.title or "").strip().splitlines()).strip()
+    if not title_clean:
+        return fail("BAD_TITLE", "title must not be empty", 'rnd new "Entry title"')
+    slug = args.id or f"{today}-{slugify(title_clean)}"
     if not model.ID_RE.match(slug):
         return fail("BAD_ID", f"id {slug!r} is not valid", "use lower-case letters, digits and '-'")
-    folder = ROOT / ("instruments" if args.kind == "instrument" else f"entries/{today[:4]}")
-    path = folder / f"{slug}.md"
+    root_res = ROOT.resolve()
+    folder = (root_res / ("instruments" if args.kind == "instrument" else f"entries/{today[:4]}")).resolve()
+    path = (folder / f"{slug}.md").resolve()
+    if path.parent != folder or not path.is_relative_to(folder):
+        return fail("BAD_ID", f"id {slug!r} escapes target directory", "use lower-case letters, digits and '-'")
     if path.exists():
-        return fail("EXISTS", f"{path.relative_to(ROOT).as_posix()} already exists", "pick another title or --id")
-    template = (ROOT / "entries" / "_template.md").read_text(encoding="utf-8")
-    text = (template.replace("{{id}}", slug).replace("{{title}}", args.title)
+        return fail("EXISTS", f"{path.relative_to(root_res).as_posix()} already exists", "pick another title or --id")
+    template = (root_res / "entries" / "_template.md").read_text(encoding="utf-8")
+    text = (template.replace("{{id}}", slug).replace("{{title}}", questions._yaml_scalar(title_clean))
             .replace("{{date}}", today).replace("{{kind}}", args.kind)
             .replace("{{relevance}}", args.relevance)
             .replace("{{fields}}", ", ".join(args.field or ["general"]))
             .replace("{{tags}}", ", ".join(args.tag or [])))
     folder.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    print(path.relative_to(ROOT).as_posix())
+    release._atomic_write_bytes(path, text.encode("utf-8"))
+    print(path.relative_to(root_res).as_posix())
     return 0
 
 
@@ -411,7 +430,7 @@ def cmd_layout(args):
                         "move the data out, or pass --allow-growth and give the reason in the PR", 1)
     target = ROOT / layout.BASELINE
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(new, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    release._atomic_write_bytes(target, (json.dumps(new, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
     unreasoned = [p for p, why in new["private_allow"].items() if not why]
     print(f"wrote {layout.BASELINE}: {len(new['files'])} files and {len(new['experiments'])} experiments over the "
           f"limits, {len(new['no_record'])} experiments without a record, {len(new['private_allow'])} private-looking "
@@ -426,33 +445,33 @@ def cmd_catalog(args):
         except catalog.CatalogError as exc:
             return fail(exc.code, str(exc), exc.hint, 3)
         return cmd_build(args)
-    con = open_db(args)
-    if args.action == "lanes":
-        row = con.execute("SELECT lanes FROM catalogs WHERE name=?", (args.name,)).fetchone()
-        lanes = json.loads(row[0]) if row and row[0] else []
-        for lane in lanes:
-            lane["fits"] = dict(con.execute(
-                "SELECT coalesce(nullif(fit,''),'-'), count(*) FROM catalog_items WHERE catalog=? "
-                "AND (' | ' || lanes || ' | ') LIKE ? GROUP BY 1", (args.name, f"% | {lane['title']} | %")).fetchall())
-        emit(args, lanes, lambda ls: [print(f"{l['count']:>4}  {l['title']:<22} {l['fits']}") for l in ls])
-        return 0
-    if args.action == "families":
-        rows = [dict(r) for r in con.execute(
-            "SELECT family, count(*) AS n, max(fit) AS fit, max(family_note) AS note FROM catalog_items "
-            "WHERE catalog=? GROUP BY family ORDER BY n DESC, family", (args.name,))]
-        emit(args, rows, lambda rs: [print(f"{r['n']:>4}  {r['family']:<22} {r['fit'] or '-':<9} {r['note'] or ''}") for r in rs])
-        return 0
-    sql, params = "SELECT name, family, lanes, fit, note, description FROM catalog_items WHERE catalog=?", [args.name]
-    if args.fit:
-        sql += " AND fit=?"
-        params.append(args.fit)
-    if args.family:
-        sql += " AND family=?"
-        params.append(args.family)
-    if args.lane:
-        sql += " AND (' | ' || lanes || ' | ') LIKE ?"
-        params.append(f"% | {args.lane} | %")
-    rows = [dict(r) for r in con.execute(sql + " ORDER BY family, name", params)]
+    with open_db(args) as con:
+        if args.action == "lanes":
+            row = con.execute("SELECT lanes FROM catalogs WHERE name=?", (args.name,)).fetchone()
+            lanes = json.loads(row[0]) if row and row[0] else []
+            for lane in lanes:
+                lane["fits"] = dict(con.execute(
+                    "SELECT coalesce(nullif(fit,''),'-'), count(*) FROM catalog_items WHERE catalog=? "
+                    "AND (' | ' || lanes || ' | ') LIKE ? GROUP BY 1", (args.name, f"% | {lane['title']} | %")).fetchall())
+            emit(args, lanes, lambda ls: [print(f"{l['count']:>4}  {l['title']:<22} {l['fits']}") for l in ls])
+            return 0
+        if args.action == "families":
+            rows = [dict(r) for r in con.execute(
+                "SELECT family, count(*) AS n, max(fit) AS fit, max(family_note) AS note FROM catalog_items "
+                "WHERE catalog=? GROUP BY family ORDER BY n DESC, family", (args.name,))]
+            emit(args, rows, lambda rs: [print(f"{r['n']:>4}  {r['family']:<22} {r['fit'] or '-':<9} {r['note'] or ''}") for r in rs])
+            return 0
+        sql, params = "SELECT name, family, lanes, fit, note, description FROM catalog_items WHERE catalog=?", [args.name]
+        if args.fit:
+            sql += " AND fit=?"
+            params.append(args.fit)
+        if args.family:
+            sql += " AND family=?"
+            params.append(args.family)
+        if args.lane:
+            sql += " AND (' | ' || lanes || ' | ') LIKE ?"
+            params.append(f"% | {args.lane} | %")
+        rows = [dict(r) for r in con.execute(sql + " ORDER BY family, name", params)]
 
     def text(rs):
         for r in rs:
@@ -512,19 +531,23 @@ def cmd_bump(args):
                     "run `rnd check` and fix the fragment files", 1)
     try:
         if fragments:
+            applied_ver = release.fragments_already_applied(ROOT, fragments)
+            if applied_ver is not None:
+                if args.dry_run:
+                    print(f"would finish {applied_ver}: remove {len(fragments)} already-applied fragment(s)")
+                    return 0
+                release.consume_fragments(ROOT, fragments)
+                print(f"recovered {applied_ver}: removed {len(fragments)} already-applied fragment(s)")
+                print(f"\nnext: git add -A && git commit -m \"rnd {applied_ver}\" "
+                      f"&& git tag -a v{applied_ver} -m \"rnd {applied_ver}\" && git push --follow-tags")
+                return 0
             levels = [f["level"] for f in fragments] + ([args.level] if args.level else [])
             level = release.highest_level(levels)
             old, new = release.resolve_bump_versions(ROOT, level)
             section = release.fragments_changelog_section(new, fragments, args.note or ())
             if not args.dry_run:
                 release.apply_bump(ROOT, new, section)
-                for f in fragments:
-                    p = ROOT / f["path"]
-                    if p.exists():
-                        p.unlink()
-                changes_dir = ROOT / release.CHANGES_DIR
-                if changes_dir.is_dir() and not any(changes_dir.iterdir()):
-                    changes_dir.rmdir()
+                release.consume_fragments(ROOT, fragments)
             print(f"{'would bump' if args.dry_run else 'bumped'} {old} -> {new} "
                   f"({len(fragments)} fragment(s), level {level})")
             print(section.rstrip())
@@ -581,7 +604,6 @@ def cmd_claims(args):
             + (f" ({', '.join(d['assigned'])})" if d["assigned"] else " (none needed)")))
         return 0
 
-    con = open_db(args)
     sql = ("SELECT c.id, c.entry_id, c.ord, c.state, c.text, c.via, c.relations "
            "FROM claims c JOIN entries e ON e.id = c.entry_id WHERE 1=1")
     params = []
@@ -590,10 +612,11 @@ def cmd_claims(args):
         params.append(args.state)
     sql += " ORDER BY e.date DESC, c.entry_id, c.ord"
     rows = []
-    for r in con.execute(sql, params):
-        d = dict(r)
-        d["relations"] = json.loads(d["relations"] or "{}")
-        rows.append(d)
+    with open_db(args) as con:
+        for r in con.execute(sql, params):
+            d = dict(r)
+            d["relations"] = json.loads(d["relations"] or "{}")
+            rows.append(d)
 
     def text(rs):
         for r in rs:
@@ -656,7 +679,6 @@ def cmd_new_question(args):
 
 
 def cmd_questions(args):
-    con = open_db(args)
     sql, params = "SELECT id, title, status, date, path, fields, tags, answered_by FROM questions WHERE 1=1", []
     if args.status:
         sql += " AND status = ?"
@@ -666,12 +688,13 @@ def cmd_questions(args):
         params.append(args.field)
     sql += " ORDER BY date DESC, id"
     rows = []
-    for r in con.execute(sql, params):
-        d = dict(r)
-        d["fields"] = json.loads(d["fields"] or "[]")
-        d["tags"] = json.loads(d["tags"] or "[]")
-        d["answered_by"] = json.loads(d["answered_by"] or "[]")
-        rows.append(d)
+    with open_db(args) as con:
+        for r in con.execute(sql, params):
+            d = dict(r)
+            d["fields"] = json.loads(d["fields"] or "[]")
+            d["tags"] = json.loads(d["tags"] or "[]")
+            d["answered_by"] = json.loads(d["answered_by"] or "[]")
+            rows.append(d)
 
     def text(rs):
         for r in rs:
@@ -683,13 +706,13 @@ def cmd_questions(args):
 
 
 def cmd_sql(args):
-    con = open_db(args)
-    try:
-        cur = con.execute(args.query)
-    except sqlite3.Error as exc:
-        return fail("SQL_ERROR", str(exc), "the index is read-only; list its tables with: rnd sql \"SELECT name FROM sqlite_master WHERE type='table'\"")
-    cols = [c[0] for c in cur.description or []]
-    rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+    with open_db(args) as con:
+        try:
+            cur = con.execute(args.query)
+        except sqlite3.Error as exc:
+            return fail("SQL_ERROR", str(exc), "the index is read-only; list its tables with: rnd sql \"SELECT name FROM sqlite_master WHERE type='table'\"")
+        cols = [c[0] for c in cur.description or []]
+        rows = [dict(zip(cols, r)) for r in cur.fetchall()]
     emit(args, rows, lambda rs: [print(" | ".join(str(v) for v in r.values())) for r in rs])
     return 0
 
@@ -718,7 +741,6 @@ def cmd_runs(args):
         print(f"{action} run {run['id']} in experiments/{args.experiment}/experiment.json "
               f"({run['outcome']}, {run['cost']} {run['cost_unit']})")
         return 0
-    con = open_db(args)
     sql, params = "SELECT * FROM runs WHERE 1=1", []
     for col, val in (("experiment", args.experiment), ("venue", args.venue), ("outcome", args.outcome),
                      ("cost_unit", args.cost_unit)):
@@ -729,7 +751,8 @@ def cmd_runs(args):
         for spec in args.pin:
             sql += " AND pins LIKE ?"
             params.append(f"%{spec}%")
-    rows = [dict(r) for r in con.execute(sql + " ORDER BY experiment, date, id", params)]
+    with open_db(args) as con:
+        rows = [dict(r) for r in con.execute(sql + " ORDER BY experiment, date, id", params)]
     for r in rows:
         r["pins"] = json.loads(r["pins"] or "{}")
 
@@ -744,37 +767,37 @@ def cmd_runs(args):
 
 
 def cmd_ledger(args):
-    con = open_db(args)
-    if not con.execute("SELECT 1 FROM experiments WHERE name = ?", (args.experiment,)).fetchone():
-        return fail("NO_EXPERIMENT", f"no experiment record named {args.experiment!r}", "list them: rnd sql \"SELECT name FROM experiments\"")
-    budgets = {r["cost_unit"]: dict(r) for r in con.execute("SELECT * FROM budgets WHERE experiment = ?", (args.experiment,))}
-    excluded = {unit: set(json.loads(b["excludes"] or "[]")) for unit, b in budgets.items()}
-    groups = {unit: json.loads(b["reconciled"] or "[]") for unit, b in budgets.items()}
-    in_group = {unit: {rid for g in gs for rid in g["runs"]} for unit, gs in groups.items()}
-    phases = {unit: json.loads(b["phases"] or "[]") for unit, b in budgets.items()}
-    spent, cost_of, date_of = {}, {}, {}
-    # Per phase: what each phase's own runs cost (excluded runs never count; a reconciled group counts its measured
-    # total in the phase its runs fall in, which validation keeps to one).
-    by_phase = {unit: {} for unit in phases}
-    for r in con.execute("SELECT id, cost_unit, cost_basis, cost, date FROM runs WHERE experiment = ?", (args.experiment,)):
-        date_of[r["id"]] = r["date"]
-        u = spent.setdefault(r["cost_unit"], {"runs": 0, "spent": 0.0, "by_basis": {}, "outside": [], "outside_cost": 0.0})
-        cost_of[r["id"]] = r["cost"]
-        if r["id"] in excluded.get(r["cost_unit"], ()):
-            u["outside"].append(r["id"])
-            u["outside_cost"] = round(u["outside_cost"] + r["cost"], 4)
-            continue
-        u["runs"] += 1
-        if phases.get(r["cost_unit"]):
-            ph = by_phase[r["cost_unit"]].setdefault(layout.phase_of(phases[r["cost_unit"]], r["date"]),
-                                                      {"spent": 0.0, "runs": 0})
-            ph["runs"] += 1
-            if r["id"] not in in_group.get(r["cost_unit"], ()):
-                ph["spent"] = round(ph["spent"] + r["cost"], 4)
-        if r["id"] in in_group.get(r["cost_unit"], ()):
-            continue  # counted below, by its group's measured total
-        u["spent"] = round(u["spent"] + r["cost"], 4)
-        u["by_basis"][r["cost_basis"]] = round(u["by_basis"].get(r["cost_basis"], 0) + r["cost"], 4)
+    with open_db(args) as con:
+        if not con.execute("SELECT 1 FROM experiments WHERE name = ?", (args.experiment,)).fetchone():
+            return fail("NO_EXPERIMENT", f"no experiment record named {args.experiment!r}", "list them: rnd sql \"SELECT name FROM experiments\"")
+        budgets = {r["cost_unit"]: dict(r) for r in con.execute("SELECT * FROM budgets WHERE experiment = ?", (args.experiment,))}
+        excluded = {unit: set(json.loads(b["excludes"] or "[]")) for unit, b in budgets.items()}
+        groups = {unit: json.loads(b["reconciled"] or "[]") for unit, b in budgets.items()}
+        in_group = {unit: {rid for g in gs for rid in g["runs"]} for unit, gs in groups.items()}
+        phases = {unit: json.loads(b["phases"] or "[]") for unit, b in budgets.items()}
+        spent, cost_of, date_of = {}, {}, {}
+        # Per phase: what each phase's own runs cost (excluded runs never count; a reconciled group counts its measured
+        # total in the phase its runs fall in, which validation keeps to one).
+        by_phase = {unit: {} for unit in phases}
+        for r in con.execute("SELECT id, cost_unit, cost_basis, cost, date FROM runs WHERE experiment = ?", (args.experiment,)):
+            date_of[r["id"]] = r["date"]
+            u = spent.setdefault(r["cost_unit"], {"runs": 0, "spent": 0.0, "by_basis": {}, "outside": [], "outside_cost": 0.0})
+            cost_of[r["id"]] = r["cost"]
+            if r["id"] in excluded.get(r["cost_unit"], ()):
+                u["outside"].append(r["id"])
+                u["outside_cost"] = round(u["outside_cost"] + r["cost"], 4)
+                continue
+            u["runs"] += 1
+            if phases.get(r["cost_unit"]):
+                ph = by_phase[r["cost_unit"]].setdefault(layout.phase_of(phases[r["cost_unit"]], r["date"]),
+                                                          {"spent": 0.0, "runs": 0})
+                ph["runs"] += 1
+                if r["id"] not in in_group.get(r["cost_unit"], ()):
+                    ph["spent"] = round(ph["spent"] + r["cost"], 4)
+            if r["id"] in in_group.get(r["cost_unit"], ()):
+                continue  # counted below, by its group's measured total
+            u["spent"] = round(u["spent"] + r["cost"], 4)
+            u["by_basis"][r["cost_basis"]] = round(u["by_basis"].get(r["cost_basis"], 0) + r["cost"], 4)
     rows = []
     for unit in sorted(set(budgets) | set(spent)):
         b = budgets.get(unit)
@@ -858,6 +881,8 @@ def _classifier(reasons, auto_names):
 
 def _pinned_text():
     """Every text the library holds, to tell whether a private file's hash is pinned anywhere public."""
+    if ROOT is None or not is_library(ROOT):
+        return ""
     parts = []
     for p in layout.library_files(ROOT):
         full = ROOT / p
@@ -931,23 +956,23 @@ def cmd_raw(args):
 
 
 def cmd_where(args):
-    con = open_db(args)
     key = args.key.strip()
-    if len(key) >= 8 and all(c in "0123456789abcdef" for c in key.lower()):
-        shas = [r[0] for r in con.execute("SELECT sha256 FROM files WHERE sha256 LIKE ?", (key.lower() + "%",))]
-    else:
-        shas = [r[0] for r in con.execute("SELECT DISTINCT sha256 FROM manifest_files WHERE path = ? OR path LIKE ?",
-                                          (key, f"%/{key}"))]
-    if not shas:
-        return fail("NOT_FOUND", f"no file matches {key!r}", "give a SHA-256 (8+ hex) or a path inside a manifest or experiments/")
     out = []
-    for sha in shas:
-        f = dict(con.execute("SELECT * FROM files WHERE sha256 = ?", (sha,)).fetchone())
-        f["names"] = [dict(r) for r in con.execute("SELECT manifest_id, path FROM manifest_files WHERE sha256 = ? "
-                                                    "ORDER BY manifest_id, path", (sha,))]
-        f["copies"] = [dict(r) for r in con.execute("SELECT store, location FROM copies WHERE sha256 = ? "
-                                                     "ORDER BY store, location", (sha,))]
-        out.append(f)
+    with open_db(args) as con:
+        if len(key) >= 8 and all(c in "0123456789abcdef" for c in key.lower()):
+            shas = [r[0] for r in con.execute("SELECT sha256 FROM files WHERE sha256 LIKE ?", (key.lower() + "%",))]
+        else:
+            shas = [r[0] for r in con.execute("SELECT DISTINCT sha256 FROM manifest_files WHERE path = ? OR path LIKE ?",
+                                              (key, f"%/{key}"))]
+        if not shas:
+            return fail("NOT_FOUND", f"no file matches {key!r}", "give a SHA-256 (8+ hex) or a path inside a manifest or experiments/")
+        for sha in shas:
+            f = dict(con.execute("SELECT * FROM files WHERE sha256 = ?", (sha,)).fetchone())
+            f["names"] = [dict(r) for r in con.execute("SELECT manifest_id, path FROM manifest_files WHERE sha256 = ? "
+                                                        "ORDER BY manifest_id, path", (sha,))]
+            f["copies"] = [dict(r) for r in con.execute("SELECT store, location FROM copies WHERE sha256 = ? "
+                                                         "ORDER BY store, location", (sha,))]
+            out.append(f)
 
     def text(fs):
         for f in fs:
@@ -961,6 +986,8 @@ def cmd_where(args):
 
 
 def _git_head():
+    if ROOT is None or not is_library(ROOT):
+        return None
     import subprocess
     try:
         return subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True,
@@ -970,18 +997,17 @@ def _git_head():
 
 
 def cmd_probe(args):
-    con = open_db(args)
-
-    def library(name):
-        ents, items = store.search(con, name, limit=5, exact=True)
-        return [r["id"] for r in ents] + [f"{r['catalog']}:{r['name']}" for r in items]
-
     reports = []
-    for url in args.urls:
-        try:
-            reports.append(probe.probe(url, library=library))
-        except probe.ProbeError as exc:
-            return fail(exc.code, str(exc), exc.hint)
+    with open_db(args) as con:
+        def library(name):
+            ents, items = store.search(con, name, limit=5, exact=True)
+            return [r["id"] for r in ents] + [f"{r['catalog']}:{r['name']}" for r in items]
+
+        for url in args.urls:
+            try:
+                reports.append(probe.probe(url, library=library))
+            except probe.ProbeError as exc:
+                return fail(exc.code, str(exc), exc.hint)
 
     def text(rs):
         for r in rs:

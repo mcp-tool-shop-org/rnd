@@ -1,11 +1,13 @@
 """The SQLite index (rnd.db). Always rebuildable from the files; never edited."""
 
 from collections import Counter
+import contextlib
 import hashlib
 import json
 import os
 import re
 import sqlite3
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -109,75 +111,78 @@ def build(root, db_path=None):
     if any(p.level == "error" for p in problems):
         return None, problems
 
-    tmp = db_path.with_suffix(".db.tmp")
-    if tmp.exists():
-        tmp.unlink()
-    con = sqlite3.connect(tmp)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_str = tempfile.mkstemp(prefix=f".{db_path.stem}.", suffix=".db.tmp", dir=str(db_path.parent))
+    os.close(fd)
+    tmp = Path(tmp_str)
     try:
-        con.executescript(SCHEMA)
-        for e in entries:
-            con.execute("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (
-                e.id, e.path, e.title, e.date, e.kind, e.relevance, e.status,
-                json.dumps(e.fields), json.dumps(e.tags), e.body, e.relevance_note,
-                json.dumps(e.extra, ensure_ascii=False)))
-            con.executemany("INSERT INTO entry_fields VALUES (?,?)", [(e.id, f) for f in e.fields])
-            con.executemany("INSERT INTO entry_tags VALUES (?,?)", [(e.id, t) for t in e.tags])
-            con.executemany("INSERT INTO sources VALUES (?,?,?,?,?)",
-                            [(e.id, n, s["tier"], s["url"], s["label"]) for n, s in enumerate(e.sources)])
-            con.executemany(
-                "INSERT INTO claims VALUES (?,?,?,?,?,?,?,?)",
-                [(e.id, n, c["id"] or None, c["state"], c["confidence"], c["text"], c["via"],
-                  json.dumps(c["relations"], sort_keys=True)) for n, c in enumerate(e.claims)],
-            )
-            if e.claims:
+        with contextlib.closing(sqlite3.connect(tmp)) as con:
+            con.executescript(SCHEMA)
+            for e in entries:
+                con.execute("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (
+                    e.id, e.path, e.title, e.date, e.kind, e.relevance, e.status,
+                    json.dumps(e.fields), json.dumps(e.tags), e.body, e.relevance_note,
+                    json.dumps(e.extra, ensure_ascii=False)))
+                con.executemany("INSERT INTO entry_fields VALUES (?,?)", [(e.id, f) for f in e.fields])
+                con.executemany("INSERT INTO entry_tags VALUES (?,?)", [(e.id, t) for t in e.tags])
+                con.executemany("INSERT INTO sources VALUES (?,?,?,?,?)",
+                                [(e.id, n, s["tier"], s["url"], s["label"]) for n, s in enumerate(e.sources)])
                 con.executemany(
-                    "INSERT INTO claims_fts VALUES (?,?,?)",
-                    [(e.id, n, c["text"]) for n, c in enumerate(e.claims)],
+                    "INSERT INTO claims VALUES (?,?,?,?,?,?,?,?)",
+                    [(e.id, n, c["id"] or None, c["state"], c["confidence"], c["text"], c["via"],
+                      json.dumps(c["relations"], sort_keys=True)) for n, c in enumerate(e.claims)],
                 )
-            rel_rows = [
-                (e.id, c["id"] or "", rel_name, tid, claim_owner.get(tid, ""))
-                for c in e.claims
-                for rel_name, tids in c["relations"].items()
-                for tid in tids
-            ]
-            if rel_rows:
-                con.executemany("INSERT INTO claim_relations VALUES (?,?,?,?,?)", rel_rows)
-            con.executemany("INSERT INTO links VALUES (?,?)", [(e.id, l) for l in e.links])
-            con.execute("INSERT INTO entries_fts VALUES (?,?,?,?)",
-                        (e.id, e.title, " ".join(e.tags + e.fields), e.body))
-        for q in qs:
-            con.execute("INSERT INTO questions VALUES (?,?,?,?,?,?,?,?,?)", (
-                q.id, q.path, q.title, q.date, q.status,
-                json.dumps(q.fields), json.dumps(q.tags), json.dumps(q.answered_by), q.body))
-            con.executemany("INSERT INTO question_fields VALUES (?,?)", [(q.id, f) for f in q.fields])
-            con.execute("INSERT INTO questions_fts VALUES (?,?,?,?)",
-                        (q.id, q.title, " ".join(q.fields + q.tags), q.body))
-        n_items = 0
-        for meta, items in cats:
-            con.execute("INSERT INTO catalogs VALUES (?,?,?,?,?,?,?,?)", (
-                meta["name"], meta["title"], meta["upstream"], meta["ref"],
-                meta["synced_at"], meta["license"], meta["count"], json.dumps(meta["lanes"])))
-            for it in items:
-                con.execute("INSERT INTO catalog_items VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (
-                    meta["name"], it["name"], it["family"], " | ".join(it.get("lanes", [])),
-                    it["description"], it["license"],
-                    it["path"], it["url"], it.get("bytes", 0), it["fit"], it["note"], it["family_note"]))
-                con.execute("INSERT INTO catalog_fts VALUES (?,?,?,?,?,?)", (
-                    meta["name"], it["name"], it["family"], it["description"],
-                    " ".join(filter(None, [it["note"], it["family_note"]])),
-                    " ".join(it.get("lanes", []))))
-                n_items += 1
-        for table, values in record_rows.items():
-            if values:
-                marks = ",".join("?" * len(values[0]))
-                con.executemany(f"INSERT INTO {table} VALUES ({marks})", values)
-        built = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-        con.executemany("INSERT INTO meta VALUES (?,?)", [
-            ("built_at", built), ("fingerprint", fingerprint(root))])
-        con.commit()
-    finally:
-        con.close()
-    os.replace(tmp, db_path)
+                if e.claims:
+                    con.executemany(
+                        "INSERT INTO claims_fts VALUES (?,?,?)",
+                        [(e.id, n, c["text"]) for n, c in enumerate(e.claims)],
+                    )
+                rel_rows = [
+                    (e.id, c["id"] or "", rel_name, tid, claim_owner.get(tid, ""))
+                    for c in e.claims
+                    for rel_name, tids in c["relations"].items()
+                    for tid in tids
+                ]
+                if rel_rows:
+                    con.executemany("INSERT INTO claim_relations VALUES (?,?,?,?,?)", rel_rows)
+                con.executemany("INSERT INTO links VALUES (?,?)", [(e.id, l) for l in e.links])
+                con.execute("INSERT INTO entries_fts VALUES (?,?,?,?)",
+                            (e.id, e.title, " ".join(e.tags + e.fields), e.body))
+            for q in qs:
+                con.execute("INSERT INTO questions VALUES (?,?,?,?,?,?,?,?,?)", (
+                    q.id, q.path, q.title, q.date, q.status,
+                    json.dumps(q.fields), json.dumps(q.tags), json.dumps(q.answered_by), q.body))
+                con.executemany("INSERT INTO question_fields VALUES (?,?)", [(q.id, f) for f in q.fields])
+                con.execute("INSERT INTO questions_fts VALUES (?,?,?,?)",
+                            (q.id, q.title, " ".join(q.fields + q.tags), q.body))
+            n_items = 0
+            for meta, items in cats:
+                con.execute("INSERT INTO catalogs VALUES (?,?,?,?,?,?,?,?)", (
+                    meta["name"], meta["title"], meta["upstream"], meta["ref"],
+                    meta["synced_at"], meta["license"], meta["count"], json.dumps(meta["lanes"])))
+                for it in items:
+                    con.execute("INSERT INTO catalog_items VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (
+                        meta["name"], it["name"], it["family"], " | ".join(it.get("lanes", [])),
+                        it["description"], it["license"],
+                        it["path"], it["url"], it.get("bytes", 0), it["fit"], it["note"], it["family_note"]))
+                    con.execute("INSERT INTO catalog_fts VALUES (?,?,?,?,?,?)", (
+                        meta["name"], it["name"], it["family"], it["description"],
+                        " ".join(filter(None, [it["note"], it["family_note"]])),
+                        " ".join(it.get("lanes", []))))
+                    n_items += 1
+            for table, values in record_rows.items():
+                if values:
+                    marks = ",".join("?" * len(values[0]))
+                    con.executemany(f"INSERT INTO {table} VALUES ({marks})", values)
+            built = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+            con.executemany("INSERT INTO meta VALUES (?,?)", [
+                ("built_at", built), ("fingerprint", fingerprint(root))])
+            con.commit()
+        os.replace(tmp, db_path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+        raise
     return {"entries": len(entries), "questions": len(qs), "catalogs": len(cats), "catalog_items": n_items,
             "experiments": len(record_rows["experiments"]), "runs": len(record_rows["runs"]),
             "files": len(record_rows["files"])}, problems
@@ -192,9 +197,8 @@ def connect(root, db_path=None, rebuild=True):
         stale = True
         if db_path.exists():
             try:
-                con = sqlite3.connect(db_path)
-                row = con.execute("SELECT value FROM meta WHERE key='fingerprint'").fetchone()
-                con.close()
+                with contextlib.closing(sqlite3.connect(db_path)) as con:
+                    row = con.execute("SELECT value FROM meta WHERE key='fingerprint'").fetchone()
                 stale = not row or row[0] != fingerprint(root)
             except sqlite3.DatabaseError:
                 stale = True
@@ -202,9 +206,13 @@ def connect(root, db_path=None, rebuild=True):
             counts, problems = build(root, db_path)
             if counts is None and not db_path.exists():
                 return None, problems
-    con = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
-    con.row_factory = sqlite3.Row
-    return con, problems
+    con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        con.row_factory = sqlite3.Row
+        return con, problems
+    except BaseException:
+        con.close()
+        raise
 
 
 def fts_query(text, raw=False):
@@ -335,15 +343,21 @@ def read_search_misses(root, db_path=None, top_n=10):
     mp = misses_path(root, db_path)
     if not mp.is_file():
         return {"path": mp.name, "misses": 0, "top_misses": []}
+    try:
+        text = mp.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return {"path": mp.name, "misses": 0, "top_misses": []}
     counts = Counter()
     total = 0
-    for line in mp.read_text(encoding="utf-8").splitlines():
+    for line in text.splitlines():
         line = line.strip()
         if not line:
             continue
         try:
             row = json.loads(line)
         except json.JSONDecodeError:
+            continue
+        if not isinstance(row, dict):
             continue
         q = str(row.get("query") or "").strip()
         if q:

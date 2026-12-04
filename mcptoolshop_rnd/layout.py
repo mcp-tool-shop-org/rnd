@@ -20,7 +20,7 @@ import os
 import re
 import subprocess
 from datetime import date
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 FILE_LIMIT = 256 * 1024
 EXPERIMENT_LIMIT = 2 * 1024 * 1024
@@ -87,9 +87,9 @@ def library_files(root: Path) -> list[str]:
     try:
         out = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
                              capture_output=True, check=True, timeout=60).stdout
-        files = sorted({p for p in out.decode("utf-8").split("\0") if p})
+        files = sorted({p for p in out.decode("utf-8", "surrogateescape").split("\0") if p})
         return [p for p in files if _keep(p) and (root / p).is_file()]
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
         found = []
         for d, dirs, names in os.walk(root):
             dirs[:] = [x for x in dirs if x not in (".git", "staging", "node_modules", ".venv", "__pycache__")]
@@ -168,7 +168,7 @@ def private_name(path: str) -> bool:
 
 def private_root(root: Path) -> Path:
     """The private companion's checkout: $RND_DATA_PRIVATE, else ../rnd-data-private beside the library."""
-    return Path(os.environ["RND_DATA_PRIVATE"]) if os.environ.get("RND_DATA_PRIVATE") else root.parent / "rnd-data-private"
+    return Path(os.environ["RND_DATA_PRIVATE"]) if os.environ.get("RND_DATA_PRIVATE") else Path(root).resolve().parent / "rnd-data-private"
 
 
 def private_manifest(root: Path) -> tuple[set[str], str | None]:
@@ -275,6 +275,32 @@ def _number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+def _resolve_contained_file(base: Path, rel: str) -> Path | None:
+    """Return resolved path when `rel` stays inside `base` and names an existing file, else None."""
+    if not isinstance(rel, str) or not rel:
+        return None
+    if rel.startswith(("/", "\\")) or os.path.splitdrive(rel)[0] or Path(rel).is_absolute():
+        return None
+    if ".." in PurePosixPath(rel.replace("\\", "/")).parts:
+        return None
+    base_res = base.resolve()
+    target = (base_res / rel).resolve()
+    if target == base_res or not target.is_relative_to(base_res) or not target.is_file():
+        return None
+    return target
+
+
+def _is_valid_template_name(root: Path, template) -> bool:
+    if not isinstance(template, str) or not template:
+        return False
+    if "/" in template or "\\" in template or template in (".", "..") or os.path.splitdrive(template)[0]:
+        return False
+    handbook = Path(root) / "site" / "src" / "content" / "docs" / "handbook"
+    if not handbook.is_dir():
+        return True
+    return _resolve_contained_file(handbook, f"{template}.md") is not None
+
+
 def validate_record(root: Path, exp: str, registry_ids: set[str] | None = None) -> list[str]:
     """Problems in experiments/<exp>/experiment.json."""
     try:
@@ -299,12 +325,11 @@ def validate_data(root: Path, exp: str, data, registry_ids: set[str] | None = No
     if data.get("status") not in STATUSES:
         p.append(f"status must be one of {', '.join(STATUSES)}")
     design = data.get("design")
-    if not isinstance(design, str) or not design or not (root / "experiments" / exp / design).is_file():
+    if _resolve_contained_file(Path(root) / "experiments" / exp, design) is None:
         p.append("design must name a file in the experiment folder")
     template = data.get("template")
     if template is not None:
-        handbook = root / "site" / "src" / "content" / "docs" / "handbook"
-        if not isinstance(template, str) or (handbook.is_dir() and not (handbook / f"{template}.md").is_file()):
+        if not _is_valid_template_name(Path(root), template):
             p.append("template must name a handbook page (site/src/content/docs/handbook/<template>.md), or be null")
 
     budgets = data.get("budgets", [])
@@ -571,8 +596,7 @@ def new_experiment(root: Path, name: str, title: str, template: str | None) -> l
     if folder.exists():
         raise ValueError(f"experiments/{name} already exists")
     if template is not None:
-        handbook = root / "site" / "src" / "content" / "docs" / "handbook"
-        if handbook.is_dir() and not (handbook / f"{template}.md").is_file():
+        if not _is_valid_template_name(Path(root), template):
             raise ValueError(f"no handbook page {template!r}; templates are the pages under site/src/content/docs/handbook/")
     record = {
         "schema": SCHEMA, "name": name, "status": "designing", "design": "README.md", "template": template,

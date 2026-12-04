@@ -131,6 +131,29 @@ class RecordCommandTests(RunsBase):
                                     "--venue", "colab", "--cost-unit", "colab_units")
         self.assertIn("not valid JSON", err)
 
+        for bad_content in ("[]", '{"schema": "rnd-experiment/v1", "runs": null}', '{"schema": "rnd-experiment/v1", "runs": {}}'):
+            write(self.root, "experiments/demo/experiment.json", bad_content)
+            code, _, err = self.run_cli("runs", "record", "--experiment", "demo", "--from", self.outcome(),
+                                        "--venue", "colab", "--cost-unit", "colab_units")
+            self.assertEqual(code, 1)
+            self.assertIn("RECORD_INVALID", err)
+
+        (self.root / "experiments/demo/experiment.json").write_bytes(b"\xff\xfe")
+        code, _, err = self.run_cli("runs", "record", "--experiment", "demo", "--from", self.outcome(),
+                                    "--venue", "colab", "--cost-unit", "colab_units")
+        self.assertEqual(code, 1)
+        self.assertIn("RECORD_INVALID", err)
+
+    def test_record_is_atomic_on_replace_failure(self):
+        from mcptoolshop_rnd import release
+        exp_path = self.root / "experiments/demo/experiment.json"
+        before = exp_path.read_bytes()
+        with mock.patch.object(release.os, "replace", side_effect=PermissionError(13, "denied")):
+            with self.assertRaises(PermissionError):
+                runs.record(self.root, "demo", runs.from_outcome(OUTCOME, venue="colab", cost_unit="colab_units"))
+        self.assertEqual(exp_path.read_bytes(), before)
+        self.assertEqual(list(exp_path.parent.glob(".*.tmp")), [])
+
 
 class IndexTests(RunsBase):
     def fill(self):
@@ -217,10 +240,27 @@ class IndexTests(RunsBase):
         write(self.root, "datapacks/ok/datapack.json", json.dumps({"name": "ok", "files": [
             {"path": "x.json", "bytes": 1, "sha256": "e" * 64}]}))
         write(self.root, "datapacks/ok/hosted.json", "{bad")
+        write(self.root, "datapacks/ok2/datapack.json", json.dumps({"name": "ok2", "files": [
+            {"path": "y.json", "bytes": 1, "sha256": "d" * 64}]}))
+        write(self.root, "datapacks/ok2/hosted.json", "[]")
+        write(self.root, "rnd-data/runs/list-manifest/manifest.json", "[]")
         write(self.root, "experiments/older/README.md", "no record yet")  # listed in the baseline; skipped here
-        rows, _ = runs.index_rows(self.root)
+        rows, probs = runs.index_rows(self.root)
         self.assertIn(("e" * 64, "unhosted", ""), rows["copies"])
+        self.assertIn(("d" * 64, "unhosted", ""), rows["copies"])
         self.assertEqual([r[0] for r in rows["experiments"]], ["demo"])
+        self.assertTrue(any("rnd-data/runs/list-manifest/manifest.json" in p[1] for p in probs))
+
+    def test_rnd_data_root_resolves_relative_root(self):
+        from pathlib import Path
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("RND_DATA", None)
+            prev = Path.cwd()
+            try:
+                os.chdir(self.root)
+                self.assertEqual(runs.rnd_data_root(Path(".")), self.root.resolve().parent / "rnd-data")
+            finally:
+                os.chdir(prev)
 
     def test_the_schema_is_part_of_the_fingerprint(self):
         self.assertTrue(store.fingerprint(self.root).startswith(store.SCHEMA_ID + ":"))

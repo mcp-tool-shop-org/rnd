@@ -434,6 +434,28 @@ class PartAFollowupTests(CliBase):
         self.assertIn("(1.13, 10, 1,562)", err)
         p3.unlink()
 
+        # 4. Real count phrases after model/CUDA/PTX names and multi-backtick code spans behave accurately.
+        p4 = make_entry(
+            "2026-01-12-counts",
+            "Model family count checks",
+            ["bench"],
+            [
+                "- [verified] Gemma 2, Llama 3, Qwen 3, Claude 4, GPT 4, Phi 4, CUDA 12, PTX 8, and RTX 5090 "
+                "matched ``code `123` `` cleanly. (via: experiments/demo/results.json, 2026-11-19)",
+                "- [verified] Gemma 12 cases failed while Qwen 15 runs and Claude 8 wins occurred. "
+                "(via: experiments/demo/results.json, 2026-11-19)",
+                "- [verified] Llama 20 seeds, Phi 4 tasks, CUDA 12 errors, Gemma 2 models, and PTX 8 passes "
+                "plus Gemma 2 out of 5 across ``nested `99` `` and 456 outside. "
+                "(via: experiments/demo/results.json, 2026-11-19)",
+            ],
+        )
+        code, out, err = self.run_cli("check")
+        self.assertEqual(code, 0)
+        self.assertIn("0 errors, 2 warnings", out)
+        self.assertIn("(12, 15, 8)", err)
+        self.assertIn("(20, 4, 12)", err)
+        p4.unlink()
+
     def test_bump_failure_between_version_and_changelog_never_bumps_twice(self):
         cl_path = self.root / "CHANGELOG.md"
         init_path = self.root / "mcptoolshop_rnd/__init__.py"
@@ -622,6 +644,128 @@ class PartAFollowupTests(CliBase):
         self.assertFalse((inst_dir / "leak.json").exists())
         after_inst = {p.name: p.read_bytes() for p in sorted(inst_dir.iterdir()) if p.is_file()}
         self.assertEqual(after_inst, before_inst)
+
+    def test_bump_mid_unlink_failure_and_crash_recovery(self):
+        init_path = self.root / "mcptoolshop_rnd/__init__.py"
+        cl_path = self.root / "CHANGELOG.md"
+
+        code, _, err = self.run_cli("change", "First mid-unlink fix", "--level", "patch")
+        self.assertEqual(code, 0, err)
+        code, _, err = self.run_cli("change", "Second mid-unlink fix", "--level", "nano")
+        self.assertEqual(code, 0, err)
+        frag_paths = sorted((self.root / "changes").glob("*.md"))
+        self.assertEqual(len(frag_paths), 2)
+
+        orig_unlink = Path.unlink
+        calls = 0
+
+        def fail_second_unlink(path_self, *args, **kwargs):
+            nonlocal calls
+            if path_self.parent == (self.root / "changes"):
+                calls += 1
+                if calls == 2:
+                    raise PermissionError(13, "Fragment locked")
+            return orig_unlink(path_self, *args, **kwargs)
+
+        with mock.patch.object(Path, "unlink", fail_second_unlink):
+            code, _, err = self.run_cli("bump")
+        self.assertEqual(code, 2, err)
+        self.assertIn("UNLINK_FAILED", err)
+        self.assertNotIn("INTERNAL", err)
+        self.assertIn("already updated", err)
+        self.assertIn('__version__ = "1.0.1.0.0"', init_path.read_text(encoding="utf-8"))
+        bumped_init_bytes = init_path.read_bytes()
+        bumped_cl_bytes = cl_path.read_bytes()
+        self.assertIn("## [1.0.1.0.0]", bumped_cl_bytes.decode("utf-8"))
+        remaining = list((self.root / "changes").glob("*.md"))
+        self.assertEqual(len(remaining), 1)
+
+        # Dry-run during recovery leaves everything untouched.
+        code, out, err = self.run_cli("bump", "--dry-run")
+        self.assertEqual(code, 0, err)
+        self.assertIn("would finish 1.0.1.0.0", out)
+        self.assertEqual(init_path.read_bytes(), bumped_init_bytes)
+        self.assertEqual(cl_path.read_bytes(), bumped_cl_bytes)
+        self.assertEqual(len(list((self.root / "changes").glob("*.md"))), 1)
+
+        # Re-run finishes unlinking without bumping version or duplicating CHANGELOG section.
+        code, out, err = self.run_cli("bump")
+        self.assertEqual(code, 0, err)
+        self.assertIn("recovered 1.0.1.0.0", out)
+        self.assertEqual(init_path.read_bytes(), bumped_init_bytes)
+        self.assertEqual(cl_path.read_bytes(), bumped_cl_bytes)
+        self.assertFalse((self.root / "changes").exists())
+
+        # Full crash right after apply_bump (neither fragment unlinked) also recovers idempotently.
+        self.run_cli("change", "Full crash bullet A", "--level", "nano")
+        self.run_cli("change", "Full crash bullet B", "--level", "nano")
+        frags, probs = release.load_fragments(self.root)
+        self.assertEqual(probs, [])
+        section = release.fragments_changelog_section("1.0.1.0.1", frags)
+        release.apply_bump(self.root, "1.0.1.0.1", section)
+        init_after_crash = init_path.read_bytes()
+        cl_after_crash = cl_path.read_bytes()
+
+        code, out, err = self.run_cli("bump")
+        self.assertEqual(code, 0, err)
+        self.assertIn("recovered 1.0.1.0.1", out)
+        self.assertEqual(init_path.read_bytes(), init_after_crash)
+        self.assertEqual(cl_path.read_bytes(), cl_after_crash)
+        self.assertFalse((self.root / "changes").exists())
+
+    def test_reconcile_and_sync_atomic_multi_file_rollback_on_replace_failure(self):
+        from mcptoolshop_rnd import numbers
+
+        sample_p = self.root / "entries/2026/2026-01-02-sample.md"
+        other_p = self.root / "entries/2026/2026-01-03-other.md"
+        id_s0 = model.make_claim_id("2026-01-02-sample", "Graphs replay with one call.")
+        id_o0 = model.make_claim_id("2026-01-03-other", "Graphs replay with one call.")
+        src_p = write(
+            self.root,
+            "entries/2026/2026-01-28-atomic.md",
+            ENTRY.replace("2026-01-02-sample", "2026-01-28-atomic")
+            .replace(
+                "- [verified] Graphs replay with one call. (via: NVIDIA docs, 2026-01-02)",
+                f"- [verified] Supersedes sample. (via: bench, 2026-01-28) (supersedes: {id_s0})",
+            )
+            .replace(
+                "- [unverified] It helps decode more than diffusion.",
+                f"- [verified] Contradicts other. (via: bench, 2026-01-28) (contradicts: {id_o0})",
+            ),
+        )
+        before = {p: p.read_bytes() for p in (sample_p, other_p, src_p)}
+
+        orig_replace = release.os.replace
+        calls = 0
+
+        def fail_second_replace(src, dst):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise PermissionError(13, "Locked target")
+            return orig_replace(src, dst)
+
+        with mock.patch.object(release.os, "replace", side_effect=fail_second_replace):
+            with self.assertRaises(PermissionError):
+                model.reconcile_entry(self.root, "2026-01-28-atomic")
+        for p, orig_bytes in before.items():
+            self.assertEqual(p.read_bytes(), orig_bytes)
+            self.assertEqual(list(p.parent.glob(".*.tmp")), [])
+
+        # Multi-file sync_files rollback
+        write(self.root, "experiments/demo/results.json", json.dumps({"accuracy": 0.842}))
+        doc_a = self.root / "experiments/demo/a.md"
+        doc_b = self.root / "experiments/demo/b.md"
+        doc_a.write_bytes(b"Acc 1.0%<!-- rnd:experiments/demo/results.json#accuracy:.1% -->\r\n")
+        doc_b.write_bytes(b"Acc 2.0%<!-- rnd:experiments/demo/results.json#accuracy:.1% -->")
+        a_before, b_before = doc_a.read_bytes(), doc_b.read_bytes()
+        calls = 0
+        with mock.patch.object(release.os, "replace", side_effect=fail_second_replace):
+            with self.assertRaises(PermissionError):
+                numbers.sync_files(self.root, paths=["experiments/demo"])
+        self.assertEqual(doc_a.read_bytes(), a_before)
+        self.assertEqual(doc_b.read_bytes(), b_before)
+        self.assertEqual(list((self.root / "experiments/demo").glob(".*.tmp")), [])
 
 
 if __name__ == "__main__":

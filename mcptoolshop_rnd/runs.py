@@ -14,7 +14,7 @@ import json
 import os
 from pathlib import Path
 
-from . import datapack, layout
+from . import datapack, layout, release
 
 # outcome.json field -> run field. Everything else in a run comes from the outcome's own fields of the same name,
 # or from the recorder's options when the outcome doesn't carry it.
@@ -103,9 +103,15 @@ def record(root: Path, experiment: str, run: dict, replace: bool = False) -> str
                           "`rnd new-experiment` makes one, or write the record for an older experiment first")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise RecordError("RECORD_INVALID", f"{path.name} is not valid JSON ({exc})")
-    runs = data.setdefault("runs", [])
+    if not isinstance(data, dict):
+        raise RecordError("RECORD_INVALID", f"{path.name} must be a JSON object", "nothing was written")
+    if "runs" not in data:
+        data["runs"] = []
+    runs = data["runs"]
+    if not isinstance(runs, list):
+        raise RecordError("RECORD_INVALID", f"{path.name}: runs must be a list", "nothing was written")
     at = next((i for i, r in enumerate(runs) if isinstance(r, dict) and r.get("id") == run["id"]), None)
     if at is not None and not replace:
         raise RecordError("RUN_EXISTS", f"run {run['id']!r} is already recorded",
@@ -118,7 +124,7 @@ def record(root: Path, experiment: str, run: dict, replace: bool = False) -> str
     problems = layout.validate_data(root, experiment, data, layout.registry_ids(root))
     if problems:
         raise RecordError("RECORD_INVALID", "; ".join(problems), "nothing was written")
-    path.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    release._atomic_write_bytes(path, (json.dumps(data, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
     return action
 
 
@@ -133,7 +139,7 @@ def _sha256(path: Path) -> str:
 
 
 def rnd_data_root(root: Path) -> Path:
-    return Path(os.environ["RND_DATA"]) if os.environ.get("RND_DATA") else root.parent / "rnd-data"
+    return Path(os.environ["RND_DATA"]) if os.environ.get("RND_DATA") else Path(root).resolve().parent / "rnd-data"
 
 
 def source_paths(root: Path) -> list[Path]:
@@ -206,8 +212,10 @@ def index_rows(root: Path) -> tuple[dict, list[tuple[str, str, str]]]:
         hosted = {}
         if (mpath.parent / "hosted.json").exists():
             try:
-                hosted = json.loads((mpath.parent / "hosted.json").read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
+                loaded_hosted = json.loads((mpath.parent / "hosted.json").read_text(encoding="utf-8"))
+                if isinstance(loaded_hosted, dict):
+                    hosted = loaded_hosted
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                 hosted = {}
         for f in m.get("files", []):
             loc = f"{hosted['url']}@{hosted.get('revision', '')}/{f['path']}" if hosted.get("url") else None
@@ -226,6 +234,8 @@ def index_rows(root: Path) -> tuple[dict, list[tuple[str, str, str]]]:
                  else f"rnd-data/{mpath.relative_to(data_root).as_posix()}")
         try:
             m = json.loads(mpath.read_text(encoding="utf-8"))
+            if not isinstance(m, dict):
+                raise ValueError("manifest must be a JSON object")
             if m.get("schema") != (RNDDATA_PRIVATE_SCHEMA if private else RNDDATA_RUN_SCHEMA):
                 raise ValueError(f"schema must be {RNDDATA_PRIVATE_SCHEMA if private else RNDDATA_RUN_SCHEMA}")
             mid = "rnd-data-private" if private else f"rnd-data:{m['id']}"

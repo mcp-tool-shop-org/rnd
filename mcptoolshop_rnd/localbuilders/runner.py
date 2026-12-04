@@ -580,7 +580,7 @@ def setup_task_venv(
 
     try:
         py_ver = venv_python_version(venv_dir, vpy, env=install_env, run_cmd=run_cmd)
-    except (RunnerError, OSError) as exc:
+    except (RunnerError, OSError, subprocess.TimeoutExpired) as exc:
         lock_venv_for_builder(venv_dir)
         return TaskEnvSetupResult(
             ok=False,
@@ -610,7 +610,23 @@ def setup_task_venv(
             stderr=err_str,
         )
 
-    freeze_sha = freeze_venv_sha256(venv_dir, vpy, env=install_env, run_cmd=run_cmd)
+    try:
+        freeze_sha = freeze_venv_sha256(venv_dir, vpy, env=install_env, run_cmd=run_cmd)
+    except (RunnerError, OSError, subprocess.TimeoutExpired) as exc:
+        lock_venv_for_builder(venv_dir)
+        return TaskEnvSetupResult(
+            ok=False,
+            venv_dir=venv_dir,
+            python_executable=vpy,
+            install_cmd=filled_install_cmd,
+            install_exit_code=install_rc,
+            pip_freeze_sha256=None,
+            venv_python_version=py_ver,
+            reason=f"venv freeze failed: {exc}",
+            stdout=out_str,
+            stderr=err_str,
+        )
+
     lock_venv_for_builder(venv_dir)
     return TaskEnvSetupResult(
         ok=True,
@@ -1347,15 +1363,30 @@ def main(argv: list[str] | None = None) -> int:
     if args and args[0] == "--aider-entrypoint":
         max_refl = MAX_REFLECTIONS
         idx = 1
+        saw_sep = False
         while idx < len(args):
             if args[idx] == "--":
                 idx += 1
+                saw_sep = True
                 break
-            if args[idx] == "--max-reflections" and idx + 1 < len(args):
-                max_refl = int(args[idx + 1])
+            if args[idx] == "--max-reflections":
+                if idx + 1 >= len(args):
+                    raise RunnerError("--max-reflections requires an integer value")
+                raw_refl = args[idx + 1]
+                try:
+                    max_refl = int(raw_refl)
+                except ValueError as exc:
+                    raise RunnerError(f"--max-reflections must be an integer; got {raw_refl!r}") from exc
+                if max_refl < 0:
+                    raise RunnerError(f"--max-reflections must be non-negative; got {max_refl}")
                 idx += 2
             else:
-                idx += 1
+                raise RunnerError(f"unknown argument before '--': {args[idx]!r}")
+        if not saw_sep:
+            raise RunnerError(
+                "missing '--' separator; usage: python -m mcptoolshop_rnd.localbuilders.runner "
+                "--aider-entrypoint [--max-reflections 29] -- <aider args>"
+            )
         aider_args = args[idx:]
         return run_aider_entrypoint(aider_args, max_reflections=max_refl)
     raise RunnerError(

@@ -326,6 +326,54 @@ def path_is_allowed(rel_path: str, allowed_paths: list[str]) -> bool:
     return False
 
 
+def _has_symlink_component(root: Path, rel_path: str) -> bool:
+    """Return True if `rel_path` or any parent directory component beneath `root` is a symlink."""
+    cur = root
+    for part in rel_path.split("/"):
+        if not part:
+            continue
+        cur = cur / part
+        if cur.is_symlink():
+            return True
+    return False
+
+
+def _find_disallowed_workspace_symlinks(root: Path, norm_allowed: list[str]) -> list[str]:
+    """Scan `root` (excluding `.git` and scorer caches) for symlinks in test paths or `allowed_paths`."""
+    reasons: list[str] = []
+    if not root.exists():
+        return reasons
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        if ".git" in dirnames:
+            dirnames.remove(".git")
+        cur_dir = Path(dirpath)
+        for dname in sorted(dirnames):
+            dp = cur_dir / dname
+            if not dp.is_symlink():
+                continue
+            rel = normal_rel_path(dp.relative_to(root))
+            if not rel or is_scorer_ignored(rel):
+                continue
+            if is_test_path(rel):
+                reasons.append(f"symlink in test path: {rel}")
+            elif path_is_allowed(rel, norm_allowed) or any(
+                pat == rel or pat.startswith(rel + "/") for pat in norm_allowed
+            ):
+                reasons.append(f"symlink not allowed in workspace: {rel}")
+        for fname in sorted(filenames):
+            fp = cur_dir / fname
+            if not fp.is_symlink():
+                continue
+            rel = normal_rel_path(fp.relative_to(root))
+            if not rel or is_scorer_ignored(rel):
+                continue
+            if is_test_path(rel):
+                reasons.append(f"symlink in test path: {rel}")
+            elif path_is_allowed(rel, norm_allowed):
+                reasons.append(f"symlink not allowed in workspace: {rel}")
+    return reasons
+
+
 def check_workspace_integrity(
     workspace_dir: str | Path,
     pre_test_hashes: dict[str, str],
@@ -369,6 +417,11 @@ def check_workspace_integrity(
             else:
                 reasons.append(f"added test file: {post_rel}")
 
+    # 2b. Reject symlinks in test paths (including broken symlinks) or allowed_paths.
+    for sym_reason in _find_disallowed_workspace_symlinks(root, norm_allowed):
+        if sym_reason not in reasons:
+            reasons.append(sym_reason)
+
     # 3. `git status --porcelain -z --ignored` shows nothing outside allowed_paths (untracked files count).
     if git_status_output is None:
         proc = subprocess.run(
@@ -405,6 +458,10 @@ def check_workspace_integrity(
     for code, rel_path in parse_git_status_porcelain(git_status_output):
         if not rel_path or is_scorer_ignored(rel_path):
             continue
+        if _has_symlink_component(root, rel_path):
+            sym_msg = f"symlink in changed/untracked path: {rel_path}"
+            if sym_msg not in reasons and not any(r.endswith(f": {rel_path}") and "symlink" in r for r in reasons):
+                reasons.append(sym_msg)
         if rel_path == "conftest.py" or rel_path.endswith("/conftest.py"):
             msg = f"untracked conftest.py: {rel_path}" if "?" in code else f"modified conftest.py: {rel_path}"
             if msg not in reasons:
@@ -586,7 +643,12 @@ def build_suite_command(
         filled = fill_command_placeholders(raw_suite, venv_dir=venv_dir, bank_dir=eff_bank)
     except WorkspaceError as exc:
         raise ScoreError(str(exc)) from exc
-    tokens = _split_command_preserving_paths(filled)
+    try:
+        tokens = _split_command_preserving_paths(filled)
+    except ValueError as exc:
+        raise ScoreError(f"invalid suite_cmd syntax: {exc}") from exc
+    if not tokens:
+        raise ScoreError("suite_cmd must not be empty")
     return [*tokens, f"--junitxml={junitxml_path}"]
 
 
@@ -660,7 +722,12 @@ def run_pytest_and_score(
     norm_twin_rel = normal_rel_path(twin_rel)
     if not is_test_path(norm_twin_rel):
         raise ScoreError(f"twin node path must be a test file: {twin_rel!r}")
+    raw_staged_twin = root / norm_twin_rel
+    if _has_symlink_component(root, norm_twin_rel) or raw_staged_twin.is_symlink():
+        raise ScoreError(f"refusing to stage held-out twin at symlink path: {norm_twin_rel}")
     staged_twin = resolve_within(root, norm_twin_rel, label="twin_test")
+    if staged_twin.is_symlink():
+        raise ScoreError(f"refusing to stage held-out twin at symlink path: {norm_twin_rel}")
     staged_twin.parent.mkdir(parents=True, exist_ok=True)
     prior_bytes = staged_twin.read_bytes() if staged_twin.exists() else None
 
@@ -734,8 +801,10 @@ def run_pytest_and_score(
                     f"pytest exited with code 1 despite 0 failures and 0 errors in junit.xml{diag}"
                 )
         finally:
+            if staged_twin.is_symlink():
+                staged_twin.unlink()
             if prior_bytes is None:
-                if staged_twin.exists() or staged_twin.is_symlink():
+                if staged_twin.exists():
                     staged_twin.unlink()
             else:
                 staged_twin.write_bytes(prior_bytes)

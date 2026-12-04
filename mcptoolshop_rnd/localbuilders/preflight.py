@@ -76,6 +76,11 @@ _GGUF_SCALAR_SIZES: dict[int, int] = {
 _GGUF_TYPE_STRING = 8
 _GGUF_TYPE_ARRAY = 9
 
+MAX_GGUF_STRING_BYTES = 16 * 1024 * 1024  # 16 MiB
+MAX_GGUF_KV_COUNT = 1_000_000
+MAX_GGUF_ARRAY_COUNT = 10_000_000
+MAX_GGUF_ARRAY_DEPTH = 32
+
 
 class PreflightError(Exception):
     """Raised when a preflight invariant (such as Aider version/synthetic strings, top-5 logprobs, or 30-call validation) fails."""
@@ -192,7 +197,16 @@ def _max_tokens_for_single_run(
         output_t = call.get("output_tokens")
         if output_t is None:
             output_t = call.get("eval_count", 0)
-        total = int(prompt_t or 0) + int(output_t or 0)
+        if isinstance(prompt_t, bool) or isinstance(output_t, bool):
+            raise PreflightError(
+                f"validation run {run_id!r} token counts must be numeric, not bool"
+            )
+        try:
+            total = int(prompt_t or 0) + int(output_t or 0)
+        except (TypeError, ValueError) as exc:
+            raise PreflightError(
+                f"validation run {run_id!r} has non-numeric token counts: {exc}"
+            ) from exc
         if total > max_tokens:
             max_tokens = total
 
@@ -232,6 +246,8 @@ def compute_j2_context_length(
                 if not isinstance(item, dict):
                     raise PreflightError(f"validation run entry {idx} must be a dict")
                 rid = str(item.get("run_id") or item.get("candidate") or item.get("arm") or f"run_{idx}")
+                if rid in runs_map:
+                    raise PreflightError(f"duplicate validation run_id: {rid!r}")
                 calls = item.get("calls") if "calls" in item else item.get("validation_calls")
                 if not isinstance(calls, list):
                     raise PreflightError(f"validation run {rid!r} missing 'calls' list")
@@ -325,9 +341,31 @@ def _read_exact(stream: BinaryIO, n: int) -> bytes:
     return data
 
 
-def _read_gguf_string(stream: BinaryIO, count_fmt: str) -> str:
+def _remaining_bytes(stream: BinaryIO) -> int | None:
+    if not stream.seekable():
+        return None
+    cur = stream.tell()
+    end = stream.seek(0, io.SEEK_END)
+    stream.seek(cur, io.SEEK_SET)
+    return max(0, end - cur)
+
+
+def _read_gguf_string(
+    stream: BinaryIO,
+    count_fmt: str,
+    *,
+    max_bytes: int = MAX_GGUF_STRING_BYTES,
+) -> str:
     (length,) = struct.unpack(count_fmt, _read_exact(stream, struct.calcsize(count_fmt)))
-    raw = _read_exact(stream, int(length))
+    length_int = int(length)
+    if length_int < 0 or length_int > max_bytes:
+        raise ValueError(f"GGUF string length {length_int} exceeds maximum {max_bytes} bytes")
+    remaining = _remaining_bytes(stream)
+    if remaining is not None and length_int > remaining:
+        raise ValueError(
+            f"unexpected EOF in GGUF header (wanted {length_int} bytes, only {remaining} available)"
+        )
+    raw = _read_exact(stream, length_int)
     return raw.decode("utf-8", errors="replace")
 
 
@@ -353,7 +391,14 @@ def _skip_exact(stream: BinaryIO, n: int) -> None:
         remaining -= len(chunk)
 
 
-def _skip_gguf_value(stream: BinaryIO, vtype: int, count_fmt: str) -> None:
+def _skip_gguf_value(
+    stream: BinaryIO,
+    vtype: int,
+    count_fmt: str,
+    *,
+    depth: int = 0,
+    max_depth: int = MAX_GGUF_ARRAY_DEPTH,
+) -> None:
     if vtype in _GGUF_SCALAR_SIZES:
         _skip_exact(stream, _GGUF_SCALAR_SIZES[vtype])
         return
@@ -362,13 +407,30 @@ def _skip_gguf_value(stream: BinaryIO, vtype: int, count_fmt: str) -> None:
         _skip_exact(stream, int(length))
         return
     if vtype == _GGUF_TYPE_ARRAY:
+        if depth >= max_depth:
+            raise ValueError(f"GGUF nested array depth exceeds maximum {max_depth}")
         (elem_type,) = struct.unpack("<I", _read_exact(stream, 4))
         (count,) = struct.unpack(count_fmt, _read_exact(stream, struct.calcsize(count_fmt)))
+        count_int = int(count)
+        if count_int < 0 or count_int > MAX_GGUF_ARRAY_COUNT:
+            raise ValueError(f"GGUF array count {count_int} exceeds maximum {MAX_GGUF_ARRAY_COUNT}")
         if elem_type in _GGUF_SCALAR_SIZES:
-            _skip_exact(stream, _GGUF_SCALAR_SIZES[elem_type] * int(count))
-        else:
-            for _ in range(int(count)):
-                _skip_gguf_value(stream, elem_type, count_fmt)
+            _skip_exact(stream, _GGUF_SCALAR_SIZES[elem_type] * count_int)
+            return
+        if elem_type not in (_GGUF_TYPE_STRING, _GGUF_TYPE_ARRAY):
+            raise ValueError(f"unsupported GGUF metadata value type: {elem_type}")
+        min_elem_bytes = (
+            struct.calcsize(count_fmt)
+            if elem_type == _GGUF_TYPE_STRING
+            else 4 + struct.calcsize(count_fmt)
+        )
+        remaining = _remaining_bytes(stream)
+        if remaining is not None and count_int * min_elem_bytes > remaining:
+            raise ValueError(
+                f"unexpected EOF in GGUF array (count {count_int} exceeds remaining {remaining} bytes)"
+            )
+        for _ in range(count_int):
+            _skip_gguf_value(stream, elem_type, count_fmt, depth=depth + 1, max_depth=max_depth)
         return
     raise ValueError(f"unsupported GGUF metadata value type: {vtype}")
 
@@ -388,7 +450,16 @@ def read_gguf_chat_template(gguf_path: str | Path) -> str | None:
         count_fmt = "<I" if version == 1 else "<Q"
         _tensor_count = struct.unpack(count_fmt, _read_exact(f, struct.calcsize(count_fmt)))[0]
         kv_count = struct.unpack(count_fmt, _read_exact(f, struct.calcsize(count_fmt)))[0]
-        for _ in range(int(kv_count)):
+        kv_count_int = int(kv_count)
+        if kv_count_int < 0 or kv_count_int > MAX_GGUF_KV_COUNT:
+            raise ValueError(f"GGUF kv_count {kv_count_int} exceeds maximum {MAX_GGUF_KV_COUNT}")
+        min_kv_bytes = struct.calcsize(count_fmt) + 4
+        remaining = _remaining_bytes(f)
+        if remaining is not None and kv_count_int * min_kv_bytes > remaining:
+            raise ValueError(
+                f"unexpected EOF in GGUF header (kv_count {kv_count_int} exceeds remaining {remaining} bytes)"
+            )
+        for _ in range(kv_count_int):
             key = _read_gguf_string(f, count_fmt)
             (vtype,) = struct.unpack("<I", _read_exact(f, 4))
             if key == "tokenizer.chat_template" and vtype == _GGUF_TYPE_STRING:
@@ -700,36 +771,96 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", help="Optional path to write the preflight report JSON")
     args = parser.parse_args(argv)
 
-    data = json.loads(Path(args.input).read_text(encoding="utf-8"))
+    input_path = Path(args.input)
+    try:
+        raw_text = input_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise PreflightError(f"failed to read preflight input {input_path}: {exc}") from exc
+    try:
+        data = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise PreflightError(f"preflight input {input_path} is not valid JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise PreflightError("preflight input JSON must be a JSON object")
+
+    arm = data.get("arm")
+    if not isinstance(arm, str) or not arm.strip():
+        raise PreflightError("preflight input must provide a non-empty string 'arm'")
+    quant = data.get("quant")
+    if not isinstance(quant, str) or not quant.strip():
+        raise PreflightError("preflight input must provide a non-empty string 'quant'")
+    if "probe_response" not in data:
+        raise PreflightError("preflight input must provide 'probe_response'")
+    probe_response = data["probe_response"]
+
     ctx = data.get("context_length")
-    runs_used: list[str] | None = data.get("context_runs_used")
+    runs_used_raw = data.get("context_runs_used")
+    if runs_used_raw is not None:
+        if not isinstance(runs_used_raw, list) or not all(isinstance(r, str) for r in runs_used_raw):
+            raise PreflightError("preflight input 'context_runs_used' must be a list of strings")
+    runs_used: list[str] | None = runs_used_raw
     if ctx is None and "validation_runs" in data:
         sizing = compute_j2_context_length(data["validation_runs"])
         ctx = int(sizing["context_length"])
         runs_used = list(sizing["runs_used"])
     elif ctx is None and "validation_calls" in data:
         ctx = compute_j2_context(data["validation_calls"])
-    if ctx is None or isinstance(ctx, bool):
+    if ctx is None:
         raise PreflightError(
             "preflight input must provide 'context_length', 'validation_runs', or 'validation_calls'"
         )
+    if isinstance(ctx, bool) or not isinstance(ctx, int):
+        raise PreflightError(f"preflight input 'context_length' must be an integer; got {ctx!r}")
 
+    def _opt_int(key: str) -> int | None:
+        val = data.get(key)
+        if val is None:
+            return None
+        if isinstance(val, bool) or not isinstance(val, int):
+            raise PreflightError(f"preflight input '{key}' must be an integer; got {val!r}")
+        return val
+
+    def _opt_num(key: str) -> float | None:
+        val = data.get(key)
+        if val is None:
+            return None
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(float(val)):
+            raise PreflightError(f"preflight input '{key}' must be a finite number; got {val!r}")
+        return float(val)
+
+    def _opt_str(key: str) -> str | None:
+        val = data.get(key)
+        if val is None:
+            return None
+        if not isinstance(val, str):
+            raise PreflightError(f"preflight input '{key}' must be a string; got {type(val).__name__}")
+        return val
+
+    def _opt_bool(key: str, default: bool) -> bool:
+        if key not in data or data[key] is None:
+            return default
+        val = data[key]
+        if not isinstance(val, bool):
+            raise PreflightError(f"preflight input '{key}' must be a boolean; got {val!r}")
+        return val
+
+    expected_sha = _opt_str("expected_template_sha256") or _opt_str("template_sha256")
     report = evaluate_candidate_fit(
-        arm=data["arm"],
-        quant=data["quant"],
-        context_length=int(ctx),
-        top_or_response=data["probe_response"],
-        gguf_path=data.get("gguf_path"),
-        gguf_size_bytes=data.get("gguf_size_bytes"),
-        gguf_size_mib=data.get("gguf_size_mib"),
-        kv_cache_mib=data.get("kv_cache_mib"),
-        server_log=data.get("server_log"),
-        peak_vram_mib=data.get("peak_vram_mib"),
-        oom=bool(data.get("oom", False)),
-        expected_template_sha256=data.get("expected_template_sha256") or data.get("template_sha256"),
-        embedded_template=data.get("embedded_template"),
-        thinking_enabled=bool(data.get("thinking_enabled", True)),
-        reattach_max_turns=data.get("reattach_max_turns"),
+        arm=arm,
+        quant=quant,
+        context_length=ctx,
+        top_or_response=probe_response,
+        gguf_path=_opt_str("gguf_path"),
+        gguf_size_bytes=_opt_int("gguf_size_bytes"),
+        gguf_size_mib=_opt_num("gguf_size_mib"),
+        kv_cache_mib=_opt_num("kv_cache_mib"),
+        server_log=_opt_str("server_log"),
+        peak_vram_mib=_opt_num("peak_vram_mib"),
+        oom=_opt_bool("oom", False),
+        expected_template_sha256=expected_sha,
+        embedded_template=_opt_str("embedded_template"),
+        thinking_enabled=_opt_bool("thinking_enabled", True),
+        reattach_max_turns=_opt_int("reattach_max_turns"),
         context_runs_used=runs_used,
     )
     text = json.dumps(report, indent=2)

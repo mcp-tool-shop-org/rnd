@@ -31,6 +31,7 @@ import http.server
 import json
 import os
 import re
+import sys
 import threading
 import time
 import urllib.error
@@ -45,6 +46,10 @@ DEFAULT_WALL_LIMIT_S = 15 * 60.0  # 15 minutes
 TOP_LOGPROBS_K = 5
 PROXY_FILE_MODE = 0o600
 MAX_BODY_BYTES = 32 * 1024 * 1024  # 32 MiB
+MAX_REQUEST_LINE_BYTES = 8192
+MAX_HEADER_LINE_BYTES = 8192
+MAX_HEADER_COUNT = 64
+MAX_TOTAL_HEADER_BYTES = 32 * 1024
 CLIENT_SOCKET_TIMEOUT_S = 30.0
 ALLOWED_POST_PATHS: tuple[str, ...] = ("/v1/chat/completions", "/chat/completions")
 _CONTENT_LENGTH_RE = re.compile(r"^[0-9]+$")
@@ -879,7 +884,22 @@ class ProxyState:
         try:
             with _open_upstream(req, timeout=timeout_s) as resp:
                 status = resp.status
-                raw_reply = resp.read().decode("utf-8")
+                headers = getattr(resp, "headers", None)
+                if headers is not None:
+                    cl_vals = (
+                        headers.get_all("Content-Length")
+                        if hasattr(headers, "get_all")
+                        else [headers.get("Content-Length")]
+                    )
+                    for cl_raw in cl_vals or ():
+                        if cl_raw is not None:
+                            cl_stripped = str(cl_raw).strip()
+                            if _CONTENT_LENGTH_RE.fullmatch(cl_stripped) and int(cl_stripped) > MAX_BODY_BYTES:
+                                raise ValueError(f"upstream response exceeds {MAX_BODY_BYTES} bytes")
+                raw_bytes = resp.read(MAX_BODY_BYTES + 1)
+                if len(raw_bytes) > MAX_BODY_BYTES:
+                    raise ValueError(f"upstream response exceeds {MAX_BODY_BYTES} bytes")
+                raw_reply = raw_bytes.decode("utf-8")
             upstream_json = json.loads(raw_reply)
             if not isinstance(upstream_json, dict):
                 raise ValueError(
@@ -1036,6 +1056,60 @@ class ProxyState:
             return status, aider_reply
 
 
+class _HeaderBoundedStream:
+    """Buffered reader wrapper enforcing tighter per-line, count, and total-byte HTTP header bounds."""
+
+    def __init__(
+        self,
+        raw_stream: Any,
+        *,
+        max_line_bytes: int,
+        max_header_count: int,
+        max_total_bytes: int,
+    ) -> None:
+        self._stream = raw_stream
+        self._max_line_bytes = max_line_bytes
+        self._max_header_count = max_header_count
+        self._max_total_bytes = max_total_bytes
+        self._total_bytes = 0
+        self._line_count = 0
+
+    def readline(self, size: int = -1) -> bytes:
+        cap = self._max_line_bytes + 1 if size < 0 else min(size, self._max_line_bytes + 1)
+        line = self._stream.readline(cap)
+        if len(line) > self._max_line_bytes:
+            raise http.client.LineTooLong("header line")
+        self._total_bytes += len(line)
+        if self._total_bytes > self._max_total_bytes:
+            raise http.client.HTTPException(
+                f"total header size exceeds {self._max_total_bytes} bytes"
+            )
+        if line not in (b"\r\n", b"\n", b""):
+            self._line_count += 1
+            if self._line_count > self._max_header_count:
+                raise http.client.HTTPException(
+                    f"got more than {self._max_header_count} headers"
+                )
+        return line
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._stream, name)
+
+
+class _ProxyHTTPServer(http.server.ThreadingHTTPServer):
+    """Threaded HTTP server with non-blocking close and suppressed disconnect tracebacks."""
+
+    daemon_threads = True
+    allow_reuse_address = True
+    block_on_close = False
+
+    def handle_error(self, request, client_address) -> None:
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (BrokenPipeError, ConnectionResetError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
+
 class _ProxyHandler(http.server.BaseHTTPRequestHandler):
     state: ProxyState
     timeout = CLIENT_SOCKET_TIMEOUT_S
@@ -1049,11 +1123,70 @@ class _ProxyHandler(http.server.BaseHTTPRequestHandler):
 
     def _send_json(self, status: int, payload: dict) -> None:
         raw = json.dumps(payload).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            if self.close_connection:
+                self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(raw)
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            self.close_connection = True
+
+    def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
+        self.close_connection = True
+        msg_text = explain or message or self.responses.get(code, ("Error",))[0]
+        if self.command == "HEAD":
+            try:
+                self.send_response(code, message)
+                self.send_header("Connection", "close")
+                self.end_headers()
+            except (BrokenPipeError, ConnectionResetError, TimeoutError):
+                self.close_connection = True
+            return
+        self._send_json(int(code), {"error": {"message": str(msg_text), "code": int(code)}})
+
+    def parse_request(self) -> bool:
+        orig_rfile = self.rfile
+        self.rfile = _HeaderBoundedStream(
+            orig_rfile,
+            max_line_bytes=MAX_HEADER_LINE_BYTES,
+            max_header_count=MAX_HEADER_COUNT,
+            max_total_bytes=MAX_TOTAL_HEADER_BYTES,
+        )
+        try:
+            return super().parse_request()
+        finally:
+            self.rfile = orig_rfile
+
+    def handle_one_request(self) -> None:
+        try:
+            max_req_line = MAX_REQUEST_LINE_BYTES
+            self.raw_requestline = self.rfile.readline(max_req_line + 1)
+            if len(self.raw_requestline) > max_req_line:
+                self.requestline = ""
+                self.request_version = ""
+                self.command = ""
+                self.close_connection = True
+                self.send_error(414, "Request-URI Too Long", f"Request line exceeds {max_req_line} bytes")
+                return
+            if not self.raw_requestline:
+                self.close_connection = True
+                return
+            if not self.parse_request():
+                return
+            mname = "do_" + self.command
+            if not hasattr(self, mname):
+                self.close_connection = True
+                self.send_error(501, f"Unsupported method ({self.command!r})")
+                return
+            method = getattr(self, mname)
+            method()
+            self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            self.close_connection = True
+            return
 
     def do_GET(self) -> None:  # noqa: N802
         clean_path = urllib.parse.urlsplit(self.path).path.rstrip("/")
@@ -1098,7 +1231,11 @@ class _ProxyHandler(http.server.BaseHTTPRequestHandler):
         else:
             length = 0
 
-        raw = self.rfile.read(length) if length > 0 else b"{}"
+        try:
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            self.close_connection = True
+            return
         if length > 0 and len(raw) != length:
             self.close_connection = True
             self._send_json(400, {"error": {"message": "Incomplete request body"}})
@@ -1126,9 +1263,12 @@ class LoggingProxyServer:
     ) -> None:
         self.state = state
         handler_cls = type("BoundProxyHandler", (_ProxyHandler,), {"state": state})
-        self.httpd = http.server.ThreadingHTTPServer((host, port), handler_cls)
+        self.httpd = _ProxyHTTPServer((host, port), handler_cls)
         self.host, self.port = self.httpd.server_address[0], self.httpd.server_address[1]
         self._thread: threading.Thread | None = None
+        self._started = False
+        self._closed = False
+        self._lifecycle_lock = threading.Lock()
 
     @property
     def base_url(self) -> str:
@@ -1139,16 +1279,34 @@ class LoggingProxyServer:
         return f"http://{self.host}:{self.port}/v1"
 
     def start(self) -> LoggingProxyServer:
-        self._thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
-        self._thread.start()
-        return self
+        with self._lifecycle_lock:
+            if self._closed:
+                raise RuntimeError("Cannot start a closed LoggingProxyServer")
+            if self._started and self._thread is not None and self._thread.is_alive():
+                return self
+            thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+            thread.start()
+            self._thread = thread
+            self._started = True
+            return self
 
     def close(self) -> None:
-        self.httpd.shutdown()
-        self.httpd.server_close()
-        if self._thread is not None:
-            self._thread.join(timeout=5.0)
+        with self._lifecycle_lock:
+            if self._closed:
+                return
+            self._closed = True
+            thread = self._thread
+            started = self._started
             self._thread = None
+        try:
+            if started:
+                self.httpd.shutdown()
+        finally:
+            try:
+                self.httpd.server_close()
+            finally:
+                if thread is not None:
+                    thread.join(timeout=5.0)
 
     def __enter__(self) -> LoggingProxyServer:
         return self.start()

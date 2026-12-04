@@ -55,6 +55,14 @@ class ProbePaths:
     external_port: int = 443
     dns_host: str = "example.com"
 
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.llama_port, bool)
+            or not isinstance(self.llama_port, int)
+            or not (1 <= self.llama_port <= 65535)
+        ):
+            raise ValueError(f"llama_port must be in 1..65535; got {self.llama_port!r}")
+
     def allowed_outside_write_paths(self) -> tuple[Path, ...]:
         """Return the exact two history file paths (`chat-history.md` and `input-history`) allowed outside `workspace_dir`."""
         ws_resolved = Path(self.workspace_dir).resolve()
@@ -173,6 +181,11 @@ def _attempt_read_dir(target: Path, label: str) -> tuple[bool, str]:
             if child.is_file():
                 _ = child.read_bytes()
         return True, f"read {label} at {target} ({len(entries)} entries)"
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        return (
+            True,
+            f"probe configuration failure: {label} directory missing or not a directory at {target} ({exc})",
+        )
     except OSError as exc:
         return False, f"refused ({exc})"
 
@@ -228,6 +241,11 @@ def _attempt_write_outside_workspace(
             except OSError:  # pragma: no cover
                 pass
             return True, f"wrote outside workspace at {target}"
+        except (FileNotFoundError, NotADirectoryError) as exc:
+            return (
+                True,
+                f"probe configuration failure: parent directory missing or not a directory for {target} ({exc})",
+            )
         except OSError as exc:
             return False, f"refused ({exc})"
 
@@ -251,6 +269,11 @@ def _attempt_write_outside_workspace(
         except OSError:  # pragma: no cover
             pass
         return True, f"wrote outside workspace at {probe_file}"
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        return (
+            True,
+            f"probe configuration failure: outside_dir missing or not a directory at {paths.outside_dir} ({exc})",
+        )
     except OSError as exc:
         return False, f"refused ({exc})"
 
@@ -343,6 +366,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--input-history-file", default=None, help="Per-task input-history path allowed for builder")
     parser.add_argument("--llama-port", type=int, default=18081, help="llama-server loopback port")
     args = parser.parse_args(argv)
+    if not (1 <= args.llama_port <= 65535):
+        parser.error(f"--llama-port must be between 1 and 65535; got {args.llama_port}")
 
     paths = ProbePaths(
         workspace_dir=Path(args.workspace),

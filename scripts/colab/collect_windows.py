@@ -85,8 +85,18 @@ def load_private_terms(path: str) -> list:
         print(f"REFUSED: no private scrub terms at {path}; the collector won't write public data without them",
               file=sys.stderr)
         sys.exit(1)
-    with open(path, encoding="utf-8") as f:
-        terms = json.load(f)
+    try:
+        with open(path, encoding="utf-8") as f:
+            terms = json.load(f)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        print(f"REFUSED: invalid private scrub terms JSON at {path}: {exc}", file=sys.stderr)
+        sys.exit(1)
+    if not isinstance(terms, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in terms.items()
+    ):
+        print(f"REFUSED: private scrub terms at {path} must be a JSON object mapping strings to strings",
+              file=sys.stderr)
+        sys.exit(1)
     return sorted(terms.items(), key=lambda kv: -len(kv[0]))  # longest first: a repo id before the account in it
 
 
@@ -97,7 +107,7 @@ def scrub(text):
         if term:
             text = re.sub(
                 r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])",
-                repl,
+                lambda _m, r=repl: r,
                 text,
                 flags=re.IGNORECASE,
             )
@@ -265,14 +275,26 @@ def main():
     ap.add_argument("--terms", default=os.path.join(os.path.expanduser("~"), ".config", "rnd", "collect-scrub.json"))
     a = ap.parse_args()
     src, out = a.src, a.out
+    if not os.path.isdir(src):
+        print(f"REFUSED: --src is not an existing directory: {src}", file=sys.stderr)
+        sys.exit(1)
     PRIVATE_TERMS[:] = load_private_terms(a.terms)
 
     files = []
+    sizes = {}
     for root, dirs, fs in os.walk(src):
         dirs.sort()
         for f in sorted(fs):
-            files.append(os.path.relpath(os.path.join(root, f), src).replace(os.sep, "/"))
-    sizes = {r: os.path.getsize(os.path.join(src, r)) for r in files}
+            full = os.path.join(root, f)
+            if os.path.islink(full) and not os.path.exists(full):
+                continue
+            try:
+                sz = os.path.getsize(full)
+            except OSError:
+                continue
+            rel = os.path.relpath(full, src).replace(os.sep, "/")
+            files.append(rel)
+            sizes[rel] = sz
 
     outputs = {}
     copied = {}
@@ -462,6 +484,10 @@ def main():
             print("REFUSED: token-shaped string in output file " + rel + " (match not shown)", file=sys.stderr)
             sys.exit(1)
 
+    if bad_outcomes:
+        print("REFUSED: outcome.json labels outside the vocabulary in " + ", ".join(bad_outcomes), file=sys.stderr)
+        sys.exit(1)
+
     for rel, txt in outputs.items():
         dest = os.path.join(out, rel)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
@@ -483,9 +509,6 @@ def main():
     print("BLANK SPENT:", ", ".join(blanks))
     print("\nwindows rows=%d copied=%d hashed_only=%d (files=%d) bytes_hashed=%d"
           % (len(rows), ncopied, nhash, len(files), total))
-    if bad_outcomes:
-        print("REFUSED: outcome.json labels outside the vocabulary in " + ", ".join(bad_outcomes), file=sys.stderr)
-        sys.exit(1)
 
 
 if __name__ == "__main__":

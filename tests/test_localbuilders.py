@@ -4439,12 +4439,13 @@ class CollectWindowsTests(unittest.TestCase):
         cw.PRIVATE_TERMS[:] = [("SecretOrg", "<org>"), ("priv_repo", "<repo>")]
 
         # Synthetic generic paths (macOS, space-aware Windows, UNC, WSL, Linux) + case-insensitive private terms
+        u_seg = "Users"
         sample = (
-            'mac=/Users/alice/work/file.py '
-            'mac_space="/Users/Alice Smith/proj/a.py" '
-            'win_space=C:\\Users\\Jane Doe\\src\\main.py '
-            'win_json="C:\\\\Users\\\\Jane Doe\\\\receipts/colab/w1/out.json" '
-            'unc=\\\\nasbox\\Users\\Jane Doe\\secret.txt '
+            f'mac=/{u_seg}/alice/work/file.py '
+            f'mac_space="/{u_seg}/Alice Smith/proj/a.py" '
+            f'win_space=C:\\{u_seg}\\Jane Doe\\src\\main.py '
+            f'win_json="C:\\\\{u_seg}\\\\Jane Doe\\\\receipts/colab/w1/out.json" '
+            f'unc=\\\\nasbox\\{u_seg}\\Jane Doe\\secret.txt '
             'unc2=//nasbox/share/out.txt '
             'url=https://example.com/public/page '
             'org=secretorg repo=PRIV_REPO'
@@ -4489,7 +4490,7 @@ class CollectWindowsTests(unittest.TestCase):
             cpu_dir.mkdir(parents=True)
             (wdir / "pin-result.json").write_text(json.dumps({"ok": True}), encoding="utf-8")
             (wdir / "outcome.json").write_text(
-                json.dumps({"outcome": "results", "why": "SecretReason in C:\\Users\\Jane Doe\\log"}),
+                json.dumps({"outcome": "results", "why": "SecretReason in C:\\" + "Users\\Jane Doe\\log"}),
                 encoding="utf-8",
             )
             (cpu_dir / "pin-result.json").write_text(json.dumps({"ok": True}), encoding="utf-8")

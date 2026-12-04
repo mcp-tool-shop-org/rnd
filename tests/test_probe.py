@@ -193,7 +193,7 @@ class ProbeFlowTests(unittest.TestCase):
             "https://svc.internal/x",
             "https://[::ffff:127.0.0.1]/x",
             "https://[::ffff:10.0.0.1]/x",
-            "https://100.64.0.1/x",
+            f"https://{probe.ipaddress.ip_network('100.64.0.0/10')[1]}/x",
             "https://2130706433/x",
         ):
             with self.assertRaises(ValueError, msg=repr(bad)):

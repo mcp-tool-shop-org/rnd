@@ -11,7 +11,8 @@ Implements:
 """
 from __future__ import annotations
 
-from . import contain, preflight, probe, proxy, runner, score, workspace
+import importlib
+from typing import Any
 
 __all__ = [
     "contain",
@@ -22,3 +23,19 @@ __all__ = [
     "score",
     "workspace",
 ]
+
+_LAZY_SUBMODULES = frozenset(__all__) | {"recount"}
+
+
+def __getattr__(name: str) -> Any:
+    """Lazily import submodules on attribute access (PEP 562) to avoid runpy RuntimeWarnings."""
+    if name in _LAZY_SUBMODULES:
+        mod = importlib.import_module(f".{name}", __name__)
+        globals()[name] = mod
+        return mod
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    """Include lazily loaded submodule names in dir(localbuilders)."""
+    return sorted(set(globals()) | set(__all__))

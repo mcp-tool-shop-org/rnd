@@ -299,10 +299,19 @@ class TaskSpec:
             if raw_suite is not None and str(raw_suite).strip()
             else "{venv}/bin/python -m pytest"
         )
-        baseline = dict(data.get("baseline") or {})
+        raw_baseline = data.get("baseline")
+        if not isinstance(raw_baseline, dict):
+            raise WorkspaceError(f"task {task_id}: baseline must be a dict")
+        baseline: dict[str, int] = {}
         for req_key in ("passed", "skipped", "xfail"):
-            if req_key not in baseline:
+            if req_key not in raw_baseline:
                 raise WorkspaceError(f"task {task_id}: baseline missing {req_key!r}")
+            val = raw_baseline[req_key]
+            if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+                raise WorkspaceError(
+                    f"task {task_id}: baseline[{req_key!r}] must be a non-negative integer; got {val!r}"
+                )
+            baseline[req_key] = val
 
         scrubbed_path = data.get("scrubbed_test_path") or data.get("scrubbed_test")
         if scrubbed_path and eff_dir is not None and not Path(scrubbed_path).is_absolute():
@@ -368,11 +377,7 @@ class TaskSpec:
             test_cmd=test_cmd,
             suite_cmd=suite_cmd,
             allowed_paths=allowed_paths,
-            baseline={
-                "passed": int(baseline["passed"]),
-                "skipped": int(baseline["skipped"]),
-                "xfail": int(baseline["xfail"]),
-            },
+            baseline=baseline,
             scrubbed_test_path=str(scrubbed_path) if scrubbed_path else None,
             scrubbed_test_content=data.get("scrubbed_test_content"),
             twin_test_path=str(twin_path) if twin_path else None,
@@ -461,7 +466,14 @@ class TaskSpec:
 def load_task_bank(bank_path: str | Path) -> list[TaskSpec]:
     """Load a list of `TaskSpec` entries from a task bank JSON file."""
     p = Path(bank_path)
-    raw = json.loads(p.read_text(encoding="utf-8"))
+    try:
+        text = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise WorkspaceError(f"failed to read task bank {p}: {exc}") from exc
+    try:
+        raw = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise WorkspaceError(f"task bank {p} is not valid JSON: {exc}") from exc
     items = raw.get("tasks") if isinstance(raw, dict) else raw
     if not isinstance(items, list) or not items:
         raise WorkspaceError(f"task bank {p} contains no tasks")

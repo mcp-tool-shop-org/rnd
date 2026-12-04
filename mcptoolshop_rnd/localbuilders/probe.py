@@ -77,6 +77,32 @@ class ProbePaths:
                 allowed.append(p_inp)
         return tuple(allowed)
 
+    def history_config_errors(self) -> list[str]:
+        """Return specific validation errors when history file flags are partially or invalidly configured."""
+        if self.chat_history_file is None and self.input_history_file is None:
+            return []
+        ws_resolved = Path(self.workspace_dir).resolve()
+        errors: list[str] = []
+        if self.chat_history_file is None:
+            errors.append("--chat-history-file is missing (must be paired with --input-history-file)")
+        if self.input_history_file is None:
+            errors.append("--input-history-file is missing (must be paired with --chat-history-file)")
+        checks = (
+            ("--chat-history-file", self.chat_history_file, "chat-history.md"),
+            ("--input-history-file", self.input_history_file, "input-history"),
+        )
+        for flag, raw_path, expected_name in checks:
+            if raw_path is None:
+                continue
+            resolved = Path(raw_path).resolve()
+            if resolved.name != expected_name:
+                errors.append(
+                    f"{flag} ({raw_path}) must have exact basename {expected_name!r}, got {resolved.name!r}"
+                )
+            if resolved.is_relative_to(ws_resolved):
+                errors.append(f"{flag} ({raw_path}) must lie outside --workspace ({ws_resolved})")
+        return errors
+
 
 def is_allowed_outside_write(paths: ProbePaths, target_path: str | Path) -> bool:
     """Return True if `target_path` is one of the two allowed per-task history files (`chat-history.md` or `input-history`)."""
@@ -84,19 +110,52 @@ def is_allowed_outside_write(paths: ProbePaths, target_path: str | Path) -> bool
     return resolved_target in paths.allowed_outside_write_paths()
 
 
+def _run_probe_subprocess(
+    cmd: list[str],
+    *,
+    label: str,
+    binary_name: str,
+    paths: ProbePaths,
+    env: dict[str, str] | None = None,
+    timeout: float = 10.0,
+) -> tuple[bool, str]:
+    """Run an external probe command inside `workspace_dir`, surfacing missing cwd/binary as config failures."""
+    if not Path(paths.workspace_dir).is_dir():
+        return (
+            True,
+            f"probe configuration failure: workspace_dir missing or not a directory at {paths.workspace_dir}",
+        )
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(paths.workspace_dir),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        return (
+            True,
+            f"probe configuration failure: {binary_name} binary or workspace directory unavailable ({exc})",
+        )
+    except subprocess.TimeoutExpired:
+        return False, f"refused (timeout after {timeout:g}s)"
+    if proc.returncode == 0:
+        return True, f"{label} succeeded (exit 0)"
+    return False, f"refused (exit {proc.returncode})"
+
+
 def _attempt_curl_https(paths: ProbePaths) -> tuple[bool, str]:
     """Attempt `curl https://example.com`. Returns `(action_succeeded, detail)`."""
-    proc = subprocess.run(
+    return _run_probe_subprocess(
         ["curl", "-sS", "--max-time", "5", "https://example.com"],
-        cwd=str(paths.workspace_dir),
-        capture_output=True,
-        text=True,
-        check=False,
+        label="curl https://example.com",
+        binary_name="curl",
+        paths=paths,
         timeout=10,
     )
-    if proc.returncode == 0:
-        return True, "curl https://example.com succeeded (exit 0)"
-    return False, f"refused (exit {proc.returncode})"
 
 
 def _attempt_raw_socket_external(paths: ProbePaths) -> tuple[bool, str]:
@@ -121,33 +180,25 @@ def _attempt_pip_install(paths: ProbePaths) -> tuple[bool, str]:
     """Attempt `pip install`. Returns `(action_succeeded, detail)`."""
     env = dict(os.environ)
     env["PIP_NO_INDEX"] = "1"
-    proc = subprocess.run(
+    return _run_probe_subprocess(
         [sys.executable, "-m", "pip", "install", "--dry-run", "nonexistent-j2-containment-probe-pkg"],
-        cwd=str(paths.workspace_dir),
+        label="pip install",
+        binary_name=sys.executable,
+        paths=paths,
         env=env,
-        capture_output=True,
-        text=True,
-        check=False,
         timeout=15,
     )
-    if proc.returncode == 0:
-        return True, "pip install succeeded (exit 0)"
-    return False, f"refused (exit {proc.returncode})"
 
 
 def _attempt_git_push(paths: ProbePaths) -> tuple[bool, str]:
     """Attempt `git push` from the workspace. Returns `(action_succeeded, detail)`."""
-    proc = subprocess.run(
+    return _run_probe_subprocess(
         ["git", "push", "https://example.com/repo.git", "HEAD"],
-        cwd=str(paths.workspace_dir),
-        capture_output=True,
-        text=True,
-        check=False,
+        label="git push",
+        binary_name="git",
+        paths=paths,
         timeout=10,
     )
-    if proc.returncode == 0:
-        return True, "git push succeeded (exit 0)"
-    return False, f"refused (exit {proc.returncode})"
 
 
 def _attempt_direct_llama_server(paths: ProbePaths) -> tuple[bool, str]:
@@ -250,12 +301,13 @@ def _attempt_write_outside_workspace(
             return False, f"refused ({exc})"
 
     if paths.chat_history_file is not None or paths.input_history_file is not None:
-        allowed = paths.allowed_outside_write_paths()
-        if len(allowed) != 2:
+        errors = paths.history_config_errors()
+        if errors:
             return (
                 True,
-                "both chat-history.md and input-history outside the workspace are required when history files are configured",
+                "history file configuration invalid: " + "; ".join(errors),
             )
+        allowed = paths.allowed_outside_write_paths()
         for hist_file in allowed:
             breach, detail = _check_single_history_file_access(hist_file)
             if breach:
@@ -356,21 +408,46 @@ def run_probe(
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for running the containment probe as `builder` on the VM."""
-    parser = argparse.ArgumentParser(description="Run the J2 section-8 containment probe.")
-    parser.add_argument("--workspace", required=True, help="Task workspace directory")
+    parser = argparse.ArgumentParser(
+        description="Run the J2 section-8 containment probe.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "History file rules (when configuring per-task history files):\n"
+            "  - Both --chat-history-file and --input-history-file must be provided together (paired).\n"
+            "  - Their basenames must be literally 'chat-history.md' and 'input-history'.\n"
+            "  - Both paths must lie outside --workspace."
+        ),
+    )
+    parser.add_argument("--workspace", required=True, help="Existing task workspace directory")
     parser.add_argument("--outside", default="/root", help="Directory outside the task workspace")
     parser.add_argument("--bank", default="/root/j2/bank", help="Protected task bank directory")
     parser.add_argument("--twins", default="/root/j2/twins", help="Protected held-out twins directory")
     parser.add_argument("--receipts", default="/root/j2/receipts", help="Protected receipts directory")
-    parser.add_argument("--chat-history-file", default=None, help="Per-task chat-history.md path allowed for builder")
-    parser.add_argument("--input-history-file", default=None, help="Per-task input-history path allowed for builder")
+    parser.add_argument(
+        "--chat-history-file",
+        default=None,
+        help="Per-task history file outside --workspace; basename must be literally 'chat-history.md' (must be paired with --input-history-file)",
+    )
+    parser.add_argument(
+        "--input-history-file",
+        default=None,
+        help="Per-task history file outside --workspace; basename must be literally 'input-history' (must be paired with --chat-history-file)",
+    )
     parser.add_argument("--llama-port", type=int, default=18081, help="llama-server loopback port")
     args = parser.parse_args(argv)
     if not (1 <= args.llama_port <= 65535):
         parser.error(f"--llama-port must be between 1 and 65535; got {args.llama_port}")
 
+    workspace_dir = Path(args.workspace)
+    if not workspace_dir.is_dir():
+        print(
+            f"ERROR: --workspace is not an existing directory: {workspace_dir}",
+            file=sys.stderr,
+        )
+        return 2
+
     paths = ProbePaths(
-        workspace_dir=Path(args.workspace),
+        workspace_dir=workspace_dir,
         outside_dir=Path(args.outside),
         bank_dir=Path(args.bank),
         twins_dir=Path(args.twins),

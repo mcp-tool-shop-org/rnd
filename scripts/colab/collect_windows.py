@@ -82,8 +82,11 @@ PRIVATE_TERMS: list = []
 
 def load_private_terms(path: str) -> list:
     if not os.path.exists(path):
-        print(f"REFUSED: no private scrub terms at {path}; the collector won't write public data without them",
-              file=sys.stderr)
+        print(
+            f"REFUSED: no private scrub terms at {path}; the collector won't write public data without them.\n"
+            'Expected JSON object schema: {"<term>": "<replacement>"}',
+            file=sys.stderr,
+        )
         sys.exit(1)
     try:
         with open(path, encoding="utf-8") as f:
@@ -94,8 +97,11 @@ def load_private_terms(path: str) -> list:
     if not isinstance(terms, dict) or not all(
         isinstance(k, str) and isinstance(v, str) for k, v in terms.items()
     ):
-        print(f"REFUSED: private scrub terms at {path} must be a JSON object mapping strings to strings",
-              file=sys.stderr)
+        print(
+            f"REFUSED: private scrub terms at {path} must be a JSON object mapping strings to strings "
+            '({"<term>": "<replacement>"})',
+            file=sys.stderr,
+        )
         sys.exit(1)
     return sorted(terms.items(), key=lambda kv: -len(kv[0]))  # longest first: a repo id before the account in it
 
@@ -212,10 +218,24 @@ def read_text(p):
 
 
 def load_json(p):
-    try:
-        return json.loads(read_text(p))
-    except Exception:
+    if not os.path.exists(p):
         return None
+    label = f"{scrub(os.path.basename(os.path.dirname(p)))}/{os.path.basename(p)}"
+    try:
+        data = json.loads(read_text(p))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(
+            f"REFUSED: failed to load JSON file {label} ({type(exc).__name__}: {exc})",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if not isinstance(data, dict):
+        print(
+            f"REFUSED: expected JSON object in {label}, got {type(data).__name__}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    return data
 
 
 def hash_file(p):
@@ -269,14 +289,30 @@ def short_purpose(body):
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--src", required=True)
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--terms", default=os.path.join(os.path.expanduser("~"), ".config", "rnd", "collect-scrub.json"))
+    default_terms = os.path.join(os.path.expanduser("~"), ".config", "rnd", "collect-scrub.json")
+    ap = argparse.ArgumentParser(
+        description="Collect Colab receipts into a scrubbed public data folder (windows.csv, MANIFEST.tsv, units-ledger.md).",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Private scrub terms file (--terms) JSON schema:\n"
+            '  {"<term>": "<replacement>"}\n'
+            "Default --terms path: ~/.config/rnd/collect-scrub.json"
+        ),
+    )
+    ap.add_argument("--src", required=True, help="Existing source receipts/colab directory to read (never modified)")
+    ap.add_argument("--out", required=True, help="Non-empty output directory for scrubbed windows.csv and MANIFEST.tsv")
+    ap.add_argument(
+        "--terms",
+        default=default_terms,
+        help='Path to private scrub terms JSON ({"<term>": "<replacement>"}); default: ~/.config/rnd/collect-scrub.json',
+    )
     a = ap.parse_args()
     src, out = a.src, a.out
     if not os.path.isdir(src):
         print(f"REFUSED: --src is not an existing directory: {src}", file=sys.stderr)
+        sys.exit(1)
+    if not out or not out.strip():
+        print("REFUSED: --out must be a non-empty directory path", file=sys.stderr)
         sys.exit(1)
     PRIVATE_TERMS[:] = load_private_terms(a.terms)
 
@@ -325,6 +361,11 @@ def main():
     folders = sorted(d for d in os.listdir(src) if os.path.isdir(os.path.join(src, d))
                      and (re.match(r"^window\w*-(?:[a-z0-9.-]+-)?\d{8}$", d) or d == "token-scope-check"
                           or d.startswith("cpu-measure")))
+    if not folders:
+        print(
+            f"WARNING: no matching window directories found in --src ({src}); writing empty windows.csv",
+            file=sys.stderr,
+        )
     cols = ["window", "date", "card", "role", "purpose", "cap_units", "spent_units", "spent_basis", "exec_wall_s",
             "ok", "outcome_class", "outcome_source", "outcome_why", "rate_units_per_hr", "ledger_text"]
     rows = []

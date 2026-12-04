@@ -1357,9 +1357,29 @@ def run_single_task(
     return receipt
 
 
+_RUNNER_HELP = """\
+usage: python -m mcptoolshop_rnd.localbuilders.runner [-h] --aider-entrypoint [--max-reflections N] -- <aider args...>
+
+Single-task J2 Aider entrypoint wrapper that pins Coder.max_reflections (default 29).
+
+options:
+  -h, --help             Show this help message and exit (must appear before '--')
+  --aider-entrypoint     Run Aider with the max_reflections Coder.create wrapper
+  --max-reflections N    Non-negative integer cap for Coder.max_reflections (default: 29)
+
+examples:
+  python -m mcptoolshop_rnd.localbuilders.runner --aider-entrypoint -- --model openai/qwen --no-stream
+  python -m mcptoolshop_rnd.localbuilders.runner --aider-entrypoint --max-reflections 29 -- --yes-always
+"""
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entry point supporting `--aider-entrypoint --max-reflections 29 -- <aider args...>`."""
     args = list(sys.argv[1:] if argv is None else argv)
+    pre_sep = args[: args.index("--")] if "--" in args else args
+    if any(tok in ("-h", "--help") for tok in pre_sep):
+        print(_RUNNER_HELP, end="")
+        return 0
     if args and args[0] == "--aider-entrypoint":
         max_refl = MAX_REFLECTIONS
         idx = 1
@@ -1394,5 +1414,20 @@ def main(argv: list[str] | None = None) -> int:
     )
 
 
+def _cli_main(argv: list[str] | None = None) -> int:
+    """CLI wrapper that converts RunnerError/ImportError into clean stderr diagnostics."""
+    try:
+        return main(argv)
+    except RunnerError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    except ImportError as exc:
+        print(
+            f"ERROR: missing runtime dependency ({exc}); ensure pinned aider-chat=={PINNED_AIDER_VERSION} is installed.",
+            file=sys.stderr,
+        )
+        return 1
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(_cli_main())

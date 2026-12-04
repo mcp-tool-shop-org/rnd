@@ -766,7 +766,23 @@ def evaluate_candidate_fit(
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point that writes/prints the preflight report and never exits non-zero on fit, template, or thinking split."""
-    parser = argparse.ArgumentParser(description="Run J2 fit, template, thinking-split, and top-5 logprobs preflight.")
+    parser = argparse.ArgumentParser(
+        description="Run J2 fit, template, thinking-split, and top-5 logprobs preflight.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Required --input JSON object keys:\n"
+            "  arm             Non-empty candidate name string\n"
+            "  quant           Non-empty quantization label (e.g. Q8_0, Q6_K)\n"
+            "  probe_response  Upstream response payload with top-5 logprobs from step 1 on\n"
+            "  context_length | validation_runs | validation_calls\n"
+            "  gguf_path | gguf_size_bytes | gguf_size_mib\n"
+            "  kv_cache_mib | server_log   and   peak_vram_mib (unless oom=true)\n\n"
+            "Exit codes:\n"
+            "  0  Hard gates passed (fit, template mismatch, and thinking-split checks report in JSON and never fail exit)\n"
+            "  1  PreflightError (missing/invalid input, Aider gate, or top-5 logprobs failure) or output I/O error\n"
+            "  2  Invalid CLI arguments"
+        ),
+    )
     parser.add_argument("--input", required=True, help="JSON file holding preflight measurement inputs")
     parser.add_argument("--output", help="Optional path to write the preflight report JSON")
     args = parser.parse_args(argv)
@@ -865,11 +881,34 @@ def main(argv: list[str] | None = None) -> int:
     )
     text = json.dumps(report, indent=2)
     if args.output:
-        Path(args.output).write_text(text + "\n", encoding="utf-8")
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(text + "\n", encoding="utf-8")
     print(text)
     # Amendment B item 4 & D1/D-F1: Fit, template, and thinking-split checks report and never exit.
     return 0
 
 
+def _cli_main(argv: list[str] | None = None) -> int:
+    """CLI wrapper around `main()` that prints actionable diagnostics without raw tracebacks."""
+    try:
+        return main(argv)
+    except PreflightError as exc:
+        print(
+            f"ERROR: preflight failed: {exc}\n"
+            "Hint: check --input JSON schema ('arm', 'quant', 'probe_response', and context/VRAM fields) "
+            "and verify pinned Aider installation.",
+            file=sys.stderr,
+        )
+        return 1
+    except OSError as exc:
+        print(
+            f"ERROR: preflight I/O failure: {exc}\n"
+            "Hint: verify --input is readable and --output parent directory is writable.",
+            file=sys.stderr,
+        )
+        return 1
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(_cli_main())

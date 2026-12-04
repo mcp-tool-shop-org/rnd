@@ -8,14 +8,20 @@ import os
 import sys
 import unittest
 
-DIAG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                    "experiments", "ollama-cuda-backend", "diag")
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DIAG = os.path.join(REPO, "experiments", "ollama-cuda-backend", "diag")
 
 
 def load_tests(loader, tests, pattern):
-    if DIAG not in sys.path:
-        sys.path.insert(0, DIAG)
-    import test_diag_test
+    import mcptoolshop_rnd.abmine  # ensure this checkout's package is loaded before diag_test mutates sys.path  # noqa: F401
+
+    saved_path = list(sys.path)
+    try:
+        if DIAG not in sys.path:
+            sys.path.insert(0, DIAG)
+        import test_diag_test
+    finally:
+        sys.path[:] = saved_path
 
     tests.addTests(loader.loadTestsFromModule(test_diag_test))
     return tests

@@ -86,75 +86,24 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 44,
-      "changed": 88,
+      "added": 0,
+      "changed": 1,
       "moved": 0,
-      "parts": 11,
-      "removed": 1
+      "parts": 1,
+      "removed": 0
     },
     "items": [
       {
-        "kind": "door",
-        "sentence": "CI's push trigger now also names `experiments/**`, `licences/**`, `rnd.cmd` and `rnd.sh`.",
-        "subjects": [
-          ".github/workflows/ci.yml"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "CHANGELOG.md is now also read by tests/test_rnd_1_3_a.py.",
-        "subjects": [
-          "CHANGELOG.md",
-          "tests/test_rnd_1_3_a.py"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "LICENSE is now also read by tests/test_packaging_wheel.py.",
-        "subjects": [
-          "LICENSE",
-          "tests/test_packaging_wheel.py"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "README.md is now also read by tests/test_packaging_wheel.py and tests/test_rnd_1_3_a.py.",
-        "subjects": [
-          "README.md",
-          "tests/test_packaging_wheel.py",
-          "tests/test_rnd_1_3_a.py"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "And 10 more new writers and readers of places.",
-        "subjects": []
-      },
-      {
-        "kind": "origin",
-        "sentence": "entries was mixed and is now authored.",
-        "subjects": [
-          "entries"
-        ]
-      },
-      {
-        "kind": "origin",
-        "sentence": "instruments was generated and is now authored.",
-        "subjects": [
-          "instruments"
-        ]
-      },
-      {
         "kind": "counts",
-        "sentence": "44 files added, 1 removed and 88 changed content, across 11 parts.",
+        "sentence": "Nothing structural changed since 2026-12-04; 1 file changed content.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "0c14743c213299b8d29b146fcd10d8c49fc9f455",
-      "generatedAt": "2026-11-20T03:56:36.901Z"
+      "commit": "4c74ff2b61af6b00705101e30f887d81fd821cdf",
+      "generatedAt": "2026-12-04T02:38:20.842Z"
     },
-    "unchanged": false
+    "unchanged": true
   },
   "changesTogether": [
     {
@@ -239,7 +188,7 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 2,
-  "commit": "4c74ff2b61af6b00705101e30f887d81fd821cdf",
+  "commit": "e2c43274fdcdb07af800b8c4185ff2596d8cec64",
   "defaultBranch": "main",
   "derived": "16 parts, mostly Python (152 files), shell (30), Astro (2), CSS (2), HTML (2), TypeScript (2), JavaScript (1) and PowerShell (1). Work enters through 4 doors; the busiest is CI, which reaches 6 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -559,7 +508,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-04T02:38:20.842Z",
+  "generatedAt": "2026-12-04T02:43:20.831Z",
   "limits": [
     "12 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 9 more.",
     "30 writes and 39 reads use paths built at run time and are not named here.",

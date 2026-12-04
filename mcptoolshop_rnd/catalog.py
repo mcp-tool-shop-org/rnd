@@ -212,14 +212,23 @@ def sync(root, name, log=print):
     repo = source.get("repo")
     owner, repo_name = _validate_repo(repo)
     match = source.get("match", "SKILL.md")
-    if not isinstance(match, str) or not match:
-        raise CatalogError("CATALOG_INVALID", f"catalogs/{name}/source.json: 'match' must be a non-empty string")
+    if not isinstance(match, str) or not match or "/" in match or "\\" in match or match in (".", ".."):
+        raise CatalogError("CATALOG_INVALID", f"catalogs/{name}/source.json: 'match' must be a non-empty filename without '/'")
+    prefixes = source.get("families", [])
+    if not isinstance(prefixes, list) or not all(isinstance(x, str) for x in prefixes):
+        raise CatalogError("CATALOG_INVALID", f"catalogs/{name}/source.json: 'families' must be a list of strings")
+    preferred = source.get("prefer_prefix", "")
+    if not isinstance(preferred, str):
+        raise CatalogError("CATALOG_INVALID", f"catalogs/{name}/source.json: 'prefer_prefix' must be a string")
     info = _gh_json(["api", f"repos/{repo}"], f"repos/{repo}")
     if not isinstance(info, dict):
         raise CatalogError("GH_FAILED", f"unexpected repo metadata response for {repo}")
     tree = _gh_json(["api", f"repos/{repo}/git/trees/HEAD?recursive=1"], f"trees for {repo}")
     if not isinstance(tree, dict) or not isinstance(tree.get("sha"), str) or not tree["sha"] or not isinstance(tree.get("tree"), list):
         raise CatalogError("GH_FAILED", f"unexpected tree response for {repo}")
+    if tree.get("truncated"):
+        raise CatalogError("GH_FAILED", f"git tree response for {repo} was truncated",
+                           "tree exceeds GitHub recursive tree limit")
     sha = tree["sha"]
     if any(ch in sha for ch in ("/", "?", "#", "\\", "\x00")):
         raise CatalogError("GH_FAILED", f"unexpected tree sha for {repo}: {sha!r}")
@@ -240,6 +249,8 @@ def sync(root, name, log=print):
             for n, p in enumerate(chunk))
         query = f"query {{ repository(owner: {json.dumps(owner)}, name: {json.dumps(repo_name)}) {{ {fields} }} }}"
         gql = _gh_json(["api", "graphql", "-f", f"query={query}"], f"graphql for {repo}")
+        if isinstance(gql, dict) and gql.get("errors"):
+            raise CatalogError("GH_FAILED", f"graphql returned errors for {repo}: {str(gql['errors'])[:200]}")
         gql_data = gql.get("data") if isinstance(gql, dict) else None
         data = gql_data.get("repository") if isinstance(gql_data, dict) else None
         if not isinstance(data, dict):
@@ -279,9 +290,8 @@ def sync(root, name, log=print):
                     lane_of.setdefault(s, []).append(g["title"])
         log(f"{gf_raw}: {len(lanes)} lanes")
 
-    prefixes = source.get("families", [])
-    preferred = source.get("prefer_prefix", "")
     items, unparsed = {}, []
+    sha_url = urllib.parse.quote(sha, safe="")
     for p in sorted(paths):
         text, size = texts.get(p, ("", 0))
         try:
@@ -304,7 +314,7 @@ def sync(root, name, log=print):
             "license": str(meta.get("license") or ""),
             "path": p,
             "bytes": size,
-            "url": f"https://github.com/{repo}/blob/{sha}/{p}",
+            "url": f"https://github.com/{repo}/blob/{sha_url}/{urllib.parse.quote(p, safe='/')}",
         }
     snapshot = {
         "upstream": f"https://github.com/{repo}",

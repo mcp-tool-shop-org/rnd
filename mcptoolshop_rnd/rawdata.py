@@ -82,7 +82,8 @@ def _unlink_force(path: Path) -> None:
         _make_writable(path)
         path.unlink(missing_ok=True)
     except PermissionError:
-        os.chmod(path, stat.S_IWRITE)
+        if not path.is_symlink():
+            os.chmod(path, stat.S_IWRITE)
         path.unlink(missing_ok=True)
 
 
@@ -298,6 +299,37 @@ def _place_blob(src: Path, sha: str, root: Path, link: bool) -> str:
             _unlink_force(tmp)
 
 
+def _safe_private_run_path(
+    private: Path,
+    private_res: Path,
+    private_runs_res: Path,
+    run_priv_res: Path,
+    rel: str,
+) -> Path:
+    if not _is_safe_relpath(rel):
+        raise RawError("BAD_PATH", f"unsafe private manifest path {rel!r}")
+    cur = private
+    for part in rel.split("/")[:-1]:
+        cur = cur / part
+        if cur.is_symlink():
+            try:
+                cur_res = cur.resolve()
+            except OSError as exc:
+                raise RawError("BAD_PATH", f"unresolvable private path {rel!r}: {exc}") from exc
+            if not cur_res.is_relative_to(private_res) or (
+                cur_res != private_runs_res and not cur_res.is_relative_to(private_runs_res)
+            ):
+                raise RawError("BAD_PATH", f"private path {rel!r} traverses symlink outside private store")
+    fp = private / rel
+    try:
+        fp_res = fp.resolve()
+    except OSError as exc:
+        raise RawError("BAD_PATH", f"unresolvable private path {rel!r}: {exc}") from exc
+    if not fp_res.is_relative_to(private_runs_res) or not fp_res.is_relative_to(run_priv_res):
+        raise RawError("BAD_PATH", f"private path {rel!r} escapes private runs directory")
+    return fp
+
+
 def _load_private(private: Path) -> dict:
     p = private / "manifest.json"
     if p.exists():
@@ -307,6 +339,20 @@ def _load_private(private: Path) -> dict:
             raise RawError("BAD_MANIFEST", f"private/manifest.json: {exc}") from exc
         if not isinstance(data, dict) or not isinstance(data.get("files"), list) or not isinstance(data.get("copies"), list):
             raise RawError("BAD_MANIFEST", "private/manifest.json must contain files and copies lists")
+        for i, entry in enumerate(data["files"]):
+            if not isinstance(entry, dict) or not isinstance(entry.get("path"), str) or not entry["path"]:
+                raise RawError("BAD_MANIFEST", f"private/manifest.json: files[{i}] must be an object with string 'path'")
+            if not _is_safe_relpath(entry["path"]):
+                raise RawError("BAD_PATH", f"private/manifest.json: unsafe files[{i}].path {entry['path']!r}")
+        for i, copy in enumerate(data["copies"]):
+            if (
+                not isinstance(copy, dict)
+                or not isinstance(copy.get("location"), str) or not copy["location"]
+                or not isinstance(copy.get("store"), str) or not copy["store"]
+            ):
+                raise RawError("BAD_MANIFEST", f"private/manifest.json: copies[{i}] must be an object with 'store' and 'location'")
+            if not _is_safe_relpath(copy["location"]):
+                raise RawError("BAD_PATH", f"private/manifest.json: unsafe copies[{i}].location {copy['location']!r}")
         return data
     return {"schema": PRIVATE_SCHEMA, "files": [], "copies": []}
 
@@ -464,6 +510,13 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
                 effective_known.add(entry["path"])
                 added_private.append((entry, copy))
             group_actions.append((rid, mpath, manifest, updating, copies, group_replacements, added_private))
+        for rid, _mpath, _manifest, updating, _copies, _group_replacements, _added_private in group_actions:
+            if updating:
+                run_priv_res = (private / "runs" / rid).resolve()
+                prefix_ = f"runs/{rid}/"
+                for f in pm["files"]:
+                    if f["path"].startswith(prefix_):
+                        _safe_private_run_path(private, private_res, private_runs_res, run_priv_res, f["path"])
     except BaseException:
         for tmp in pending_replacements:
             _unlink_force(tmp)
@@ -481,6 +534,7 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
                         rel_loc = p.relative_to(public).as_posix()
                         if rel_loc not in keep and not p.name.endswith(".tmp"):
                             _unlink_force(p)
+            run_priv_res = (private / "runs" / rid).resolve()
             prefix_ = f"runs/{rid}/"
             removed_entries = [f for f in pm["files"] if isinstance(f, dict) and isinstance(f.get("path"), str)
                                and f["path"].startswith(prefix_)]
@@ -488,7 +542,7 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
                            if not (isinstance(f, dict) and isinstance(f.get("path"), str) and f["path"].startswith(prefix_))]
             for f in removed_entries:
                 known_private.discard(f["path"])
-                fp = private / f["path"]
+                fp = _safe_private_run_path(private, private_res, private_runs_res, run_priv_res, f["path"])
                 if fp.is_file() or fp.is_symlink():
                     _unlink_force(fp)
             pm["copies"] = [c for c in pm["copies"]
@@ -617,11 +671,15 @@ DOC_SUFFIXES = (".md", ".mdx", ".txt", ".yml", ".yaml", ".toml", ".ts", ".mjs", 
 
 def _lines_matching(path: Path, pattern) -> list[int]:
     """Line numbers where `pattern` matches. Only the numbers are reported, never the text: it may be the leak."""
+    hits = []
     try:
-        text = path.read_bytes().decode("utf-8", errors="replace")
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            for i, line in enumerate(f, 1):
+                if pattern.search(line.rstrip("\r\n")):
+                    hits.append(i)
     except OSError:
         return []
-    return [i for i, line in enumerate(text.splitlines(), 1) if pattern.search(line)]
+    return hits
 
 
 def _public_tree_problems(public: Path, manifests: list[dict]) -> list[str]:
@@ -867,21 +925,37 @@ def relicense(public: Path, rules: dict, prefix: str, *, dry_run: bool = False) 
 
     Only the `licence` field of public entries changes; every other field, and every file, stays as it is. A file is
     matched by its path under the ingest's source root, as `rnd raw ingest` matched it. Idempotent."""
+    _validate_name(prefix, "prefix")
     _, licence_for = rules_classifier(rules, Path("."), {})
     stats = {"manifests": 0, "changed_manifests": 0, "files_changed": 0, "files_public": 0}
     for mpath in sorted((public / "runs").glob("*/manifest.json")) if (public / "runs").is_dir() else []:
-        m = json.loads(mpath.read_text(encoding="utf-8"))
+        try:
+            m = json.loads(mpath.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise RawError("BAD_MANIFEST", f"{mpath}: {exc}") from exc
+        if not isinstance(m, dict):
+            raise RawError("BAD_MANIFEST", f"{mpath}: manifest must be a JSON object")
         source = m.get("source", "")
+        if not isinstance(source, str):
+            raise RawError("BAD_MANIFEST", f"{mpath}: 'source' must be a string")
         if source != prefix and not source.startswith(prefix + "/"):
             continue
         stats["manifests"] += 1
         base = source[len(prefix) + 1:]
+        files = m.get("files", [])
+        if not isinstance(files, list):
+            raise RawError("BAD_MANIFEST", f"{mpath}: 'files' must be a list")
         changed = 0
-        for e in m.get("files", []):
+        for i, e in enumerate(files):
+            if not isinstance(e, dict):
+                raise RawError("BAD_MANIFEST", f"{mpath}: files[{i}] must be an object")
             if e.get("visibility") != "public":
                 continue
+            epath = e.get("path")
+            if not isinstance(epath, str) or not epath:
+                raise RawError("BAD_MANIFEST", f"{mpath}: files[{i}].path must be a non-empty string")
             stats["files_public"] += 1
-            new = licence_for(f"{base}/{e['path']}" if base else e["path"])
+            new = licence_for(f"{base}/{epath}" if base else epath)
             if new != e.get("licence"):
                 e["licence"] = new
                 changed += 1

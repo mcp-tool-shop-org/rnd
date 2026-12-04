@@ -27,6 +27,11 @@ import urllib.request
 UA = "mcptoolshop-rnd-probe"
 TIMEOUT = 20
 MAX_HTTP_BYTES = 16 * 1024 * 1024
+MAX_JSON_BYTES = 4 * 1024 * 1024
+MAX_FEED_BYTES = 2 * 1024 * 1024
+MAX_PAGE_BYTES = 8 * 1024 * 1024
+HTTP_CHUNK_BYTES = 64 * 1024
+MAX_REDIRECTS = 5
 _SEG = r"(?!\.\.?(?:$|[/#?]))[\w.-]+"
 GITHUB_RE = re.compile(rf"^https?://github\.com/({_SEG})/((?!\.\.?(?:\.git)?(?:$|[/#?]))[\w.-]+?)(?:\.git)?/?(?:[#?].*)?$")
 HF_RE = re.compile(rf"^https?://huggingface\.co/((?!datasets/|spaces/){_SEG}/{_SEG})/?(?:[#?].*)?$")
@@ -103,26 +108,102 @@ def validate_url(url: str, *, allow_http: bool = False, resolve_dns: bool = Fals
 
 
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
-    def __init__(self, *, allow_http: bool = False):
+    max_redirections = MAX_REDIRECTS
+    max_repeats = 3
+
+    def __init__(self, *, allow_http: bool = False, max_redirects: int = MAX_REDIRECTS):
         self.allow_http = allow_http
+        self.max_redirects = max_redirects
+        self.max_redirections = max_redirects
+        self._hops = 0
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        self._hops += 1
+        if self._hops > self.max_redirects:
+            raise ValueError(f"too many redirects (limit {self.max_redirects})")
         target = urllib.parse.urljoin(req.full_url, newurl)
         validate_url(target, allow_http=self.allow_http, resolve_dns=True)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        return super().redirect_request(req, fp, code, msg, headers, target)
 
 
-def fetch_safe_bytes(url: str, *, headers: dict[str, str], max_bytes: int = MAX_HTTP_BYTES,
-                     allow_http: bool = False) -> bytes:
+def _check_peer_ip(resp, url: str) -> None:
+    sock = None
+    fp = getattr(resp, "fp", None)
+    if fp is not None:
+        raw = getattr(fp, "raw", None)
+        sock = getattr(raw, "_sock", None) or getattr(fp, "_sock", None)
+    if sock is None:
+        sock = getattr(resp, "_sock", None)
+    if sock is None or not hasattr(sock, "getpeername"):
+        return
+    try:
+        peer = sock.getpeername()
+    except OSError:
+        return
+    if not isinstance(peer, tuple) or not peer:
+        return
+    addr = str(peer[0]).split("%", 1)[0]
+    try:
+        peer_ip = ipaddress.ip_address(addr)
+    except ValueError:
+        return
+    if not _is_global_ip(peer_ip):
+        raise ValueError(f"connected peer {addr} for {url} is not a global IP")
+
+
+def _check_content_length(resp, url: str, max_bytes: int) -> None:
+    headers_obj = getattr(resp, "headers", None)
+    if headers_obj is None:
+        return
+    if hasattr(headers_obj, "get_all"):
+        cl_values = headers_obj.get_all("Content-Length") or []
+    elif hasattr(headers_obj, "get"):
+        raw_cl = headers_obj.get("Content-Length")
+        cl_values = [raw_cl] if raw_cl is not None else []
+    else:
+        cl_values = []
+    for raw_cl in cl_values:
+        try:
+            cl_val = int(str(raw_cl).strip())
+        except ValueError as exc:
+            raise ValueError(f"invalid Content-Length header from {url}: {raw_cl!r}") from exc
+        if cl_val < 0:
+            raise ValueError(f"invalid Content-Length header from {url}: {cl_val}")
+        if cl_val > max_bytes:
+            raise ValueError(f"response from {url} exceeded {max_bytes} bytes")
+
+
+def fetch_safe_bytes(
+    url: str,
+    *,
+    headers: dict[str, str],
+    max_bytes: int = MAX_HTTP_BYTES,
+    allow_http: bool = False,
+    max_redirects: int = MAX_REDIRECTS,
+) -> bytes:
+    if max_bytes < 0:
+        raise ValueError(f"invalid max_bytes {max_bytes}")
     validate_url(url, allow_http=allow_http, resolve_dns=True)
     req = urllib.request.Request(url, headers=headers)
-    opener = urllib.request.build_opener(_SafeRedirectHandler(allow_http=allow_http))
+    opener = urllib.request.build_opener(
+        _SafeRedirectHandler(allow_http=allow_http, max_redirects=max_redirects)
+    )
     with opener.open(req, timeout=TIMEOUT) as resp:
         validate_url(resp.geturl(), allow_http=allow_http, resolve_dns=False)
-        raw = resp.read(max_bytes + 1)
-    if len(raw) > max_bytes:
-        raise ValueError(f"response from {url} exceeded {max_bytes} bytes")
-    return raw
+        _check_peer_ip(resp, url)
+        _check_content_length(resp, url, max_bytes)
+        chunks = []
+        total = 0
+        while True:
+            to_read = min(HTTP_CHUNK_BYTES, max_bytes - total + 1)
+            chunk = resp.read(to_read)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError(f"response from {url} exceeded {max_bytes} bytes")
+            chunks.append(chunk)
+    return b"".join(chunks)
 
 
 def kind_of(url: str) -> tuple[str, str]:
@@ -141,8 +222,12 @@ def kind_of(url: str) -> tuple[str, str]:
 
 def http_json(url: str) -> dict:
     try:
-        raw = fetch_safe_bytes(url, headers={"User-Agent": UA, "Accept": "application/json"},
-                               max_bytes=MAX_HTTP_BYTES, allow_http=False)
+        raw = fetch_safe_bytes(
+            url,
+            headers={"User-Agent": UA, "Accept": "application/json"},
+            max_bytes=min(MAX_HTTP_BYTES, MAX_JSON_BYTES),
+            allow_http=False,
+        )
     except ValueError as exc:
         raise ProbeError("PROBE_UNSUPPORTED_URL", str(exc)) from exc
     data = json.loads(raw.decode("utf-8"))
@@ -151,7 +236,7 @@ def http_json(url: str) -> dict:
     return data
 
 
-def gh_json(path: str, *fields: str) -> dict:
+def gh_json(path: str, *fields: str) -> dict | list:
     """`gh api` GET. Fields become `-f k=v` query parameters."""
     if not isinstance(path, str) or not path or path.startswith("-") or "\x00" in path or any(c.isspace() for c in path):
         raise ProbeError("PROBE_INVALID_ARG", f"invalid GitHub API path {path!r}")
@@ -172,7 +257,8 @@ def gh_json(path: str, *fields: str) -> dict:
         said = (got.stderr or got.stdout or "").strip()
         raise ProbeError("PROBE_GH_FAILED", said.splitlines()[-1] if said else f"gh api {path} failed",
                          "install and log in to the GitHub CLI (gh auth login)")
-    return json.loads(got.stdout or "null") or {}
+    decoded = json.loads(got.stdout) if got.stdout.strip() else None
+    return {} if decoded is None else decoded
 
 
 def _safe(fn, *args):
@@ -187,53 +273,115 @@ def _safe(fn, *args):
 
 
 def from_github(repo: dict, release: dict | None, code: dict | None) -> dict:
-    lic = repo.get("license") or {}
+    repo = repo if isinstance(repo, dict) else {}
+    lic_raw = repo.get("license")
+    lic = lic_raw if isinstance(lic_raw, dict) else {}
+    spdx = lic.get("spdx_id")
+    lic_name = lic.get("name")
+    if isinstance(spdx, str) and spdx not in ("", "NOASSERTION"):
+        licence = spdx
+    elif isinstance(lic_name, str) and lic_name:
+        licence = lic_name
+    else:
+        licence = None
+    pushed = repo.get("pushed_at")
     out = {
-        "licence": lic.get("spdx_id") if lic.get("spdx_id") not in (None, "NOASSERTION") else (lic.get("name") or None),
+        "licence": licence,
         "archived": bool(repo.get("archived")),
-        "updated": repo.get("pushed_at"),
+        "updated": pushed if isinstance(pushed, str) else None,
         "latest": None,
         "released": None,
     }
-    if release:
-        out["latest"], out["released"] = release.get("tag_name"), release.get("published_at")
-    if code is not None:
-        out["telemetry_hits"] = code.get("total_count")
-        out["telemetry_paths"] = [i.get("path") for i in (code.get("items") or [])][:5]
+    if isinstance(release, dict) and release:
+        tag = release.get("tag_name")
+        pub = release.get("published_at")
+        out["latest"] = tag if isinstance(tag, str) else None
+        out["released"] = pub if isinstance(pub, str) else None
+    if isinstance(code, dict):
+        tc = code.get("total_count")
+        out["telemetry_hits"] = tc if isinstance(tc, int) and not isinstance(tc, bool) else None
+        items_raw = code.get("items")
+        items = items_raw if isinstance(items_raw, list) else []
+        out["telemetry_paths"] = [
+            i.get("path") for i in items if isinstance(i, dict) and isinstance(i.get("path"), str)
+        ][:5]
     return out
 
 
 def from_huggingface(model: dict) -> dict:
-    card = model.get("cardData") or {}
-    tag = next((t.split(":", 1)[1] for t in model.get("tags") or [] if t.startswith("license:")), None)
-    name = card.get("license_name") if (card.get("license") or tag) == "other" else None
+    model = model if isinstance(model, dict) else {}
+    card_raw = model.get("cardData")
+    card = card_raw if isinstance(card_raw, dict) else {}
+    tags_raw = model.get("tags")
+    tags = tags_raw if isinstance(tags_raw, list) else []
+    tag = next((t.split(":", 1)[1] for t in tags if isinstance(t, str) and t.startswith("license:")), None)
+    card_lic = card.get("license")
+    if not isinstance(card_lic, str) or not card_lic:
+        card_lic = None
+    card_name = card.get("license_name")
+    if not isinstance(card_name, str) or not card_name:
+        card_name = None
+    name = card_name if (card_lic or tag) == "other" else None
+    lic_link = card.get("license_link")
+    updated = model.get("lastModified")
     return {
-        "licence": name or card.get("license") or tag,
-        "licence_link": card.get("license_link"),
+        "licence": name or card_lic or tag,
+        "licence_link": lic_link if isinstance(lic_link, str) else None,
         "gated": model.get("gated") not in (False, None),
-        "updated": model.get("lastModified"),
+        "updated": updated if isinstance(updated, str) else None,
     }
 
 
 def from_pypi(doc: dict) -> dict:
-    info = doc.get("info") or {}
-    version = info.get("version")
-    classifier = next((c.split("::")[-1].strip() for c in info.get("classifiers") or [] if c.startswith("License ::")), None)
-    files = (doc.get("releases") or {}).get(version) or []
+    doc = doc if isinstance(doc, dict) else {}
+    info_raw = doc.get("info")
+    info = info_raw if isinstance(info_raw, dict) else {}
+    version_raw = info.get("version")
+    version = version_raw if isinstance(version_raw, str) and version_raw else None
+    classifiers_raw = info.get("classifiers")
+    classifiers = classifiers_raw if isinstance(classifiers_raw, list) else []
+    classifier = next(
+        (c.split("::")[-1].strip() for c in classifiers if isinstance(c, str) and c.startswith("License ::")),
+        None,
+    )
+    releases_raw = doc.get("releases")
+    releases = releases_raw if isinstance(releases_raw, dict) else {}
+    files_raw = releases.get(version) if version is not None else None
+    files = files_raw if isinstance(files_raw, list) else []
+    first = files[0] if files and isinstance(files[0], dict) else {}
+    released = first.get("upload_time_iso_8601")
+    lic_expr = info.get("license_expression")
+    lic_field = info.get("license")
     return {
-        "licence": info.get("license_expression") or (info.get("license") or None) or classifier,
+        "licence": (lic_expr if isinstance(lic_expr, str) and lic_expr else None)
+        or (lic_field if isinstance(lic_field, str) and lic_field else None)
+        or classifier,
         "latest": version,
-        "released": files[0].get("upload_time_iso_8601") if files else None,
+        "released": released if isinstance(released, str) else None,
     }
 
 
 def from_npm(doc: dict) -> dict:
-    latest = (doc.get("dist-tags") or {}).get("latest")
+    doc = doc if isinstance(doc, dict) else {}
+    dist_tags_raw = doc.get("dist-tags")
+    dist_tags = dist_tags_raw if isinstance(dist_tags_raw, dict) else {}
+    latest_raw = dist_tags.get("latest")
+    latest = latest_raw if isinstance(latest_raw, str) and latest_raw else None
     lic = doc.get("license")
+    if isinstance(lic, dict):
+        lic_val = lic.get("type")
+        licence = lic_val if isinstance(lic_val, str) and lic_val else None
+    elif isinstance(lic, str) and lic:
+        licence = lic
+    else:
+        licence = None
+    time_raw = doc.get("time")
+    time_map = time_raw if isinstance(time_raw, dict) else {}
+    released = time_map.get(latest) if latest is not None else None
     return {
-        "licence": lic.get("type") if isinstance(lic, dict) else lic,
+        "licence": licence,
         "latest": latest,
-        "released": (doc.get("time") or {}).get(latest),
+        "released": released if isinstance(released, str) else None,
     }
 
 
@@ -245,32 +393,36 @@ def probe(url: str, *, github=None, fetch=None, library=None) -> dict:
     report = {"url": url, "kind": kind, "name": name, "unknown": {}}
     if kind == "github":
         repo, why = _safe(github, f"repos/{name}")
-        if repo is None:
-            report["unknown"]["repository"] = why
+        if not isinstance(repo, dict):
+            report["unknown"]["repository"] = why or f"unexpected GitHub repository payload type {type(repo).__name__}"
         else:
             release, why_r = _safe(github, f"repos/{name}/releases/latest")
+            if release is not None and not isinstance(release, dict):
+                release, why_r = None, f"unexpected GitHub release payload type {type(release).__name__}"
             if release is None:
                 report["unknown"]["release"] = why_r
             code, why_c = _safe(github, "search/code", f"q=telemetry repo:{name}", "per_page=5")
+            if code is not None and not isinstance(code, dict):
+                code, why_c = None, f"unexpected GitHub code search payload type {type(code).__name__}"
             if code is None:
                 report["unknown"]["telemetry"] = why_c
             report.update(from_github(repo, release, code))
     elif kind == "huggingface":
         model, why = _safe(fetch, f"https://huggingface.co/api/models/{name}")
-        if model is None:
-            report["unknown"]["model"] = why
+        if not isinstance(model, dict):
+            report["unknown"]["model"] = why or f"unexpected Hugging Face payload type {type(model).__name__}"
         else:
             report.update(from_huggingface(model))
     elif kind == "pypi":
         doc, why = _safe(fetch, f"https://pypi.org/pypi/{name}/json")
-        if doc is None:
-            report["unknown"]["project"] = why
+        if not isinstance(doc, dict):
+            report["unknown"]["project"] = why or f"unexpected PyPI payload type {type(doc).__name__}"
         else:
             report.update(from_pypi(doc))
     else:
         doc, why = _safe(fetch, f"https://registry.npmjs.org/{name.replace('/', '%2F')}")
-        if doc is None:
-            report["unknown"]["package"] = why
+        if not isinstance(doc, dict):
+            report["unknown"]["package"] = why or f"unexpected npm payload type {type(doc).__name__}"
         else:
             report.update(from_npm(doc))
     if library is not None:

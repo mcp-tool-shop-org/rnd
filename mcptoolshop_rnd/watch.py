@@ -28,9 +28,21 @@ import urllib.parse
 import urllib.request
 import subprocess
 import xml.etree.ElementTree as ET
+import xml.parsers.expat as expat
 from pathlib import Path
 
-from .probe import MAX_HTTP_BYTES, TIMEOUT, UA, ProbeError, fetch_safe_bytes, gh_json, validate_url
+from .probe import (
+    MAX_FEED_BYTES,
+    MAX_HTTP_BYTES,
+    MAX_JSON_BYTES,
+    MAX_PAGE_BYTES,
+    TIMEOUT,
+    UA,
+    ProbeError,
+    fetch_safe_bytes,
+    gh_json,
+    validate_url,
+)
 
 KINDS = ("github-releases", "github-commits", "huggingface", "feed", "page")
 KEEP = 300  # keys remembered per source; enough to outlast any one source's listing
@@ -38,6 +50,8 @@ BODY_CAP = 6000  # characters of a release body or commit message kept for the s
 _GH_SEG = r"(?!\.\.?(?:/|$))[\w.-]+"
 GITHUB_RE = re.compile(rf"^https://github\.com/({_GH_SEG}/{_GH_SEG}?)/?$")
 ATOM = "{http://www.w3.org/2005/Atom}"
+RDF = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}"
+RSS1 = "{http://purl.org/rss/1.0/}"
 
 
 class WatchError(Exception):
@@ -46,9 +60,10 @@ class WatchError(Exception):
         self.code, self.hint = code, hint
 
 
-def http_text(url: str, *, allow_http: bool = False) -> str:
+def http_text(url: str, *, allow_http: bool = False, max_bytes: int | None = None) -> str:
+    limit = min(MAX_HTTP_BYTES, max_bytes) if max_bytes is not None else MAX_HTTP_BYTES
     try:
-        raw = fetch_safe_bytes(url, headers={"User-Agent": UA}, max_bytes=MAX_HTTP_BYTES, allow_http=allow_http)
+        raw = fetch_safe_bytes(url, headers={"User-Agent": UA}, max_bytes=limit, allow_http=allow_http)
     except ValueError as exc:
         raise WatchError("WATCH_INVALID_URL", str(exc)) from exc
     return raw.decode("utf-8", errors="replace")
@@ -203,8 +218,54 @@ def from_hf_list(rows: list) -> list[dict]:
     return out
 
 
+def _parse_feed_xml(text: str) -> ET.Element:
+    """Parse feed XML with expat while forbidding DTD and entity declarations."""
+    if not isinstance(text, str):
+        raise WatchError("WATCH_BAD_PAYLOAD", "feed payload must be text")
+    if len(text) > MAX_FEED_BYTES or len(text.encode("utf-8", errors="replace")) > MAX_FEED_BYTES:
+        raise WatchError("WATCH_BAD_PAYLOAD", f"feed payload exceeds {MAX_FEED_BYTES} bytes")
+    parser = expat.ParserCreate(None, "}")
+    parser.buffer_text = True
+    parser.ordered_attributes = True
+    builder = ET.TreeBuilder()
+    names = {}
+
+    def _fix(name: str) -> str:
+        fixed = names.get(name)
+        if fixed is None:
+            fixed = ("{" + name) if "}" in name else name
+            names[name] = fixed
+        return fixed
+
+    def _start(tag: str, attrs: list[str]) -> None:
+        attrib = {_fix(attrs[i]): attrs[i + 1] for i in range(0, len(attrs), 2)} if attrs else {}
+        builder.start(_fix(tag), attrib)
+
+    def _end(tag: str) -> None:
+        builder.end(_fix(tag))
+
+    def _forbid(*_args) -> None:
+        raise WatchError("WATCH_BAD_PAYLOAD", "XML DTD and entity declarations are not allowed in feeds")
+
+    parser.StartElementHandler = _start
+    parser.EndElementHandler = _end
+    parser.CharacterDataHandler = builder.data
+    parser.StartDoctypeDeclHandler = _forbid
+    parser.EntityDeclHandler = _forbid
+    parser.UnparsedEntityDeclHandler = _forbid
+    parser.ExternalEntityRefHandler = _forbid
+    try:
+        parser.Parse(text, True)
+    except expat.ExpatError as exc:
+        err = ET.ParseError(str(exc))
+        err.code = exc.code
+        err.position = (exc.lineno, exc.offset)
+        raise err from exc
+    return builder.close()
+
+
 def from_feed(text: str) -> list[dict]:
-    root = ET.fromstring(text)
+    root = _parse_feed_xml(text)
     items = []
     if root.tag == f"{ATOM}feed":
         for e in root.findall(f"{ATOM}entry"):
@@ -212,11 +273,21 @@ def from_feed(text: str) -> list[dict]:
             items.append({"key": (e.findtext(f"{ATOM}id") or link or "").strip(),
                           "title": (e.findtext(f"{ATOM}title") or "").strip(),
                           "date": e.findtext(f"{ATOM}published") or e.findtext(f"{ATOM}updated"), "url": link})
+    elif root.tag in ("rss", "RDF", f"{RDF}RDF"):
+        rss_items = list(root.iter("item"))
+        if rss_items or root.tag == "rss":
+            for e in rss_items:
+                link = (e.findtext("link") or "").strip() or None
+                items.append({"key": (e.findtext("guid") or link or e.findtext("title") or "").strip(),
+                              "title": (e.findtext("title") or "").strip(), "date": e.findtext("pubDate"), "url": link})
+        else:
+            for e in root.iter(f"{RSS1}item"):
+                link = (e.findtext(f"{RSS1}link") or "").strip() or None
+                items.append({"key": (e.findtext(f"{RSS1}guid") or link or e.findtext(f"{RSS1}title") or "").strip(),
+                              "title": (e.findtext(f"{RSS1}title") or "").strip(),
+                              "date": e.findtext("{http://purl.org/dc/elements/1.1/}date"), "url": link})
     else:
-        for e in root.iter("item"):
-            link = (e.findtext("link") or "").strip() or None
-            items.append({"key": (e.findtext("guid") or link or e.findtext("title") or "").strip(),
-                          "title": (e.findtext("title") or "").strip(), "date": e.findtext("pubDate"), "url": link})
+        raise WatchError("WATCH_BAD_PAYLOAD", f"unexpected feed root tag {root.tag!r}; expected Atom feed, RSS, or RDF")
     return [i for i in items if i["key"]]
 
 
@@ -248,7 +319,8 @@ def fetch_items(source: dict, *, github=None, fetch=None) -> list[dict]:
     except ValueError as exc:
         raise WatchError("WATCH_INVALID_URL", str(exc)) from exc
     if fetch is None:
-        text = http_text(url, allow_http=allow_http)
+        max_bytes = {"huggingface": MAX_JSON_BYTES, "feed": MAX_FEED_BYTES, "page": MAX_PAGE_BYTES}.get(kind, MAX_HTTP_BYTES)
+        text = http_text(url, allow_http=allow_http, max_bytes=max_bytes)
     else:
         text = fetch(url)
     if kind == "huggingface":

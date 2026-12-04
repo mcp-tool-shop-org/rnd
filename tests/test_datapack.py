@@ -172,6 +172,36 @@ class DatapackUnitTests(unittest.TestCase):
         problems = datapack.check_all(self.tmp)
         self.assertTrue(any("hosted.json must be a JSON object" in msg for _, msg in problems))
 
+    def test_case_sensitive_globs_non_string_name_and_symlinks(self):
+        import os
+
+        # Case-sensitive include/exclude and licence globs on all platforms (including Windows)
+        self.assertEqual(datapack.collect(self.src, ["DATA/*.json"]), [])
+        with self.assertRaises(datapack.DatapackError) as cm:
+            self.build(licences=[
+                {"applies_to": "data/Answers.json", "licence": "MIT"},
+                {"applies_to": "data/labels.json", "licence": "MIT"},
+            ])
+        self.assertEqual(cm.exception.code, "INVALID")
+
+        # Non-string name fails cleanly with DatapackError instead of TypeError
+        for bad_name in (None, 123, ["demo"]):
+            with self.assertRaises(datapack.DatapackError) as cm:
+                self.build(name=bad_name)
+            self.assertEqual(cm.exception.code, "BAD_NAME")
+
+        # Symlink inside source resolving outside source is skipped by collect()
+        outside = self.tmp / "outside.json"
+        outside.write_text('{"leak": true}\n', encoding="utf-8")
+        link = self.src / "data" / "escape.json"
+        try:
+            os.symlink(outside, link)
+        except OSError:
+            self.skipTest("file symlinks require privileges on this Windows host")
+        collected = [p.relative_to(self.src).as_posix() for p in datapack.collect(self.src, ["data/*.json"], ["data/skip*"])]
+        self.assertNotIn("data/escape.json", collected)
+        self.assertEqual(collected, ["data/answers.json", "data/labels.json"])
+
 
 class DatapackCliTests(CliBase):
     def setUp(self):

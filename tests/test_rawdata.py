@@ -855,3 +855,76 @@ class HardeningTests(unittest.TestCase):
         probs = rawdata.verify(self.public, self.private)
         self.assertIn("BAD_MANIFEST", {getattr(p, "rule", "") for p in probs})
         self.assertTrue(all(getattr(p, "rule", "") == "BAD_MANIFEST" for p in probs))
+
+    def test_update_rejects_escaping_private_manifest_paths_and_symlinks(self):
+        src = self.base / "src_priv"
+        write(src, "run1/outcome.json", '{"v": 1}\n')
+        write(src, "run1/blind_a.txt", "secret1\n")
+        rawdata.ingest_tree(src, self.public, self.private, "rec", lambda r: "blind" if "blind" in r else None)
+
+        outside = self.base / "victim.txt"
+        outside.write_text("do not delete", encoding="utf-8")
+
+        # 1. Crafted traversal path in private/manifest.json must fail before touching outside file
+        pm_path = self.private / "manifest.json"
+        pm = json.loads(pm_path.read_text(encoding="utf-8"))
+        pm["files"].append({"path": "runs/rec--run1/../../victim.txt", "sha256": "0" * 64, "bytes": 1, "reason": "blind"})
+        pm_path.write_text(json.dumps(pm), encoding="utf-8")
+        write(src, "run1/outcome.json", '{"v": 2}\n')
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_tree(src, self.public, self.private, "rec", lambda r: "blind" if "blind" in r else None, update=True)
+        self.assertIn(ctx.exception.code, ("BAD_PATH", "BAD_MANIFEST"))
+        self.assertTrue(outside.exists())
+
+        # 2. Directory symlink inside private/runs/<rid>/ escaping private store must abort before public mutation
+        pm["files"] = [f for f in pm["files"] if ".." not in f["path"]]
+        pm["files"].append({"path": "runs/rec--run1/sub/victim.txt", "sha256": "0" * 64, "bytes": 1, "reason": "blind"})
+        pm_path.write_text(json.dumps(pm), encoding="utf-8")
+        outside_dir = self.base / "outside_dir"
+        outside_dir.mkdir()
+        (outside_dir / "victim.txt").write_text("keep", encoding="utf-8")
+        pub_before = (self.public / "runs/rec--run1/manifest.json").read_bytes()
+        try:
+            os.symlink(outside_dir, self.private / "runs/rec--run1/sub", target_is_directory=True)
+        except OSError:
+            self.skipTest("directory symlinks require privileges on this Windows host")
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_tree(src, self.public, self.private, "rec", lambda r: "blind" if "blind" in r else None, update=True)
+        self.assertEqual(ctx.exception.code, "BAD_PATH")
+        self.assertTrue((outside_dir / "victim.txt").exists())
+        self.assertEqual((self.public / "runs/rec--run1/manifest.json").read_bytes(), pub_before)
+
+    def test_load_private_relicense_and_streaming_lines_matching(self):
+        # _load_private validates entry dict shapes before any mutation
+        pm_path = self.private / "manifest.json"
+        for bad_pm in (
+            {"files": ["bad-entry"], "copies": []},
+            {"files": [{}], "copies": []},
+            {"files": [], "copies": ["bad-copy"]},
+            {"files": [], "copies": [{"store": "d"}]},
+        ):
+            pm_path.write_text(json.dumps(bad_pm), encoding="utf-8")
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata._load_private(self.private)
+            self.assertEqual(ctx.exception.code, "BAD_MANIFEST")
+
+        # relicense validates prefix and handles corrupt/malformed manifests cleanly
+        rules = rawdata.load_rules(RULES)
+        for bad_prefix in ("", "../bad", "a/b"):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.relicense(self.public, rules, bad_prefix)
+            self.assertEqual(ctx.exception.code, "BAD_NAME")
+
+        m_dir = self.public / "runs" / "bad-relicense"
+        m_dir.mkdir(parents=True)
+        for bad_manifest in ("{broken", "[]", '{"source": 123}', '{"source": "rec", "files": "nope"}',
+                             '{"source": "rec", "files": ["bad"]}', '{"source": "rec", "files": [{"visibility": "public"}]}'):
+            (m_dir / "manifest.json").write_text(bad_manifest, encoding="utf-8")
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.relicense(self.public, rules, "rec")
+            self.assertEqual(ctx.exception.code, "BAD_MANIFEST")
+
+        # _lines_matching streams lines accurately including CRLF and invalid UTF-8 bytes
+        p = self.base / "stream.log"
+        p.write_bytes(b"clean\r\n\xff/home/alice/x\r\nok\nC:/" + b"Users/bob/y\n")
+        self.assertEqual(rawdata._lines_matching(p, layout.HOME_PATH_RE), [2, 4])

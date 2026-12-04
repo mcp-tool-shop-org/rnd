@@ -60,12 +60,19 @@ def manifest_hash(manifest: dict) -> str:
 def collect(source: Path, include: list[str], exclude: list[str] | None = None) -> list[Path]:
     """Files under `source` matching any include glob (relative, POSIX) and no exclude glob."""
     exclude = exclude or []
+    source_res = source.resolve()
     out = []
     for p in sorted(source.rglob("*")):
-        if not p.is_file():
+        if p.is_symlink() or not p.is_file():
+            continue
+        try:
+            p_res = p.resolve()
+        except OSError:
+            continue
+        if not p_res.is_relative_to(source_res):
             continue
         rel = p.relative_to(source).as_posix()
-        if any(fnmatch.fnmatch(rel, g) for g in include) and not any(fnmatch.fnmatch(rel, g) for g in exclude):
+        if any(fnmatch.fnmatchcase(rel, g) for g in include) and not any(fnmatch.fnmatchcase(rel, g) for g in exclude):
             out.append(p)
     return out
 
@@ -74,7 +81,7 @@ def build(source: Path, *, name: str, title: str, description: str, include: lis
           exclude: list[str] | None = None, licences: list[dict], generators: list[dict],
           host: dict, origin: dict, version: str = "1", today: str | None = None) -> dict:
     """A manifest for the matching files under `source`. Raises DatapackError on bad input."""
-    if not NAME_RE.match(name):
+    if not isinstance(name, str) or not NAME_RE.match(name):
         raise DatapackError("BAD_NAME", f"pack name {name!r} must be lowercase letters, digits and hyphens",
                             "e.g. natural-errors")
     if not source.is_dir():
@@ -171,11 +178,11 @@ def validate(m: dict, hashed: bool = True) -> list[str]:
             valid_files.append(f)
         for i, l in enumerate(lic if isinstance(lic, list) else []):
             if isinstance(l, dict) and isinstance(l.get("applies_to"), str) \
-                    and not any(fnmatch.fnmatch(f["path"], l["applies_to"]) for f in valid_files):
+                    and not any(fnmatch.fnmatchcase(f["path"], l["applies_to"]) for f in valid_files):
                 out.append(f"licences[{i}] applies_to {l['applies_to']!r} matches no file")
         unlicensed = [f["path"] for f in valid_files
                       if not any(isinstance(l, dict) and isinstance(l.get("applies_to"), str)
-                                 and fnmatch.fnmatch(f["path"], l["applies_to"])
+                                 and fnmatch.fnmatchcase(f["path"], l["applies_to"])
                                  for l in (lic if isinstance(lic, list) else []))]
         if unlicensed:
             out.append(f"no licence covers: {', '.join(unlicensed[:5])}")

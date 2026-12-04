@@ -236,6 +236,50 @@ class CheckTests(unittest.TestCase):
         self.assertIn("WatchError", rep["sources"][0]["unknown"])
         self.assertEqual(rep["unknown"], ["rel"])
 
+    def test_empty_github_release_list_via_gh_json_is_healthy_empty_not_unknown(self):
+        from mcptoolshop_rnd import probe
+        import subprocess
+        done = subprocess.CompletedProcess([], 0, stdout="[]", stderr="")
+        with mock.patch.object(probe.subprocess, "run", return_value=done):
+            rep, state = watch.check(SOURCES[:1], {}, now="t1")
+        self.assertEqual(rep["unknown"], [])
+        self.assertEqual(state["rel"]["seen"], [])
+
+    def test_feed_rejects_dtd_entity_bombs_non_feed_xml_and_oversize(self):
+        bomb = (
+            '<?xml version="1.0"?>'
+            '<!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;">]>'
+            '<rss version="2.0"><channel><item><title>&lol2;</title></item></channel></rss>'
+        )
+        with self.assertRaises(watch.WatchError) as ctx:
+            watch.from_feed(bomb)
+        self.assertEqual(ctx.exception.code, "WATCH_BAD_PAYLOAD")
+
+        xhtml = "<html><head><title>502</title></head><body><item>nope</item></body></html>"
+        with self.assertRaises(watch.WatchError) as ctx:
+            watch.from_feed(xhtml)
+        self.assertEqual(ctx.exception.code, "WATCH_BAD_PAYLOAD")
+
+        self.feed = bomb
+        rep, _ = watch.check(SOURCES, {}, github=self.github, fetch=self.fetch, now="t1")
+        self.assertIn("WatchError", rep["sources"][1]["unknown"])
+
+        with mock.patch.object(watch, "MAX_FEED_BYTES", 64):
+            with self.assertRaises(watch.WatchError) as ctx:
+                watch.from_feed("<rss><channel><item><title>" + "x" * 80 + "</title></item></channel></rss>")
+            self.assertEqual(ctx.exception.code, "WATCH_BAD_PAYLOAD")
+
+        rdf = (
+            '<?xml version="1.0"?>'
+            '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" '
+            'xmlns="http://purl.org/rss/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            '<item><title>RDF1</title><link>https://example.test/1</link><dc:date>2026-10-13</dc:date></item>'
+            '</rdf:RDF>'
+        )
+        items = watch.from_feed(rdf)
+        self.assertEqual(items[0]["title"], "RDF1")
+        self.assertEqual(items[0]["date"], "2026-10-13")
+
 
 class HttpGuardTests(unittest.TestCase):
     def test_http_text_blocks_ssrf_redirects_and_oversize(self):
@@ -267,12 +311,23 @@ class HttpGuardTests(unittest.TestCase):
                     with self.assertRaises(watch.WatchError):
                         watch.http_text("https://example.com/feed")
 
-        # Redirect handler must reject private redirect targets
+        # Redirect handler must reject private redirect targets and enforce hop cap
         from mcptoolshop_rnd.probe import _SafeRedirectHandler
-        handler = _SafeRedirectHandler()
+        handler = _SafeRedirectHandler(max_redirects=2)
         req = watch.urllib.request.Request("https://example.com/start")
         with self.assertRaises(ValueError):
             handler.redirect_request(req, None, 302, "Found", {}, "https://169.254.169.254/latest/meta-data/")
+        with mock.patch("mcptoolshop_rnd.probe.socket.getaddrinfo",
+                        return_value=[(None, None, None, None, ("93.184.216.34", 443))]):
+            handler2 = _SafeRedirectHandler(max_redirects=1)
+            self.assertIsNotNone(handler2.redirect_request(req, None, 302, "Found", {}, "https://example.com/hop1"))
+            with self.assertRaises(ValueError):
+                handler2.redirect_request(req, None, 302, "Found", {}, "https://example.com/hop2")
+
+        # fetch_items enforces feed-specific cap even before from_feed
+        with mock.patch.object(watch, "http_text", return_value=text("feed-rss.xml")) as ht:
+            watch.fetch_items({"kind": "feed", "url": "https://example.test/feed.xml"})
+            self.assertEqual(ht.call_args.kwargs.get("max_bytes"), watch.MAX_FEED_BYTES)
 
 
 class StateTests(unittest.TestCase):

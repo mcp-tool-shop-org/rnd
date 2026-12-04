@@ -30,6 +30,7 @@ Full-text search over entries and catalogue items (FTS5, Porter stemming).
 | `--kind KIND` | entries of one kind |
 | `--field FIELD` | entries in one research field |
 | `--entries-only` / `--catalog-only` | search one side |
+| `--exact` | exact case-sensitive whole-word match, no stemming (`PAIR` finds the product, not `pairs`; ignored with `--raw`) |
 | `--raw` | pass the query to FTS5 unquoted (`AND`, `OR`, `NEAR`, `prefix*`) |
 
 ### `show <id>`
@@ -237,9 +238,10 @@ without touching the index. Exits 1 on any error. See
 
 ### `build`
 
-Rebuild `rnd.db` from `entries/`, `instruments/` and `catalogs/`. If any file has
-an error, the build halts and the previous index is kept. Searches rebuild
-automatically when files change, so you rarely need this.
+Rebuild `rnd.db` from `entries/`, `questions/`, `instruments/`, `catalogs/`,
+`experiments/`, and `datapacks/`. If any file has an error, the build halts and
+the previous index is kept. Searches rebuild automatically when files change, so
+you rarely need this.
 
 ### `bump [level]`
 
@@ -264,11 +266,14 @@ files, plus any `--note` lines. `--dry-run` prints it without writing. Both
 in the same folder and swapped with `os.replace`, rolling back `__init__.py` if
 the `CHANGELOG.md` swap fails; if a crash leaves `__init__.py` ahead of
 `CHANGELOG.md`, re-running at the matching level completes it and re-running at
-any other level refuses with `BAD_CHANGELOG` instead of bumping twice. One gap
-remains: a crash after both files are swapped but before the fragments under
-`changes/` are deleted leaves them in place, and a re-run would bump a second
-time, so delete those fragments by hand first. The
-command prints the commit, tag and push to run next.
+any other level refuses with `BAD_CHANGELOG` instead of creating a duplicate
+bump. If a crash or unlink failure leaves `changes/*.md` fragments on disk after
+both `__init__.py` and `CHANGELOG.md` have been updated, re-running `rnd bump`
+sees that `__init__.py` matches the top released `CHANGELOG.md` section and
+that the section already holds every fragment bullet, removes the leftover
+fragments (or reports what would be removed under `--dry-run`), and exits
+cleanly without creating a duplicate version bump. The command prints the
+commit, tag and push to run next.
 
 ```bash
 python -m rnd bump --note "Kev measured against hosted Jev"

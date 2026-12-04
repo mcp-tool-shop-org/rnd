@@ -51,6 +51,7 @@ jobs:
           persist-credentials: false
 
       - name: Tracked-file hygiene check
+        id: hygiene
         run: |
           bad=""
           while IFS= read -r f; do
@@ -76,6 +77,7 @@ jobs:
         run: python -m pip install --disable-pip-version-check hypothesis==6.131.9 "setuptools>=77"
 
       - name: Verify (tests, library check, index build, smoke)
+        id: verify
         run: bash verify.sh
 
       - name: Coverage
@@ -98,6 +100,7 @@ jobs:
           overwrite: true
 
       - name: Package (build, twine check, install smoke)
+        id: package
         if: matrix.python-version == '3.12'
         run: |
           echo "== build and twine check"
@@ -136,6 +139,7 @@ jobs:
           node-version: 22
 
       - name: Atlas check
+        id: atlas
         if: matrix.python-version == '3.12'
         run: npx --yes @dogfood-lab/atlas@1.26.0 check
 
@@ -144,20 +148,39 @@ jobs:
         run: |
           {
             echo "### CI Python ${{ matrix.python-version }} (${{ job.status }})"
+            echo ""
+            echo "| Check | Status | Details |"
+            echo "| --- | --- | --- |"
+            echo "| Tracked-file hygiene | ${{ steps.hygiene.outcome }} | Secret, certificate, and venv path check |"
+            echo "| Verify (\`verify.sh\`) | ${{ steps.verify.outcome }} | Unit tests, library check, index build, CLI smoke |"
+            if [ "${{ matrix.python-version }}" = "3.12" ]; then
+              echo "| Coverage | ${{ steps.coverage.outcome }} | \`--fail-under=90\` on \`mcptoolshop_rnd\` and \`rnd\` |"
+              echo "| Package & audit | ${{ steps.package.outcome }} | Wheel/sdist build, \`twine check --strict\`, offline smoke, \`pip_audit --strict .\` |"
+              echo "| Atlas check | ${{ steps.atlas.outcome }} | \`npx @dogfood-lab/atlas check\` |"
+            fi
             if [ "${{ matrix.python-version }}" = "3.12" ] && [ "${{ steps.coverage.outcome }}" = "failure" ] && [ -f .coverage ]; then
+              echo ""
               echo "- Coverage failed (\`--fail-under=90\`). Uncovered lines:"
               echo '```'
               python -m coverage report --show-missing --fail-under=90 || true
               echo '```'
             fi
             if [ "${{ job.status }}" = "success" ]; then
-              echo "- Tracked-file hygiene, \`verify.sh\`, packaging checks, and (on 3.12) coverage >=90%, wheel/sdist offline smoke, \`pip_audit\`, and \`atlas check\` passed."
+              echo ""
+              if [ "${{ matrix.python-version }}" = "3.12" ]; then
+                echo "All checks passed: Tracked-file hygiene, \`verify.sh\`, coverage >=90%, wheel/sdist build and offline smoke, \`pip_audit\`, and \`atlas check\`."
+              else
+                echo "All Python 3.10 checks passed: Tracked-file hygiene and \`verify.sh\`."
+              fi
             else
-              echo "- CI failed on Python ${{ matrix.python-version }}. Remediation:"
-              echo "  - Run \`bash verify.sh\` locally (with \`hypothesis\` and \`setuptools>=77\` installed) to reproduce test, library, or smoke failures."
-              echo "  - For tracked-file hygiene errors, remove tracked \`.env*\` (except \`.env.example\`), \`*.pem\`, \`*.key\`, \`*.p12\`, \`*.pfx\`, or \`venv/\` paths with \`git rm --cached\`."
-              echo "  - For coverage failures, run \`python -m coverage run -m unittest discover -s tests -t . && python -m coverage report --show-missing --fail-under=90\`."
-              echo "  - For packaging/atlas failures, inspect \`twine check --strict\`, \`pip_audit --strict .\`, or \`npx @dogfood-lab/atlas check\`."
+              echo ""
+              echo "Remediation:"
+              echo "- Run \`bash verify.sh\` locally (with \`hypothesis\` and \`setuptools>=77\` installed) to reproduce test, library, or smoke failures."
+              echo "- For tracked-file hygiene errors, remove tracked \`.env*\` (except \`.env.example\`), \`*.pem\`, \`*.key\`, \`*.p12\`, \`*.pfx\`, or \`venv/\` paths with \`git rm --cached\`."
+              if [ "${{ matrix.python-version }}" = "3.12" ]; then
+                echo "- For coverage failures, run \`python -m coverage run -m unittest discover -s tests -t . && python -m coverage report --show-missing --fail-under=90\`."
+                echo "- For packaging/atlas failures, inspect \`twine check --strict\`, \`pip_audit --strict .\`, or \`npx @dogfood-lab/atlas check\`."
+              fi
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 

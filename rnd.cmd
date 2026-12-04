@@ -1,4 +1,5 @@
 @echo off
+REM Windows wrapper: run the rnd CLI from any directory. Set PYTHON to override the interpreter.
 setlocal
 if defined PYTHONPATH (
     set "PYTHONPATH=%~dp0;%PYTHONPATH%"

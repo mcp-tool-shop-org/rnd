@@ -391,6 +391,47 @@ class PackagingAndCiContracts(unittest.TestCase):
             )
             self.assertEqual(r_ok.returncode, 0, r_ok.stderr)
 
+    def test_workflows_emit_structured_step_summaries_and_links(self):
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        pages = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+        release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+
+        for wf_name, text in (("ci.yml", ci), ("pages.yml", pages), ("release.yml", release)):
+            self.assertIn("| Check | Status | Details |", text, f"{wf_name} missing summary table header")
+            self.assertIn("$GITHUB_STEP_SUMMARY", text, f"{wf_name} missing step summary output")
+
+        for step_id in ("hygiene", "verify", "coverage", "package", "atlas"):
+            self.assertIn(f"id: {step_id}", ci)
+            self.assertIn(f"steps.{step_id}.outcome", ci)
+        self.assertIn(r"All Python 3.10 checks passed: Tracked-file hygiene and \`verify.sh\`.", ci)
+        self.assertNotIn("packaging checks, and (on 3.12)", ci)
+
+        for step_id in ("install", "audit", "build", "verify", "upload", "deployment"):
+            self.assertIn(f"id: {step_id}", pages)
+            self.assertIn(f"steps.{step_id}.outcome", pages)
+        self.assertIn("[${PAGE_URL}](${PAGE_URL})", pages)
+        self.assertNotIn("${PAGE_URL:-github-pages}", pages)
+
+        for step_id in ("guard", "released", "verify", "version", "build", "publish"):
+            self.assertIn(f"id: {step_id}", release)
+            self.assertIn(f"steps.{step_id}.outcome", release)
+        self.assertIn("steps.guard.outcome == 'failure'", release)
+        self.assertIn("Summarize invalid release tag", release)
+        self.assertIn("https://pypi.org/project/mcptoolshop-rnd/", release)
+        self.assertIn("releases/tag/${TAG}", release)
+
+    def test_operator_docs_in_rnd_cmd_and_codecov_yml(self):
+        rnd_cmd_lines = (ROOT / "rnd.cmd").read_text(encoding="utf-8").splitlines()
+        self.assertGreaterEqual(len(rnd_cmd_lines), 2)
+        self.assertEqual(rnd_cmd_lines[0].strip().lower(), "@echo off")
+        self.assertTrue(rnd_cmd_lines[1].startswith("REM "), f"expected REM header on line 2, got {rnd_cmd_lines[1]!r}")
+        self.assertIn("any directory", rnd_cmd_lines[1].lower())
+        self.assertIn("PYTHON", rnd_cmd_lines[1])
+
+        codecov_first = (ROOT / "codecov.yml").read_text(encoding="utf-8").splitlines()[0]
+        self.assertIn("mcptoolshop_rnd/", codecov_first)
+        self.assertIn("rnd/", codecov_first)
+
 
 if __name__ == "__main__":
     unittest.main()

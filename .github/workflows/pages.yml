@@ -29,21 +29,26 @@ jobs:
           node-version: 22
 
       - name: Install site dependencies
+        id: install
         working-directory: site
         run: npm ci --ignore-scripts
 
       - name: Audit site dependencies
+        id: audit
         working-directory: site
         run: npm audit --audit-level=high
 
       - name: Build site
+        id: build
         working-directory: site
         run: npm run build
 
       - name: Verify built site
+        id: verify
         run: test -s site/dist/index.html && test -s site/dist/404.html
 
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - id: upload
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site/dist
 
@@ -52,12 +57,19 @@ jobs:
         run: |
           {
             echo "### Pages build (${{ job.status }})"
-            if [ "${{ job.status }}" = "success" ]; then
-              echo "- Installed dependencies with \`npm ci --ignore-scripts\`, passed \`npm audit --audit-level=high\`, and verified non-empty \`site/dist/index.html\` and \`site/dist/404.html\`."
-            else
-              echo "- Pages build or audit failed. Remediation:"
-              echo "  - If \`npm audit --audit-level=high\` failed, update vulnerable dependencies in \`site/package-lock.json\`."
-              echo "  - If \`npm run build\` or \`Verify built site\` failed, run \`npm --prefix site ci --ignore-scripts && npm --prefix site run build\` locally and confirm \`site/dist/index.html\` and \`site/dist/404.html\` are non-empty."
+            echo ""
+            echo "| Check | Status | Details |"
+            echo "| --- | --- | --- |"
+            echo "| Install dependencies | ${{ steps.install.outcome }} | \`npm ci --ignore-scripts\` |"
+            echo "| Audit dependencies | ${{ steps.audit.outcome }} | \`npm audit --audit-level=high\` |"
+            echo "| Build site | ${{ steps.build.outcome }} | \`npm run build\` |"
+            echo "| Verify built site | ${{ steps.verify.outcome }} | Non-empty \`site/dist/index.html\` and \`site/dist/404.html\` |"
+            echo "| Upload Pages artifact | ${{ steps.upload.outcome }} | \`site/dist\` artifact |"
+            if [ "${{ job.status }}" != "success" ]; then
+              echo ""
+              echo "Remediation:"
+              echo "- If \`npm audit --audit-level=high\` failed, update vulnerable dependencies in \`site/package-lock.json\`."
+              echo "- If \`npm run build\` or \`Verify built site\` failed, run \`npm --prefix site ci --ignore-scripts && npm --prefix site run build\` locally and confirm \`site/dist/index.html\` and \`site/dist/404.html\` are non-empty."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -81,10 +93,19 @@ jobs:
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           {
-            echo "### Pages deploy (${{ job.status }})"
-            if [ "${{ job.status }}" = "success" ]; then
-              echo "- Deployed to: ${PAGE_URL:-github-pages}"
+            if [ -n "$PAGE_URL" ]; then
+              page_link="[${PAGE_URL}](${PAGE_URL})"
             else
+              page_link="github-pages"
+            fi
+            echo "### Pages deploy (${{ job.status }})"
+            echo ""
+            echo "| Check | Status | Details |"
+            echo "| --- | --- | --- |"
+            echo "| Deploy to GitHub Pages | ${{ steps.deployment.outcome }} | ${page_link} |"
+            if [ "${{ job.status }}" != "success" ]; then
+              echo ""
+              echo "Remediation:"
               echo "- \`deploy-pages\` failed. Verify the \`github-pages\` environment protection rules and \`pages: write\` / \`id-token: write\` permissions."
             fi
           } >> "$GITHUB_STEP_SUMMARY"

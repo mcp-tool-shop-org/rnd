@@ -473,6 +473,12 @@ class CliTests(unittest.TestCase):
             code, _ = self.run_cli("watch", "--state", str(Path(tmp) / "s.json"), "--only", "nope")
         self.assertEqual(code, 2)
 
+    def test_public_docstrings(self):
+        for obj in (watch.WatchError, watch.http_text, watch.load_watchlist, watch.load_state,
+                    watch.save_state, watch.from_releases, watch.from_commits, watch.from_hf_list,
+                    watch.from_feed, watch.from_page, watch.fetch_items):
+            self.assertTrue(bool(obj.__doc__), obj)
+
 
 if __name__ == "__main__":
     unittest.main()

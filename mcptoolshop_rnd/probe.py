@@ -42,6 +42,8 @@ _CGNAT = ipaddress.ip_network("100.64.0.0/10")
 
 
 class ProbeError(Exception):
+    """Structured error raised when probing an external repository or package."""
+
     def __init__(self, code, message, hint=""):
         super().__init__(message)
         self.code, self.hint = code, hint
@@ -202,6 +204,7 @@ def fetch_safe_bytes(
     allow_http: bool = False,
     max_redirects: int = MAX_REDIRECTS,
 ) -> bytes:
+    """Fetch `url` with SSRF validation, redirect limits, and byte caps."""
     if max_bytes < 0:
         raise ValueError(f"invalid max_bytes {max_bytes}")
     validate_url(url, allow_http=allow_http, resolve_dns=True)
@@ -245,6 +248,7 @@ def kind_of(url: str) -> tuple[str, str]:
 
 
 def http_json(url: str) -> dict:
+    """Fetch a public HTTPS URL and decode its response as a JSON object."""
     try:
         raw = fetch_safe_bytes(
             url,
@@ -259,7 +263,8 @@ def http_json(url: str) -> dict:
         raise ProbeError("PROBE_UNSUPPORTED_URL", str(exc), "pass a public https:// URL") from exc
     data = json.loads(raw.decode("utf-8"))
     if not isinstance(data, dict):
-        raise ProbeError("PROBE_BAD_PAYLOAD", f"expected JSON object from {url}")
+        raise ProbeError("PROBE_BAD_PAYLOAD", f"expected JSON object from {url}",
+                         "verify the URL points to an API endpoint returning a JSON object")
     return data
 
 
@@ -279,11 +284,13 @@ def _gh_error_hint(said: str) -> str:
 def gh_json(path: str, *fields: str) -> dict | list:
     """`gh api` GET. Fields become `-f k=v` query parameters."""
     if not isinstance(path, str) or not path or path.startswith("-") or "\x00" in path or any(c.isspace() for c in path):
-        raise ProbeError("PROBE_INVALID_ARG", f"invalid GitHub API path {path!r}")
+        raise ProbeError("PROBE_INVALID_ARG", f"invalid GitHub API path {path!r}",
+                         "pass a relative GitHub REST API path without leading dashes or whitespace")
     args = ["gh", "api", "-X", "GET", path]
     for f in fields:
         if not isinstance(f, str) or f.startswith("-") or "\x00" in f:
-            raise ProbeError("PROBE_INVALID_ARG", f"invalid GitHub API field {f!r}")
+            raise ProbeError("PROBE_INVALID_ARG", f"invalid GitHub API field {f!r}",
+                             "pass key=value query fields without leading dashes or NUL bytes")
         args += ["-f", f]
     # gh writes UTF-8; without an explicit encoding Windows decodes it as cp1252 and fails on real payloads.
     try:
@@ -320,6 +327,7 @@ def _safe(fn, *args):
 
 
 def from_github(repo: dict, release: dict | None, code: dict | None) -> dict:
+    """Extract licence, archive, release, and telemetry fields from GitHub API payloads."""
     repo = repo if isinstance(repo, dict) else {}
     lic_raw = repo.get("license")
     lic = lic_raw if isinstance(lic_raw, dict) else {}
@@ -356,6 +364,7 @@ def from_github(repo: dict, release: dict | None, code: dict | None) -> dict:
 
 
 def from_huggingface(model: dict) -> dict:
+    """Extract licence, gating, and last-modified fields from a Hugging Face model payload."""
     model = model if isinstance(model, dict) else {}
     card_raw = model.get("cardData")
     card = card_raw if isinstance(card_raw, dict) else {}
@@ -380,6 +389,7 @@ def from_huggingface(model: dict) -> dict:
 
 
 def from_pypi(doc: dict) -> dict:
+    """Extract licence, latest version, and release timestamp from a PyPI JSON payload."""
     doc = doc if isinstance(doc, dict) else {}
     info_raw = doc.get("info")
     info = info_raw if isinstance(info_raw, dict) else {}
@@ -398,17 +408,20 @@ def from_pypi(doc: dict) -> dict:
     first = files[0] if files and isinstance(files[0], dict) else {}
     released = first.get("upload_time_iso_8601")
     lic_expr = info.get("license_expression")
+    lic_expr_clean = " ".join(lic_expr.split()) if isinstance(lic_expr, str) else ""
     lic_field = info.get("license")
+    lic_field_clean = " ".join(lic_field.split()) if isinstance(lic_field, str) else ""
+    if len(lic_field_clean) > 200:
+        lic_field_clean = lic_field_clean[:197] + "..."
     return {
-        "licence": (lic_expr if isinstance(lic_expr, str) and lic_expr else None)
-        or (lic_field if isinstance(lic_field, str) and lic_field else None)
-        or classifier,
+        "licence": lic_expr_clean or lic_field_clean or classifier,
         "latest": version,
         "released": released if isinstance(released, str) else None,
     }
 
 
 def from_npm(doc: dict) -> dict:
+    """Extract licence, latest dist-tag, and release timestamp from an npm registry payload."""
     doc = doc if isinstance(doc, dict) else {}
     dist_tags_raw = doc.get("dist-tags")
     dist_tags = dist_tags_raw if isinstance(dist_tags_raw, dict) else {}

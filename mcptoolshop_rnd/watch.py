@@ -57,12 +57,15 @@ RSS1 = "{http://purl.org/rss/1.0/}"
 
 
 class WatchError(Exception):
+    """Structured error raised when loading watchlists, watch state, or source feeds."""
+
     def __init__(self, code, message, hint=""):
         super().__init__(message)
         self.code, self.hint = code, hint
 
 
 def http_text(url: str, *, allow_http: bool = False, max_bytes: int | None = None) -> str:
+    """Fetch text from `url` using safe HTTP/HTTPS fetching and UTF-8 decoding."""
     limit = min(MAX_HTTP_BYTES, max_bytes) if max_bytes is not None else MAX_HTTP_BYTES
     try:
         raw = fetch_safe_bytes(url, headers={"User-Agent": UA}, max_bytes=limit, allow_http=allow_http)
@@ -86,6 +89,7 @@ def _validate_github_url(url: str) -> str:
 
 
 def load_watchlist(path: Path) -> list[dict]:
+    """Load and validate the source entries from `watchlist.json` at `path`."""
     try:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -135,6 +139,7 @@ def load_watchlist(path: Path) -> list[dict]:
 
 
 def load_state(path: Path) -> dict:
+    """Load seen-item state from `path`, returning an empty dict if missing."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -153,6 +158,7 @@ def load_state(path: Path) -> dict:
 
 
 def save_state(path: Path, state: dict) -> None:
+    """Atomically write `state` JSON to `path`."""
     path = Path(path)
     tmp = path.with_suffix(path.suffix + ".tmp")
     try:
@@ -176,6 +182,7 @@ def save_state(path: Path, state: dict) -> None:
 # ------------------------------------------------------------------ parsers (newest first, as each source lists)
 
 def from_releases(rows: list) -> list[dict]:
+    """Parse GitHub releases JSON into normalized watch items, skipping drafts."""
     if rows is None:
         return []
     if not isinstance(rows, list):
@@ -195,6 +202,7 @@ def from_releases(rows: list) -> list[dict]:
 
 
 def from_commits(rows: list) -> list[dict]:
+    """Parse GitHub commits JSON into normalized watch items."""
     if rows is None:
         return []
     if not isinstance(rows, list):
@@ -217,6 +225,7 @@ def from_commits(rows: list) -> list[dict]:
 
 
 def from_hf_list(rows: list) -> list[dict]:
+    """Parse a Hugging Face model listing JSON payload into normalized watch items."""
     if rows is None:
         return []
     if not isinstance(rows, list):
@@ -280,6 +289,7 @@ def _parse_feed_xml(text: str) -> ET.Element:
 
 
 def from_feed(text: str) -> list[dict]:
+    """Parse an Atom, RSS, or RDF XML feed string into normalized watch items."""
     root = _parse_feed_xml(text)
     items = []
     if root.tag == f"{ATOM}feed":
@@ -307,6 +317,7 @@ def from_feed(text: str) -> list[dict]:
 
 
 def from_page(text: str, pattern: str, url: str) -> list[dict]:
+    """Extract unique regex matches from an HTML/text page into watch items."""
     out, seen = [], set()
     for m in re.finditer(pattern, text):
         raw_match = m.group(1)
@@ -326,6 +337,7 @@ def from_page(text: str, pattern: str, url: str) -> list[dict]:
 
 
 def fetch_items(source: dict, *, github=None, fetch=None) -> list[dict]:
+    """Fetch and parse watch items for a single watchlist `source` entry."""
     github = github or gh_json
     kind, url = source["kind"], source["url"]
     if kind == "github-releases":

@@ -423,6 +423,41 @@ class Cli(unittest.TestCase):
             self.assertEqual(ctx.exception.code, "ABMINE_RECORD")
             self.assertTrue(ctx.exception.hint)
 
+    def test_render_formatting_arms_logs_n_ctx_tie_break_gap_and_docstrings(self):
+        # F-b54d75eb: clean readable rendering for fork tops, log summaries, n_ctx, arm labels, and tie-break separator
+        t_a = [[(" Short", -0.7044182419776917), (" Long", -1.4744182419776917)]]
+        t_b = [[(" Long", -0.6123), (" Short", -0.6149)]]
+        recs = {
+            "arm A": {0: gen([" Short"], t_a), 1: gen(["x"], [])},
+            "arm B": {0: gen([" Long"], t_b), 1: gen(["x", "y"], [])},
+            "ref": {0: gen([" Short"], t_a), 1: gen(["x"], [])},
+        }
+        rep = abmine.analyze(
+            recs,
+            logs={"arm A": LOG.read_text(encoding="utf-8"), "arm B": ""},
+            reference="ref",
+            arms=["arm A", "arm B", "ref"],
+        )
+        text = abmine.render(rep)
+        self.assertIn("fork: arm A chose ' Short', arm B chose ' Long';", text)
+        self.assertNotIn("reference chose", text)
+        self.assertIn("arm A top: ' Short' (-0.704), ' Long' (-1.474)", text)
+        self.assertIn("arm B top: ' Long' (-0.612), ' Short' (-0.615)", text)
+        self.assertNotIn("[(' Short'", text)
+        self.assertIn("arm A top: —", text)
+        self.assertIn("arm B top: —", text)
+        self.assertIn("device NVIDIA GeForce RTX 5090 (compute 12.0, VMM yes);", text)
+        self.assertIn("KV K f16, V f16; n_ctx 2048; graphs reused 11; prompt tokens 19", text)
+        self.assertIn("log arm B: backends —; device —; flash_attn — -> —; KV —; n_ctx —; graphs reused —; prompt tokens —", text)
+        self.assertNotIn("{'name':", text)
+        self.assertIn("\n\ntie-break arm A vs arm B", text)
+
+        # F-c0242fcf: module docstring aligned with rnd abmine and public API docstrings present
+        self.assertTrue(abmine.__doc__.startswith("rnd abmine:"))
+        for obj in (abmine.AbmineError, abmine.Gen.tok_per_s, abmine.logprob, abmine.analyze,
+                    abmine.load_record_file, abmine.replay_body):
+            self.assertTrue(bool(obj.__doc__), obj)
+
 
 if __name__ == "__main__":
     unittest.main()

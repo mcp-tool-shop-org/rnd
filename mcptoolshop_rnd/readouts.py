@@ -17,16 +17,20 @@ DEFAULT_ROOT = "E:/AI/readouts"
 
 
 class ReadoutsError(RuntimeError):
+    """Structured error raised when reading or searching readouts knowledge bases."""
+
     def __init__(self, code, message, hint=""):
         super().__init__(message)
         self.code, self.hint = code, hint
 
 
 def root_dir(override=None):
+    """Return the readouts checkout path from `override`, `$RND_READOUTS`, or `DEFAULT_ROOT`."""
     return Path(override or os.environ.get("RND_READOUTS") or DEFAULT_ROOT)
 
 
 def knowledge_bases(root):
+    """Load and validate knowledge base entries from `root/index.json`."""
     index = Path(root) / "index.json"
     if not index.is_file():
         raise ReadoutsError("READOUTS_MISSING", f"no readouts index at {index.as_posix()}",
@@ -68,7 +72,7 @@ def search(root, text, limit=5, kb=None, any_word=False):
     query = prefix_query(text, any_word)
     if not query:
         if text.strip():
-            return [], [f"query {text!r} contains no searchable tokens (letters, digits, '.', '+', or '#')"]
+            return [], [f"query {text!r} contains no searchable tokens (letters, digits, '_', '.', '+', or '#')"]
         return [], []
     root_res = Path(root).resolve()
     results, problems = [], []

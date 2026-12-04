@@ -228,6 +228,44 @@ class DatapackUnitTests(unittest.TestCase):
             datapack.collect(self.src, "*.json")
         self.assertEqual(ctx.exception.code, "BAD_GLOBS")
 
+    def test_unlicensed_remaining_count_error_hints_and_docstrings(self):
+        # F-8938f695: >5 uncovered files show (+N more); <=5 omit (+N more)
+        many_src = self.tmp / "many"
+        (many_src / "data").mkdir(parents=True)
+        for i in range(7):
+            (many_src / "data" / f"f{i}.json").write_bytes(b"{}\n")
+        with self.assertRaises(datapack.DatapackError) as ctx:
+            datapack.build(
+                many_src,
+                name="many-demo",
+                title="Many",
+                description="Seven files",
+                include=["data/*.json"],
+                licences=[{"applies_to": "data/f0.json", "licence": "MIT"}],
+                generators=[],
+                host={"kind": "none"},
+                origin={"source": "experiments/many"},
+                today="2026-10-08",
+            )
+        self.assertEqual(ctx.exception.code, "INVALID")
+        self.assertTrue(ctx.exception.hint)
+        self.assertIn("no licence covers: data/f1.json, data/f2.json, data/f3.json, data/f4.json, data/f5.json (+1 more)",
+                      str(ctx.exception))
+
+        # F-c0242fcf: DatapackError hints on NO_SOURCE / UNREADABLE and public docstrings
+        with self.assertRaises(datapack.DatapackError) as ctx:
+            datapack.build(self.tmp / "absent", name="demo", title="t", description="d", include=["*"],
+                           licences=[], generators=[], host={"kind": "none"}, origin={})
+        self.assertEqual(ctx.exception.code, "NO_SOURCE")
+        self.assertTrue(ctx.exception.hint)
+        with self.assertRaises(datapack.DatapackError) as ctx:
+            datapack.load(self.tmp / "absent.json")
+        self.assertEqual(ctx.exception.code, "UNREADABLE")
+        self.assertTrue(ctx.exception.hint)
+        for obj in (datapack.DatapackError, datapack.canonical, datapack.sha256_file,
+                    datapack.manifest_hash, datapack.load, datapack.write, datapack.manifests):
+            self.assertTrue(bool(obj.__doc__), obj)
+
 
 class DatapackCliTests(CliBase):
     def setUp(self):

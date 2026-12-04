@@ -53,6 +53,18 @@ class ParserTests(unittest.TestCase):
         self.assertTrue(probe.from_huggingface({"gated": "manual", "tags": ["license:mit"]})["gated"])
         self.assertEqual(probe.from_npm({"license": {"type": "MIT"}})["licence"], "MIT")
 
+    def test_pypi_collapses_multiline_and_long_licence_text(self):
+        # F-b9093a0d: collapse whitespace in info.license and cap overly long blobs
+        out = probe.from_pypi({"info": {"version": "1.0", "license": "BSD\n  3-Clause\tLicense"}})
+        self.assertEqual(out["licence"], "BSD 3-Clause License")
+        ws_only = probe.from_pypi({"info": {"version": "1.0", "license": " \n\t ", "classifiers": ["License :: MIT"]}})
+        self.assertEqual(ws_only["licence"], "MIT")
+        long_text = ("Apache License " * 30).strip()
+        capped = probe.from_pypi({"info": {"version": "1.0", "license": long_text}})
+        self.assertLessEqual(len(capped["licence"]), 200)
+        self.assertTrue(capped["licence"].endswith("..."))
+        self.assertNotIn("\n", capped["licence"])
+
 
 class UrlTests(unittest.TestCase):
     def test_supported_urls(self):
@@ -906,10 +918,27 @@ class ReadoutsUnitTests(unittest.TestCase):
         self.assertEqual(rows, [])
         self.assertEqual(len(problems), 1)
         self.assertIn("no searchable tokens", problems[0])
+        self.assertIn("'_' ", problems[0].replace("'_',", "'_' "))
+        self.assertEqual(readouts.prefix_query("_id"), '"_id"*')
 
         with self.assertRaises(readouts.ReadoutsError) as ctx:
             readouts.search(self.tmp / "missing_ro", "!!!")
         self.assertEqual(ctx.exception.code, "READOUTS_MISSING")
+
+        # F-c0242fcf: public docstrings and structured error hints across probe, catalog, and readouts
+        for obj in (
+            probe.ProbeError, probe.fetch_safe_bytes, probe.http_json, probe.from_github,
+            probe.from_huggingface, probe.from_pypi, probe.from_npm,
+            catalog.CatalogError, catalog.catalog_dirs, catalog.family_of, catalog.sync,
+            readouts.ReadoutsError, readouts.root_dir, readouts.knowledge_bases,
+        ):
+            self.assertTrue(bool(obj.__doc__), obj)
+        with self.assertRaises(probe.ProbeError) as ctx:
+            probe.gh_json("--bad")
+        self.assertTrue(ctx.exception.hint)
+        with self.assertRaises(catalog.CatalogError) as ctx:
+            catalog._validate_groupings_file("../bad.json")
+        self.assertTrue(ctx.exception.hint)
 
 
 if __name__ == "__main__":

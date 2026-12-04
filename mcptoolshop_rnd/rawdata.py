@@ -48,6 +48,8 @@ TAG_COMMENTS = {".md": "<!-- {tag} -->", ".txt": "# {tag}", ".py": "# {tag}", ".
 
 
 class RawError(Exception):
+    """Structured error raised by raw-data ingest or verification operations."""
+
     def __init__(self, code, message, hint=""):
         super().__init__(message)
         self.code, self.hint = code, hint
@@ -102,6 +104,7 @@ def _write_json_atomic(path: Path, data: dict) -> None:
 
 
 def sha256_file(path: Path) -> str:
+    """Return the lowercase hex SHA-256 digest of the file at `path`."""
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
@@ -110,6 +113,7 @@ def sha256_file(path: Path) -> str:
 
 
 def store_root(public: Path, name: str = "d") -> Path:
+    """Resolve the local blob store root directory from env vars or `store.local.json`."""
     env_var = f"RND_DATA_STORE_{name.upper()}"
     env = os.environ.get(env_var)
     if env is not None and env != "":
@@ -147,10 +151,12 @@ def store_root(public: Path, name: str = "d") -> Path:
 
 
 def blob_rel(sha: str) -> str:
+    """Return the content-addressed relative blob path for `sha`."""
     return f"blobs/{sha[:2]}/{sha}"
 
 
 def run_id(rel_dir: str) -> str:
+    """Convert a relative POSIX directory path into a double-hyphen run id."""
     return rel_dir.strip("/").replace("/", SEP)
 
 
@@ -168,6 +174,7 @@ def group_of(rel: str, run_dirs: set[str]) -> str:
 
 
 def plan_runs(source: Path, exclude: tuple = ()) -> dict[str, list[str]]:
+    """Group all non-excluded files under `source` into run or collection directories."""
     files = sorted(p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file())
     files = [f for f in files if not any(f == x or f.startswith(x.rstrip("/") + "/") for x in exclude)]
     run_dirs = {f.rsplit("/", 1)[0] for f in files if f.endswith("/outcome.json")}

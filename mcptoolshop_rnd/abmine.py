@@ -1,4 +1,4 @@
-"""ab_dataminer: find where, and by how much, two arms of an A/B run of the same model differ.
+"""rnd abmine: find where, and by how much, two arms of an A/B run of the same model differ.
 
 The input is a record of greedy generations from several arms (builds, backends or settings) of one model on the
 same prompts. Each generation keeps its tokens and, for every step, the top-K candidates with their
@@ -45,6 +45,8 @@ SPIKE_FACTOR = 5.0  # a spike is at least this many times the prefix's median |�
 
 
 class AbmineError(Exception):
+    """Structured error raised by rnd abmine analysis and prefill probe operations."""
+
     def __init__(
         self,
         code_or_message: str = "",
@@ -85,6 +87,7 @@ class Gen:
 
     @property
     def tok_per_s(self) -> float | None:
+        """Decode throughput in tokens per second, or None when duration is unavailable."""
         if self.eval_count and self.eval_duration_ns:
             return self.eval_count / (self.eval_duration_ns / 1e9)
         return None
@@ -164,6 +167,7 @@ def load_records(lines) -> dict[str, dict[int, Gen]]:
 
 
 def load_record_file(path: str | Path) -> dict[str, dict[int, Gen]]:
+    """Load A/B generation records from a UTF-8 JSON-lines file at `path`."""
     try:
         with open(path, encoding="utf-8") as f:
             return load_records(f)
@@ -179,6 +183,7 @@ def load_record_file(path: str | Path) -> dict[str, dict[int, Gen]]:
 
 
 def logprob(step: list[tuple[str, float]], token: str) -> float | None:
+    """Return the log-probability of `token` in `step`, or None if absent."""
     for t, lp in step:
         if t == token:
             return lp
@@ -374,6 +379,7 @@ def parse_log(text: str) -> dict:
 
 def analyze(records: dict[str, dict[int, Gen]], logs: dict[str, str] | None = None, reference: str | None = None,
             arms: list[str] | None = None) -> dict:
+    """Compare every pair of arms, parse server logs, and compute reference tie-breaks."""
     arms = arms or sorted(records)
     out = {"arms": arms, "prompts": {a: sorted(records[a]) for a in arms},
            "matrix": matrix(records, arms), "logs": {a: parse_log(t) for a, t in (logs or {}).items()}}
@@ -395,10 +401,23 @@ def _f(v, nd=3) -> str:
     return "—" if v is None else f"{v:.{nd}f}"
 
 
+def _fmt_tok(tok: str | None) -> str:
+    return "—" if tok is None else repr(tok)
+
+
+def _fmt_top(top: list[tuple[str, float]] | None) -> str:
+    if not top:
+        return "—"
+    return ", ".join(f"{tok!r} ({_f(lp)})" for tok, lp in top)
+
+
 def render(report: dict) -> str:
     """The report as text a person reads."""
     lines = [f"arms: {', '.join(report['arms'])}"]
     for pair, m in report["matrix"].items():
+        arm_a, arm_b = pair.split(" vs ", 1) if " vs " in pair else ("reference", "test")
+        label_a, label_b = f"{arm_a} top:", f"{arm_b} top:"
+        pad = max(len(label_a), len(label_b))
         lines.append(f"\n{pair}: {m['identical']} of {m['prompts']} prompts identical; mean |step-0 Δz| "
                      f"{_f(m['mean_abs_step0_dz'], 4)}; mean chosen-token MAE {_f(m['mean_chosen_token_mae'], 4)}")
         for p, c in m["per_prompt"].items():
@@ -411,20 +430,34 @@ def render(report: dict) -> str:
                 lines.append(f"    spike at step {s['step']}: |Δz| {s['abs_dz']:.3f}")
             if not c["identical"]:
                 fd = c["fork_detail"]
-                lines.append(f"    fork: reference chose {fd['ref_token']!r}, test chose {fd['test_token']!r}; "
+                lines.append(f"    fork: {arm_a} chose {_fmt_tok(fd['ref_token'])}, {arm_b} chose {_fmt_tok(fd['test_token'])}; "
                              f"Δz {_f(fd['dz'])}{' (censored)' if fd['censored'] else ''}")
-                lines.append(f"      reference top: {fd['ref_top']}")
-                lines.append(f"      test top:      {fd['test_top']}")
+                lines.append(f"      {label_a:<{pad}} {_fmt_top(fd['ref_top'])}")
+                lines.append(f"      {label_b:<{pad}} {_fmt_top(fd['test_top'])}")
     for arm, lg in report.get("logs", {}).items():
-        lines.append(f"\nlog {arm}: backends {[b['kind'] + ' ' + b['path'] for b in lg['backends']]}; device {lg['device']}; "
-                     f"flash_attn {lg['flash_attn_setting']} -> {lg['flash_attn_resolved']}; KV {lg['kv_types']}; "
-                     f"graphs reused {lg['graphs_reused']}; prompt tokens {lg['prompt_tokens']}")
+        backends = ", ".join(f"{b['kind']} {b['path']}" for b in lg["backends"]) if lg.get("backends") else "—"
+        dev = lg.get("device")
+        device = f"{dev['name']} (compute {dev['compute']}, VMM {dev['vmm']})" if dev else "—"
+        fa_set = lg.get("flash_attn_setting") or "—"
+        fa_res = lg.get("flash_attn_resolved") or "—"
+        kv = lg.get("kv_types")
+        kv_str = f"K {kv['k']}, V {kv['v']}" if kv else "—"
+        n_ctx = str(lg["n_ctx"]) if lg.get("n_ctx") is not None else "—"
+        graphs = ", ".join(str(x) for x in lg["graphs_reused"]) if lg.get("graphs_reused") else "—"
+        ptoks = ", ".join(str(x) for x in lg["prompt_tokens"]) if lg.get("prompt_tokens") else "—"
+        lines.append(f"\nlog {arm}: backends {backends}; device {device}; "
+                     f"flash_attn {fa_set} -> {fa_res}; KV {kv_str}; n_ctx {n_ctx}; "
+                     f"graphs reused {graphs}; prompt tokens {ptoks}")
     if "tie_break" in report:
+        tb_lines = []
         for pair, rows in report["tie_break"].items():
             for r in rows:
-                lines.append(f"tie-break {pair}, prompt {r['prompt']} fork {r['fork']}: reference -> {r['reference']}")
-        for arm, mae in report["mae_vs_reference"].items():
-            lines.append(f"chosen-token MAE vs reference, {arm}: {_f(mae, 4)}")
+                tb_lines.append(f"tie-break {pair}, prompt {r['prompt']} fork {r['fork']}: reference -> {r['reference']}")
+        for arm, mae in report.get("mae_vs_reference", {}).items():
+            tb_lines.append(f"chosen-token MAE vs reference, {arm}: {_f(mae, 4)}")
+        if tb_lines:
+            lines.append("")
+            lines.extend(tb_lines)
     return "\n".join(lines)
 
 
@@ -514,6 +547,7 @@ def render_qwen3(content: str, think: bool, template: str) -> str:
 
 
 def replay_body(model: str, rendered: str, prefix: list[str], k: int, options: dict, keep_alive: str = "30s") -> dict:
+    """Build a raw single-token /api/generate request body for prefill replay."""
     return {"model": model, "prompt": rendered + "".join(prefix), "raw": True, "stream": False,
             "options": {**options, "num_predict": 1}, "logprobs": True, "top_logprobs": k, "keep_alive": keep_alive}
 

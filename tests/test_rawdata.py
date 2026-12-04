@@ -995,3 +995,8 @@ class HardeningTests(unittest.TestCase):
         self.assertEqual([getattr(p, "rule", "") for p in probs_pub], ["NOT_A_STORE"])
         probs_priv = rawdata.verify(self.public, empty_dir)
         self.assertEqual([getattr(p, "rule", "") for p in probs_priv], ["NOT_A_STORE"])
+
+        # F-c0242fcf: public docstrings on rawdata API
+        for obj in (rawdata.RawError, rawdata.sha256_file, rawdata.store_root,
+                    rawdata.blob_rel, rawdata.run_id, rawdata.plan_runs):
+            self.assertTrue(bool(obj.__doc__), obj)

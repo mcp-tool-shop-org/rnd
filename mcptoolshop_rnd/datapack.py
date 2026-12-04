@@ -36,16 +36,20 @@ HOSTED = "hosted.json"
 
 
 class DatapackError(Exception):
+    """Structured error raised by data pack operations."""
+
     def __init__(self, code, message, hint=""):
         super().__init__(message)
         self.code, self.hint = code, hint
 
 
 def canonical(obj) -> bytes:
+    """Serialize `obj` as canonical sorted compact UTF-8 JSON bytes."""
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
 def sha256_file(path: Path) -> str:
+    """Return the lowercase hex SHA-256 digest of the file at `path`."""
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):
@@ -54,6 +58,7 @@ def sha256_file(path: Path) -> str:
 
 
 def manifest_hash(manifest: dict) -> str:
+    """Return the SHA-256 digest of `manifest` excluding `manifest_sha256`."""
     body = {k: v for k, v in manifest.items() if k != "manifest_sha256"}
     return hashlib.sha256(canonical(body)).hexdigest()
 
@@ -108,7 +113,8 @@ def build(source: Path, *, name: str, title: str, description: str, include: lis
         raise DatapackError("BAD_NAME", f"pack name {name!r} must be lowercase letters, digits and hyphens",
                             "e.g. natural-errors")
     if not source.is_dir():
-        raise DatapackError("NO_SOURCE", f"{source} is not a directory")
+        raise DatapackError("NO_SOURCE", f"{source} is not a directory",
+                            "pass an existing source directory containing the pack files")
     files = collect(source, include, exclude)
     if not files:
         raise DatapackError("NO_FILES", f"no files under {source} match {include}", "check the --include globs")
@@ -134,7 +140,8 @@ def build(source: Path, *, name: str, title: str, description: str, include: lis
     }
     problems = validate(manifest, hashed=False)
     if problems:
-        raise DatapackError("INVALID", "; ".join(problems))
+        raise DatapackError("INVALID", "; ".join(problems),
+                            "fix the manifest spec or source files so validation passes")
     manifest["manifest_sha256"] = manifest_hash(manifest)
     return manifest
 
@@ -212,7 +219,8 @@ def validate(m: dict, hashed: bool = True) -> list[str]:
                                  and fnmatch.fnmatchcase(f["path"], l["applies_to"])
                                  for l in (lic if isinstance(lic, list) else []))]
         if unlicensed:
-            out.append(f"no licence covers: {', '.join(unlicensed[:5])}")
+            extra = f" (+{len(unlicensed) - 5} more)" if len(unlicensed) > 5 else ""
+            out.append(f"no licence covers: {', '.join(unlicensed[:5])}{extra}")
         tot = m.get("totals")
         if not isinstance(tot, dict):
             out.append("totals must be an object")
@@ -266,13 +274,16 @@ def verify(manifest: dict, copy: Path) -> dict:
 
 
 def load(path: Path) -> dict:
+    """Read and decode a JSON manifest or hosted receipt from `path`."""
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise DatapackError("UNREADABLE", f"cannot read {path}: {exc}")
+        raise DatapackError("UNREADABLE", f"cannot read {path}: {exc}",
+                            "verify the JSON file exists, is readable, and contains valid UTF-8 JSON")
 
 
 def write(manifest: dict, out_dir: Path) -> Path:
+    """Atomically write `manifest` as `datapack.json` inside `out_dir`."""
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / MANIFEST
     tmp = path.with_name(path.name + ".tmp")
@@ -286,6 +297,7 @@ def write(manifest: dict, out_dir: Path) -> Path:
 
 
 def manifests(root: Path) -> list[Path]:
+    """Return sorted `datapack.json` paths under `root/datapacks/`."""
     d = root / DIR
     return sorted(d.glob(f"*/{MANIFEST}")) if d.is_dir() else []
 

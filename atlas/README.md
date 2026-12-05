@@ -1,6 +1,6 @@
 # rnd: how it works
 
-Mapped at 2026-12-04 from commit 38b4278 by Atlas 1.27.0.
+Mapped at 2026-12-05 from commit 7cff560 by Atlas 1.28.0.
 
 ## What this is
 
@@ -8,7 +8,7 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 
 17 parts, mostly Python (152 files), shell (30), TypeScript (6), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 4 doors; the busiest is CI, which reaches 7 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-04 (ef77c54)
+## What changed since 2026-12-04 (38b4278)
 
 Nothing structural changed since 2026-12-04; 1 file changed content.
 
@@ -54,16 +54,14 @@ the repository root holds only shell files, which this map does not read, so wha
 ## What tends to change together
 
 - **experiments/atlas-mcp-utility/run.py** and **tests/test_atlas_mcp_utility_run.py** changed together in 15 of 15 commits.
-- **mcptoolshop_rnd/model.py** and **mcptoolshop_rnd/numbers.py** changed together in 6 of 6 commits, inside the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/similar.py** and **tests/test_similar_digest.py** changed together in 6 of 6 commits, and the tests part imports the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/questions.py** and **mcptoolshop_rnd/release.py** changed together in 5 of 5 commits, inside the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/digest.py** and **mcptoolshop_rnd/similar.py** changed together in 5 of 6 commits, inside the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/localbuilders/proxy.py** and **tests/test_localbuilders.py** changed together in 4 of 7 commits, and the tests part imports the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/layout.py** and **tests/test_runs.py** changed together in 5 of 9 commits, and the tests part imports the mcptoolshop_rnd part.
 
-7 files changed together with their own tests, as expected.
+2 files changed together with their own tests, as expected.
 
 Confidence is low: fewer than 25 source files reach 10 revisions in the window.
 
-Window: 180 days; a pair counts from 3 shared commits, since 11 source files reach 10 revisions; the floor rises to 10 when 25 do.
+Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do.
 
 ## What no test touches
 

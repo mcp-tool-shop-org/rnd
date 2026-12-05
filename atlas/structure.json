@@ -32,7 +32,7 @@
       "externals": 0,
       "files": [
         {
-          "hash": "60125b7f9cdd8baec3cb454eecf80468eec26c6a7de2273855a96824e31ec5ff",
+          "hash": "b9f7ea6e9bf5a18deacab6aa533c8f77c2851e80c9c21b355cf73e3f540c40ea",
           "path": ".github/workflows/ci.yml"
         },
         {
@@ -14707,9 +14707,9 @@
       "to": "scripts"
     }
   ],
-  "engine": "1.27.0",
+  "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "38b4278db41ae469641a126b64ace7d8e5851c8f",
+    "commit": "7cff560b4ffe535f440f1ddfb5e1fb586bb630f4",
     "tracked": 1232
   },
   "landings": [
@@ -19331,6 +19331,7 @@
       "versionFrom": "site/package-lock.json"
     }
   ],
+  "packageFacts": 1,
   "packagesPublished": [],
   "submodules": [],
   "symlinks": [],

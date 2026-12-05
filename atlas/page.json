@@ -112,8 +112,8 @@
       }
     ],
     "since": {
-      "commit": "ef77c5448fdd2dfb5eb6de9bc6185545103938cc",
-      "generatedAt": "2026-12-04T05:17:21.206Z"
+      "commit": "38b4278db41ae469641a126b64ace7d8e5851c8f",
+      "generatedAt": "2026-12-04T05:29:14.330Z"
     },
     "unchanged": true
   },
@@ -134,24 +134,9 @@
       "shared": 15
     },
     {
-      "a": "mcptoolshop_rnd/model.py",
-      "b": "mcptoolshop_rnd/numbers.py",
-      "either": 6,
-      "partLabels": [
-        "mcptoolshop_rnd",
-        "mcptoolshop_rnd"
-      ],
-      "parts": [
-        "mcptoolshop_rnd",
-        "mcptoolshop_rnd"
-      ],
-      "relation": "inside",
-      "shared": 6
-    },
-    {
-      "a": "mcptoolshop_rnd/similar.py",
-      "b": "tests/test_similar_digest.py",
-      "either": 6,
+      "a": "mcptoolshop_rnd/localbuilders/proxy.py",
+      "b": "tests/test_localbuilders.py",
+      "either": 7,
       "partLabels": [
         "mcptoolshop_rnd",
         "tests"
@@ -161,46 +146,31 @@
         "tests"
       ],
       "relation": "b-imports-a",
-      "shared": 6
+      "shared": 4
     },
     {
-      "a": "mcptoolshop_rnd/questions.py",
-      "b": "mcptoolshop_rnd/release.py",
-      "either": 5,
+      "a": "mcptoolshop_rnd/layout.py",
+      "b": "tests/test_runs.py",
+      "either": 9,
       "partLabels": [
         "mcptoolshop_rnd",
-        "mcptoolshop_rnd"
+        "tests"
       ],
       "parts": [
         "mcptoolshop_rnd",
-        "mcptoolshop_rnd"
+        "tests"
       ],
-      "relation": "inside",
-      "shared": 5
-    },
-    {
-      "a": "mcptoolshop_rnd/digest.py",
-      "b": "mcptoolshop_rnd/similar.py",
-      "either": 6,
-      "partLabels": [
-        "mcptoolshop_rnd",
-        "mcptoolshop_rnd"
-      ],
-      "parts": [
-        "mcptoolshop_rnd",
-        "mcptoolshop_rnd"
-      ],
-      "relation": "inside",
+      "relation": "b-imports-a",
       "shared": 5
     }
   ],
   "changesTogetherNote": [
-    "7 files changed together with their own tests, as expected.",
+    "2 files changed together with their own tests, as expected.",
     "Confidence is low: fewer than 25 source files reach 10 revisions in the window.",
-    "Window: 180 days; a pair counts from 3 shared commits, since 11 source files reach 10 revisions; the floor rises to 10 when 25 do."
+    "Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
-  "changesTogetherWithTests": 7,
-  "commit": "38b4278db41ae469641a126b64ace7d8e5851c8f",
+  "changesTogetherWithTests": 2,
+  "commit": "7cff560b4ffe535f440f1ddfb5e1fb586bb630f4",
   "defaultBranch": "main",
   "derived": "17 parts, mostly Python (152 files), shell (30), TypeScript (6), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 4 doors; the busiest is CI, which reaches 7 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -404,7 +374,7 @@
       "to": "mcptoolshop_rnd"
     }
   ],
-  "engine": "1.27.0",
+  "engine": "1.28.0",
   "generated": [
     {
       "into": true,
@@ -531,7 +501,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-04T05:29:14.330Z",
+  "generatedAt": "2026-12-05T18:26:18.890Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
     "31 writes and 41 reads use paths built at run time and are not named here.",

@@ -141,7 +141,7 @@ jobs:
       - name: Atlas check
         id: atlas
         if: matrix.python-version == '3.12'
-        run: npx --yes @dogfood-lab/atlas@1.26.0 check
+        run: npx --yes @dogfood-lab/atlas@1.28.0 check
 
       - name: Write CI summary
         if: always()
@@ -156,7 +156,7 @@ jobs:
             if [ "${{ matrix.python-version }}" = "3.12" ]; then
               echo "| Coverage | ${{ steps.coverage.outcome }} | \`--fail-under=90\` on \`mcptoolshop_rnd\` and \`rnd\` |"
               echo "| Package & audit | ${{ steps.package.outcome }} | Wheel/sdist build, \`twine check --strict\`, offline smoke, \`pip_audit --strict .\` |"
-              echo "| Atlas check | ${{ steps.atlas.outcome }} | \`npx @dogfood-lab/atlas check\` |"
+              echo "| Atlas check | ${{ steps.atlas.outcome }} | \`npx --yes @dogfood-lab/atlas@1.28.0 check\` |"
             fi
             if [ "${{ matrix.python-version }}" = "3.12" ] && [ "${{ steps.coverage.outcome }}" = "failure" ] && [ -f .coverage ]; then
               echo ""
@@ -179,7 +179,7 @@ jobs:
               echo "- For tracked-file hygiene errors, remove tracked \`.env*\` (except \`.env.example\`), \`*.pem\`, \`*.key\`, \`*.p12\`, \`*.pfx\`, or \`venv/\` paths with \`git rm --cached\`."
               if [ "${{ matrix.python-version }}" = "3.12" ]; then
                 echo "- For coverage failures, run \`python -m coverage run -m unittest discover -s tests -t . && python -m coverage report --show-missing --fail-under=90\`."
-                echo "- For packaging/atlas failures, inspect \`twine check --strict\`, \`pip_audit --strict .\`, or \`npx @dogfood-lab/atlas check\`."
+                echo "- For packaging/atlas failures, inspect \`twine check --strict\`, \`pip_audit --strict .\`, or \`npx --yes @dogfood-lab/atlas@1.28.0 check\`."
               fi
             fi
           } >> "$GITHUB_STEP_SUMMARY"

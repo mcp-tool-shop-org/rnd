@@ -735,6 +735,10 @@
           "path": "entries/2026/2026-12-03-merchant-league-v0-4-0-to-v0-5-0-live-testnet-qualification.md"
         },
         {
+          "hash": "8137290b3019034735d1657c10fd8a90acb70c7db34e77315066325d53725149",
+          "path": "entries/2026/2026-12-06-merchant-league-v0-5-1-stage2-t4-matrix.md"
+        },
+        {
           "hash": "284503f06d3f2f6017174af3540a70e10b7b1326bdda33eb283fe1b5c2b7804d",
           "path": "entries/2026/embeddinggemma-2.md"
         },
@@ -1353,7 +1357,7 @@
           "path": "experiments/colab-golden-path/data/README.md"
         },
         {
-          "hash": "02c20b79a11ff6aded6c6b2174de4e431869fccd26eace50d164fc7feedea99c",
+          "hash": "b7487efb20d3a038b1098a518884a0240d6d9b008b05fe1b2d16c1b5bd6e4739",
           "path": "experiments/colab-golden-path/data/units-ledger.md"
         },
         {
@@ -12723,6 +12727,10 @@
           "path": "site/src/content/docs/briefs/merchant-league-live-testnet-qualification.md"
         },
         {
+          "hash": "fb5dff51d48d73a9654409fed73affe858453ae5e9a51f1d55045be34a27a5a7",
+          "path": "site/src/content/docs/briefs/merchant-league-v0-5-1-stage2-matrix.md"
+        },
+        {
           "hash": "dde1105abc71ebedf189c53e34c15f88069ab5287c236493136856caebce6864",
           "path": "site/src/content/docs/briefs/ollama-cuda-backend.md"
         },
@@ -12839,7 +12847,11 @@
           "path": "site/src/content/docs/watch/2026-12-03.md"
         },
         {
-          "hash": "9d787b11f22d7ff2aba324e9ea3e3bbdee7d636d13a4d0ab11540cbe4bb96707",
+          "hash": "6db2c71d0354786b9307030275c33e4f343eea6dfb5c89a8a1c60d2b9f509eb9",
+          "path": "site/src/content/docs/watch/2026-12-06.md"
+        },
+        {
+          "hash": "dcbb9683e98b1c1f02cc9dca73b9488ce2d5578a91e65d4c9cd29f5df3f0dda3",
           "path": "site/src/content/docs/watch/index.md"
         },
         {
@@ -14709,8 +14721,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "7cff560b4ffe535f440f1ddfb5e1fb586bb630f4",
-    "tracked": 1232
+    "commit": "df7494ee62d0fdc2aa5bb7ad4d7f68ec90e36986",
+    "tracked": 1235
   },
   "landings": [
     {

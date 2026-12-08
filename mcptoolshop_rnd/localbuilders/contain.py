@@ -398,10 +398,6 @@ def run_bounded_subprocess(
             stdout, stderr = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
             kill_process_group(proc)
-            try:
-                proc.communicate(timeout=1)
-            except (subprocess.TimeoutExpired, OSError, ValueError):
-                pass
             raise
     return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 

@@ -67,6 +67,9 @@ include = ["mcptoolshop_rnd*", "rnd*"]
 [tool.setuptools.dynamic]
 version = { attr = "mcptoolshop_rnd.__version__" }
 
+[tool.uv]
+environments = ["python_full_version >= '3.11'"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]

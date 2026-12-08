@@ -32,6 +32,21 @@ classifiers = [
 ]
 dependencies = []
 
+[dependency-groups]
+build = [
+    "setuptools>=77",
+]
+dev = [
+    "build>=1.2",
+    "coverage>=7.16",
+    "hypothesis>=6.131.9",
+    "pip-audit>=2.10",
+    "pytest>=8.0",
+    "ruff>=0.16",
+    "setuptools>=77",
+    "twine>=6.0",
+]
+
 [project.urls]
 Homepage = "https://mcp-tool-shop-org.github.io/rnd/"
 Documentation = "https://mcp-tool-shop-org.github.io/rnd/"
@@ -55,4 +70,13 @@ version = { attr = "mcptoolshop_rnd.__version__" }
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
-norecursedirs = ["fixtures", "experiments", "site", "atlas", "dist", "build", ".git"]
+norecursedirs = [".*", ".hypothesis", ".venv", "fixtures", "experiments", "site", "atlas", "dist", "build", ".git"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+include = ["mcptoolshop_rnd/**/*.py", "rnd/**/*.py", "tests/**/*.py", "fuzz/**/*.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E501", "E741"]

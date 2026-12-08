@@ -1,68 +1,75 @@
 name: Release
 
-# Publishes mcptoolshop-rnd to PyPI when a GitHub release is published.
-# Trusted publishing (OIDC): PyPI trusts this repo, this file name and the
-# `pypi` environment, so no token is stored. Releases are for tool changes only
-# (patch and up); library-content bumps are tags without a release.
+# Publishes mcptoolshop-rnd to PyPI and stages signed, attested assets on an
+# immutable GitHub Release (draft-first flow).
+# Jobs: build -> stage-draft -> publish -> publish-release.
+#
+# Immutable-release flow (org-wide Immutable Releases = All repositories):
+#   1. build: validate 5-part tool tag (vMAJOR.MINOR.PATCH.MICRO.NANO), verify
+#      against mcptoolshop_rnd/__init__.py, run verify.sh + wheel/sdist smoke,
+#      and upload dist artifacts. Non-tool library tags skip PyPI cleanly.
+#   2. stage-draft: generate SHA-256 checksums, attest SLSA build provenance
+#      (`actions/attest-build-provenance`), sign every artifact into
+#      `<artifact>.sigstore.json` via keyless Cosign OIDC, and upload/create a
+#      `--draft` GitHub Release FIRST.
+#   3. publish: publish wheel + sdist to PyPI via OIDC Trusted Publishing
+#      (PyPI trusts this repository, this file name, and the `pypi` environment).
+#   4. publish-release: seal the immutable GitHub Release via
+#      `gh release edit "$TAG" --draft=false`.
 #
 # Compensator: a PyPI upload cannot be deleted and re-used. If a release is
 # wrong, yank it on pypi.org (Manage -> Releases -> Yank), fix, and publish the
 # next patch version. Owner: the Director.
-#
-# workflow_dispatch publishes an existing, already-released tag with this
-# (fixed) workflow from main, without a new version. It exists because
-# v1.1.4.0.0 to v1.1.9.0.0 were released while this file ran verify.sh without
-# the hypothesis package the property tests import, so Verify failed and
-# nothing reached PyPI. The tag input reaches shell steps only through env,
-# must look like vMAJOR.MINOR.PATCH.MICRO.NANO, and must have a published,
-# non-draft GitHub release.
 
 on:
-  release:
-    types: [published]
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       tag:
-        description: "an existing release tag to publish, e.g. v1.1.9.0.0"
+        description: "an existing tool version tag to publish, e.g. v1.4.0.0.0"
         required: true
         type: string
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.tag || github.ref }}
   cancel-in-progress: false
 
 jobs:
-  pypi:
-    # A release whose tag does not start with v must not even start this job, so it never enters the pypi
-    # environment or receives an OIDC token. Expressions have no regex, so this checks the v prefix; the guard step
-    # below checks the exact tool version form.
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
+  build:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'v')
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: pypi
     permissions:
       contents: read
-      id-token: write  # PyPI trusted publishing
+    outputs:
+      ok: ${{ steps.guard.outputs.ok }}
+      tag: ${{ env.TAG }}
 
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
       EVENT_NAME: ${{ github.event_name }}
+
     steps:
-      # A tag that is not a tool version is not a tool release: skip automatic release events, fail fast on manual dispatch.
+      # A tag that is not a tool version is not a tool release: skip automatic tag pushes, fail fast on manual dispatch.
       - name: Only tool version tags publish
         id: guard
         run: |
           if [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+){4}$ ]]; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
           elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            echo "::error::Invalid tag '$TAG': expected tool version format vMAJOR.MINOR.PATCH.MICRO.NANO (e.g. v1.3.0.0.18)."
+            echo "::error::Invalid tag '$TAG': expected tool version format vMAJOR.MINOR.PATCH.MICRO.NANO (e.g. v1.4.0.0.0)."
             exit 1
           else
             echo "skipping $TAG: not a tool version tag"
             echo "ok=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: The tag is a released version tag
+      - name: Verify tag and immutable release state
         id: released
         if: steps.guard.outputs.ok == 'true'
         env:
@@ -72,14 +79,17 @@ jobs:
             echo "::error::Invalid release tag '$TAG': expected tool version format vMAJOR.MINOR.PATCH.MICRO.NANO."
             exit 1
           }
-          draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft) || {
-            echo "::error::No GitHub release found for tag '$TAG'. Create and publish a non-draft GitHub release for '$TAG' before publishing to PyPI."
+          if ! gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
+            echo "::error::No git tag '$TAG' found in ${GITHUB_REPOSITORY}. Push tag '$TAG' before dispatching release."
             exit 1
-          }
-          test "$draft" = "false" || {
-            echo "::error::GitHub release for tag '$TAG' is still a draft. Publish the draft release on GitHub and re-run workflow_dispatch."
-            exit 1
-          }
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+            if [ "$draft" != "true" ]; then
+              echo "::error::GitHub release for tag '$TAG' is already published (immutable releases cannot be mutated)."
+              exit 1
+            fi
+          fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.guard.outputs.ok == 'true'
@@ -87,25 +97,27 @@ jobs:
           ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           persist-credentials: false
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - name: Set up uv and Python 3.12
         if: steps.guard.outputs.ok == 'true'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          enable-cache: true
           python-version: "3.12"
 
-      - name: Install test dependencies (property tests and packaging; aligned with ci.yml)
+      - name: Sync locked dev dependencies
         if: steps.guard.outputs.ok == 'true'
-        run: python -m pip install --disable-pip-version-check hypothesis==6.131.9 "setuptools>=77"
+        run: uv sync --frozen --all-groups
 
       - name: Verify
         id: verify
         if: steps.guard.outputs.ok == 'true'
-        run: bash verify.sh
+        run: uv run --no-sync bash verify.sh
 
       - name: Version matches the tag
         id: version
         if: steps.guard.outputs.ok == 'true'
         run: |
-          v=$(python -c "import mcptoolshop_rnd; print(mcptoolshop_rnd.__version__)")
+          v=$(uv run --no-sync python -c "import mcptoolshop_rnd; print(mcptoolshop_rnd.__version__)")
           if [ "v$v" != "$TAG" ]; then
             echo "::error::Tag '$TAG' does not match mcptoolshop_rnd.__version__ ('v$v'). Update __version__ in mcptoolshop_rnd/__init__.py and cut a new tag/release."
             exit 1
@@ -116,11 +128,11 @@ jobs:
         if: steps.guard.outputs.ok == 'true'
         run: |
           echo "== build and twine check"
-          python -m pip install --disable-pip-version-check build==1.6.1 twine==7.0.0
-          python -m build
-          python -m twine check --strict dist/*
+          uv run --no-sync python -m build
+          uv run --no-sync twine check --strict dist/*
           echo "== wheel install smoke"
-          python -m venv /tmp/pkg-wheel && /tmp/pkg-wheel/bin/pip install --disable-pip-version-check --no-index --no-deps -q dist/*.whl
+          uv venv /tmp/pkg-wheel
+          uv pip install --python /tmp/pkg-wheel/bin/python --no-index --no-deps -q dist/*.whl
           (cd /tmp && /tmp/pkg-wheel/bin/rnd --version) || { echo "::error::wheel smoke: 'rnd --version' failed"; exit 1; }
           if (cd /tmp && /tmp/pkg-wheel/bin/rnd stats >/dev/null 2>&1); then
             echo "::error::wheel smoke: 'rnd stats' unexpectedly exited 0 outside a library checkout"
@@ -132,9 +144,10 @@ jobs:
           echo "raise ImportError('unrelated rnd')" > "$(/tmp/pkg-wheel/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/rnd/__init__.py"
           (cd /tmp && /tmp/pkg-wheel/bin/rnd --version && /tmp/pkg-wheel/bin/python -m mcptoolshop_rnd --version) || { echo "::error::shadowed-shim smoke: 'rnd' or 'python -m mcptoolshop_rnd' failed"; exit 1; }
           echo "== sdist install smoke"
-          python -m venv /tmp/pkg-sdist
-          /tmp/pkg-sdist/bin/pip install --disable-pip-version-check -q "setuptools>=77"
-          /tmp/pkg-sdist/bin/pip install --disable-pip-version-check --no-build-isolation --no-index --no-deps -q dist/*.tar.gz
+          uv venv /tmp/pkg-sdist
+          uv export --frozen --only-group build --no-emit-project --format requirements.txt > /tmp/build-reqs.txt
+          uv pip install --python /tmp/pkg-sdist/bin/python --require-hashes --no-deps -q -r /tmp/build-reqs.txt
+          uv pip install --python /tmp/pkg-sdist/bin/python --no-build-isolation --no-index --no-deps -q dist/*.tar.gz
           (cd /tmp && /tmp/pkg-sdist/bin/rnd --version) || { echo "::error::sdist smoke: 'rnd --version' failed"; exit 1; }
           if (cd /tmp && /tmp/pkg-sdist/bin/rnd stats >/dev/null 2>&1); then
             echo "::error::sdist smoke: 'rnd stats' unexpectedly exited 0 outside a library checkout"
@@ -142,10 +155,15 @@ jobs:
           fi
           /tmp/pkg-sdist/bin/rnd --library "$GITHUB_WORKSPACE" --db /tmp/pkg-sdist.db search cuda --limit 1 || { echo "::error::sdist smoke: 'rnd search cuda' failed"; exit 1; }
 
-      - name: Publish to PyPI
-        id: publish
+      - name: Upload built distributions
         if: steps.guard.outputs.ok == 'true'
-        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
 
       - name: Summarize invalid release tag
         if: always() && (steps.guard.outcome == 'failure' || (steps.guard.outputs.ok != 'true' && steps.guard.outputs.ok != 'false'))
@@ -158,8 +176,8 @@ jobs:
             echo "| Tool version tag guard | ${{ steps.guard.outcome }} | Invalid tag \`${TAG}\` on \`${EVENT_NAME}\` |"
             echo ""
             echo "Remediation:"
-            echo "- Expected tool version tag format: \`vMAJOR.MINOR.PATCH.MICRO.NANO\` (for example, \`v1.3.0.0.18\`)."
-            echo "- Re-run \`workflow_dispatch\` with an existing, published non-draft GitHub release tag matching \`vMAJOR.MINOR.PATCH.MICRO.NANO\`."
+            echo "- Expected tool version tag format: \`vMAJOR.MINOR.PATCH.MICRO.NANO\` (for example, \`v1.4.0.0.0\`)."
+            echo "- Re-run \`workflow_dispatch\` with a pushed tool tag matching \`vMAJOR.MINOR.PATCH.MICRO.NANO\`."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Summarize skipped release tag
@@ -173,8 +191,110 @@ jobs:
             echo "| Tool version tag guard | ${{ steps.guard.outcome }} | Tag \`${TAG}\` does not match \`vMAJOR.MINOR.PATCH.MICRO.NANO\`; PyPI publish intentionally skipped (library-content tags do not publish to PyPI). |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Summarize release result
+      - name: Summarize build result
         if: always() && steps.guard.outputs.ok == 'true'
+        run: |
+          {
+            echo "### Release build \`${TAG}\` (${{ job.status }})"
+            echo ""
+            echo "| Check | Status | Details |"
+            echo "| --- | --- | --- |"
+            echo "| Tool version tag guard | ${{ steps.guard.outcome }} | Tag \`${TAG}\` matches \`vMAJOR.MINOR.PATCH.MICRO.NANO\` |"
+            echo "| Tag & release state | ${{ steps.released.outcome }} | Tag \`${TAG}\` verified before draft staging |"
+            echo "| Verify (\`verify.sh\`) | ${{ steps.verify.outcome }} | Unit tests, library check, index build, CLI smoke |"
+            echo "| Version matches tag | ${{ steps.version.outcome }} | \`mcptoolshop_rnd.__version__\` == \`${TAG#v}\` |"
+            echo "| Build and check | ${{ steps.build.outcome }} | Wheel/sdist build, \`twine check --strict\`, offline smoke |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  stage-draft:
+    needs: build
+    if: needs.build.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: release-assets
+
+      - name: Generate SHA-256 checksums
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          pushd release-assets >/dev/null
+          sha256sum *.whl *.tar.gz > "checksums-${VERSION}.txt"
+          cat "checksums-${VERSION}.txt"
+          popd >/dev/null
+
+      - name: Attest SLSA build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: "release-assets/*"
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign release artifacts (.sigstore.json)
+        run: |
+          set -euo pipefail
+          for artifact in release-assets/*; do
+            cosign sign-blob --yes --bundle "${artifact}.sigstore.json" "${artifact}"
+          done
+
+      - name: Stage signed assets onto draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            IS_DRAFT="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')"
+            if [ "$IS_DRAFT" = "true" ]; then
+              gh release upload "$TAG" release-assets/* --clobber --repo "$GITHUB_REPOSITORY"
+            else
+              echo "::error::GitHub release for tag '$TAG' is already published; refusing to mutate an immutable release."
+              exit 1
+            fi
+          else
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --draft \
+              --verify-tag \
+              --title "mcptoolshop-rnd ${TAG}" \
+              --generate-notes \
+              release-assets/*
+          fi
+
+  publish:
+    needs: [build, stage-draft]
+    if: needs.build.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: pypi
+    permissions:
+      id-token: write  # PyPI trusted publishing
+      actions: read
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - name: Publish to PyPI
+        id: publish
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true
+
+      - name: Summarize publish result
+        if: always()
         run: |
           {
             pypi_url="https://pypi.org/project/mcptoolshop-rnd/"
@@ -183,11 +303,6 @@ jobs:
             echo ""
             echo "| Check | Status | Details |"
             echo "| --- | --- | --- |"
-            echo "| Tool version tag guard | ${{ steps.guard.outcome }} | Tag \`${TAG}\` matches \`vMAJOR.MINOR.PATCH.MICRO.NANO\` |"
-            echo "| Released GitHub tag | ${{ steps.released.outcome }} | Non-draft [GitHub release \`${TAG}\`](${release_url}) |"
-            echo "| Verify (\`verify.sh\`) | ${{ steps.verify.outcome }} | Unit tests, library check, index build, CLI smoke |"
-            echo "| Version matches tag | ${{ steps.version.outcome }} | \`mcptoolshop_rnd.__version__\` == \`${TAG#v}\` |"
-            echo "| Build and check | ${{ steps.build.outcome }} | Wheel/sdist build, \`twine check --strict\`, offline smoke |"
             echo "| Publish to PyPI | ${{ steps.publish.outcome }} | OIDC trusted publish to [mcptoolshop-rnd on PyPI](${pypi_url}) |"
             if [ "${{ job.status }}" = "success" ]; then
               echo ""
@@ -195,8 +310,27 @@ jobs:
             else
               echo ""
               echo "Remediation:"
-              echo "- If failure occurred before \`Publish to PyPI\`: workflow-file fixes on \`main\` can re-run \`workflow_dispatch\` for \`${TAG}\`, whereas code, test, or \`__version__\` mismatches in the tagged commit (\`refs/tags/${TAG}\`) require cutting a new tag and release."
               echo "- If OIDC publishing failed, verify the \`pypi\` environment and PyPI Trusted Publisher settings (repo, workflow \`release.yml\`, environment \`pypi\`)."
               echo "- If a broken upload reached PyPI, yank it on pypi.org (Manage -> Releases -> Yank), fix the defect, and publish the next patch version."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+  publish-release:
+    needs: [build, stage-draft, publish]
+    if: needs.build.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+    steps:
+      - name: Seal immutable GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          IS_DRAFT="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')"
+          if [ "$IS_DRAFT" = "true" ]; then
+            gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
+          fi

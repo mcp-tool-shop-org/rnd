@@ -32,6 +32,10 @@ boundaries:
     globs:
       - experiments/**
     role: code
+  - name: fuzz
+    globs:
+      - fuzz/**
+    role: test
   - name: instruments
     globs:
       - instruments/**

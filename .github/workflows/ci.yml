@@ -7,6 +7,7 @@ on:
       - "mcptoolshop_rnd/**"
       - "rnd/**"
       - "tests/**"
+      - "fuzz/**"
       - "entries/**"
       - "instruments/**"
       - "catalogs/**"
@@ -37,7 +38,7 @@ concurrency:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
     strategy:
@@ -68,30 +69,40 @@ jobs:
             exit 1
           fi
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - name: Set up uv and Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          enable-cache: true
           python-version: ${{ matrix.python-version }}
 
-      - name: Install test dependencies (property tests and packaging)
-        run: python -m pip install --disable-pip-version-check hypothesis==6.131.9 "setuptools>=77"
+      - name: Sync locked dev dependencies
+        run: uv sync --frozen --all-groups
+
+      - name: Lint (ruff)
+        id: lint
+        if: matrix.python-version == '3.12'
+        run: uv run --no-sync ruff check .
+
+      - name: Pytest (-W error)
+        id: pytest
+        if: matrix.python-version != '3.12'
+        run: uv run --no-sync pytest -W error
 
       - name: Verify (tests, library check, index build, smoke)
         id: verify
-        run: bash verify.sh
+        run: uv run --no-sync bash verify.sh
 
       - name: Coverage
         id: coverage
         if: matrix.python-version == '3.12'
         run: |
-          python -m pip install --disable-pip-version-check coverage==7.16.2
-          python -m coverage run -m unittest discover -s tests -t .
-          python -m coverage report --fail-under=90
-          python -m coverage xml
+          uv run --no-sync coverage run -m pytest -W error
+          uv run --no-sync coverage report --fail-under=90
+          uv run --no-sync coverage xml
 
       - name: Save coverage for Codecov
         if: matrix.python-version == '3.12'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-xml
           path: coverage.xml
@@ -104,11 +115,11 @@ jobs:
         if: matrix.python-version == '3.12'
         run: |
           echo "== build and twine check"
-          python -m pip install --disable-pip-version-check build==1.6.1 twine==7.0.0
-          python -m build -o dist
-          python -m twine check --strict dist/*
+          uv run --no-sync python -m build -o dist
+          uv run --no-sync twine check --strict dist/*
           echo "== wheel install smoke"
-          python -m venv /tmp/pkg && /tmp/pkg/bin/pip install --disable-pip-version-check --no-index --no-deps -q dist/*.whl
+          uv venv /tmp/pkg
+          uv pip install --python /tmp/pkg/bin/python --no-index --no-deps -q dist/*.whl
           (cd /tmp && /tmp/pkg/bin/rnd --version) || { echo "::error::wheel smoke: 'rnd --version' failed"; exit 1; }
           if (cd /tmp && /tmp/pkg/bin/rnd stats >/dev/null 2>&1); then
             echo "::error::wheel smoke: 'rnd stats' unexpectedly exited 0 outside a library checkout"
@@ -120,9 +131,10 @@ jobs:
           echo "raise ImportError('unrelated rnd')" > "$(/tmp/pkg/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/rnd/__init__.py"
           (cd /tmp && /tmp/pkg/bin/rnd --version && /tmp/pkg/bin/python -m mcptoolshop_rnd --version) || { echo "::error::shadowed-shim smoke: 'rnd' or 'python -m mcptoolshop_rnd' failed"; exit 1; }
           echo "== sdist install smoke"
-          python -m venv /tmp/pkg-sdist
-          /tmp/pkg-sdist/bin/pip install --disable-pip-version-check -q "setuptools>=77"
-          /tmp/pkg-sdist/bin/pip install --disable-pip-version-check --no-build-isolation --no-index --no-deps -q dist/*.tar.gz
+          uv venv /tmp/pkg-sdist
+          uv export --frozen --only-group build --no-emit-project --format requirements.txt > /tmp/build-reqs.txt
+          uv pip install --python /tmp/pkg-sdist/bin/python --require-hashes --no-deps -q -r /tmp/build-reqs.txt
+          uv pip install --python /tmp/pkg-sdist/bin/python --no-build-isolation --no-index --no-deps -q dist/*.tar.gz
           (cd /tmp && /tmp/pkg-sdist/bin/rnd --version) || { echo "::error::sdist smoke: 'rnd --version' failed"; exit 1; }
           if (cd /tmp && /tmp/pkg-sdist/bin/rnd stats >/dev/null 2>&1); then
             echo "::error::sdist smoke: 'rnd stats' unexpectedly exited 0 outside a library checkout"
@@ -130,10 +142,9 @@ jobs:
           fi
           /tmp/pkg-sdist/bin/rnd --library "$GITHUB_WORKSPACE" --db /tmp/pkg-sdist.db search cuda --limit 1 || { echo "::error::sdist smoke: 'rnd search cuda' failed"; exit 1; }
           echo "== pip-audit"
-          python -m pip install --disable-pip-version-check pip-audit==2.10.1
-          python -m pip_audit --strict .   # the project's declared dependencies (none today)
+          uv run --no-sync pip-audit --strict -s osv .
 
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: matrix.python-version == '3.12'
         with:
           node-version: 22
@@ -154,32 +165,35 @@ jobs:
             echo "| Tracked-file hygiene | ${{ steps.hygiene.outcome }} | Secret, certificate, and venv path check |"
             echo "| Verify (\`verify.sh\`) | ${{ steps.verify.outcome }} | Unit tests, library check, index build, CLI smoke |"
             if [ "${{ matrix.python-version }}" = "3.12" ]; then
-              echo "| Coverage | ${{ steps.coverage.outcome }} | \`--fail-under=90\` on \`mcptoolshop_rnd\` and \`rnd\` |"
-              echo "| Package & audit | ${{ steps.package.outcome }} | Wheel/sdist build, \`twine check --strict\`, offline smoke, \`pip_audit --strict .\` |"
+              echo "| Lint (\`ruff\`) | ${{ steps.lint.outcome }} | \`ruff check .\` |"
+              echo "| Coverage | ${{ steps.coverage.outcome }} | \`--fail-under=90\` on \`mcptoolshop_rnd\` and \`rnd\` via \`pytest -W error\` |"
+              echo "| Package & audit | ${{ steps.package.outcome }} | Wheel/sdist build, \`twine check --strict\`, offline smoke, \`pip-audit --strict -s osv .\` |"
               echo "| Atlas check | ${{ steps.atlas.outcome }} | \`npx --yes @dogfood-lab/atlas@1.28.0 check\` |"
+            else
+              echo "| Pytest (\`-W error\`) | ${{ steps.pytest.outcome }} | \`uv run pytest -W error\` |"
             fi
             if [ "${{ matrix.python-version }}" = "3.12" ] && [ "${{ steps.coverage.outcome }}" = "failure" ] && [ -f .coverage ]; then
               echo ""
               echo "- Coverage failed (\`--fail-under=90\`). Uncovered lines:"
               echo '```'
-              python -m coverage report --show-missing --fail-under=90 || true
+              uv run --no-sync coverage report --show-missing --fail-under=90 || true
               echo '```'
             fi
             if [ "${{ job.status }}" = "success" ]; then
               echo ""
               if [ "${{ matrix.python-version }}" = "3.12" ]; then
-                echo "All checks passed: Tracked-file hygiene, \`verify.sh\`, coverage >=90%, wheel/sdist build and offline smoke, \`pip_audit\`, and \`atlas check\`."
+                echo "All checks passed: Tracked-file hygiene, \`ruff\`, \`verify.sh\`, coverage >=90%, wheel/sdist build and offline smoke, \`pip-audit\`, and \`atlas check\`."
               else
                 echo "All Python ${{ matrix.python-version }} checks passed: Tracked-file hygiene and \`verify.sh\`."
               fi
             else
               echo ""
               echo "Remediation:"
-              echo "- Run \`bash verify.sh\` locally (with \`hypothesis\` and \`setuptools>=77\` installed) to reproduce test, library, or smoke failures."
+              echo "- Run \`uv run pytest -W error\` and \`bash verify.sh\` locally to reproduce test, library, or smoke failures."
               echo "- For tracked-file hygiene errors, remove tracked \`.env*\` (except \`.env.example\`), \`*.pem\`, \`*.key\`, \`*.p12\`, \`*.pfx\`, or \`venv/\` paths with \`git rm --cached\`."
               if [ "${{ matrix.python-version }}" = "3.12" ]; then
-                echo "- For coverage failures, run \`python -m coverage run -m unittest discover -s tests -t . && python -m coverage report --show-missing --fail-under=90\`."
-                echo "- For packaging/atlas failures, inspect \`twine check --strict\`, \`pip_audit --strict .\`, or \`npx --yes @dogfood-lab/atlas@1.28.0 check\`."
+                echo "- For coverage failures, run \`uv run coverage run -m pytest -W error && uv run coverage report --show-missing --fail-under=90\`."
+                echo "- For packaging/atlas failures, inspect \`twine check --strict\`, \`uv run pip-audit --strict -s osv .\`, or \`npx --yes @dogfood-lab/atlas@1.28.0 check\`."
               fi
             fi
           } >> "$GITHUB_STEP_SUMMARY"
@@ -198,7 +212,7 @@ jobs:
           persist-credentials: false
 
       - name: Download coverage
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: coverage-xml
 
@@ -213,7 +227,7 @@ jobs:
 
   windows-smoke:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -221,39 +235,40 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          enable-cache: true
           python-version: "3.12"
 
-      - name: Install test and build dependencies
+      - name: Sync locked dev dependencies
         shell: pwsh
         run: |
-          python -m pip install --disable-pip-version-check hypothesis==6.131.9 "setuptools>=77" build==1.6.1
+          uv sync --frozen --all-groups
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Unit tests, library check, and rnd.cmd smoke
         id: unit
         shell: pwsh
         run: |
-          python -m unittest discover -s tests -t .
+          uv run --no-sync pytest -W error
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m mcptoolshop_rnd check
+          uv run --no-sync python -m mcptoolshop_rnd check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmd /c rnd.cmd --version
+          uv run --no-sync cmd /c rnd.cmd --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Wheel and shadowed-shim smoke
         id: wheel
         shell: pwsh
         run: |
-          python -m build -o dist
+          uv run --no-sync python -m build -o dist
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $pkg = Join-Path $env:RUNNER_TEMP "pkg"
-          python -m venv $pkg
+          uv venv $pkg
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $whl = (Get-ChildItem dist\*.whl)[0].FullName
-          & "$pkg\Scripts\pip.exe" install --disable-pip-version-check --no-index --no-deps -q $whl
+          uv pip install --python "$pkg\Scripts\python.exe" --no-index --no-deps -q $whl
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Push-Location $env:RUNNER_TEMP
           try {
@@ -288,7 +303,7 @@ jobs:
             ''
             '| Check | Status | Details |'
             '| --- | --- | --- |'
-            '| Unit, library check & `rnd.cmd` | ${{ steps.unit.outcome }} | `unittest discover`, `mcptoolshop_rnd check`, `rnd.cmd --version` |'
+            '| Unit, library check & `rnd.cmd` | ${{ steps.unit.outcome }} | `pytest -W error`, `mcptoolshop_rnd check`, `rnd.cmd --version` |'
             '| Wheel & shadowed-shim smoke | ${{ steps.wheel.outcome }} | Wheel build, offline venv install, `rnd.exe`, shadowed `rnd` shim |'
           )
           if ('${{ job.status }}' -eq 'success') {
@@ -297,6 +312,6 @@ jobs:
           } else {
             $lines += ''
             $lines += 'Remediation:'
-            $lines += '- Run `python -m unittest discover -s tests -t .`, `python -m mcptoolshop_rnd check`, and `cmd /c rnd.cmd --version` locally on Windows to reproduce failures.'
+            $lines += '- Run `uv run pytest -W error`, `uv run python -m mcptoolshop_rnd check`, and `cmd /c rnd.cmd --version` locally on Windows to reproduce failures.'
           }
           $lines | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8

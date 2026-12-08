@@ -1,0 +1,79 @@
+"""Deterministic cross-platform corpus tests for fuzz/fuzz_rnd.py."""
+
+from __future__ import annotations
+
+import random
+import unittest
+
+from fuzz.fuzz_rnd import TestOneInput
+
+_CORPUS: tuple[bytes, ...] = (
+    b"",
+    b"plain text without frontmatter",
+    b"\xef\xbb\xbf---\ntitle: Hello\n---\nBody\n",
+    b"---\n---\n",
+    b"---\ntitle: 'unclosed\n---\n",
+    b'---\ntags: ["a", "b", unquoted]\n---\n',
+    b'---\na: ["x" extra]\n---\n',
+    b"---\nkey:\n  nested: value\n  list:\n    - one\n    - k: v\n---\n",
+    b"---\nblock: |\n  line 1\n\tbad-tab\n---\n",
+    b"---\nblock: |+\n  line 1\n\n---\n",
+    b"---\nblock: >-\n  folded line\n\n  para 2\n---\n",
+    b"## Sources\n- [primary] [docs](https://example.com) - title\n## Claims\n- [verified] [c-12345678] claim 84.2%<!-- rnd:experiments/demo/results.json#acc:.1% --> (via: docs) (supersedes: c-aaaaaaaa)\n",
+    b"```python\n## Claims\n- [wrong] fake\n```\n84.2%<!-- rnd:experiments/demo/results.json#acc:.1% -->\n",
+    b"experiments/demo/results.json#nested.key:.2f",
+    b"bad/path#x:d",
+    b"https://github.com/NVIDIA/NeMo-Relay",
+    b"https://huggingface.co/meta-llama/Llama-3",
+    b"https://pypi.org/project/mcptoolshop-rnd/",
+    b"https://www.npmjs.com/package/@mcptoolshop/site-theme",
+    b"http://127.0.0.1:8080/admin",
+    b"https://[::ffff:127.0.0.1]/",
+    b"https://user:pass@example.com:99999/",
+    b"https://example.com/\x00evil",
+    b"1.4.0.0.0",
+    b"1.2.3",
+    b"1.2.3.4.5.6",
+    b"cuda graphs",
+    b". + #",
+    b'"""""AND OR NOT NEAR',
+    b'<feed xmlns="http://www.w3.org/2005/Atom"><entry><link rel="alternate" href="https://example.com"/><id>1</id><title>t</title></entry></feed>',
+    b"<rss><channel><item><title>x</title><link>https://example.com</link></item></channel></rss>",
+    b'<!DOCTYPE foo [<!ENTITY xxe "boom">]><rss/>',
+    b'{"license": {"spdx_id": "MIT"}, "archived": true, "pushed_at": 123}',
+    b'{"cardData": {"license": "other", "license_name": "custom"}, "tags": ["license:mit"], "gated": "manual"}',
+    b'{"info": {"version": "1.0", "classifiers": ["License :: MIT"], "license": "   "}, "releases": {"1.0": [{"upload_time_iso_8601": "2026-01-01T00:00:00Z"}]}}',
+    b'{"dist-tags": {"latest": "1.0"}, "license": {"type": "MIT"}, "time": {"1.0": "2026-01-01T00:00:00Z"}}',
+    b'[{"id": "org/model", "lastModified": "2026-01-01"}]',
+    b'[{"tag_name": "v1.0", "published_at": "2026-01-01"}]',
+    b'[{"sha": "0123456789abcdef", "commit": {"message": "msg\\nbody", "committer": {"date": "2026-01-01"}}}]',
+    b"\xff\xfe\xfd\x00\x01\x02",
+)
+
+
+class FuzzCorpusTests(unittest.TestCase):
+    def test_seed_corpus_has_zero_unhandled_exceptions(self):
+        for payload in _CORPUS:
+            TestOneInput(payload)
+
+    def test_oversized_payload_returns_cleanly(self):
+        TestOneInput(b"a" * 70_000)
+
+    def test_deterministic_mutated_corpus(self):
+        rng = random.Random(20261208)
+        for _ in range(500):
+            base = bytearray(rng.choice(_CORPUS))
+            for _ in range(rng.randint(1, 6)):
+                op = rng.randint(0, 2)
+                if op == 0 and base:
+                    del base[rng.randrange(len(base))]
+                elif op == 1:
+                    pos = rng.randrange(len(base) + 1)
+                    base.insert(pos, rng.randrange(256))
+                elif base:
+                    base[rng.randrange(len(base))] = rng.randrange(256)
+            TestOneInput(bytes(base))
+
+
+if __name__ == "__main__":
+    unittest.main()

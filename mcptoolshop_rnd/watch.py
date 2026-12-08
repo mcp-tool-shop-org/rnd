@@ -38,7 +38,6 @@ from .probe import (
     MAX_HTTP_BYTES,
     MAX_JSON_BYTES,
     MAX_PAGE_BYTES,
-    TIMEOUT,
     UA,
     FetchResponseError,
     ProbeError,

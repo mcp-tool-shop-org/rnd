@@ -29,7 +29,6 @@ from pathlib import Path
 
 from .contain import BUILDER_USER, builder_env, run_bounded_subprocess, wrap_as_builder
 from .workspace import (
-    SCORER_IGNORED_PATTERNS,
     TaskSpec,
     WorkspaceError,
     fill_command_placeholders,

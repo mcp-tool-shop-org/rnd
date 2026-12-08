@@ -10,7 +10,11 @@
 
 ## Reporting a Vulnerability
 
-Email: **64996768+mcp-tool-shop@users.noreply.github.com**
+Please report security issues **privately** through GitHub Security Advisories:
+
+**https://github.com/mcp-tool-shop-org/rnd/security/advisories/new**
+
+You can also email **64996768+mcp-tool-shop@users.noreply.github.com**. Do **not** open a public issue for a vulnerability.
 
 Include:
 - Description of the vulnerability

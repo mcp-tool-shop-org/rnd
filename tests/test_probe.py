@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+import urllib.parse
 from pathlib import Path
 from unittest import mock
 
@@ -1075,13 +1076,14 @@ class ProbeConcurrencyTests(unittest.TestCase):
         def fetch_seam(url):
             with lock:
                 worker_tids.add(threading.get_ident())
-            if "pypi.org" in url:
+            host = urllib.parse.urlparse(url).hostname
+            if host == "pypi.org":
                 barrier.wait()
                 return pypi_doc
-            if "huggingface.co" in url:
+            if host == "huggingface.co":
                 barrier.wait()
                 return hf_doc
-            if "registry.npmjs.org" in url:
+            if host == "registry.npmjs.org":
                 barrier.wait()
                 try:
                     return npm_doc

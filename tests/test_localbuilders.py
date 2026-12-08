@@ -273,7 +273,8 @@ def _post_json(url: str, payload: dict) -> tuple[int, dict]:
         with opener.open(req, timeout=10) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as err:
-        return err.code, json.loads(err.read().decode("utf-8"))
+        with err:
+            return err.code, json.loads(err.read().decode("utf-8"))
 
 
 class ProxyTests(unittest.TestCase):
@@ -314,7 +315,8 @@ class ProxyTests(unittest.TestCase):
                 try:
                     opener.open(f"{srv.base_url}/unknown")
                 except urllib.error.HTTPError as e404:
-                    self.assertEqual(e404.code, 404)
+                    with e404:
+                        self.assertEqual(e404.code, 404)
 
                 bad_req = urllib.request.Request(
                     f"{srv.openai_base_url}/chat/completions",
@@ -325,7 +327,8 @@ class ProxyTests(unittest.TestCase):
                 try:
                     opener.open(bad_req)
                 except urllib.error.HTTPError as e400:
-                    self.assertEqual(e400.code, 400)
+                    with e400:
+                        self.assertEqual(e400.code, 400)
 
         self.assertEqual(status, 200)
         self.assertEqual(len(stub.received_requests), 1)
@@ -893,8 +896,6 @@ class ProxyTests(unittest.TestCase):
         # 4. ProxyHandler({}) ignores HTTP_PROXY/HTTPS_PROXY, disables redirects, handles URLError(TimeoutError), HTTPError, malformed JSON
         class _ErrUpstream:
             def __init__(self, handler_fn):
-                outer = self
-
                 class H(http.server.BaseHTTPRequestHandler):
                     def log_message(self, fmt, *args):
                         return

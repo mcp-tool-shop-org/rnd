@@ -493,7 +493,8 @@ def cmd_tools(args):
 
 def cmd_stats(args):
     with open_db(args) as con:
-        q = lambda sql: [tuple(r) for r in con.execute(sql)]
+        def q(sql):
+            return [tuple(r) for r in con.execute(sql)]
         built_rows = q("SELECT value FROM meta WHERE key='built_at'")
         data = {
             "built_at": built_rows[0][0] if built_rows else "unknown",

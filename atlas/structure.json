@@ -32,16 +32,24 @@
       "externals": 0,
       "files": [
         {
-          "hash": "b9f7ea6e9bf5a18deacab6aa533c8f77c2851e80c9c21b355cf73e3f540c40ea",
+          "hash": "bbf9909a1bb4797b193ff7b70b2d93c29eaff593c2f0b1c9f6aa46e804e8da6c",
+          "path": ".github/dependabot.yml"
+        },
+        {
+          "hash": "ce06bc48d637fca2e83d13797fa6a13fe4961181c583d13ea1d5f3704449c67e",
           "path": ".github/workflows/ci.yml"
         },
         {
-          "hash": "0224f6f7941104a1522af0d8b3c17f4842b344e7fa81409cbcd24f3cacb3197b",
+          "hash": "658ed01bc35ec28bc73a14f426819334aff5f4f911b20c40c07c945951edbde9",
           "path": ".github/workflows/pages.yml"
         },
         {
-          "hash": "7c4fce276f9ad11707d4704a57ead430e1403d97f69f8f57ef7c79c326c0f3fc",
+          "hash": "910f40849109870fde85809e14a3c9d74a0c3622f52c2f68ce7ba6c8ea9c6908",
           "path": ".github/workflows/release.yml"
+        },
+        {
+          "hash": "a173d0b1934777c4982ea520fbc4fb55a6f0be43e50ea14e4cca373eabda29dc",
+          "path": ".github/workflows/scorecard.yml"
         }
       ],
       "globs": [
@@ -5831,7 +5839,7 @@
       "outsideWrites": 13,
       "role": "code",
       "testRunners": [
-        "unittest"
+        "pytest"
       ],
       "testedBy": 7,
       "unresolvedNamed": [
@@ -5852,6 +5860,121 @@
         }
       ],
       "unresolvedSites": 5
+    },
+    {
+      "dynamicReads": 0,
+      "dynamicSpawns": 0,
+      "dynamicSpawnsInTests": 0,
+      "dynamicWrites": 0,
+      "entryPoints": [],
+      "externals": 0,
+      "files": [
+        {
+          "hash": "91421871534990e068b43a900b88b805f25594621edf86fd2cf84bfcb93473a4",
+          "noStatements": true,
+          "path": "fuzz/__init__.py"
+        },
+        {
+          "exports": [
+            "TestOneInput",
+            "main"
+          ],
+          "failurePaths": [
+            {
+              "kind": "except",
+              "line": 28
+            },
+            {
+              "in": "_exercise_markdown_and_numbers",
+              "kind": "except",
+              "line": 56
+            },
+            {
+              "in": "_exercise_markdown_and_numbers",
+              "kind": "except",
+              "line": 61
+            },
+            {
+              "in": "_exercise_markdown_and_numbers",
+              "kind": "except",
+              "line": 66
+            },
+            {
+              "in": "_exercise_markdown_and_numbers",
+              "kind": "except",
+              "line": 78
+            },
+            {
+              "in": "_exercise_probe_and_release",
+              "kind": "except",
+              "line": 87
+            },
+            {
+              "in": "_exercise_probe_and_release",
+              "kind": "except",
+              "line": 92
+            },
+            {
+              "in": "_exercise_probe_and_release",
+              "kind": "except",
+              "line": 103
+            },
+            {
+              "in": "_exercise_search_and_watch",
+              "kind": "except",
+              "line": 116
+            },
+            {
+              "in": "_exercise_search_and_watch",
+              "kind": "except",
+              "line": 121
+            },
+            {
+              "in": "_exercise_search_and_watch",
+              "kind": "except",
+              "line": 126
+            },
+            {
+              "in": "_exercise_search_and_watch",
+              "kind": "except",
+              "line": 131
+            },
+            {
+              "in": "TestOneInput",
+              "kind": "except",
+              "line": 143
+            },
+            {
+              "kind": "raise",
+              "line": 164
+            }
+          ],
+          "hash": "2820aa6e2727ac61f2afecc06c1fba272480e2369ef98e682e0ffafc429e39ed",
+          "importsFiles": [
+            "mcptoolshop_rnd/__init__.py",
+            "mcptoolshop_rnd/frontmatter.py",
+            "mcptoolshop_rnd/model.py",
+            "mcptoolshop_rnd/numbers.py",
+            "mcptoolshop_rnd/probe.py",
+            "mcptoolshop_rnd/release.py",
+            "mcptoolshop_rnd/store.py",
+            "mcptoolshop_rnd/watch.py"
+          ],
+          "path": "fuzz/fuzz_rnd.py"
+        }
+      ],
+      "globs": [
+        "fuzz/**"
+      ],
+      "importConfidence": "full",
+      "name": "fuzz",
+      "origin": "authored",
+      "role": "test",
+      "testRunners": [
+        "pytest"
+      ],
+      "testedBy": 1,
+      "unresolvedSites": 0
     },
     {
       "dynamicReads": 0,
@@ -6047,7 +6170,7 @@
       "outsideWrites": 1,
       "role": "data",
       "testRunners": [
-        "unittest"
+        "pytest"
       ],
       "testedBy": 1,
       "unresolvedSites": 0
@@ -6566,165 +6689,165 @@
             {
               "in": "cmd_new",
               "kind": "except",
-              "line": 537
+              "line": 538
             },
             {
               "in": "cmd_new",
               "kind": "except",
-              "line": 557
+              "line": 558
             },
             {
               "in": "cmd_new",
               "kind": "except",
-              "line": 560
+              "line": 561
             },
             {
               "in": "cmd_new_experiment",
               "kind": "except",
-              "line": 582
+              "line": 583
             },
             {
               "in": "cmd_layout",
               "kind": "except",
-              "line": 600
+              "line": 601
             },
             {
               "in": "cmd_catalog",
               "kind": "except",
-              "line": 630
+              "line": 631
             },
             {
               "in": "cmd_readouts",
               "kind": "except",
-              "line": 717
+              "line": 718
             },
             {
               "in": "cmd_change",
               "kind": "except",
-              "line": 739
+              "line": 740
             },
             {
               "in": "cmd_bump",
               "kind": "except",
-              "line": 784
+              "line": 785
             },
             {
               "in": "cmd_sync",
               "kind": "except",
-              "line": 797
+              "line": 798
             },
             {
               "in": "cmd_claims",
               "kind": "except",
-              "line": 822
+              "line": 823
             },
             {
               "in": "cmd_reconcile",
               "kind": "except",
-              "line": 884
+              "line": 885
             },
             {
               "in": "cmd_similar",
               "kind": "except",
-              "line": 907
+              "line": 908
             },
             {
               "in": "cmd_digest",
               "kind": "except",
-              "line": 922
+              "line": 923
             },
             {
               "in": "cmd_new_question",
               "kind": "except",
-              "line": 942
+              "line": 943
             },
             {
               "in": "cmd_sql",
               "kind": "except",
-              "line": 1002
+              "line": 1003
             },
             {
               "in": "cmd_runs",
               "kind": "except",
-              "line": 1034
+              "line": 1035
             },
             {
               "in": "cmd_runs",
               "kind": "except",
-              "line": 1047
+              "line": 1048
             },
             {
               "in": "_reasons",
               "kind": "raise",
-              "line": 1199
+              "line": 1200
             },
             {
               "in": "cmd_raw",
               "kind": "except",
-              "line": 1292
+              "line": 1293
             },
             {
               "in": "cmd_raw",
               "kind": "except",
-              "line": 1294
+              "line": 1295
             },
             {
               "in": "_git_head",
               "kind": "except",
-              "line": 1340
+              "line": 1341
             },
             {
               "in": "cmd_probe",
               "kind": "except",
-              "line": 1354
+              "line": 1355
             },
             {
               "in": "cmd_watch",
               "kind": "except",
-              "line": 1391
+              "line": 1392
             },
             {
               "in": "cmd_collect",
               "kind": "except",
-              "line": 1453
+              "line": 1454
             },
             {
               "in": "cmd_datapack",
               "kind": "except",
-              "line": 1490
+              "line": 1491
             },
             {
               "in": "cmd_datapack",
               "kind": "except",
-              "line": 1530
+              "line": 1531
             },
             {
               "in": "cmd_abmine",
               "kind": "except",
-              "line": 1539
+              "line": 1540
             },
             {
               "in": "cmd_abmine",
               "kind": "except",
-              "line": 1550
+              "line": 1551
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 1869
+              "line": 1870
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 1871
+              "line": 1872
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 1873
+              "line": 1874
             }
           ],
-          "hash": "a95cf70dc340178c18f28a87bbb9ff2d3ed50c28bc3625604d04bbdea44cfd64",
+          "hash": "c6c3e565ec09b1c06fbaed67602b684ad844717f0a04755d69408821a5c0f6f8",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/abmine.py",
@@ -7085,7 +7208,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 510,
+                  "line": 511,
                   "name": "read_search_misses",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7100,21 +7223,21 @@
             {
               "calls": [
                 {
-                  "line": 565,
+                  "line": 566,
                   "name": "_yaml_scalar",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 569,
+                  "line": 570,
                   "name": "_yaml_inline_scalar",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 574,
+                  "line": 575,
                   "name": "_atomic_write_bytes",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7129,7 +7252,7 @@
             {
               "calls": [
                 {
-                  "line": 581,
+                  "line": 582,
                   "name": "new_experiment",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7144,7 +7267,7 @@
             {
               "calls": [
                 {
-                  "line": 593,
+                  "line": 594,
                   "name": "load_baseline",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7152,21 +7275,21 @@
                 },
                 {
                   "branch": "problems",
-                  "line": 596,
+                  "line": 597,
                   "name": "Problem",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 599,
+                  "line": 600,
                   "name": "baseline",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 617,
+                  "line": 618,
                   "name": "_atomic_write_bytes",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7182,7 +7305,7 @@
               "calls": [
                 {
                   "branch": "args.action == \"sync\"",
-                  "line": 629,
+                  "line": 630,
                   "name": "sync",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7231,7 +7354,7 @@
             {
               "calls": [
                 {
-                  "line": 703,
+                  "line": 704,
                   "name": "root_dir",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7239,14 +7362,14 @@
                 },
                 {
                   "branch": "args.list or not args.query",
-                  "line": 706,
+                  "line": 707,
                   "name": "knowledge_bases",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 715,
+                  "line": 716,
                   "name": "search",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7261,7 +7384,7 @@
             {
               "calls": [
                 {
-                  "line": 738,
+                  "line": 739,
                   "name": "add_fragment",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7276,7 +7399,7 @@
             {
               "calls": [
                 {
-                  "line": 746,
+                  "line": 747,
                   "name": "load_fragments",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7284,7 +7407,7 @@
                 },
                 {
                   "branch": "frag_problems",
-                  "line": 748,
+                  "line": 749,
                   "name": "Problem",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7292,7 +7415,7 @@
                 },
                 {
                   "branch": "fragments",
-                  "line": 753,
+                  "line": 754,
                   "name": "fragments_already_applied",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7300,16 +7423,8 @@
                 },
                 {
                   "branch": "applied_ver is not None",
-                  "line": 758,
+                  "line": 759,
                   "name": "consume_fragments",
-                  "target": {
-                    "file": "mcptoolshop_rnd/__init__.py"
-                  }
-                },
-                {
-                  "branch": "fragments",
-                  "line": 764,
-                  "name": "highest_level",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
@@ -7317,7 +7432,7 @@
                 {
                   "branch": "fragments",
                   "line": 765,
-                  "name": "resolve_bump_versions",
+                  "name": "highest_level",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
@@ -7325,6 +7440,14 @@
                 {
                   "branch": "fragments",
                   "line": 766,
+                  "name": "resolve_bump_versions",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  }
+                },
+                {
+                  "branch": "fragments",
+                  "line": 767,
                   "name": "fragments_changelog_section",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7332,7 +7455,7 @@
                 },
                 {
                   "branch": "fragments",
-                  "line": 768,
+                  "line": 769,
                   "name": "apply_bump",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7340,42 +7463,42 @@
                 },
                 {
                   "branch": "fragments",
-                  "line": 769,
+                  "line": 770,
                   "name": "consume_fragments",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 779,
+                  "line": 780,
                   "name": "resolve_bump_versions",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 780,
+                  "line": 781,
                   "name": "last_tag",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 781,
+                  "line": 782,
                   "name": "changes",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 781,
+                  "line": 782,
                   "name": "changelog_section",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 783,
+                  "line": 784,
                   "name": "apply_bump",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7390,7 +7513,7 @@
             {
               "calls": [
                 {
-                  "line": 796,
+                  "line": 797,
                   "name": "sync_files",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7406,7 +7529,7 @@
               "calls": [
                 {
                   "branch": "args.action == \"assign\"",
-                  "line": 821,
+                  "line": 822,
                   "name": "assign_claim_ids",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7437,7 +7560,7 @@
             {
               "calls": [
                 {
-                  "line": 883,
+                  "line": 884,
                   "name": "reconcile_entry",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7452,14 +7575,14 @@
             {
               "calls": [
                 {
-                  "line": 897,
+                  "line": 898,
                   "name": "find_similar",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 909,
+                  "line": 910,
                   "name": "render_similar",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7474,14 +7597,14 @@
             {
               "calls": [
                 {
-                  "line": 915,
+                  "line": 916,
                   "name": "compute_digest",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 926,
+                  "line": 927,
                   "name": "render_digest",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7496,7 +7619,7 @@
             {
               "calls": [
                 {
-                  "line": 932,
+                  "line": 933,
                   "name": "new_question",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7560,7 +7683,7 @@
               "calls": [
                 {
                   "branch": "args.action == \"record\"",
-                  "line": 1043,
+                  "line": 1044,
                   "name": "from_outcome",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7568,7 +7691,7 @@
                 },
                 {
                   "branch": "args.action == \"record\"",
-                  "line": 1046,
+                  "line": 1047,
                   "name": "record",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7615,7 +7738,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 1126,
+                  "line": 1127,
                   "name": "phase_of",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7631,7 +7754,7 @@
               "calls": [
                 {
                   "branch": "not isinstance(data, dict)",
-                  "line": 1199,
+                  "line": 1200,
                   "name": "RawError",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7646,7 +7769,7 @@
             {
               "calls": [
                 {
-                  "line": 1222,
+                  "line": 1223,
                   "name": "library_files",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7661,14 +7784,14 @@
             {
               "calls": [
                 {
-                  "line": 1230,
+                  "line": 1231,
                   "name": "rnd_data_root",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1234,
+                  "line": 1235,
                   "name": "private_root",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7676,7 +7799,7 @@
                 },
                 {
                   "branch": "args.action == \"verify\"",
-                  "line": 1243,
+                  "line": 1244,
                   "name": "verify",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7684,7 +7807,7 @@
                 },
                 {
                   "branch": "args.json",
-                  "line": 1247,
+                  "line": 1248,
                   "name": "as_json",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7692,7 +7815,7 @@
                 },
                 {
                   "branch": "args.action == \"relicense\"",
-                  "line": 1262,
+                  "line": 1263,
                   "name": "load_rules",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7700,7 +7823,7 @@
                 },
                 {
                   "branch": "args.action == \"relicense\"",
-                  "line": 1262,
+                  "line": 1263,
                   "name": "relicense",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7708,7 +7831,7 @@
                 },
                 {
                   "branch": "not isinstance(data, dict)",
-                  "line": 1199,
+                  "line": 1200,
                   "name": "RawError",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7716,28 +7839,28 @@
                   "via": "_reasons"
                 },
                 {
-                  "line": 1279,
+                  "line": 1280,
                   "name": "load_rules",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1279,
+                  "line": 1280,
                   "name": "rules_classifier",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1282,
+                  "line": 1283,
                   "name": "ingest_tree",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1222,
+                  "line": 1223,
                   "name": "library_files",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7745,7 +7868,7 @@
                   "via": "_pinned_text"
                 },
                 {
-                  "line": 1289,
+                  "line": 1290,
                   "name": "ingest_private",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7800,7 +7923,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 1353,
+                  "line": 1354,
                   "name": "probe",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7815,28 +7938,28 @@
             {
               "calls": [
                 {
-                  "line": 1384,
+                  "line": 1385,
                   "name": "load_watchlist",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1390,
+                  "line": 1391,
                   "name": "load_state",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1393,
+                  "line": 1394,
                   "name": "check",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1395,
+                  "line": 1396,
                   "name": "save_state",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7852,7 +7975,7 @@
               "calls": [
                 {
                   "branch": "not args.name",
-                  "line": 1428,
+                  "line": 1429,
                   "name": "experiments",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7860,14 +7983,14 @@
                 },
                 {
                   "branch": "not args.name",
-                  "line": 1429,
+                  "line": 1430,
                   "name": "load_spec",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1439,
+                  "line": 1440,
                   "name": "run",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7883,7 +8006,7 @@
               "calls": [
                 {
                   "branch": "args.action == \"list\"",
-                  "line": 1461,
+                  "line": 1462,
                   "name": "manifests",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7891,7 +8014,7 @@
                 },
                 {
                   "branch": "args.action == \"list\"",
-                  "line": 1462,
+                  "line": 1463,
                   "name": "load",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7899,7 +8022,7 @@
                 },
                 {
                   "branch": "args.action == \"build\"",
-                  "line": 1486,
+                  "line": 1487,
                   "name": "load",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7907,7 +8030,7 @@
                 },
                 {
                   "branch": "args.action == \"build\"",
-                  "line": 1494,
+                  "line": 1495,
                   "name": "build",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7915,7 +8038,7 @@
                 },
                 {
                   "branch": "args.action == \"build\"",
-                  "line": 1499,
+                  "line": 1500,
                   "name": "write",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7923,7 +8046,7 @@
                 },
                 {
                   "branch": "args.action == \"verify\"",
-                  "line": 1517,
+                  "line": 1518,
                   "name": "load",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7931,7 +8054,7 @@
                 },
                 {
                   "branch": "args.action == \"verify\"",
-                  "line": 1518,
+                  "line": 1519,
                   "name": "verify",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7946,21 +8069,21 @@
             {
               "calls": [
                 {
-                  "line": 1538,
+                  "line": 1539,
                   "name": "load_record_file",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1556,
+                  "line": 1557,
                   "name": "analyze",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1557,
+                  "line": 1558,
                   "name": "render",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -9706,130 +9829,130 @@
             {
               "in": "parse_junitxml",
               "kind": "raise",
-              "line": 158
+              "line": 157
             },
             {
               "in": "parse_junitxml",
               "kind": "except",
+              "line": 161
+            },
+            {
+              "in": "parse_junitxml",
+              "kind": "raise",
               "line": 162
             },
             {
               "in": "parse_junitxml",
               "kind": "raise",
-              "line": 163
-            },
-            {
-              "in": "parse_junitxml",
-              "kind": "raise",
-              "line": 165
+              "line": 164
             },
             {
               "in": "check_workspace_integrity",
               "kind": "except",
-              "line": 393
+              "line": 392
             },
             {
               "in": "_split_windows_preserving_paths",
               "kind": "raise",
-              "line": 601
+              "line": 600
             },
             {
               "in": "build_suite_command",
               "kind": "raise",
-              "line": 624
+              "line": 623
             },
             {
               "in": "build_suite_command",
               "kind": "except",
+              "line": 629
+            },
+            {
+              "in": "build_suite_command",
+              "kind": "raise",
               "line": 630
             },
             {
               "in": "build_suite_command",
               "kind": "raise",
-              "line": 631
-            },
-            {
-              "in": "build_suite_command",
-              "kind": "raise",
-              "line": 641
+              "line": 640
             },
             {
               "in": "build_suite_command",
               "kind": "except",
+              "line": 643
+            },
+            {
+              "in": "build_suite_command",
+              "kind": "raise",
               "line": 644
             },
             {
               "in": "build_suite_command",
-              "kind": "raise",
-              "line": 645
+              "kind": "except",
+              "line": 647
             },
             {
               "in": "build_suite_command",
-              "kind": "except",
+              "kind": "raise",
               "line": 648
             },
             {
               "in": "build_suite_command",
               "kind": "raise",
-              "line": 649
-            },
-            {
-              "in": "build_suite_command",
-              "kind": "raise",
-              "line": 651
+              "line": 650
             },
             {
               "in": "run_pytest_and_score",
               "kind": "raise",
-              "line": 683
+              "line": 682
             },
             {
               "in": "run_pytest_and_score",
               "kind": "raise",
-              "line": 685
+              "line": 684
             },
             {
               "in": "run_pytest_and_score",
               "kind": "raise",
-              "line": 724
+              "line": 723
             },
             {
               "in": "run_pytest_and_score",
               "kind": "raise",
-              "line": 727
+              "line": 726
             },
             {
               "in": "run_pytest_and_score",
               "kind": "raise",
-              "line": 730
+              "line": 729
             },
             {
               "in": "run_pytest_and_score",
               "kind": "except",
-              "line": 741
+              "line": 740
             },
             {
               "in": "run_pytest_and_score",
               "kind": "raise",
-              "line": 743
+              "line": 742
             },
             {
               "in": "run_pytest_and_score",
               "kind": "except",
-              "line": 770
+              "line": 769
             },
             {
               "in": "run_pytest_and_score",
               "kind": "raise",
-              "line": 790
+              "line": 789
             },
             {
               "in": "run_pytest_and_score",
               "kind": "raise",
-              "line": 793
+              "line": 792
             }
           ],
-          "hash": "ca25f3cdc326469d51587daecc18a26df19215987701a18bea08cd129b063b76",
+          "hash": "94ecd556875864eaee1415b503be7adf7fb47762fd776a97f5a0dab403ce87bd",
           "importsFiles": [
             "mcptoolshop_rnd/localbuilders/contain.py",
             "mcptoolshop_rnd/localbuilders/workspace.py"
@@ -11609,260 +11732,260 @@
             {
               "in": "http_text",
               "kind": "except",
+              "line": 72
+            },
+            {
+              "in": "http_text",
+              "kind": "raise",
               "line": 73
             },
             {
               "in": "http_text",
-              "kind": "raise",
-              "line": 74
+              "kind": "except",
+              "line": 75
             },
             {
               "in": "http_text",
-              "kind": "except",
+              "kind": "raise",
               "line": 76
             },
             {
-              "in": "http_text",
+              "in": "_validate_github_url",
               "kind": "raise",
-              "line": 77
+              "line": 84
             },
             {
               "in": "_validate_github_url",
               "kind": "raise",
-              "line": 85
-            },
-            {
-              "in": "_validate_github_url",
-              "kind": "raise",
-              "line": 88
+              "line": 87
             },
             {
               "in": "load_watchlist",
               "kind": "except",
+              "line": 95
+            },
+            {
+              "in": "load_watchlist",
+              "kind": "raise",
               "line": 96
             },
             {
               "in": "load_watchlist",
               "kind": "raise",
-              "line": 97
+              "line": 98
             },
             {
               "in": "load_watchlist",
               "kind": "raise",
-              "line": 99
+              "line": 101
             },
             {
               "in": "load_watchlist",
               "kind": "raise",
-              "line": 102
+              "line": 105
             },
             {
               "in": "load_watchlist",
               "kind": "raise",
-              "line": 106
+              "line": 108
             },
             {
               "in": "load_watchlist",
               "kind": "raise",
-              "line": 109
+              "line": 112
             },
             {
               "in": "load_watchlist",
               "kind": "raise",
-              "line": 113
-            },
-            {
-              "in": "load_watchlist",
-              "kind": "raise",
-              "line": 116
+              "line": 115
             },
             {
               "in": "load_watchlist",
               "kind": "except",
+              "line": 119
+            },
+            {
+              "in": "load_watchlist",
+              "kind": "raise",
               "line": 120
             },
             {
               "in": "load_watchlist",
-              "kind": "raise",
-              "line": 121
+              "kind": "except",
+              "line": 125
             },
             {
               "in": "load_watchlist",
-              "kind": "except",
+              "kind": "raise",
               "line": 126
             },
             {
               "in": "load_watchlist",
               "kind": "raise",
-              "line": 127
+              "line": 128
             },
             {
               "in": "load_watchlist",
               "kind": "raise",
-              "line": 129
+              "line": 132
             },
             {
               "in": "load_watchlist",
               "kind": "raise",
-              "line": 133
+              "line": 135
             },
             {
               "in": "load_watchlist",
-              "kind": "raise",
+              "kind": "except",
               "line": 136
             },
             {
               "in": "load_watchlist",
-              "kind": "except",
+              "kind": "raise",
               "line": 137
             },
             {
-              "in": "load_watchlist",
+              "in": "load_state",
+              "kind": "except",
+              "line": 145
+            },
+            {
+              "in": "load_state",
+              "kind": "except",
+              "line": 147
+            },
+            {
+              "in": "load_state",
               "kind": "raise",
-              "line": 138
-            },
-            {
-              "in": "load_state",
-              "kind": "except",
-              "line": 146
-            },
-            {
-              "in": "load_state",
-              "kind": "except",
               "line": 148
             },
             {
               "in": "load_state",
               "kind": "raise",
-              "line": 149
+              "line": 151
             },
             {
               "in": "load_state",
               "kind": "raise",
-              "line": 152
+              "line": 154
             },
             {
               "in": "load_state",
               "kind": "raise",
-              "line": 155
-            },
-            {
-              "in": "load_state",
-              "kind": "raise",
-              "line": 157
+              "line": 156
             },
             {
               "in": "save_state",
               "kind": "except",
+              "line": 168
+            },
+            {
+              "in": "save_state",
+              "kind": "raise",
               "line": 169
             },
             {
               "in": "save_state",
-              "kind": "raise",
-              "line": 170
-            },
-            {
-              "in": "save_state",
               "kind": "except",
-              "line": 179
+              "line": 178
             },
             {
               "in": "from_releases",
               "kind": "raise",
-              "line": 190
+              "line": 189
             },
             {
               "in": "from_releases",
               "kind": "raise",
-              "line": 194
+              "line": 193
             },
             {
               "in": "from_commits",
               "kind": "raise",
-              "line": 210
+              "line": 209
             },
             {
               "in": "from_commits",
               "kind": "raise",
-              "line": 214
+              "line": 213
             },
             {
               "in": "from_hf_list",
               "kind": "raise",
-              "line": 233
+              "line": 232
             },
             {
               "in": "from_hf_list",
               "kind": "raise",
-              "line": 237
+              "line": 236
             },
             {
               "in": "_parse_feed_xml",
               "kind": "raise",
-              "line": 249
+              "line": 248
             },
             {
               "in": "_parse_feed_xml",
               "kind": "raise",
-              "line": 251
+              "line": 250
             },
             {
               "in": "_forbid",
               "kind": "raise",
-              "line": 273
+              "line": 272
             },
             {
               "in": "_parse_feed_xml",
               "kind": "except",
-              "line": 284
+              "line": 283
             },
             {
               "in": "_parse_feed_xml",
               "kind": "raise",
-              "line": 288
+              "line": 287
             },
             {
               "in": "from_feed",
               "kind": "raise",
-              "line": 316
+              "line": 315
             },
             {
               "in": "from_page",
               "kind": "raise",
-              "line": 332
+              "line": 331
             },
             {
               "in": "fetch_items",
               "kind": "except",
-              "line": 353
+              "line": 352
             },
             {
               "in": "fetch_items",
               "kind": "raise",
-              "line": 354
+              "line": 353
             },
             {
               "in": "_resolve_workers",
               "kind": "raise",
-              "line": 372
+              "line": 371
             },
             {
               "in": "_check_one",
               "kind": "raise",
-              "line": 393
+              "line": 392
             },
             {
               "in": "_check_one",
               "kind": "except",
-              "line": 398
+              "line": 397
             },
             {
               "in": "_check_one",
               "kind": "except",
-              "line": 401
+              "line": 400
             }
           ],
-          "hash": "d911edda7b84ed4a31773568057a1f7040e47826ee00454ad163283d778ffde6",
+          "hash": "20ca81094bf440503b4e38714769e18814a0d6c7ac5324ab81296ffe5a35e0e1",
           "importsFiles": [
             "mcptoolshop_rnd/probe.py"
           ],
@@ -11952,9 +12075,9 @@
       "outsideWrites": 22,
       "role": "code",
       "testRunners": [
-        "unittest"
+        "pytest"
       ],
-      "testedBy": 23,
+      "testedBy": 24,
       "unresolvedNamed": [
         {
           "path": "mcptoolshop_rnd/cli.py",
@@ -12030,7 +12153,7 @@
       "origin": "authored",
       "role": "code",
       "testRunners": [
-        "unittest"
+        "pytest"
       ],
       "testedBy": 9,
       "unresolvedNamed": [
@@ -12075,6 +12198,10 @@
           "path": "CHANGELOG.md"
         },
         {
+          "hash": "ea45ce8f698816ec3d8efccc0efe0824c419f3f935b8f449b875e23202886ffd",
+          "path": "CONTRIBUTING.md"
+        },
+        {
           "hash": "367e5141e4f5884e5791c4021f33a9faa958840a5decf44e1b273a87aad1c459",
           "path": "LICENSE"
         },
@@ -12099,7 +12226,7 @@
           "path": "README.ja.md"
         },
         {
-          "hash": "eb3a6d7c24079ddf738e1082066407864bd6857262461f9af3a4b051b0ede552",
+          "hash": "bf4ed797701193d167851c157649255c74b5d28ac6bda7337c885a4e69f0eace",
           "path": "README.md"
         },
         {
@@ -12115,7 +12242,7 @@
           "path": "SCORECARD.md"
         },
         {
-          "hash": "367edb9488c4e07bbdc54f7745f83dc7c3c267cd2242ae227c61540c248bb805",
+          "hash": "873d3e9ef9799688e3f0def623a746162c0d9de382b32b4f137399cffbda5d24",
           "path": "SECURITY.md"
         },
         {
@@ -12127,7 +12254,7 @@
           "path": "codecov.yml"
         },
         {
-          "hash": "c6c4fcbe1ad4435a15ec428f74ecc8324f63a24ac42e16d2db641076a5afc84b",
+          "hash": "1d37ae3b2700823a23448d386bb6d2942a29657d48108fa30695eafedcac1e1f",
           "path": "pyproject.toml"
         },
         {
@@ -12139,7 +12266,7 @@
           "path": "rnd.sh"
         },
         {
-          "hash": "6e6bbebf3f4b3d15d3753e6b12b7749440d1a3794de4e0cbb4016179b3a270a3",
+          "hash": "30866ed25bf76cb24e48bf566bd9b776680f35031cd5508e0bb0de8e7346eab0",
           "path": "uv.lock"
         },
         {
@@ -12255,7 +12382,7 @@
       "outsideReads": 2,
       "role": "code",
       "testRunners": [
-        "unittest"
+        "pytest"
       ],
       "testedBy": 2,
       "unresolvedSites": 0
@@ -13431,6 +13558,15 @@
           "testFramework": "unittest"
         },
         {
+          "hash": "a7f322591cb449bdbe51f0da6be58909fe0e24c112dcb36cebb134e8d9e8d435",
+          "importsFiles": [
+            "fuzz/fuzz_rnd.py"
+          ],
+          "path": "tests/test_fuzz_corpus.py",
+          "pytestStyle": true,
+          "testFramework": "unittest"
+        },
+        {
           "exports": [
             "record"
           ],
@@ -13464,7 +13600,7 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "337e8822b8b43acfbe6ad02d4ac16978d7a667e35555a798baa5c8d8619de08d",
+          "hash": "87d4d20a7b078c177c6d2f8515311326b068f9980d6fbf161c56d6b4aacfda97",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/abmine.py",
@@ -13531,7 +13667,7 @@
           "exports": [
             "fixture"
           ],
-          "hash": "e1b01dcec29da2afa67675dfe24dbf767c20c0ff4f135aa8bc9649b6b30b4f7c",
+          "hash": "fe702035c411d21325de2c53f39b6a9580c48cf204fc8523ba6bc0d0458d7874",
           "importOrder": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/catalog.py",
@@ -13614,7 +13750,7 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "6683457b3b0185b185ad7835606f6e248d63573a335a69475d1058765c565357",
+          "hash": "6737d236db678423869a463963e819f3d22adecb022d9d9deafba767fbfe4dd8",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/catalog.py",
@@ -13754,7 +13890,7 @@
       "origin": "authored",
       "role": "test",
       "testRunners": [
-        "unittest"
+        "pytest"
       ],
       "testedBy": 0,
       "unresolvedNamed": [
@@ -13779,7 +13915,7 @@
   ],
   "doors": [
     {
-      "checksCount": 2,
+      "checksCount": 7,
       "commands": [
         {
           "dir": "",
@@ -13798,15 +13934,31 @@
           "dir": "",
           "job": "ci",
           "programs": [
-            "python"
+            "uv"
           ],
-          "step": "Install test dependencies (property tests and packaging)"
+          "step": "Sync locked dev dependencies"
         },
         {
           "dir": "",
           "job": "ci",
           "programs": [
-            "bash"
+            "uv"
+          ],
+          "step": "Lint (ruff)"
+        },
+        {
+          "dir": "",
+          "job": "ci",
+          "programs": [
+            "uv"
+          ],
+          "step": "Pytest (-W error)"
+        },
+        {
+          "dir": "",
+          "job": "ci",
+          "programs": [
+            "uv"
           ],
           "step": "Verify (tests, library check, index build, smoke)"
         },
@@ -13814,7 +13966,7 @@
           "dir": "",
           "job": "ci",
           "programs": [
-            "python"
+            "uv"
           ],
           "step": "Coverage"
         },
@@ -13825,7 +13977,7 @@
             "1",
             "cd",
             "echo",
-            "python"
+            "uv"
           ],
           "step": "Package (build, twine check, install smoke)"
         },
@@ -13842,7 +13994,7 @@
           "job": "ci",
           "programs": [
             "echo",
-            "python"
+            "uv"
           ],
           "step": "Write CI summary"
         },
@@ -13850,16 +14002,15 @@
           "dir": "",
           "job": "windows-smoke",
           "programs": [
-            "python"
+            "uv"
           ],
-          "step": "Install test and build dependencies"
+          "step": "Sync locked dev dependencies"
         },
         {
           "dir": "",
           "job": "windows-smoke",
           "programs": [
-            "cmd",
-            "python"
+            "uv"
           ],
           "step": "Unit tests, library check, and rnd.cmd smoke"
         },
@@ -13876,8 +14027,8 @@
             "Set-Content",
             "Write-Host",
             "finally",
-            "python",
-            "try"
+            "try",
+            "uv"
           ],
           "step": "Wheel and shadowed-shim smoke"
         },
@@ -13912,34 +14063,11 @@
             {
               "ranges": [
                 {
-                  "from": "3.10",
-                  "range": ">=3.10.0 <3.11.0-0"
-                },
-                {
-                  "from": "3.12",
-                  "range": ">=3.12.0 <3.13.0-0"
-                },
-                {
-                  "from": "3.13",
-                  "range": ">=3.13.0 <3.14.0-0"
-                },
-                {
-                  "from": "3.14",
-                  "range": ">=3.14.0 <3.15.0-0"
-                }
-              ],
-              "step": "Set up Python ${{ matrix.python-version }}",
-              "uses": "actions/setup-python",
-              "version": "${{ matrix.python-version }}"
-            },
-            {
-              "ranges": [
-                {
                   "from": "22",
                   "range": ">=22.0.0 <23.0.0-0"
                 }
               ],
-              "step": "8",
+              "step": "10",
               "uses": "actions/setup-node",
               "version": "22"
             }
@@ -13974,19 +14102,6 @@
                 "os": "win32"
               }
             }
-          ],
-          "setup": [
-            {
-              "ranges": [
-                {
-                  "from": "3.12",
-                  "range": ">=3.12.0 <3.13.0-0"
-                }
-              ],
-              "step": "Set up Python 3.12",
-              "uses": "actions/setup-python",
-              "version": "3.12"
-            }
           ]
         }
       ],
@@ -13994,7 +14109,12 @@
         "experiments/charts",
         "site/public/charts"
       ],
-      "mentions": [],
+      "mentions": [
+        {
+          "job": "windows-smoke",
+          "path": "rnd.cmd"
+        }
+      ],
       "name": "CI",
       "permissions": [
         "contents:read",
@@ -14003,55 +14123,49 @@
       "pushes": false,
       "reach": [
         {
+          "boundary": "experiments",
+          "depth": 0,
+          "files": 85
+        },
+        {
+          "boundary": "fuzz",
+          "depth": 0,
+          "files": 2
+        },
+        {
+          "boundary": "licences",
+          "depth": 0,
+          "files": 1
+        },
+        {
           "boundary": "mcptoolshop_rnd",
           "depth": 0,
           "files": 30
         },
         {
-          "boundary": "root",
+          "boundary": "rnd",
           "depth": 0,
           "files": 2
         },
         {
-          "boundary": "tests",
+          "boundary": "root",
           "depth": 0,
-          "files": 31
-        },
-        {
-          "boundary": "experiments",
-          "depth": 1,
-          "enters": {
-            "file": "experiments/agent-ab-harness/run.py",
-            "from": "tests/test_agent_ab_harness_run.py"
-          },
-          "files": 7
-        },
-        {
-          "boundary": "licences",
-          "depth": 1,
-          "enters": {
-            "file": "licences/snapshot.py",
-            "from": "tests/test_licence_snapshot_manual.py"
-          },
-          "files": 1
-        },
-        {
-          "boundary": "rnd",
-          "depth": 1,
-          "enters": {
-            "file": "rnd/__init__.py",
-            "from": "tests/test_packaging.py"
-          },
           "files": 1
         },
         {
           "boundary": "scripts",
-          "depth": 1,
-          "enters": {
-            "file": "scripts/colab/collect_windows.py",
-            "from": "tests/test_localbuilders.py"
-          },
+          "depth": 0,
           "files": 2
+        },
+        {
+          "boundary": "site",
+          "depth": 0,
+          "files": 1
+        },
+        {
+          "boundary": "tests",
+          "depth": 0,
+          "files": 32
         }
       ],
       "readers": [
@@ -14097,6 +14211,30 @@
         {
           "directory": true,
           "job": "ci",
+          "matched": true,
+          "path": "experiments/",
+          "runKind": "checks",
+          "via": "ruff"
+        },
+        {
+          "directory": true,
+          "job": "ci",
+          "matched": true,
+          "path": "fuzz/",
+          "runKind": "checks",
+          "via": "ruff"
+        },
+        {
+          "directory": true,
+          "job": "ci",
+          "matched": true,
+          "path": "licences/",
+          "runKind": "checks",
+          "via": "ruff"
+        },
+        {
+          "directory": true,
+          "job": "ci",
           "path": "mcptoolshop_rnd/",
           "runKind": "checks",
           "via": "build pyproject.toml"
@@ -14114,9 +14252,28 @@
           "runKind": "executes"
         },
         {
-          "job": "windows-smoke",
-          "path": "rnd.cmd",
-          "runKind": "checks"
+          "directory": true,
+          "job": "ci",
+          "matched": true,
+          "path": "rnd/",
+          "runKind": "checks",
+          "via": "ruff"
+        },
+        {
+          "directory": true,
+          "job": "ci",
+          "matched": true,
+          "path": "scripts/",
+          "runKind": "checks",
+          "via": "ruff"
+        },
+        {
+          "directory": true,
+          "job": "ci",
+          "matched": true,
+          "path": "site/scripts/",
+          "runKind": "checks",
+          "via": "ruff"
         },
         {
           "directory": true,
@@ -14124,7 +14281,7 @@
           "matched": true,
           "path": "tests/",
           "runKind": "executes",
-          "via": "unittest"
+          "via": "pytest pyproject.toml"
         },
         {
           "directory": true,
@@ -14132,7 +14289,7 @@
           "matched": true,
           "path": "tests/",
           "runKind": "executes",
-          "via": "unittest"
+          "via": "pytest pyproject.toml"
         },
         {
           "job": "ci",
@@ -14140,7 +14297,7 @@
           "runKind": "executes"
         }
       ],
-      "runsCount": 5,
+      "runsCount": 10,
       "secrets": [],
       "sends": {
         "deploysPages": false,
@@ -14155,6 +14312,13 @@
       "stages": [],
       "tests": [
         {
+          "config": "pyproject.toml",
+          "files": 32,
+          "job": "ci",
+          "runner": "pytest",
+          "step": "Pytest (-W error)"
+        },
+        {
           "job": "ci",
           "ran": [
             "verify.sh"
@@ -14166,16 +14330,18 @@
           ]
         },
         {
+          "config": "pyproject.toml",
           "coverage": true,
-          "files": 31,
+          "files": 32,
           "job": "ci",
-          "runner": "unittest",
+          "runner": "pytest",
           "step": "Coverage"
         },
         {
-          "files": 31,
+          "config": "pyproject.toml",
+          "files": 32,
           "job": "windows-smoke",
-          "runner": "unittest",
+          "runner": "pytest",
           "step": "Unit tests, library check, and rnd.cmd smoke"
         }
       ],
@@ -14199,6 +14365,7 @@
             "codecov.yml",
             "entries/**",
             "experiments/**",
+            "fuzz/**",
             "instruments/**",
             "licences/**",
             "mcptoolshop_rnd/**",
@@ -14217,6 +14384,26 @@
           "event": "workflow_dispatch"
         }
       ],
+      "unresolvedChecks": [
+        {
+          "job": "ci",
+          "manifest": "pyproject.toml",
+          "requires": ">=3.10",
+          "rule": "D1-python",
+          "step": "Sync locked dev dependencies",
+          "tool": "uv sync",
+          "why": "no setup-python step before it"
+        },
+        {
+          "job": "windows-smoke",
+          "manifest": "pyproject.toml",
+          "requires": ">=3.10",
+          "rule": "D1-python",
+          "step": "Sync locked dev dependencies",
+          "tool": "uv sync",
+          "why": "no setup-python step before it"
+        }
+      ],
       "unresolvedExpressions": [
         {
           "adds": "words",
@@ -14233,8 +14420,8 @@
         "actions/checkout",
         "actions/download-artifact",
         "actions/setup-node",
-        "actions/setup-python",
         "actions/upload-artifact",
+        "astral-sh/setup-uv",
         "codecov/codecov-action"
       ],
       "usesWorkflowToken": false
@@ -14430,7 +14617,7 @@
       "commands": [
         {
           "dir": "",
-          "job": "pypi",
+          "job": "build",
           "programs": [
             "4",
             "echo"
@@ -14439,53 +14626,53 @@
         },
         {
           "dir": "",
-          "job": "pypi",
+          "job": "build",
           "programs": [
+            "1",
             "echo",
-            "gh",
-            "test"
+            "gh"
           ],
-          "step": "The tag is a released version tag"
+          "step": "Verify tag and immutable release state"
         },
         {
           "dir": "",
-          "job": "pypi",
+          "job": "build",
           "programs": [
-            "python"
+            "uv"
           ],
-          "step": "Install test dependencies (property tests and packaging; aligned with ci.yml)"
+          "step": "Sync locked dev dependencies"
         },
         {
           "dir": "",
-          "job": "pypi",
+          "job": "build",
           "programs": [
-            "bash"
+            "uv"
           ],
           "step": "Verify"
         },
         {
           "dir": "",
-          "job": "pypi",
+          "job": "build",
           "programs": [
             "echo",
-            "python"
+            "uv"
           ],
           "step": "Version matches the tag"
         },
         {
           "dir": "",
-          "job": "pypi",
+          "job": "build",
           "programs": [
             "1",
             "cd",
             "echo",
-            "python"
+            "uv"
           ],
           "step": "Build and check"
         },
         {
           "dir": "",
-          "job": "pypi",
+          "job": "build",
           "programs": [
             "echo"
           ],
@@ -14493,7 +14680,7 @@
         },
         {
           "dir": "",
-          "job": "pypi",
+          "job": "build",
           "programs": [
             "echo"
           ],
@@ -14501,22 +14688,69 @@
         },
         {
           "dir": "",
-          "job": "pypi",
+          "job": "build",
           "programs": [
             "echo"
           ],
-          "step": "Summarize release result"
+          "step": "Summarize build result"
+        },
+        {
+          "dir": "",
+          "job": "stage-draft",
+          "programs": [
+            "cat",
+            "popd",
+            "pushd",
+            "sha256sum"
+          ],
+          "step": "Generate SHA-256 checksums"
+        },
+        {
+          "dir": "",
+          "job": "stage-draft",
+          "programs": [
+            "cosign"
+          ],
+          "step": "Sign release artifacts (.sigstore.json)"
+        },
+        {
+          "dir": "",
+          "job": "stage-draft",
+          "programs": [
+            "1",
+            "echo",
+            "gh"
+          ],
+          "step": "Stage signed assets onto draft GitHub Release"
+        },
+        {
+          "dir": "",
+          "job": "publish",
+          "programs": [
+            "echo"
+          ],
+          "step": "Summarize publish result"
+        },
+        {
+          "dir": "",
+          "job": "publish-release",
+          "programs": [
+            "gh"
+          ],
+          "step": "Seal immutable GitHub Release"
         }
+      ],
+      "conditional": [
+        "publish",
+        "publish-release",
+        "stage-draft"
       ],
       "elsewhere": [],
       "file": ".github/workflows/release.yml",
       "jobs": [
         {
           "basis": "declared",
-          "environment": {
-            "name": "pypi"
-          },
-          "name": "pypi",
+          "name": "build",
           "runsOn": [
             {
               "labels": [
@@ -14528,18 +14762,56 @@
                 "os": "linux"
               }
             }
-          ],
-          "setup": [
+          ]
+        },
+        {
+          "basis": "declared",
+          "name": "stage-draft",
+          "runsOn": [
             {
-              "ranges": [
-                {
-                  "from": "3.12",
-                  "range": ">=3.12.0 <3.13.0-0"
-                }
+              "labels": [
+                "ubuntu-latest"
               ],
-              "step": "3",
-              "uses": "actions/setup-python",
-              "version": "3.12"
+              "platform": {
+                "cpu": "x64",
+                "libc": "glibc",
+                "os": "linux"
+              }
+            }
+          ]
+        },
+        {
+          "basis": "declared",
+          "environment": {
+            "name": "pypi"
+          },
+          "name": "publish",
+          "runsOn": [
+            {
+              "labels": [
+                "ubuntu-latest"
+              ],
+              "platform": {
+                "cpu": "x64",
+                "libc": "glibc",
+                "os": "linux"
+              }
+            }
+          ]
+        },
+        {
+          "basis": "declared",
+          "name": "publish-release",
+          "runsOn": [
+            {
+              "labels": [
+                "ubuntu-latest"
+              ],
+              "platform": {
+                "cpu": "x64",
+                "libc": "glibc",
+                "os": "linux"
+              }
             }
           ]
         }
@@ -14548,7 +14820,10 @@
       "mentions": [],
       "name": "Release",
       "permissions": [
+        "actions:read",
+        "attestations:write",
         "contents:read",
+        "contents:write",
         "id-token:write"
       ],
       "pushes": false,
@@ -14568,18 +14843,18 @@
       "runs": [
         {
           "directory": true,
-          "job": "pypi",
+          "job": "build",
           "path": "mcptoolshop_rnd/",
           "runKind": "checks",
           "via": "build pyproject.toml"
         },
         {
-          "job": "pypi",
+          "job": "build",
           "path": "mcptoolshop_rnd/__init__.py",
           "runKind": "executes"
         },
         {
-          "job": "pypi",
+          "job": "build",
           "path": "verify.sh",
           "runKind": "executes"
         }
@@ -14587,6 +14862,10 @@
       "runsCount": 3,
       "secrets": [],
       "sends": {
+        "assets": [
+          "file:release-assets/*",
+          "files"
+        ],
         "deploysPages": false,
         "dispatchesTo": [],
         "opensIssues": false,
@@ -14596,43 +14875,132 @@
         "publishesTo": [
           "pypi"
         ],
-        "releases": false
+        "releases": true
       },
       "stages": [],
       "triggers": [
         {
-          "event": "release",
-          "types": [
-            "published"
+          "event": "push",
+          "tags": [
+            "v*"
           ]
         },
         {
           "event": "workflow_dispatch"
         }
       ],
+      "unresolvedChecks": [
+        {
+          "job": "build",
+          "manifest": "pyproject.toml",
+          "requires": ">=3.10",
+          "rule": "D1-python",
+          "step": "Sync locked dev dependencies",
+          "tool": "uv sync",
+          "why": "no setup-python step before it"
+        }
+      ],
       "unresolvedExpressions": [
         {
           "adds": "words",
-          "job": "pypi",
+          "job": "build",
           "step": "Summarize invalid release tag"
         },
         {
           "adds": "words",
-          "job": "pypi",
+          "job": "build",
           "step": "Summarize skipped release tag"
         },
         {
           "adds": "words",
-          "job": "pypi",
-          "step": "Summarize release result"
+          "job": "build",
+          "step": "Summarize build result"
+        },
+        {
+          "adds": "words",
+          "job": "publish",
+          "step": "Summarize publish result"
+        }
+      ],
+      "uses": [
+        "actions/attest-build-provenance",
+        "actions/checkout",
+        "actions/download-artifact",
+        "actions/upload-artifact",
+        "astral-sh/setup-uv",
+        "pypa/gh-action-pypi-publish",
+        "sigstore/cosign-installer"
+      ],
+      "usesWorkflowToken": true
+    },
+    {
+      "checksCount": 0,
+      "commands": [],
+      "elsewhere": [],
+      "file": ".github/workflows/scorecard.yml",
+      "jobs": [
+        {
+          "basis": "declared",
+          "name": "analysis",
+          "runsOn": [
+            {
+              "labels": [
+                "ubuntu-latest"
+              ],
+              "platform": {
+                "cpu": "x64",
+                "libc": "glibc",
+                "os": "linux"
+              }
+            }
+          ]
+        }
+      ],
+      "landings": [],
+      "mentions": [],
+      "name": "OpenSSF Scorecard",
+      "permissions": [
+        "actions:read",
+        "contents:read",
+        "id-token:write",
+        "security-events:write"
+      ],
+      "pushes": false,
+      "reach": [],
+      "readers": [],
+      "runs": [],
+      "runsCount": 0,
+      "secrets": [],
+      "sends": {
+        "deploysPages": false,
+        "dispatchesTo": [],
+        "opensIssues": false,
+        "opensIssuesOnFailure": false,
+        "opensPullRequests": false,
+        "publishes": false,
+        "publishesTo": [],
+        "releases": false
+      },
+      "stages": [],
+      "triggers": [
+        {
+          "event": "branch_protection_rule"
+        },
+        {
+          "cron": "41 15 * * 5",
+          "event": "schedule"
+        },
+        {
+          "event": "workflow_dispatch"
         }
       ],
       "uses": [
         "actions/checkout",
-        "actions/setup-python",
-        "pypa/gh-action-pypi-publish"
+        "actions/upload-artifact",
+        "github/codeql-action/upload-sarif",
+        "ossf/scorecard-action"
       ],
-      "usesWorkflowToken": true
+      "usesWorkflowToken": false
     },
     {
       "checksCount": 0,
@@ -14684,6 +15052,11 @@
       "to": "mcptoolshop_rnd"
     },
     {
+      "from": "fuzz",
+      "kind": "file",
+      "to": "mcptoolshop_rnd"
+    },
+    {
       "from": "rnd",
       "kind": "file",
       "to": "mcptoolshop_rnd"
@@ -14693,6 +15066,12 @@
       "fromTests": true,
       "kind": "file",
       "to": "experiments"
+    },
+    {
+      "from": "tests",
+      "fromTests": true,
+      "kind": "file",
+      "to": "fuzz"
     },
     {
       "from": "tests",
@@ -14721,8 +15100,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "df7494ee62d0fdc2aa5bb7ad4d7f68ec90e36986",
-    "tracked": 1235
+    "commit": "5c78c35cefc6bd98d5ef1862b9a1ad66294e8364",
+    "tracked": 1241
   },
   "landings": [
     {
@@ -18368,6 +18747,16 @@
     {
       "readers": [
         {
+          "by": ".github/workflows/ci.yml",
+          "confidence": "config"
+        }
+      ],
+      "target": "rnd.cmd",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
           "by": "tests/test_packaging_wheel.py",
           "call": "literal",
           "confidence": "ast",
@@ -19347,7 +19736,7 @@
   "packagesPublished": [],
   "submodules": [],
   "symlinks": [],
-  "testFiles": 64,
+  "testFiles": 65,
   "testsNotRun": [
     "experiments/cuda-graphs/test_graphed_heads.py",
     "experiments/data-designer/tests/test_lockdown.py",

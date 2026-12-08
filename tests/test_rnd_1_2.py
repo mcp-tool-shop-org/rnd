@@ -4,9 +4,6 @@ import datetime as dt
 import json
 import os
 import shutil
-import sqlite3
-import subprocess
-from pathlib import Path
 from unittest import mock
 
 from mcptoolshop_rnd import catalog, cli, collect, layout, model, numbers, probe, questions, release, store, watch
@@ -828,7 +825,7 @@ class ClaimsAndReconcileTests(CliBase):
         code, _, err = self.run_cli("check")
         self.assertEqual(code, 1)
         self.assertIn("link present on one side only", err)
-        self.assertNotIn(f"); run `rnd reconcile 2026-01-22-newer`", err)
+        self.assertNotIn("); run `rnd reconcile 2026-01-22-newer`", err)
         self.assertIn(f"add '(supersedes: {id_s0})' to c-new11111", err)
         self.assertIn("remove '(superseded-by: c-new11111)'", err)
 

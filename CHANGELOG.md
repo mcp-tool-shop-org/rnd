@@ -11,6 +11,13 @@ NANO an ordinary library update (entries filed or revised, results added).
 
 ## [Unreleased]
 
+## [1.4.0.0.1] - 2026-12-08
+
+- Added OpenSSF Scorecard weekly workflow (`.github/workflows/scorecard.yml`), Dependabot configuration, `CONTRIBUTING.md`, OpenSSF Best Practices badge, and updated `SECURITY.md`
+- Hardened release and CI supply-chain posture with SHA-pinned GitHub Actions, `uv.lock` pinned to Python `>=3.11` (dropping EOL 3.10 `filelock` advisories), draft-first immutable GitHub Release flow with SLSA provenance + Cosign signatures, and `@dogfood-lab/atlas@1.28.0` pinning
+- Added fuzz target and deterministic corpus regression tests (`fuzz/fuzz_rnd.py`, `tests/test_fuzz_corpus.py`), closed CodeQL alerts (`#4`/`#5`), and hardened `localbuilders` subprocess/pipe handling and pytest `norecursedirs` config
+- Added `merchant-league v0.5.1` Stage 2 T4 matrix readout, watch log, and Colab units ledger updates
+
 ## [1.4.0.0.0] - 2026-12-03
 
 - `rnd check` adds `--json` and `--errors-only` for machine-readable validation results while preserving exit codes `0`/`1`

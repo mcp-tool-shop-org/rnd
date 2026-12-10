@@ -96,26 +96,50 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 2,
+      "added": 0,
       "assigned": 0,
-      "changed": 1,
+      "changed": 0,
       "moved": 0,
-      "parts": 2,
+      "parts": 0,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
+        "kind": "landing",
+        "sentence": "experiments/colab-golden-path/data/windows/window*/gate.jsonl is now read by experiments/colab-golden-path/figures.py.",
+        "subjects": [
+          "experiments/colab-golden-path/data/windows/window*/gate.jsonl",
+          "experiments/colab-golden-path/figures.py"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "experiments/verifier-gold/calibration/results/2026-10-09-chain/cal-*-tune/metrics.json is now read by experiments/charts/make_charts.py.",
+        "subjects": [
+          "experiments/verifier-gold/calibration/results/2026-10-09-chain/cal-*-tune/metrics.json",
+          "experiments/charts/make_charts.py"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "site/public/charts/*.svg is now read by site/scripts/render_chart_pngs.py.",
+        "subjects": [
+          "site/public/charts/*.svg",
+          "site/scripts/render_chart_pngs.py"
+        ]
+      },
+      {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-12-10; 2 files added and 1 changed content.",
+        "sentence": "No file changed.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "953e32e05aa899a1629df51145f9279b76de7e30",
-      "generatedAt": "2026-12-10T12:30:41.209Z"
+      "commit": "3e306ce3d0e99907d3bff540cc117b29c727f10d",
+      "generatedAt": "2026-12-10T21:10:57.958Z"
     },
-    "unchanged": true
+    "unchanged": false
   },
   "changesTogether": [
     {
@@ -185,7 +209,7 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 2,
-  "commit": "099e833a2ec451be3d1463ad07e11e8b3a05725f",
+  "commit": "112f99a34bd616af3e943d5bb6efca9856dfaaa7",
   "defaultBranch": "main",
   "derived": "18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -469,7 +493,7 @@
       "to": "mcptoolshop_rnd"
     }
   ],
-  "engine": "1.28.0",
+  "engine": "1.28.1",
   "generated": [
     {
       "into": true,
@@ -596,7 +620,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-10T13:54:19.036Z",
+  "generatedAt": "2026-12-10T21:16:01.424Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
     "31 writes and 41 reads use paths built at run time and are not named here.",

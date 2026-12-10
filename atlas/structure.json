@@ -260,7 +260,7 @@
           "path": "docs/standards.md"
         },
         {
-          "hash": "3009a91593b553f3e40ad60bdf0b53a6cf7fba26da306a5fa9cb1c4818417b47",
+          "hash": "2cad405fd7a533ef22499190f48b3ab635e628db8b2a7976d9081861c687a6f4",
           "path": "docs/watchlist.json"
         }
       ],
@@ -753,6 +753,10 @@
         {
           "hash": "8137290b3019034735d1657c10fd8a90acb70c7db34e77315066325d53725149",
           "path": "entries/2026/2026-12-06-merchant-league-v0-5-1-stage2-t4-matrix.md"
+        },
+        {
+          "hash": "040d3286aef31f8557c1ad950f0b361c1528637fc66c0ff08739c451f275cb77",
+          "path": "entries/2026/2026-12-10-apache-3dgs-reconstruction-and-multi-engine-interchange.md"
         },
         {
           "hash": "d84abad09f22d0d53d5483bd680c4ba169526a5bcd6cb537d47d827113fd96ae",
@@ -12984,6 +12988,10 @@
           "path": "site/src/content/docs/briefs/ai-output-terms.md"
         },
         {
+          "hash": "e7eb2506224bae8d564d0e413a702aca2a3ab6051b32b0d14581bc531a8d39f4",
+          "path": "site/src/content/docs/briefs/apache-3dgs-reconstruction-and-multi-engine-interchange.md"
+        },
+        {
           "hash": "161133f10d6bbd7e956f09fb803dc2f5db8fc17adc4b650e496f1354760ddfb5",
           "path": "site/src/content/docs/briefs/arrangement-costs.md"
         },
@@ -13180,7 +13188,7 @@
           "path": "site/src/content/docs/watch/2026-12-06.md"
         },
         {
-          "hash": "a36ec0b07dad06a3db1d44f856f099f81a9610c1fb4f876a998646b439e585c7",
+          "hash": "703fcccf30290015ca351e069fbc87e4616f3e8c236c8ebb9a4d2e1c997fcc23",
           "path": "site/src/content/docs/watch/2026-12-10.md"
         },
         {
@@ -15511,10 +15519,10 @@
       "to": "scripts"
     }
   ],
-  "engine": "1.28.0",
+  "engine": "1.28.1",
   "generatedFrom": {
-    "commit": "099e833a2ec451be3d1463ad07e11e8b3a05725f",
-    "tracked": 1258
+    "commit": "112f99a34bd616af3e943d5bb6efca9856dfaaa7",
+    "tracked": 1260
   },
   "landings": [
     {

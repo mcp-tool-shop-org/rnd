@@ -1,6 +1,6 @@
 # rnd: how it works
 
-Mapped at 2026-12-10 from commit 3e306ce by Atlas 1.23.0.
+Mapped at 2026-12-10 from commit 112f99a by Atlas 1.28.1.
 
 ## What this is
 
@@ -8,9 +8,12 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 
 18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-10 (e6a3c63)
+## What changed since 2026-12-10 (3e306ce)
 
-Nothing structural changed since 2026-12-10; 2 files added.
+- experiments/colab-golden-path/data/windows/window*/gate.jsonl is now read by experiments/colab-golden-path/figures.py.
+- experiments/verifier-gold/calibration/results/2026-10-09-chain/cal-*-tune/metrics.json is now read by experiments/charts/make_charts.py.
+- site/public/charts/*.svg is now read by site/scripts/render_chart_pngs.py.
+- No file changed.
 
 ## What comes in
 
@@ -39,7 +42,7 @@ Nothing structural changed since 2026-12-10; 2 files added.
 
 **Deploy site to GitHub Pages** runs site/astro.config.mjs and site/src/, and deploys the site.
 
-**OpenSSF Scorecard** runs no file this map can see and scans code with CodeQL.
+**OpenSSF Scorecard** runs no file this map can see and uploads a SARIF report to code scanning.
 
 **rnd** (a command people run) runs mcptoolshop_rnd/cli.py.
 
@@ -77,14 +80,14 @@ the repository root holds only shell files, which this map does not read, so whe
 
 ## Written but never read
 
-- **experiments/charts/** is written by experiments/charts/make_charts.py and read by nothing else in this repository.
-- **experiments/colab-golden-path/figures.json** is written by experiments/colab-golden-path/figures.py and read by nothing else in this repository.
-- **experiments/natural-errors/data/baselines_p1.json** is written by experiments/natural-errors/baselines_p1.py and read by nothing else in this repository.
-- **experiments/natural-errors/data/corrections.json** is written by experiments/natural-errors/build_corrections.py and read by nothing else in this repository.
-- **experiments/ollama-cuda-backend/** is written by experiments/ollama-cuda-backend/diag_test-v4-draft.py and read by nothing else in this repository.
-- **experiments/verifier-gold/crossfamily/** is written by experiments/verifier-gold/crossfamily/run_labeller.py and read by nothing else in this repository.
-- **experiments/verifier-gold/crossfamily/blind_key.json** is written by experiments/verifier-gold/crossfamily/make_sample.py and read by nothing else in this repository.
-- **experiments/verifier-gold/crossfamily/sample.jsonl** is written by experiments/verifier-gold/crossfamily/make_sample.py and read by nothing else in this repository.
+- **experiments/charts/** holds files written by experiments/charts/make_charts.py and read by nothing else this map can name: experiments/embeddinggemma-2/harness/score.py and mcptoolshop_rnd/store.py read `*.json` under a directory chosen at run time, which may include it.
+- **experiments/colab-golden-path/figures.json** is written by experiments/colab-golden-path/figures.py and read by nothing else this map can name: experiments/embeddinggemma-2/harness/score.py and mcptoolshop_rnd/store.py read `*.json` under a directory chosen at run time, which may include it.
+- **experiments/natural-errors/data/baselines_p1.json** is written by experiments/natural-errors/baselines_p1.py and read by nothing else this map can name: experiments/embeddinggemma-2/harness/score.py and mcptoolshop_rnd/store.py read `*.json` under a directory chosen at run time, which may include it.
+- **experiments/natural-errors/data/corrections.json** is written by experiments/natural-errors/build_corrections.py and read by nothing else this map can name: experiments/embeddinggemma-2/harness/score.py and mcptoolshop_rnd/store.py read `*.json` under a directory chosen at run time, which may include it.
+- **experiments/ollama-cuda-backend/** holds files written by experiments/ollama-cuda-backend/diag_test-v4-draft.py and read by nothing else this map can name: experiments/embeddinggemma-2/harness/check_grades.py, experiments/embeddinggemma-2/harness/grading.py, experiments/embeddinggemma-2/harness/score.py and 2 more files read `*.json`, `*.jsonl` and `experiments/**/*.md` under a directory chosen at run time, which may include it.
+- **experiments/verifier-gold/crossfamily/** holds files written by experiments/verifier-gold/crossfamily/run_labeller.py and read by nothing else this map can name: experiments/embeddinggemma-2/harness/check_grades.py, experiments/embeddinggemma-2/harness/grading.py, experiments/embeddinggemma-2/harness/score.py and 2 more files read `*.json`, `*.jsonl` and `experiments/**/*.md` under a directory chosen at run time, which may include it.
+- **experiments/verifier-gold/crossfamily/blind_key.json** is written by experiments/verifier-gold/crossfamily/make_sample.py and read by nothing else this map can name: experiments/embeddinggemma-2/harness/score.py and mcptoolshop_rnd/store.py read `*.json` under a directory chosen at run time, which may include it.
+- **experiments/verifier-gold/crossfamily/sample.jsonl** is written by experiments/verifier-gold/crossfamily/make_sample.py and read by nothing else this map can name: experiments/embeddinggemma-2/harness/check_grades.py and experiments/embeddinggemma-2/harness/grading.py read `*.jsonl` under a directory chosen at run time, which may include it.
 
 ## Helpers that look duplicated
 
@@ -94,7 +97,7 @@ These are candidates from names and call order, not a judgement.
 
 ## Generated, never hand-edited
 
-- **experiments/charts/** is written by experiments/charts/make_charts.py.
+- **experiments/charts/** holds files written by experiments/charts/make_charts.py.
 - **experiments/colab-golden-path/figures.json** is written by experiments/colab-golden-path/figures.py.
 - **experiments/e4b/results/** is written by experiments/e4b/extract.py.
 - **experiments/kev-judge-finetune/results/summary.json** is written by experiments/kev-judge-finetune/summarise.py.
@@ -102,9 +105,9 @@ These are candidates from names and call order, not a judgement.
 - **experiments/natural-errors/data/baselines_p1.json** is written by experiments/natural-errors/baselines_p1.py.
 - **experiments/natural-errors/data/corrections.json** is written by experiments/natural-errors/build_corrections.py.
 - **experiments/natural-errors/data/split.json** is written once by experiments/natural-errors/make_split.py when absent.
-- **experiments/ollama-cuda-backend/** is written by experiments/ollama-cuda-backend/diag_test-v4-draft.py, except experiments/ollama-cuda-backend/diag_test-v4-draft.py, which it reads and people write.
-- **experiments/ollama-cuda-backend/diag/** is written by experiments/ollama-cuda-backend/diag/diag_test.py (a test), except experiments/ollama-cuda-backend/diag/diag_test.FROZEN.sha256 and experiments/ollama-cuda-backend/diag/diag_test.py, which it reads and people write.
-- **experiments/verifier-gold/crossfamily/** is written by experiments/verifier-gold/crossfamily/run_labeller.py.
+- **experiments/ollama-cuda-backend/** holds files written by experiments/ollama-cuda-backend/diag_test-v4-draft.py, except experiments/ollama-cuda-backend/diag_test-v4-draft.py, which it reads and people write.
+- **experiments/ollama-cuda-backend/diag/** holds files written by experiments/ollama-cuda-backend/diag/diag_test.py (a test), except experiments/ollama-cuda-backend/diag/diag_test.FROZEN.sha256 and experiments/ollama-cuda-backend/diag/diag_test.py, which it reads and people write.
+- **experiments/verifier-gold/crossfamily/** holds files written by experiments/verifier-gold/crossfamily/run_labeller.py.
 - **experiments/verifier-gold/crossfamily/blind_in.json** is written by experiments/verifier-gold/crossfamily/make_sample.py.
 - **experiments/verifier-gold/crossfamily/blind_key.json** is written by experiments/verifier-gold/crossfamily/make_sample.py.
 - **experiments/verifier-gold/crossfamily/sample.jsonl** is written by experiments/verifier-gold/crossfamily/make_sample.py.
@@ -114,23 +117,23 @@ These are candidates from names and call order, not a judgement.
 
 ## Hand-authored
 
-People write .claude/, .github/, catalogs/, changes/, datapacks/, docs/, entries/, instruments/ and questions/; 31 writes with paths built at run time may land here.
+People write .claude/, .github/, changes/, docs/, entries/, instruments/ and questions/. The data in catalogs/ and datapacks/ is written by no code this map names; 31 writes with paths built at run time may land here.
 
 ## Where to start
 
-.github/workflows/ci.yml → mcptoolshop_rnd/__main__.py → mcptoolshop_rnd/cli.py
+.github/workflows/ci.yml → mcptoolshop_rnd/__main__.py → mcptoolshop_rnd/cli.py → mcptoolshop_rnd/catalog.py → mcptoolshop_rnd/frontmatter.py
 
 Read those in order to follow one pull request end to end.
 
 ## What this map cannot see
 
 - 13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.
-- 31 writes and 52 reads use paths built at run time and are not named here.
+- 31 writes and 41 reads use paths built at run time and are not named here.
 - 7 writes go to places this repository does not track, so they are not listed as generated.
-- 39 writes and 139 reads go to a path their caller passes, not to this repository.
-- 3 reads go to the directory the command is run in, not to this repository.
-- 2 reads go to the directory the command is run in or a path their caller passes, not to this repository.
-- 1 read goes to the home directory (.claude/), not to this repository.
+- 39 writes and 144 reads go to a path their caller passes, not to this repository.
+- 18 reads go to the directory the command is run in, not to this repository.
+- 3 reads go to the directory the command is run in or a path their caller passes, not to this repository.
+- 2 reads go to the home directory (.claude/), not to this repository.
 - Statistics confidence is low: fewer than 25 source files reach 10 revisions in the window.
 
 Regenerate with `npx --yes @dogfood-lab/atlas map`.

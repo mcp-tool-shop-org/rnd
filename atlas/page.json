@@ -96,24 +96,50 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 2,
+      "added": 0,
+      "assigned": 0,
       "changed": 0,
       "moved": 0,
-      "parts": 2,
-      "removed": 0
+      "parts": 0,
+      "removed": 0,
+      "unassigned": 0
     },
     "items": [
       {
+        "kind": "landing",
+        "sentence": "experiments/colab-golden-path/data/windows/window*/gate.jsonl is now read by experiments/colab-golden-path/figures.py.",
+        "subjects": [
+          "experiments/colab-golden-path/data/windows/window*/gate.jsonl",
+          "experiments/colab-golden-path/figures.py"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "experiments/verifier-gold/calibration/results/2026-10-09-chain/cal-*-tune/metrics.json is now read by experiments/charts/make_charts.py.",
+        "subjects": [
+          "experiments/verifier-gold/calibration/results/2026-10-09-chain/cal-*-tune/metrics.json",
+          "experiments/charts/make_charts.py"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "site/public/charts/*.svg is now read by site/scripts/render_chart_pngs.py.",
+        "subjects": [
+          "site/public/charts/*.svg",
+          "site/scripts/render_chart_pngs.py"
+        ]
+      },
+      {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-12-10; 2 files added.",
+        "sentence": "No file changed.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "e6a3c6311f55cbc017ebaaa0d78b20093cbcf365",
-      "generatedAt": "2026-12-10T21:09:40.343Z"
+      "commit": "3e306ce3d0e99907d3bff540cc117b29c727f10d",
+      "generatedAt": "2026-12-10T21:10:57.958Z"
     },
-    "unchanged": true
+    "unchanged": false
   },
   "changesTogether": [
     {
@@ -183,7 +209,7 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 2,
-  "commit": "3e306ce3d0e99907d3bff540cc117b29c727f10d",
+  "commit": "112f99a34bd616af3e943d5bb6efca9856dfaaa7",
   "defaultBranch": "main",
   "derived": "18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -329,7 +355,7 @@
         {
           "boundary": "mcptoolshop_rnd",
           "depth": 1,
-          "files": 1
+          "files": 3
         }
       ],
       "runs": [
@@ -391,7 +417,7 @@
       "runsCount": 0,
       "runsMore": 0,
       "sends": [
-        "scans code with CodeQL"
+        "uploads a SARIF report to code scanning"
       ],
       "stages": [],
       "triggers": [
@@ -414,7 +440,7 @@
         {
           "boundary": "mcptoolshop_rnd",
           "depth": 0,
-          "files": 2
+          "files": 20
         }
       ],
       "runs": [
@@ -467,9 +493,10 @@
       "to": "mcptoolshop_rnd"
     }
   ],
-  "engine": "1.23.0",
+  "engine": "1.28.1",
   "generated": [
     {
+      "into": true,
       "place": "experiments/charts/",
       "writers": [
         "experiments/charts/make_charts.py"
@@ -527,6 +554,7 @@
       ]
     },
     {
+      "into": true,
       "place": "experiments/ollama-cuda-backend/",
       "sources": [
         "experiments/ollama-cuda-backend/diag_test-v4-draft.py"
@@ -536,6 +564,7 @@
       ]
     },
     {
+      "into": true,
       "place": "experiments/ollama-cuda-backend/diag/",
       "sources": [
         "experiments/ollama-cuda-backend/diag/diag_test.FROZEN.sha256",
@@ -546,6 +575,7 @@
       ]
     },
     {
+      "into": true,
       "place": "experiments/verifier-gold/crossfamily/",
       "writers": [
         "experiments/verifier-gold/crossfamily/run_labeller.py"
@@ -590,15 +620,15 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-10T21:10:57.958Z",
+  "generatedAt": "2026-12-10T21:16:01.424Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
-    "31 writes and 52 reads use paths built at run time and are not named here.",
+    "31 writes and 41 reads use paths built at run time and are not named here.",
     "7 writes go to places this repository does not track, so they are not listed as generated.",
-    "39 writes and 139 reads go to a path their caller passes, not to this repository.",
-    "3 reads go to the directory the command is run in, not to this repository.",
-    "2 reads go to the directory the command is run in or a path their caller passes, not to this repository.",
-    "1 read goes to the home directory (.claude/), not to this repository.",
+    "39 writes and 144 reads go to a path their caller passes, not to this repository.",
+    "18 reads go to the directory the command is run in, not to this repository.",
+    "3 reads go to the directory the command is run in or a path their caller passes, not to this repository.",
+    "2 reads go to the home directory (.claude/), not to this repository.",
     "Statistics confidence is low: fewer than 25 source files reach 10 revisions in the window."
   ],
   "mainDoor": ".github/workflows/ci.yml",
@@ -635,7 +665,9 @@
   "startHere": [
     ".github/workflows/ci.yml",
     "mcptoolshop_rnd/__main__.py",
-    "mcptoolshop_rnd/cli.py"
+    "mcptoolshop_rnd/cli.py",
+    "mcptoolshop_rnd/catalog.py",
+    "mcptoolshop_rnd/frontmatter.py"
   ],
   "summary": "The studio research bench: Markdown entries with tiered sources and checked claims, rig experiments, an instrument registry and rated catalogues, indexed and searched by the rnd CLI (Python, standard library only).",
   "summaryFrom": "person",
@@ -646,51 +678,137 @@
     "rnd": 9,
     "scripts": 3
   },
+  "testedCodeParts": 4,
   "unnamedWrites": 31,
   "unread": [
     {
+      "into": true,
+      "mayRead": {
+        "by": [
+          "experiments/embeddinggemma-2/harness/score.py",
+          "mcptoolshop_rnd/store.py"
+        ],
+        "patterns": [
+          "*.json"
+        ]
+      },
       "place": "experiments/charts/",
       "writers": [
         "experiments/charts/make_charts.py"
       ]
     },
     {
+      "mayRead": {
+        "by": [
+          "experiments/embeddinggemma-2/harness/score.py",
+          "mcptoolshop_rnd/store.py"
+        ],
+        "patterns": [
+          "*.json"
+        ]
+      },
       "place": "experiments/colab-golden-path/figures.json",
       "writers": [
         "experiments/colab-golden-path/figures.py"
       ]
     },
     {
+      "mayRead": {
+        "by": [
+          "experiments/embeddinggemma-2/harness/score.py",
+          "mcptoolshop_rnd/store.py"
+        ],
+        "patterns": [
+          "*.json"
+        ]
+      },
       "place": "experiments/natural-errors/data/baselines_p1.json",
       "writers": [
         "experiments/natural-errors/baselines_p1.py"
       ]
     },
     {
+      "mayRead": {
+        "by": [
+          "experiments/embeddinggemma-2/harness/score.py",
+          "mcptoolshop_rnd/store.py"
+        ],
+        "patterns": [
+          "*.json"
+        ]
+      },
       "place": "experiments/natural-errors/data/corrections.json",
       "writers": [
         "experiments/natural-errors/build_corrections.py"
       ]
     },
     {
+      "into": true,
+      "mayRead": {
+        "by": [
+          "experiments/embeddinggemma-2/harness/check_grades.py",
+          "experiments/embeddinggemma-2/harness/grading.py",
+          "experiments/embeddinggemma-2/harness/score.py",
+          "mcptoolshop_rnd/numbers.py",
+          "mcptoolshop_rnd/store.py"
+        ],
+        "patterns": [
+          "*.json",
+          "*.jsonl",
+          "experiments/**/*.md"
+        ]
+      },
       "place": "experiments/ollama-cuda-backend/",
       "writers": [
         "experiments/ollama-cuda-backend/diag_test-v4-draft.py"
       ]
     },
     {
+      "into": true,
+      "mayRead": {
+        "by": [
+          "experiments/embeddinggemma-2/harness/check_grades.py",
+          "experiments/embeddinggemma-2/harness/grading.py",
+          "experiments/embeddinggemma-2/harness/score.py",
+          "mcptoolshop_rnd/numbers.py",
+          "mcptoolshop_rnd/store.py"
+        ],
+        "patterns": [
+          "*.json",
+          "*.jsonl",
+          "experiments/**/*.md"
+        ]
+      },
       "place": "experiments/verifier-gold/crossfamily/",
       "writers": [
         "experiments/verifier-gold/crossfamily/run_labeller.py"
       ]
     },
     {
+      "mayRead": {
+        "by": [
+          "experiments/embeddinggemma-2/harness/score.py",
+          "mcptoolshop_rnd/store.py"
+        ],
+        "patterns": [
+          "*.json"
+        ]
+      },
       "place": "experiments/verifier-gold/crossfamily/blind_key.json",
       "writers": [
         "experiments/verifier-gold/crossfamily/make_sample.py"
       ]
     },
     {
+      "mayRead": {
+        "by": [
+          "experiments/embeddinggemma-2/harness/check_grades.py",
+          "experiments/embeddinggemma-2/harness/grading.py"
+        ],
+        "patterns": [
+          "*.jsonl"
+        ]
+      },
       "place": "experiments/verifier-gold/crossfamily/sample.jsonl",
       "writers": [
         "experiments/verifier-gold/crossfamily/make_sample.py"

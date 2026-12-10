@@ -98,31 +98,24 @@
     "fileCounts": {
       "added": 2,
       "assigned": 0,
-      "changed": 2,
+      "changed": 1,
       "moved": 0,
-      "parts": 3,
+      "parts": 2,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
-        "kind": "door",
-        "sentence": "Weekly Watch Scout's schedule trigger now also names `0 6 * * 1` and no longer names `0 13 * * 1`.",
-        "subjects": [
-          ".github/workflows/weekly-watch-scout.yml"
-        ]
-      },
-      {
         "kind": "counts",
-        "sentence": "2 files added and 2 changed content, across 3 parts.",
+        "sentence": "Nothing structural changed since 2026-12-10; 2 files added and 1 changed content.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "49f4c96fa9ae9df18be3e5ed792d99d0263e64f2",
-      "generatedAt": "2026-12-10T09:54:45.513Z"
+      "commit": "953e32e05aa899a1629df51145f9279b76de7e30",
+      "generatedAt": "2026-12-10T12:30:41.209Z"
     },
-    "unchanged": false
+    "unchanged": true
   },
   "changesTogether": [
     {
@@ -192,7 +185,7 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 2,
-  "commit": "953e32e05aa899a1629df51145f9279b76de7e30",
+  "commit": "099e833a2ec451be3d1463ad07e11e8b3a05725f",
   "defaultBranch": "main",
   "derived": "18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -603,7 +596,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-10T12:30:41.209Z",
+  "generatedAt": "2026-12-10T13:54:19.036Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
     "31 writes and 41 reads use paths built at run time and are not named here.",

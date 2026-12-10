@@ -536,8 +536,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 54,
-        "lines": 1357,
+        "commits": 55,
+        "lines": 1369,
         "path": "atlas/README.md"
       },
       {
@@ -546,18 +546,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 54,
-        "lines": 4770,
+        "commits": 55,
+        "lines": 4809,
         "path": "atlas/page.json"
       },
       {
-        "commits": 54,
-        "lines": 17795,
+        "commits": 55,
+        "lines": 17902,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 54,
-        "lines": 41849,
+        "commits": 55,
+        "lines": 41867,
         "path": "atlas/structure.json"
       },
       {
@@ -1384,6 +1384,11 @@
         "commits": 1,
         "lines": 57,
         "path": "entries/2026/2026-12-10-charter-worlds-local-5090-world-models-and-3dgs.md"
+      },
+      {
+        "commits": 1,
+        "lines": 53,
+        "path": "entries/2026/2026-12-10-charter-worlds-v040-spatial-player-and-immutable-releases.md"
       },
       {
         "commits": 1,
@@ -6647,6 +6652,11 @@
       },
       {
         "commits": 1,
+        "lines": 69,
+        "path": "site/src/content/docs/briefs/charter-worlds-v040-spatial-player-and-immutable-releases.md"
+      },
+      {
+        "commits": 1,
         "lines": 38,
         "path": "site/src/content/docs/briefs/colab-pilots-and-multi-pool-sharding.md"
       },
@@ -7091,8 +7101,8 @@
         "path": "site/src/content/docs/watch/2026-12-06.md"
       },
       {
-        "commits": 1,
-        "lines": 30,
+        "commits": 2,
+        "lines": 31,
         "path": "site/src/content/docs/watch/2026-12-10.md"
       },
       {
@@ -7521,9 +7531,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-10T12:30:41.209Z",
+  "generatedAt": "2026-12-10T13:54:19.036Z",
   "generatedFrom": {
-    "commit": "953e32e05aa899a1629df51145f9279b76de7e30"
+    "commit": "099e833a2ec451be3d1463ad07e11e8b3a05725f"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7705,43 +7715,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 47,
-      "shared": 47,
+      "either": 48,
+      "shared": 48,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 47,
-      "shared": 47,
+      "either": 48,
+      "shared": 48,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 47,
-      "shared": 47,
+      "either": 48,
+      "shared": 48,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 47,
-      "shared": 47,
+      "either": 48,
+      "shared": 48,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 47,
-      "shared": 47,
+      "either": 48,
+      "shared": 48,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 47,
-      "shared": 47,
+      "either": 48,
+      "shared": 48,
       "strength": 1
     },
     {
@@ -7860,16 +7870,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-10T05:08:37-05:00",
-    "inScopeFiles": 1261,
+    "headDate": "2026-12-10T07:34:42-05:00",
+    "inScopeFiles": 1263,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 725,
+    "qualifyingCommits": 726,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-13T10:08:37.000Z",
+    "since": "2026-06-13T12:34:42.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

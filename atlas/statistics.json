@@ -274,7 +274,7 @@
       "confidence": "low",
       "highWater": null,
       "name": "scripts",
-      "qualifyingSourceCommits": 2,
+      "qualifyingSourceCommits": 3,
       "rebaseline": null
     },
     {
@@ -290,7 +290,7 @@
       "confidence": "low",
       "highWater": null,
       "name": "site",
-      "qualifyingSourceCommits": 8,
+      "qualifyingSourceCommits": 9,
       "rebaseline": null
     },
     {
@@ -308,7 +308,7 @@
       "confidence": "full",
       "highWater": null,
       "name": "tests",
-      "qualifyingSourceCommits": 48,
+      "qualifyingSourceCommits": 49,
       "rebaseline": null
     }
   ],
@@ -346,8 +346,8 @@
         "path": ".github/workflows/newsletter-publish.yml"
       },
       {
-        "commits": 5,
-        "lines": 131,
+        "commits": 6,
+        "lines": 133,
         "path": ".github/workflows/pages.yml"
       },
       {
@@ -359,6 +359,11 @@
         "commits": 1,
         "lines": 57,
         "path": ".github/workflows/scorecard.yml"
+      },
+      {
+        "commits": 2,
+        "lines": 84,
+        "path": ".github/workflows/weekly-watch-scout.yml"
       },
       {
         "commits": 8,
@@ -531,8 +536,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 53,
-        "lines": 1327,
+        "commits": 54,
+        "lines": 1357,
         "path": "atlas/README.md"
       },
       {
@@ -541,18 +546,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 53,
-        "lines": 4645,
+        "commits": 54,
+        "lines": 4770,
         "path": "atlas/page.json"
       },
       {
-        "commits": 53,
-        "lines": 17688,
+        "commits": 54,
+        "lines": 17795,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 53,
-        "lines": 41448,
+        "commits": 54,
+        "lines": 41849,
         "path": "atlas/structure.json"
       },
       {
@@ -776,8 +781,8 @@
         "path": "docs/standards.md"
       },
       {
-        "commits": 4,
-        "lines": 29,
+        "commits": 5,
+        "lines": 40,
         "path": "docs/watchlist.json"
       },
       {
@@ -5911,6 +5916,11 @@
         "path": "scripts/hooks/pre-push"
       },
       {
+        "commits": 1,
+        "lines": 401,
+        "path": "scripts/weekly_watch_scout.py"
+      },
+      {
         "commits": 8,
         "lines": 119,
         "path": "site/astro.config.mjs"
@@ -7086,8 +7096,8 @@
         "path": "site/src/content/docs/watch/2026-12-10.md"
       },
       {
-        "commits": 4,
-        "lines": 21,
+        "commits": 5,
+        "lines": 23,
         "path": "site/src/content/docs/watch/index.md"
       },
       {
@@ -7096,8 +7106,8 @@
         "path": "site/src/content/i18n/en.json"
       },
       {
-        "commits": 1,
-        "lines": 209,
+        "commits": 2,
+        "lines": 350,
         "path": "site/src/lib/feeds.ts"
       },
       {
@@ -7112,12 +7122,17 @@
       },
       {
         "commits": 1,
+        "lines": 19,
+        "path": "site/src/pages/briefs/rss.xml.ts"
+      },
+      {
+        "commits": 1,
         "lines": 13,
         "path": "site/src/pages/feed.json.ts"
       },
       {
-        "commits": 10,
-        "lines": 343,
+        "commits": 11,
+        "lines": 354,
         "path": "site/src/pages/index.astro"
       },
       {
@@ -7129,6 +7144,11 @@
         "commits": 1,
         "lines": 13,
         "path": "site/src/pages/rss.xml.ts"
+      },
+      {
+        "commits": 1,
+        "lines": 19,
+        "path": "site/src/pages/watch/rss.xml.ts"
       },
       {
         "commits": 4,
@@ -7481,6 +7501,11 @@
         "path": "tests/test_watch.py"
       },
       {
+        "commits": 1,
+        "lines": 78,
+        "path": "tests/test_weekly_watch_scout.py"
+      },
+      {
         "commits": 3,
         "lines": 2093,
         "path": "uv.lock"
@@ -7496,9 +7521,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-10T09:54:45.513Z",
+  "generatedAt": "2026-12-10T12:30:41.209Z",
   "generatedFrom": {
-    "commit": "49f4c96fa9ae9df18be3e5ed792d99d0263e64f2"
+    "commit": "953e32e05aa899a1629df51145f9279b76de7e30"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7680,43 +7705,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 46,
-      "shared": 46,
+      "either": 47,
+      "shared": 47,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 46,
-      "shared": 46,
+      "either": 47,
+      "shared": 47,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 46,
-      "shared": 46,
+      "either": 47,
+      "shared": 47,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 46,
-      "shared": 46,
+      "either": 47,
+      "shared": 47,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 46,
-      "shared": 46,
+      "either": 47,
+      "shared": 47,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 46,
-      "shared": 46,
+      "either": 47,
+      "shared": 47,
       "strength": 1
     },
     {
@@ -7806,9 +7831,9 @@
     {
       "a": "site/astro.config.mjs",
       "b": "site/src/pages/index.astro",
-      "either": 7,
+      "either": 8,
       "shared": 5,
-      "strength": 0.714286
+      "strength": 0.625
     },
     {
       "a": "site/package-lock.json",
@@ -7835,16 +7860,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-10T04:44:24-05:00",
-    "inScopeFiles": 1259,
+    "headDate": "2026-12-10T05:08:37-05:00",
+    "inScopeFiles": 1261,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 723,
+    "qualifyingCommits": 725,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-13T09:44:24.000Z",
+    "since": "2026-06-13T10:08:37.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

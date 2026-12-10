@@ -52,7 +52,7 @@
           "path": ".github/workflows/scorecard.yml"
         },
         {
-          "hash": "7040ae93249496b10cbb83083e0233519bb8fee3f04d8b803d89eaf2a8022bf6",
+          "hash": "e0c6831231e04ce694cacc5f2bb5e51731e9526219c5859042b8571cbfea3030",
           "path": ".github/workflows/weekly-watch-scout.yml"
         }
       ],
@@ -757,6 +757,10 @@
         {
           "hash": "d84abad09f22d0d53d5483bd680c4ba169526a5bcd6cb537d47d827113fd96ae",
           "path": "entries/2026/2026-12-10-charter-worlds-local-5090-world-models-and-3dgs.md"
+        },
+        {
+          "hash": "104e8fb43e0ebc0fbb506c11fc5354fefb496520286287eae191d5e624675bb0",
+          "path": "entries/2026/2026-12-10-charter-worlds-v040-spatial-player-and-immutable-releases.md"
         },
         {
           "hash": "376c0d6d0f194368f3aaa39ce2e942cda1fa94e526500051dd808897f4994f15",
@@ -12988,6 +12992,10 @@
           "path": "site/src/content/docs/briefs/charter-worlds-local-world-models-and-3dgs.md"
         },
         {
+          "hash": "15905dbcdabbaa04df6793ca861e2d6982a4333e93e6bc9092458fade12ff23e",
+          "path": "site/src/content/docs/briefs/charter-worlds-v040-spatial-player-and-immutable-releases.md"
+        },
+        {
           "hash": "ab477435f591648787e13b62a9795c8e3069420877ce9d6d6ca0fa8d57151efa",
           "path": "site/src/content/docs/briefs/colab-pilots-and-multi-pool-sharding.md"
         },
@@ -13164,7 +13172,7 @@
           "path": "site/src/content/docs/watch/2026-12-06.md"
         },
         {
-          "hash": "ebc7c550d6fc8c3d1d45e97a60f773ef0e352afca5eabde9bad056639e095488",
+          "hash": "78dc285121e9a94c5ccd40fc8d345b8a42d3604c10ed078b5980b0f59b1c7c8c",
           "path": "site/src/content/docs/watch/2026-12-10.md"
         },
         {
@@ -15380,7 +15388,7 @@
       "stages": [],
       "triggers": [
         {
-          "cron": "0 13 * * 1",
+          "cron": "0 6 * * 1",
           "event": "schedule"
         },
         {
@@ -15497,8 +15505,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "49f4c96fa9ae9df18be3e5ed792d99d0263e64f2",
-    "tracked": 1254
+    "commit": "953e32e05aa899a1629df51145f9279b76de7e30",
+    "tracked": 1256
   },
   "landings": [
     {

@@ -39,17 +39,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DAYS: ${{ inputs.days || '7' }}
         run: |
-          mkdir -p .watch-scout
+          mkdir -p watch-scout
           python scripts/weekly_watch_scout.py \
             --days "${DAYS}" \
-            --json-out .watch-scout/scout.json \
-            --md-out .watch-scout/scout.md
+            --json-out watch-scout/scout.json \
+            --md-out watch-scout/scout.md
 
       - name: Upload scout packet artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: weekly-watch-scout
-          path: .watch-scout/
+          path: watch-scout/
+          if-no-files-found: error
           retention-days: 30
 
       - name: Publish scout dossier issue
@@ -61,7 +62,7 @@ jobs:
           gh label create "weekly-watch" --color "f59e0b" --description "Automated weekly R&D Watch scout dossier" --force || true
           EXISTING="$(gh issue list --state open --label weekly-watch --search "\"${TITLE}\" in:title" --json number --jq '.[0].number // empty')"
           if [ -n "${EXISTING}" ]; then
-            gh issue edit "${EXISTING}" --body-file .watch-scout/scout.md
+            gh issue edit "${EXISTING}" --body-file watch-scout/scout.md
           else
-            gh issue create --title "${TITLE}" --label weekly-watch --body-file .watch-scout/scout.md
+            gh issue create --title "${TITLE}" --label weekly-watch --body-file watch-scout/scout.md
           fi

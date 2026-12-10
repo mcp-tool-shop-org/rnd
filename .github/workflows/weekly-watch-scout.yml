@@ -1,0 +1,67 @@
+name: Weekly Watch Scout
+
+on:
+  schedule:
+    # Every Monday at 13:00 UTC (08:00 America/New_York EST / 09:00 EDT)
+    - cron: "0 13 * * 1"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Lookback window in days"
+        required: false
+        default: "7"
+        type: string
+
+concurrency:
+  group: weekly-watch-scout
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  scout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Run weekly watch scout
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAYS: ${{ inputs.days || '7' }}
+        run: |
+          mkdir -p .watch-scout
+          python scripts/weekly_watch_scout.py \
+            --days "${DAYS}" \
+            --json-out .watch-scout/scout.json \
+            --md-out .watch-scout/scout.md
+
+      - name: Upload scout packet artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: weekly-watch-scout
+          path: .watch-scout/
+          retention-days: 30
+
+      - name: Publish scout dossier issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DATE_STR="$(date -u +%Y-%m-%d)"
+          TITLE="Weekly Watch Scout — ${DATE_STR}"
+          gh label create "weekly-watch" --color "f59e0b" --description "Automated weekly R&D Watch scout dossier" --force || true
+          EXISTING="$(gh issue list --state open --label weekly-watch --search "\"${TITLE}\" in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "${EXISTING}" ]; then
+            gh issue edit "${EXISTING}" --body-file .watch-scout/scout.md
+          else
+            gh issue create --title "${TITLE}" --label weekly-watch --body-file .watch-scout/scout.md
+          fi

@@ -43,6 +43,8 @@ const useIt = config.sections.find((s) => s.id === 'use-it');
     <meta property="og:image" content={config.ogImage} />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:image" content={config.ogImage} />
+    <link rel="alternate" type="application/rss+xml" title={`${config.title} — Weekly Watch (RSS)`} href={`${base}/watch/rss.xml`} />
+    <link rel="alternate" type="application/rss+xml" title={`${config.title} — Research Briefs (RSS)`} href={`${base}/briefs/rss.xml`} />
     <link rel="alternate" type="application/rss+xml" title={`${config.title} (RSS)`} href={`${base}/rss.xml`} />
     <link rel="alternate" type="application/feed+json" title={`${config.title} (JSON Feed)`} href={`${base}/feed.json`} />
   </Fragment>
@@ -88,10 +90,17 @@ const useIt = config.sections.find((s) => s.id === 'use-it');
           <p class="text-xs text-dim">
             Subscribe:{' '}
             <a
+              href={`${base}/watch/rss.xml`}
+              class="rounded-sm text-accent underline underline-offset-2 hover:text-heading focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              Weekly Watch RSS
+            </a>
+            {' · '}
+            <a
               href={`${base}/rss.xml`}
               class="rounded-sm text-accent underline underline-offset-2 hover:text-heading focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              RSS 2.0
+              All RSS 2.0
             </a>
             {' · '}
             <a

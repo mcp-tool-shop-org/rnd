@@ -40,7 +40,7 @@
           "path": ".github/workflows/ci.yml"
         },
         {
-          "hash": "658ed01bc35ec28bc73a14f426819334aff5f4f911b20c40c07c945951edbde9",
+          "hash": "84e3f17be080e669741aceb3b96ff97214f0bf1353d78a192ed24971278097e2",
           "path": ".github/workflows/pages.yml"
         },
         {
@@ -50,6 +50,10 @@
         {
           "hash": "a173d0b1934777c4982ea520fbc4fb55a6f0be43e50ea14e4cca373eabda29dc",
           "path": ".github/workflows/scorecard.yml"
+        },
+        {
+          "hash": "7040ae93249496b10cbb83083e0233519bb8fee3f04d8b803d89eaf2a8022bf6",
+          "path": ".github/workflows/weekly-watch-scout.yml"
         }
       ],
       "globs": [
@@ -256,7 +260,7 @@
           "path": "docs/standards.md"
         },
         {
-          "hash": "b3fd9b975044b61a9f40644619cbe8edaf3e524f4b74d28d972007060eee8030",
+          "hash": "3009a91593b553f3e40ad60bdf0b53a6cf7fba26da306a5fa9cb1c4818417b47",
           "path": "docs/watchlist.json"
         }
       ],
@@ -12093,7 +12097,7 @@
       "testRunners": [
         "pytest"
       ],
-      "testedBy": 24,
+      "testedBy": 25,
       "unresolvedNamed": [
         {
           "path": "mcptoolshop_rnd/cli.py",
@@ -12378,6 +12382,159 @@
         {
           "hash": "4dccfc07386949a5cf524bb467497b65bfa272ff8022ca8016f4882705ee764e",
           "path": "scripts/hooks/pre-push"
+        },
+        {
+          "entry": "main",
+          "entryRule": 1,
+          "exports": [
+            "build_scout_packet",
+            "collect_local_rnd_changes",
+            "collect_rnd_data_commits",
+            "collect_studio_releases",
+            "collect_upstream_watchlist",
+            "main",
+            "render_dossier_markdown"
+          ],
+          "failurePaths": [
+            {
+              "in": "_run_gh_json",
+              "kind": "except",
+              "line": 105
+            },
+            {
+              "in": "_run_gh_json",
+              "kind": "except",
+              "line": 111
+            },
+            {
+              "kind": "raise",
+              "line": 401
+            }
+          ],
+          "hash": "014618d0339de019e13973bbd836b2723d839c4c197c85c2ba97398bd031415f",
+          "importsFiles": [
+            "mcptoolshop_rnd/__init__.py",
+            "mcptoolshop_rnd/watch.py"
+          ],
+          "path": "scripts/weekly_watch_scout.py",
+          "sequences": [
+            {
+              "calls": [
+                {
+                  "line": 190,
+                  "name": "load_watchlist",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  }
+                },
+                {
+                  "line": 203,
+                  "name": "load_state",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  }
+                },
+                {
+                  "line": 204,
+                  "name": "check",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  }
+                },
+                {
+                  "line": 206,
+                  "name": "save_state",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  }
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "collect_upstream_watchlist"
+            },
+            {
+              "calls": [
+                {
+                  "line": 190,
+                  "name": "load_watchlist",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  },
+                  "via": "collect_upstream_watchlist"
+                },
+                {
+                  "line": 203,
+                  "name": "load_state",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  },
+                  "via": "collect_upstream_watchlist"
+                },
+                {
+                  "line": 204,
+                  "name": "check",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  },
+                  "via": "collect_upstream_watchlist"
+                },
+                {
+                  "line": 206,
+                  "name": "save_state",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  },
+                  "via": "collect_upstream_watchlist"
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "build_scout_packet"
+            },
+            {
+              "calls": [
+                {
+                  "line": 190,
+                  "name": "load_watchlist",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  },
+                  "via": "collect_upstream_watchlist"
+                },
+                {
+                  "line": 203,
+                  "name": "load_state",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  },
+                  "via": "collect_upstream_watchlist"
+                },
+                {
+                  "line": 204,
+                  "name": "check",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  },
+                  "via": "collect_upstream_watchlist"
+                },
+                {
+                  "line": 206,
+                  "name": "save_state",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  },
+                  "via": "collect_upstream_watchlist"
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": true,
+              "isDefaultExport": false,
+              "name": "main"
+            }
+          ]
         }
       ],
       "globs": [
@@ -12388,19 +12545,20 @@
       "origin": "authored",
       "outsidePlaces": [
         {
-          "reads": 2,
+          "reads": 6,
           "where": [
             "caller"
           ],
-          "writes": 0
+          "writes": 2
         }
       ],
-      "outsideReads": 2,
+      "outsideReads": 6,
+      "outsideWrites": 2,
       "role": "code",
       "testRunners": [
         "pytest"
       ],
-      "testedBy": 2,
+      "testedBy": 3,
       "unresolvedSites": 0
     },
     {
@@ -13010,7 +13168,7 @@
           "path": "site/src/content/docs/watch/2026-12-10.md"
         },
         {
-          "hash": "b2f1f1ef1e73fae6b69650a73981262ed76d014c66b4a9fc819763ba93be4488",
+          "hash": "08f15bdbdbbbbcfaa642c8a3d59c10d784f8f661d681245a70228c01f3026764",
           "path": "site/src/content/docs/watch/index.md"
         },
         {
@@ -13027,8 +13185,13 @@
             "renderJsonFeed",
             "renderRssXml"
           ],
-          "hash": "59d7f1aa18845c6664794dca31a2260b9a9d1091f08a4f58a961db465beb8fec",
+          "hash": "64da5e8ff80834d1a15b3569f91728e9d318587e2603f635964e9ccc7073ade6",
+          "importOrder": [
+            "site/src/site-config.ts",
+            "site/src/lib/highlight.ts"
+          ],
           "importsFiles": [
+            "site/src/lib/highlight.ts",
             "site/src/site-config.ts"
           ],
           "path": "site/src/lib/feeds.ts"
@@ -13084,6 +13247,37 @@
           "exports": [
             "GET"
           ],
+          "hash": "3067ffeba394678863b72ee099cd6c8c3b756651cd43d52e6c40bc806603e6a3",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "APIRoute",
+                  "type": true
+                }
+              ],
+              "purl": "pkg:npm/astro",
+              "specifier": "astro",
+              "typeOnly": true
+            }
+          ],
+          "importsFiles": [
+            "site/src/lib/feeds.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "site/package.json",
+              "purl": "pkg:npm/astro"
+            }
+          ],
+          "path": "site/src/pages/briefs/rss.xml.ts"
+        },
+        {
+          "exports": [
+            "GET"
+          ],
           "hash": "eb5386788b4c1be673bf305402d734aa3dc4ff6ac9d06ba437bba90c4f2089e2",
           "importNames": [
             {
@@ -13112,7 +13306,7 @@
           "path": "site/src/pages/feed.json.ts"
         },
         {
-          "hash": "2ff303226cbf11cd766e1e9fe5ed2320c8deb34b494b7ac585dff688a4a6ed3f",
+          "hash": "0b91ed458c1cc56fc55dddb7b3f8dddd39e0cd5488be22cde6b18bedd36d6cce",
           "importNames": [
             {
               "form": "import",
@@ -13205,6 +13399,37 @@
             }
           ],
           "path": "site/src/pages/rss.xml.ts"
+        },
+        {
+          "exports": [
+            "GET"
+          ],
+          "hash": "aab156f614ffad50d0843eea81d7872ec875edec57d911597492118c002c3916",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 1,
+              "names": [
+                {
+                  "name": "APIRoute",
+                  "type": true
+                }
+              ],
+              "purl": "pkg:npm/astro",
+              "specifier": "astro",
+              "typeOnly": true
+            }
+          ],
+          "importsFiles": [
+            "site/src/lib/feeds.ts"
+          ],
+          "packages": [
+            {
+              "manifest": "site/package.json",
+              "purl": "pkg:npm/astro"
+            }
+          ],
+          "path": "site/src/pages/watch/rss.xml.ts"
         },
         {
           "hash": "d78b713ec18084ea4eb612365a2e91f9ecb79a05aec89ff30a96b68318ad11f2",
@@ -13912,6 +14137,17 @@
           "path": "tests/test_watch.py",
           "pytestStyle": true,
           "testFramework": "unittest"
+        },
+        {
+          "hash": "351998a862677a75c0ff58005af2057689f7714a9358fb12d3396953a8692641",
+          "importsFiles": [
+            "mcptoolshop_rnd/__init__.py",
+            "mcptoolshop_rnd/watch.py",
+            "scripts/weekly_watch_scout.py"
+          ],
+          "path": "tests/test_weekly_watch_scout.py",
+          "pytestStyle": true,
+          "testFramework": "unittest"
         }
       ],
       "globs": [
@@ -14195,7 +14431,7 @@
         {
           "boundary": "scripts",
           "depth": 0,
-          "files": 2
+          "files": 3
         },
         {
           "boundary": "site",
@@ -14205,7 +14441,7 @@
         {
           "boundary": "tests",
           "depth": 0,
-          "files": 32
+          "files": 33
         }
       ],
       "readers": [
@@ -14353,7 +14589,7 @@
       "tests": [
         {
           "config": "pyproject.toml",
-          "files": 32,
+          "files": 33,
           "job": "ci",
           "runner": "pytest",
           "step": "Pytest (-W error)"
@@ -14372,14 +14608,14 @@
         {
           "config": "pyproject.toml",
           "coverage": true,
-          "files": 32,
+          "files": 33,
           "job": "ci",
           "runner": "pytest",
           "step": "Coverage"
         },
         {
           "config": "pyproject.toml",
-          "files": 32,
+          "files": 33,
           "job": "windows-smoke",
           "runner": "pytest",
           "step": "Unit tests, library check, and rnd.cmd smoke"
@@ -14583,7 +14819,7 @@
         {
           "boundary": "site",
           "depth": 0,
-          "files": 12
+          "files": 14
         }
       ],
       "readers": [],
@@ -15044,6 +15280,122 @@
     },
     {
       "checksCount": 0,
+      "commands": [
+        {
+          "dir": "",
+          "job": "scout",
+          "programs": [
+            "mkdir",
+            "python"
+          ],
+          "step": "Run weekly watch scout"
+        },
+        {
+          "dir": "",
+          "job": "scout",
+          "programs": [
+            "date",
+            "gh"
+          ],
+          "step": "Publish scout dossier issue"
+        }
+      ],
+      "elsewhere": [],
+      "file": ".github/workflows/weekly-watch-scout.yml",
+      "jobs": [
+        {
+          "basis": "declared",
+          "name": "scout",
+          "runsOn": [
+            {
+              "labels": [
+                "ubuntu-latest"
+              ],
+              "platform": {
+                "cpu": "x64",
+                "libc": "glibc",
+                "os": "linux"
+              }
+            }
+          ],
+          "setup": [
+            {
+              "ranges": [
+                {
+                  "from": "3.12",
+                  "range": ">=3.12.0 <3.13.0-0"
+                }
+              ],
+              "step": "1",
+              "uses": "actions/setup-python",
+              "version": "3.12"
+            }
+          ]
+        }
+      ],
+      "landings": [],
+      "mentions": [],
+      "name": "Weekly Watch Scout",
+      "permissions": [
+        "contents:read",
+        "issues:write"
+      ],
+      "pushes": false,
+      "reach": [
+        {
+          "boundary": "scripts",
+          "depth": 0,
+          "files": 1
+        },
+        {
+          "boundary": "mcptoolshop_rnd",
+          "depth": 1,
+          "enters": {
+            "file": "mcptoolshop_rnd/__init__.py",
+            "from": "scripts/weekly_watch_scout.py"
+          },
+          "files": 3
+        }
+      ],
+      "readers": [],
+      "runs": [
+        {
+          "job": "scout",
+          "path": "scripts/weekly_watch_scout.py",
+          "runKind": "executes"
+        }
+      ],
+      "runsCount": 1,
+      "secrets": [],
+      "sends": {
+        "deploysPages": false,
+        "dispatchesTo": [],
+        "opensIssues": true,
+        "opensIssuesOnFailure": false,
+        "opensPullRequests": false,
+        "publishes": false,
+        "publishesTo": [],
+        "releases": false
+      },
+      "stages": [],
+      "triggers": [
+        {
+          "cron": "0 13 * * 1",
+          "event": "schedule"
+        },
+        {
+          "event": "workflow_dispatch"
+        }
+      ],
+      "uses": [
+        "actions/checkout",
+        "actions/setup-python",
+        "actions/upload-artifact"
+      ],
+      "usesWorkflowToken": true
+    },
+    {
+      "checksCount": 0,
       "commands": [],
       "elsewhere": [],
       "file": "pyproject.toml",
@@ -15102,6 +15454,11 @@
       "to": "mcptoolshop_rnd"
     },
     {
+      "from": "scripts",
+      "kind": "file",
+      "to": "mcptoolshop_rnd"
+    },
+    {
       "from": "tests",
       "fromTests": true,
       "kind": "file",
@@ -15140,8 +15497,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "b53fa2e44a8fb25c9d2c1e7e84ed66db8e1d5141",
-    "tracked": 1249
+    "commit": "49f4c96fa9ae9df18be3e5ed792d99d0263e64f2",
+    "tracked": 1254
   },
   "landings": [
     {
@@ -15519,6 +15876,12 @@
         },
         {
           "by": "tests/test_watch.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
+        },
+        {
+          "by": "tests/test_weekly_watch_scout.py",
           "call": "literal",
           "confidence": "ast",
           "fromTests": true
@@ -19776,7 +20139,7 @@
   "packagesPublished": [],
   "submodules": [],
   "symlinks": [],
-  "testFiles": 65,
+  "testFiles": 66,
   "testsNotRun": [
     "experiments/cuda-graphs/test_graphed_heads.py",
     "experiments/data-designer/tests/test_lockdown.py",

@@ -18,6 +18,15 @@
     {"id": "docker-sandboxes", "kind": "page", "url": "https://docs.docker.com/ai/sandboxes/release-notes/", "pattern": "<h2[^>]*><a[^>]*>(\\d+\\.\\d+\\.\\d+)</a></h2>", "why": "the sbx CLI and cloud sandboxes, the isolated machines an agent experiment can run in; candidate for the $250 credit offer"},
     {"id": "docker-desktop", "kind": "page", "url": "https://docs.docker.com/desktop/release-notes/", "pattern": "<h2[^>]*><a[^>]*>(\\d+\\.\\d+\\.\\d+)</a></h2>", "why": "Docker Desktop on the rig: WSL 2, GPU support and Model Runner changes"},
     {"id": "docker-engine", "kind": "github-releases", "url": "https://github.com/moby/moby", "why": "the container engine under Docker Desktop and the Linux hosts (RunPod pods run containers)"},
-    {"id": "docker-model-runner", "kind": "github-releases", "url": "https://github.com/docker/model-runner", "why": "Docker's local model serving; a possible lane beside Ollama on the 5090"}
+    {"id": "docker-model-runner", "kind": "github-releases", "url": "https://github.com/docker/model-runner", "why": "Docker's local model serving; a possible lane beside Ollama on the 5090"},
+    {"id": "openssf-scorecard", "kind": "github-releases", "url": "https://github.com/ossf/scorecard", "why": "OpenSSF Scorecard check probes (Fuzzing, Signed-Releases, Pinned-Dependencies, Vulnerabilities) governing studio release grades"},
+    {"id": "attest-build-provenance", "kind": "github-releases", "url": "https://github.com/actions/attest-build-provenance", "why": "GitHub native SLSA3 Sigstore provenance attestations replacing unmaintained slsa-github-generator in release workflows"},
+    {"id": "niantic-spz", "kind": "github-commits", "url": "https://github.com/nianticlabs/spz", "why": "reference C++ SPZ v1/v2/v3 3D Gaussian Splatting codec tracked by charter-worlds/splat-codec"},
+    {"id": "gsplat", "kind": "github-releases", "url": "https://github.com/nerfstudio-project/gsplat", "why": "CUDA 3DGS rasterizer used for local RTX 5090 SM120 room baking benchmarks"},
+    {"id": "google-colab-cli", "kind": "github-commits", "url": "https://github.com/googlecolab/google-colab-cli", "why": "official Colab CLI under colab-runner; shape flags and runtime pools break or unlock GPU lanes"},
+    {"id": "fast-check", "kind": "github-releases", "url": "https://github.com/dubzzz/fast-check", "why": "property-based JS/TS fuzzing library recognized by OpenSSF Scorecard Fuzzing"},
+    {"id": "vitest", "kind": "github-releases", "url": "https://github.com/vitest-dev/vitest", "why": "core TypeScript test and V8 coverage runner across studio JS/TS repos"},
+    {"id": "starlight", "kind": "github-releases", "url": "https://github.com/withastro/starlight", "why": "Astro Starlight handbook framework powering studio documentation sites and feeds"},
+    {"id": "world-models-hf", "kind": "huggingface", "url": "https://huggingface.co/api/models?search=world-model&sort=lastModified&direction=-1&limit=25", "why": "newly released or updated open-weight interactive world models on Hugging Face"}
   ]
 }

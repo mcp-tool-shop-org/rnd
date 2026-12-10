@@ -45,7 +45,7 @@ jobs:
 
       - name: Verify built site
         id: verify
-        run: test -s site/dist/index.html && test -s site/dist/404.html
+        run: test -s site/dist/index.html && test -s site/dist/404.html && test -s site/dist/rss.xml && test -s site/dist/feed.json && test -s site/dist/watch/rss.xml && test -s site/dist/briefs/rss.xml
 
       - id: upload
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

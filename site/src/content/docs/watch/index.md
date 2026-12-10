@@ -18,4 +18,4 @@ Each watch log records what changed across the upstream runtimes, dependencies, 
 
 For deep dives on individual questions, see the [research brief directory](../briefs/).
 
-Subscribe to new watch logs and research briefs via [RSS 2.0](../rss.xml) or [JSON Feed](../feed.json).
+Subscribe to weekly watch logs via [Weekly Watch RSS](./rss.xml), or follow every watch log and research brief via [All RSS 2.0](../rss.xml) or [JSON Feed](../feed.json).

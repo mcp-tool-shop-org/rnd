@@ -36,7 +36,7 @@
           "path": ".github/dependabot.yml"
         },
         {
-          "hash": "ce06bc48d637fca2e83d13797fa6a13fe4961181c583d13ea1d5f3704449c67e",
+          "hash": "70d6f370511f57354c2756b8cba8dad3ccb5cf5f99f2cf9dcff0a22cc712c475",
           "path": ".github/workflows/ci.yml"
         },
         {
@@ -182,6 +182,10 @@
         {
           "hash": "7a32885db792b5dec1adedc5dffba55ff71120e75e986b08545d06db4bbed766",
           "path": "docs/layout.json"
+        },
+        {
+          "hash": "9f535b7304089dbd2ef756f585895efe50072856ac790194772e973135d809dc",
+          "path": "docs/raw-data-rules/charter-worlds-5090.json"
         },
         {
           "hash": "0b6a65cf80a956f257417a707cb3f06d25fab70afccf736f7508b3917c8dcc6e",
@@ -745,6 +749,18 @@
         {
           "hash": "8137290b3019034735d1657c10fd8a90acb70c7db34e77315066325d53725149",
           "path": "entries/2026/2026-12-06-merchant-league-v0-5-1-stage2-t4-matrix.md"
+        },
+        {
+          "hash": "d84abad09f22d0d53d5483bd680c4ba169526a5bcd6cb537d47d827113fd96ae",
+          "path": "entries/2026/2026-12-10-charter-worlds-local-5090-world-models-and-3dgs.md"
+        },
+        {
+          "hash": "376c0d6d0f194368f3aaa39ce2e942cda1fa94e526500051dd808897f4994f15",
+          "path": "entries/2026/2026-12-10-merchant-league-v0-5-2-stage3-colab-order-006.md"
+        },
+        {
+          "hash": "8b3ac4779b546b6c14c82acfa553d1a7ddd6f10613acf0e37a65c0a237b2bd5d",
+          "path": "entries/2026/2026-12-10-openssf-and-runtime-sandbox-hardening-at-org-scale.md"
         },
         {
           "hash": "284503f06d3f2f6017174af3540a70e10b7b1326bdda33eb283fe1b5c2b7804d",
@@ -1365,7 +1381,7 @@
           "path": "experiments/colab-golden-path/data/README.md"
         },
         {
-          "hash": "b7487efb20d3a038b1098a518884a0240d6d9b008b05fe1b2d16c1b5bd6e4739",
+          "hash": "fef4854936183b0d2b138ea70b5bf10e592c1cd454a31721a3822e12b2e054c7",
           "path": "experiments/colab-golden-path/data/units-ledger.md"
         },
         {
@@ -6108,7 +6124,7 @@
           "path": "licences/README.md"
         },
         {
-          "hash": "4d54d75dcb44818c724e0f890d9daca9d472715e6bc4ad62bef0a73d67e6ba98",
+          "hash": "27c8e32f4502f43ce90b3a2df569e4978173950425911589126dd13ea79b07e5",
           "path": "licences/registry.json"
         },
         {
@@ -6187,7 +6203,7 @@
       "files": [
         {
           "constantOnly": true,
-          "hash": "111d74b48204ba72c4d24e6e2d744579c674f3ffd709afef46e0cb0ef6b5089c",
+          "hash": "90cae836715f93055cd20b18beb66c2fed8c3e8c8f694bdb3b3dae6c5dc7f9ed",
           "path": "mcptoolshop_rnd/__init__.py"
         },
         {
@@ -8819,7 +8835,7 @@
               "line": 442
             }
           ],
-          "hash": "5643cb92d7842fa6b743d8b5ba7bf4340b678aa02626273161c403448b317b96",
+          "hash": "5819e8ccd63a81afc805073c5f9793c7cd2766c58c5835672c361c44d8015b52",
           "path": "mcptoolshop_rnd/localbuilders/contain.py"
         },
         {
@@ -12194,7 +12210,7 @@
           "path": ".polyglot-terms.json"
         },
         {
-          "hash": "3dd94fade8be28a9eec5ca51c74deeb1cd85bcdddcd0cadb735fafe081c8b0c7",
+          "hash": "a65f6c81c56775f4b2d4fb9909657fd9444bab102b0c5c67723edd470baabef9",
           "path": "CHANGELOG.md"
         },
         {
@@ -12226,7 +12242,7 @@
           "path": "README.ja.md"
         },
         {
-          "hash": "bf4ed797701193d167851c157649255c74b5d28ac6bda7337c885a4e69f0eace",
+          "hash": "22101fa3eaf916ebdead2c7828755dc8ca1b89289366914558d69dedee7c8c81",
           "path": "README.md"
         },
         {
@@ -12254,7 +12270,7 @@
           "path": "codecov.yml"
         },
         {
-          "hash": "1d37ae3b2700823a23448d386bb6d2942a29657d48108fa30695eafedcac1e1f",
+          "hash": "ba50cc9f4698a7a7ff9db7e225c2fa1426897973065d6ff92d0df69015703fe9",
           "path": "pyproject.toml"
         },
         {
@@ -12266,7 +12282,7 @@
           "path": "rnd.sh"
         },
         {
-          "hash": "30866ed25bf76cb24e48bf566bd9b776680f35031cd5508e0bb0de8e7346eab0",
+          "hash": "337b3823d72a2c34ba17d18ae845eb4019ba1c5821c7ec88318a23559d525df0",
           "path": "uv.lock"
         },
         {
@@ -12810,6 +12826,10 @@
           "path": "site/src/content/docs/briefs/auditing-a-balanced-benchmark.md"
         },
         {
+          "hash": "a06ed7a2df4b5611b2bfd2742c5608a65adcf7e6a2b5f4ce9d9d4eeb73ec5a7d",
+          "path": "site/src/content/docs/briefs/charter-worlds-local-world-models-and-3dgs.md"
+        },
+        {
           "hash": "ab477435f591648787e13b62a9795c8e3069420877ce9d6d6ca0fa8d57151efa",
           "path": "site/src/content/docs/briefs/colab-pilots-and-multi-pool-sharding.md"
         },
@@ -12854,6 +12874,10 @@
           "path": "site/src/content/docs/briefs/merchant-league-live-testnet-qualification.md"
         },
         {
+          "hash": "4aabecab87692ec4311f64b9c9dff34c71f2bab255cfff9525c178b1a9078e85",
+          "path": "site/src/content/docs/briefs/merchant-league-stage3-colab-order-006.md"
+        },
+        {
           "hash": "fb5dff51d48d73a9654409fed73affe858453ae5e9a51f1d55045be34a27a5a7",
           "path": "site/src/content/docs/briefs/merchant-league-v0-5-1-stage2-matrix.md"
         },
@@ -12864,6 +12888,10 @@
         {
           "hash": "2e2a68b5068836ad4059eae246c3f3e184e9137627865817031fec613f308e40",
           "path": "site/src/content/docs/briefs/one-claim-three-number-assignments.md"
+        },
+        {
+          "hash": "457bca2af8943cd50a446f181a624a2fa40b2274359b37af53a9c44f7156885f",
+          "path": "site/src/content/docs/briefs/openssf-and-runtime-sandbox-hardening.md"
         },
         {
           "hash": "0e05a31d2835122aa1bf461cb7411fd3d19f5b941e327b1d35439e4d0247766f",
@@ -12978,7 +13006,11 @@
           "path": "site/src/content/docs/watch/2026-12-06.md"
         },
         {
-          "hash": "dcbb9683e98b1c1f02cc9dca73b9488ce2d5578a91e65d4c9cd29f5df3f0dda3",
+          "hash": "ebc7c550d6fc8c3d1d45e97a60f773ef0e352afca5eabde9bad056639e095488",
+          "path": "site/src/content/docs/watch/2026-12-10.md"
+        },
+        {
+          "hash": "b2f1f1ef1e73fae6b69650a73981262ed76d014c66b4a9fc819763ba93be4488",
           "path": "site/src/content/docs/watch/index.md"
         },
         {
@@ -13944,6 +13976,14 @@
           "programs": [
             "uv"
           ],
+          "step": "Sync Python 3.10 test dependencies"
+        },
+        {
+          "dir": "",
+          "job": "ci",
+          "programs": [
+            "uv"
+          ],
           "step": "Lint (ruff)"
         },
         {
@@ -14067,7 +14107,7 @@
                   "range": ">=22.0.0 <23.0.0-0"
                 }
               ],
-              "step": "10",
+              "step": "11",
               "uses": "actions/setup-node",
               "version": "22"
             }
@@ -15100,8 +15140,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "5c78c35cefc6bd98d5ef1862b9a1ad66294e8364",
-    "tracked": 1241
+    "commit": "b53fa2e44a8fb25c9d2c1e7e84ed66db8e1d5141",
+    "tracked": 1249
   },
   "landings": [
     {

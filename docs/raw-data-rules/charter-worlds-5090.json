@@ -1,0 +1,43 @@
+{
+ "schema": "rnd-data-rules/v1",
+ "about": "Public RTX 5090 Track B benchmark telemetry and 2-second hardware vitals summaries from Charter Worlds Windows 1-3 and Phase 3B (2026-12-09). Deny by default for content: only explicitly named JSON/JSONL metrics and README are public. Model weights and CC-BY-NC-SA-4.0 FlashWorld .spz outputs are strictly excluded.",
+ "default": "unapproved",
+ "private": [
+  {
+   "name": "*.spz",
+   "reason": "unapproved",
+   "why": "FlashWorld 3DGS .spz binaries carry CC-BY-NC-SA-4.0 weight provenance and stay strictly local"
+  },
+  {
+   "name": "*.ckpt",
+   "reason": "unapproved",
+   "why": "model checkpoints never enter rnd-data"
+  },
+  {
+   "name": "*.safetensors",
+   "reason": "unapproved",
+   "why": "model weights never enter rnd-data"
+  }
+ ],
+ "content_markers": [],
+ "public": [
+  {
+   "path": "trackb-5090-20261209/README.md",
+   "why": "plain-language guide to the Charter Worlds Track B RTX 5090 telemetry files"
+  },
+  {
+   "path": "trackb-5090-20261209/*.json",
+   "why": "public 5-Gate evaluation summaries, quantization A/B metrics, and 2-second hardware vitals summaries (sanitized of local machine paths)"
+  },
+  {
+   "path": "trackb-5090-20261209/*.jsonl",
+   "why": "public per-cell 5-Gate evaluation records from synthetic open-source room fixtures"
+  }
+ ],
+ "licences": [
+  {
+   "name": "*",
+   "licence": "CC-BY-4.0"
+  }
+ ]
+}

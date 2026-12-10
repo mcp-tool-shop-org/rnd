@@ -106,3 +106,22 @@ Interim reconciliation through the 2026-12-05T04:52Z host PC reboot (`0` active 
 | ml-v051-qwen25-14b-t4-s106 | Order 004 Wave 3 (`106`, `15949.7s`): **DONE** (`run_rc=0`, `15 MB`) | 3049.89 | (shared) | 5.8482 actual (1.32/hr; 8.8610 cons) | (reconciled below) |
 | ml-v051-qwen25-14b-t4-s107 | Order 004 Wave 3 (`107`, `14453.1s`): **DONE** (`run_rc=0`, `15 MB`) | 3047.04 | (shared) | 5.2995 actual (1.32/hr; 8.0295 cons) | (reconciled below) |
 | ml-v051-qwen25-14b-t4-s108 | Order 004 Wave 3 final shard (`108`, `15912.5s`): **DONE** (`run_rc=0`, `14 MB`); completes all `8/8` Wave 3 `Qwen2.5-14B-Q4_K_M` seeds (Wave 3 total `44.97 CU` actual); `colab sessions` = `0` (`0.00/hr`) | 3038.28 | 3031.61 | 5.8346 actual (1.32/hr; 8.8403 cons) | **152.61 / 330.0** (balance `3184.22 -> 3031.61`; Order 004 `T4` total drop = **130.52 CU** vs 131.95 CU sum of `rate×time`; post-reboot drop **81.33 CU** vs 81.79 CU sum) |
+
+
+---
+
+## Stage 3 (`merchant-league` `v0.5.2` @ `5ba0553e`, Order 006) Colab Ledger (Campaign Cap: 350.0 CU; Safety Floor: 100.0 CU)
+
+Balance **`3,031.61 -> 2,892.99 CU`** (drop **`138.62 / 350.0 CU`**), `colab sessions` = `0` at close (2026-12-09T16:48Z). All T4 windows at `window_rate_stable = 1.32/hr`; every non-T4 attempt refused at `0.0 CU`. Actual spend per row is `1.32 × elapsed_h` (two T4 windows overlap on the account balance, so the balance drop is the authoritative total). Sum of `rate × time` over all windows = `106.8 h × 1.32 = 140.98 CU` vs the `138.62 CU` balance drop.
+
+| Group | Windows | Elapsed (h) | Actual CU (1.32/hr) | Outcome |
+|---|---|---|---|---|
+| Wave 1 `Qwen4-35B-A3B` | `a10080-s101`, `a10080-s101r2` (A100_80GB), `g4-s101` (G4/high-mem) | 0.10 | 0.00 | `open_failed` ×3: A100_80GB `colab new` timeout 180 s (×2); G4 rejected (`google-colab-cli 0.8.0` sends `shape=hm`, which single-shape G4 rejects per upstream #345) |
+| Wave 2 `Qwen2.5-14B` (8/8 seeds) | `s101`, `s102r5`, `s103`, `s104`, `s106r2`, `talk/silent-s105r3`, `talk/silent-s107r2`, `talk/silent-s108` | 56.82 | 75.00 | all `done`, `run_rc=0` |
+| Wave 3 `Qwen2.5-7B` (8/8 seeds) | `s101`, `s102_103`, `s104_105`, `s106_107r4`, `s108` | 25.17 | 33.22 | all `done`, `run_rc=0` |
+| Wave 4 `Mistral-Nemo-12B` canary | `s101` | 5.00 | 6.60 | `done`; halted at canary gate (`wrong_part_refusals` 5/36 talk) |
+| Host-restart losses | 14B `s102r2`, `s102r3`, `s102r4`, `s105`, `s105r2`, `s106`, `s107`; 7B `s106_107`, `s106_107r2` | 19.81 | 26.15 | interrupted by agent-host restarts/freezes (SIGHUP or WSL teardown); orphans stopped via `colab_runner stop`; no results kept |
+| 3rd concurrent T4 check | `14b-s102` | 0.00 | 0.00 | `open_failed` HTTP 412 "Allocation refused (precondition failed)" (2-T4 account ceiling) |
+| **Total** | | **106.90** | **140.98** | balance drop **138.62 CU** (authoritative) |
+
+Notes: from 2026-12-09T05:53Z remaining 14B seeds ran as split `talk`/`silent` windows launched from one-shot Windows Task Scheduler tasks (outside Antigravity) so that host freezes could not kill launchers; each task deleted itself on exit.

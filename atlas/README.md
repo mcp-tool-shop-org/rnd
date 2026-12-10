@@ -1,6 +1,6 @@
 # rnd: how it works
 
-Mapped at 2026-12-08 from commit 5c78c35 by Atlas 1.28.0.
+Mapped at 2026-12-10 from commit b53fa2e by Atlas 1.28.0.
 
 ## What this is
 
@@ -8,17 +8,9 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 
 18 parts, mostly Python (155 files), shell (30), TypeScript (6), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 5 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-06 (df7494e)
+## What changed since 2026-12-08 (5c78c35)
 
-- fuzz now imports mcptoolshop_rnd.
-- tests now imports fuzz.
-- CI's push trigger now also names `fuzz/**`.
-- CI now also checks experiments/, fuzz/, licences/ and 3 more.
-- CI no longer checks rnd.cmd.
-- And 3 more changes to doors.
-- rnd.cmd is now read by .github/workflows/ci.yml.
-- fuzz is a new part, drawn from `fuzz/**`.
-- 6 files added and 13 changed content, across 5 parts.
+Nothing structural changed since 2026-12-08; 8 files added and 10 changed content.
 
 ## What comes in
 
@@ -64,8 +56,9 @@ the repository root holds only shell files, which this map does not read, so wha
 ## What tends to change together
 
 - **experiments/atlas-mcp-utility/run.py** and **tests/test_atlas_mcp_utility_run.py** changed together in 15 of 15 commits.
-- **mcptoolshop_rnd/localbuilders/proxy.py** and **tests/test_localbuilders.py** changed together in 4 of 7 commits, and the tests part imports the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/localbuilders/contain.py** and **tests/test_localbuilders.py** changed together in 5 of 6 commits, and the tests part imports the mcptoolshop_rnd part.
 - **mcptoolshop_rnd/layout.py** and **tests/test_runs.py** changed together in 5 of 9 commits, and the tests part imports the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/localbuilders/proxy.py** and **tests/test_localbuilders.py** changed together in 4 of 8 commits, and the tests part imports the mcptoolshop_rnd part.
 
 2 files changed together with their own tests, as expected.
 

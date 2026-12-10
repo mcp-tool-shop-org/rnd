@@ -1,6 +1,6 @@
 # rnd: how it works
 
-Mapped at 2026-12-10 from commit 49f4c96 by Atlas 1.28.0.
+Mapped at 2026-12-10 from commit 953e32e by Atlas 1.28.0.
 
 ## What this is
 
@@ -8,18 +8,16 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 
 18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-10 (b53fa2e)
+## What changed since 2026-12-10 (49f4c96)
 
-- scripts now imports mcptoolshop_rnd.
-- Weekly Watch Scout (.github/workflows/weekly-watch-scout.yml) is a new door. It starts on a schedule (`0 13 * * 1`), Monday at 13:00 UTC; or by hand. It runs scripts/weekly_watch_scout.py.
-- docs/watchlist.json is now also read by tests/test_weekly_watch_scout.py.
-- 5 files added and 5 changed content, across 5 parts.
+- Weekly Watch Scout's schedule trigger now also names `0 6 * * 1` and no longer names `0 13 * * 1`.
+- 2 files added and 2 changed content, across 3 parts.
 
 ## What comes in
 
 1. **CI.** On a pull request to main; on a push to main touching 20 paths; or by hand. Runs mcptoolshop_rnd/__main__.py, verify.sh and tests/; checks mcptoolshop_rnd/, experiments/, fuzz/ and 7 more.
 2. **Release.** When a tag matching `v*` is pushed; or by hand. Runs mcptoolshop_rnd/__init__.py and verify.sh; checks mcptoolshop_rnd/.
-3. **Weekly Watch Scout.** On a schedule (`0 13 * * 1`), Monday at 13:00 UTC; or by hand. Runs scripts/weekly_watch_scout.py.
+3. **Weekly Watch Scout.** On a schedule (`0 6 * * 1`), Monday at 06:00 UTC; or by hand. Runs scripts/weekly_watch_scout.py.
 4. **Deploy site to GitHub Pages.** On a push to main touching 2 paths; or by hand. Runs site/astro.config.mjs and site/src/.
 5. **OpenSSF Scorecard.** On a `branch_protection_rule` event; on a schedule (`41 15 * * 5`), Friday at 15:41 UTC; or by hand. Runs no file this map can see.
 6. **rnd** (a command people run). Runs mcptoolshop_rnd/cli.py.

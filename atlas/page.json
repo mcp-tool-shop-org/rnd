@@ -96,48 +96,31 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 5,
+      "added": 2,
       "assigned": 0,
-      "changed": 5,
+      "changed": 2,
       "moved": 0,
-      "parts": 5,
+      "parts": 3,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
-        "kind": "import-added",
-        "sentence": "scripts now imports mcptoolshop_rnd.",
-        "subjects": [
-          "scripts",
-          "mcptoolshop_rnd"
-        ]
-      },
-      {
         "kind": "door",
-        "sentence": "Weekly Watch Scout (.github/workflows/weekly-watch-scout.yml) is a new door. It starts on a schedule (`0 13 * * 1`), Monday at 13:00 UTC; or by hand. It runs scripts/weekly_watch_scout.py.",
+        "sentence": "Weekly Watch Scout's schedule trigger now also names `0 6 * * 1` and no longer names `0 13 * * 1`.",
         "subjects": [
-          ".github/workflows/weekly-watch-scout.yml",
-          "scripts/weekly_watch_scout.py"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "docs/watchlist.json is now also read by tests/test_weekly_watch_scout.py.",
-        "subjects": [
-          "docs/watchlist.json",
-          "tests/test_weekly_watch_scout.py"
+          ".github/workflows/weekly-watch-scout.yml"
         ]
       },
       {
         "kind": "counts",
-        "sentence": "5 files added and 5 changed content, across 5 parts.",
+        "sentence": "2 files added and 2 changed content, across 3 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "b53fa2e44a8fb25c9d2c1e7e84ed66db8e1d5141",
-      "generatedAt": "2026-12-10T09:40:07.135Z"
+      "commit": "49f4c96fa9ae9df18be3e5ed792d99d0263e64f2",
+      "generatedAt": "2026-12-10T09:54:45.513Z"
     },
     "unchanged": false
   },
@@ -209,7 +192,7 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 2,
-  "commit": "49f4c96fa9ae9df18be3e5ed792d99d0263e64f2",
+  "commit": "953e32e05aa899a1629df51145f9279b76de7e30",
   "defaultBranch": "main",
   "derived": "18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -368,7 +351,7 @@
       ],
       "stages": [],
       "triggers": [
-        "on a schedule (`0 13 * * 1`), Monday at 13:00 UTC",
+        "on a schedule (`0 6 * * 1`), Monday at 06:00 UTC",
         "or by hand"
       ]
     },
@@ -620,7 +603,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-10T09:54:45.513Z",
+  "generatedAt": "2026-12-10T12:30:41.209Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
     "31 writes and 41 reads use paths built at run time and are not named here.",

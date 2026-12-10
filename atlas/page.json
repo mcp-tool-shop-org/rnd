@@ -96,55 +96,24 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 0,
-      "changed": 2,
+      "added": 2,
+      "changed": 0,
       "moved": 0,
       "parts": 2,
       "removed": 0
     },
     "items": [
       {
-        "kind": "landing",
-        "sentence": "README.md is now also read by mcptoolshop_rnd/layout.py and mcptoolshop_rnd/rawdata.py.",
-        "subjects": [
-          "README.md",
-          "mcptoolshop_rnd/layout.py",
-          "mcptoolshop_rnd/rawdata.py"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "SECURITY.md is now also read by mcptoolshop_rnd/rawdata.py.",
-        "subjects": [
-          "SECURITY.md",
-          "mcptoolshop_rnd/rawdata.py"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "entries/ is now also read by mcptoolshop_rnd/digest.py and mcptoolshop_rnd/release.py.",
-        "subjects": [
-          "entries/",
-          "mcptoolshop_rnd/digest.py",
-          "mcptoolshop_rnd/release.py"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "And 4 more new writers and readers of places.",
-        "subjects": []
-      },
-      {
         "kind": "counts",
-        "sentence": "2 files changed content, across 2 parts.",
+        "sentence": "Nothing structural changed since 2026-12-10; 2 files added.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "099e833a2ec451be3d1463ad07e11e8b3a05725f",
-      "generatedAt": "2026-12-10T13:54:19.036Z"
+      "commit": "e6a3c6311f55cbc017ebaaa0d78b20093cbcf365",
+      "generatedAt": "2026-12-10T21:09:40.343Z"
     },
-    "unchanged": false
+    "unchanged": true
   },
   "changesTogether": [
     {
@@ -214,7 +183,7 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 2,
-  "commit": "e6a3c6311f55cbc017ebaaa0d78b20093cbcf365",
+  "commit": "3e306ce3d0e99907d3bff540cc117b29c727f10d",
   "defaultBranch": "main",
   "derived": "18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -621,7 +590,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-10T21:09:40.343Z",
+  "generatedAt": "2026-12-10T21:10:57.958Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
     "31 writes and 52 reads use paths built at run time and are not named here.",

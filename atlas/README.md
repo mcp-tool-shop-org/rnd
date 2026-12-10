@@ -1,6 +1,6 @@
 # rnd: how it works
 
-Mapped at 2026-12-10 from commit e6a3c63 by Atlas 1.23.0.
+Mapped at 2026-12-10 from commit 3e306ce by Atlas 1.23.0.
 
 ## What this is
 
@@ -8,13 +8,9 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 
 18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-10 (099e833)
+## What changed since 2026-12-10 (e6a3c63)
 
-- README.md is now also read by mcptoolshop_rnd/layout.py and mcptoolshop_rnd/rawdata.py.
-- SECURITY.md is now also read by mcptoolshop_rnd/rawdata.py.
-- entries/ is now also read by mcptoolshop_rnd/digest.py and mcptoolshop_rnd/release.py.
-- And 4 more new writers and readers of places.
-- 2 files changed content, across 2 parts.
+Nothing structural changed since 2026-12-10; 2 files added.
 
 ## What comes in
 

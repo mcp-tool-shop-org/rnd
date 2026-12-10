@@ -536,8 +536,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 56,
-        "lines": 1376,
+        "commits": 57,
+        "lines": 1426,
         "path": "atlas/README.md"
       },
       {
@@ -546,18 +546,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 56,
-        "lines": 4832,
+        "commits": 57,
+        "lines": 4995,
         "path": "atlas/page.json"
       },
       {
-        "commits": 56,
-        "lines": 17968,
+        "commits": 57,
+        "lines": 18044,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 56,
-        "lines": 41881,
+        "commits": 57,
+        "lines": 48867,
         "path": "atlas/structure.json"
       },
       {
@@ -1379,6 +1379,11 @@
         "commits": 1,
         "lines": 42,
         "path": "entries/2026/2026-12-06-merchant-league-v0-5-1-stage2-t4-matrix.md"
+      },
+      {
+        "commits": 1,
+        "lines": 52,
+        "path": "entries/2026/2026-12-10-apache-3dgs-reconstruction-and-multi-engine-interchange.md"
       },
       {
         "commits": 1,
@@ -6642,6 +6647,11 @@
       },
       {
         "commits": 1,
+        "lines": 95,
+        "path": "site/src/content/docs/briefs/apache-3dgs-reconstruction-and-multi-engine-interchange.md"
+      },
+      {
+        "commits": 1,
         "lines": 39,
         "path": "site/src/content/docs/briefs/arrangement-costs.md"
       },
@@ -7111,8 +7121,8 @@
         "path": "site/src/content/docs/watch/2026-12-06.md"
       },
       {
-        "commits": 3,
-        "lines": 32,
+        "commits": 4,
+        "lines": 33,
         "path": "site/src/content/docs/watch/2026-12-10.md"
       },
       {
@@ -7541,9 +7551,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-10T21:09:40.343Z",
+  "generatedAt": "2026-12-10T21:10:57.958Z",
   "generatedFrom": {
-    "commit": "e6a3c6311f55cbc017ebaaa0d78b20093cbcf365"
+    "commit": "3e306ce3d0e99907d3bff540cc117b29c727f10d"
   },
   "pairs": [
     {
@@ -7717,43 +7727,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 49,
-      "shared": 49,
+      "either": 50,
+      "shared": 50,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 49,
-      "shared": 49,
+      "either": 50,
+      "shared": 50,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 49,
-      "shared": 49,
+      "either": 50,
+      "shared": 50,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 49,
-      "shared": 49,
+      "either": 50,
+      "shared": 50,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 49,
-      "shared": 49,
+      "either": 50,
+      "shared": 50,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 49,
-      "shared": 49,
+      "either": 50,
+      "shared": 50,
       "strength": 1
     },
     {
@@ -7872,16 +7882,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-10T09:05:04-05:00",
-    "inScopeFiles": 1263,
+    "headDate": "2026-12-10T16:09:41-05:00",
+    "inScopeFiles": 1265,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 728,
+    "qualifyingCommits": 729,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-13T14:05:04.000Z",
+    "since": "2026-06-13T21:09:41.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

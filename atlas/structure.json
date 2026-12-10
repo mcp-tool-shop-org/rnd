@@ -755,6 +755,10 @@
           "path": "entries/2026/2026-12-06-merchant-league-v0-5-1-stage2-t4-matrix.md"
         },
         {
+          "hash": "040d3286aef31f8557c1ad950f0b361c1528637fc66c0ff08739c451f275cb77",
+          "path": "entries/2026/2026-12-10-apache-3dgs-reconstruction-and-multi-engine-interchange.md"
+        },
+        {
           "hash": "d84abad09f22d0d53d5483bd680c4ba169526a5bcd6cb537d47d827113fd96ae",
           "path": "entries/2026/2026-12-10-charter-worlds-local-5090-world-models-and-3dgs.md"
         },
@@ -7557,6 +7561,10 @@
           "path": "site/src/content/docs/briefs/ai-output-terms.md"
         },
         {
+          "hash": "e7eb2506224bae8d564d0e413a702aca2a3ab6051b32b0d14581bc531a8d39f4",
+          "path": "site/src/content/docs/briefs/apache-3dgs-reconstruction-and-multi-engine-interchange.md"
+        },
+        {
           "hash": "161133f10d6bbd7e956f09fb803dc2f5db8fc17adc4b650e496f1354760ddfb5",
           "path": "site/src/content/docs/briefs/arrangement-costs.md"
         },
@@ -9294,8 +9302,8 @@
   ],
   "engine": "1.23.0",
   "generatedFrom": {
-    "commit": "e6a3c6311f55cbc017ebaaa0d78b20093cbcf365",
-    "tracked": 1258
+    "commit": "3e306ce3d0e99907d3bff540cc117b29c727f10d",
+    "tracked": 1260
   },
   "landings": [
     {

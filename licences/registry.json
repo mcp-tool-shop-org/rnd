@@ -3846,6 +3846,119 @@
       "snapshot_sha256": "2349aeaf2ef429de8181994cff5bd4bbea787f4488c61f8dadbd59e9d1010039",
       "snapshot_file": "2026-11-29/sqlite-public-domain.txt",
       "archive_url": "http://web.archive.org/web/20261118021556/https://www.sqlite.org/copyright.html"
+    },
+    {
+      "id": "seedleap-zing-0.5-card",
+      "owner": "SeedLeap (zing-0.5)",
+      "kind": "model-card",
+      "covers": [
+        "seedleap/zing-0.5 (832x480 interactive action-conditioned world model, fine-tuned from Wan-AI/Wan2.2-TI2V-5B-Diffusers)"
+      ],
+      "url": "https://huggingface.co/seedleap/zing-0.5/raw/main/README.md",
+      "page_date": "undated (HF README at main, read 2026-12-10)",
+      "read_date": "2026-12-10",
+      "clauses": [
+        "license: apache-2.0",
+        "Zing-0.5 is released under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)."
+      ],
+      "uses": {
+        "assets": "allowed",
+        "training": "allowed",
+        "evaluation": "allowed",
+        "code": "allowed"
+      },
+      "conditions": [
+        "Apache-2.0: redistributing weights or derivatives carries the licence text and any NOTICE; no output restriction clause appears on the model card"
+      ],
+      "notes": "Read at source on 2026-12-10 from huggingface.co/seedleap/zing-0.5/raw/main/README.md and HF API metadata for Charter Worlds Track B local RTX 5090 evaluation and live streaming.",
+      "restriction_search": "Checked raw README and HF API tags (license:apache-2.0, gated=false). No custom non-commercial or output-barring clause found.",
+      "snapshot_sha256": "80d1b085152679c691900e0b3ba12d74e0545891641a0b694010bc294466fa19",
+      "snapshot_file": "2026-12-10/seedleap-zing-0.5-card.txt"
+    },
+    {
+      "id": "abot-world-iris-5b-card",
+      "owner": "ACVLab (ABot-World-0-5-5B-Iris)",
+      "kind": "model-card",
+      "covers": [
+        "acvlab/ABot-World-0-5-5B-Iris (1280x704 interactive world model, fine-tuned from Wan-AI/Wan2.2-TI2V-5B)"
+      ],
+      "url": "https://huggingface.co/acvlab/ABot-World-0-5-5B-Iris/raw/main/README.md",
+      "page_date": "2026-11-24 release note (HF README at main, read 2026-12-10)",
+      "read_date": "2026-12-10",
+      "clauses": [
+        "license: apache-2.0",
+        "Apache 2.0. See `LICENSE`, `NOTICE`, and `THIRD_PARTY_NOTICES.md` in this package."
+      ],
+      "uses": {
+        "assets": "allowed",
+        "training": "allowed",
+        "evaluation": "allowed",
+        "code": "allowed"
+      },
+      "conditions": [
+        "Apache-2.0: redistributing weights or derivatives carries LICENSE, NOTICE, and THIRD_PARTY_NOTICES.md; no output restriction clause appears on the card"
+      ],
+      "notes": "Read at source on 2026-12-10 from huggingface.co/acvlab/ABot-World-0-5-5B-Iris/raw/main/README.md and HF API metadata for Charter Worlds Track B Windows 1-2.",
+      "restriction_search": "Checked raw README and HF API tags (license:apache-2.0, gated=false). Standard Apache-2.0 attribution conditions only.",
+      "snapshot_sha256": "c9c144204d036259de4a65641371b9527e81d1c066ffc20ae620b18dcf123f28",
+      "snapshot_file": "2026-12-10/abot-world-iris-5b-card.txt"
+    },
+    {
+      "id": "flashworld-model-card",
+      "owner": "imlixinyang (FlashWorld)",
+      "kind": "model-card",
+      "covers": [
+        "imlixinyang/FlashWorld (24-view single-image-to-3DGS SPZ v3 weights, model.ckpt)"
+      ],
+      "url": "https://huggingface.co/imlixinyang/FlashWorld/raw/main/README.md",
+      "page_date": "HF repo sha 6a8e88c6 (read 2026-12-10)",
+      "read_date": "2026-12-10",
+      "clauses": [
+        "license: cc-by-nc-sa-4.0"
+      ],
+      "uses": {
+        "assets": "barred",
+        "training": "barred",
+        "evaluation": "conditions",
+        "code": "n/a"
+      },
+      "conditions": [
+        "CC-BY-NC-SA-4.0 (Non-Commercial Share-Alike): permitted for local non-commercial research benchmarks only; barred for commercial game assets, MIT/public repo redistribution, or commercial training pipelines",
+        "Keep FlashWorld model.ckpt and baked .spz outputs strictly local/gitignored (never commit to git or ship in npm tarballs); only sanitized benchmark telemetry JSON/metrics may be published"
+      ],
+      "notes": "Read at source on 2026-12-10 from huggingface.co/imlixinyang/FlashWorld/raw/main/README.md and HF API metadata (cardData.license = cc-by-nc-sa-4.0, sha 6a8e88c6) for Charter Worlds Phase 3B RTX 5090 benchmarks.",
+      "restriction_search": "Explicit cc-by-nc-sa-4.0 tag on model card and HF API metadata; bars commercial use and imposes Share-Alike on adaptations.",
+      "snapshot_sha256": "84c009df5417b28afb419596cf948620e057d97f6ecbed30e26c4ab2f74a2ddc",
+      "snapshot_file": "2026-12-10/flashworld-model-card.txt"
+    },
+    {
+      "id": "nianticlabs-spz-mit",
+      "owner": "Niantic Labs (spz)",
+      "kind": "licence",
+      "covers": [
+        "nianticlabs/spz (reference C++ SPZ v1/v2/v3 3D Gaussian Splatting format specification and codec)"
+      ],
+      "url": "https://raw.githubusercontent.com/nianticlabs/spz/main/LICENSE",
+      "page_date": "MIT License, Copyright (c) 2024 Niantic Labs (read 2026-12-10)",
+      "read_date": "2026-12-10",
+      "clauses": [
+        "MIT License",
+        "Copyright (c) 2024 Niantic Labs",
+        "Permission is hereby granted, free of charge, to any person obtaining a copy"
+      ],
+      "uses": {
+        "assets": "n/a",
+        "training": "n/a",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "MIT: include the copyright notice and MIT permission notice if bundling or redistributing substantial portions of nianticlabs/spz source"
+      ],
+      "notes": "Read at source on 2026-12-10 from raw.githubusercontent.com/nianticlabs/spz/main/LICENSE while verifying SPZ v3 smallest-three quaternion unpacking for Charter Worlds (charter-worlds/splat-codec is a clean-room TypeScript implementation).",
+      "restriction_search": "Standard MIT licence text; no custom restrictions found.",
+      "snapshot_sha256": "d2b852220d1043148f523c4154e8bf7d9c5e419aede33b4c94115cfc457e4714",
+      "snapshot_file": "2026-12-10/nianticlabs-spz-mit.txt"
     }
   ]
 }

@@ -95,90 +95,26 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 6,
+      "added": 8,
       "assigned": 0,
-      "changed": 13,
+      "changed": 10,
       "moved": 0,
-      "parts": 5,
+      "parts": 8,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
-        "kind": "import-added",
-        "sentence": "fuzz now imports mcptoolshop_rnd.",
-        "subjects": [
-          "fuzz",
-          "mcptoolshop_rnd"
-        ]
-      },
-      {
-        "kind": "import-added",
-        "sentence": "tests now imports fuzz.",
-        "subjects": [
-          "tests",
-          "fuzz"
-        ]
-      },
-      {
-        "kind": "door",
-        "sentence": "CI's push trigger now also names `fuzz/**`.",
-        "subjects": [
-          ".github/workflows/ci.yml"
-        ]
-      },
-      {
-        "kind": "door",
-        "sentence": "CI now also checks experiments/, fuzz/, licences/ and 3 more.",
-        "subjects": [
-          ".github/workflows/ci.yml",
-          "experiments/",
-          "fuzz/",
-          "licences/",
-          "rnd/",
-          "scripts/",
-          "site/scripts/"
-        ]
-      },
-      {
-        "kind": "door",
-        "sentence": "CI no longer checks rnd.cmd.",
-        "subjects": [
-          ".github/workflows/ci.yml",
-          "rnd.cmd"
-        ]
-      },
-      {
-        "kind": "door",
-        "sentence": "And 3 more changes to doors.",
-        "subjects": []
-      },
-      {
-        "kind": "landing",
-        "sentence": "rnd.cmd is now read by .github/workflows/ci.yml.",
-        "subjects": [
-          "rnd.cmd",
-          ".github/workflows/ci.yml"
-        ]
-      },
-      {
-        "kind": "part",
-        "sentence": "fuzz is a new part, drawn from `fuzz/**`.",
-        "subjects": [
-          "fuzz"
-        ]
-      },
-      {
         "kind": "counts",
-        "sentence": "6 files added and 13 changed content, across 5 parts.",
+        "sentence": "Nothing structural changed since 2026-12-08; 8 files added and 10 changed content.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "df7494ee62d0fdc2aa5bb7ad4d7f68ec90e36986",
-      "generatedAt": "2026-12-06T18:21:08.312Z"
+      "commit": "5c78c35cefc6bd98d5ef1862b9a1ad66294e8364",
+      "generatedAt": "2026-12-08T12:57:16.931Z"
     },
-    "unchanged": false
+    "unchanged": true
   },
   "changesTogether": [
     {
@@ -197,9 +133,9 @@
       "shared": 15
     },
     {
-      "a": "mcptoolshop_rnd/localbuilders/proxy.py",
+      "a": "mcptoolshop_rnd/localbuilders/contain.py",
       "b": "tests/test_localbuilders.py",
-      "either": 7,
+      "either": 6,
       "partLabels": [
         "mcptoolshop_rnd",
         "tests"
@@ -209,7 +145,7 @@
         "tests"
       ],
       "relation": "b-imports-a",
-      "shared": 4
+      "shared": 5
     },
     {
       "a": "mcptoolshop_rnd/layout.py",
@@ -225,6 +161,21 @@
       ],
       "relation": "b-imports-a",
       "shared": 5
+    },
+    {
+      "a": "mcptoolshop_rnd/localbuilders/proxy.py",
+      "b": "tests/test_localbuilders.py",
+      "either": 8,
+      "partLabels": [
+        "mcptoolshop_rnd",
+        "tests"
+      ],
+      "parts": [
+        "mcptoolshop_rnd",
+        "tests"
+      ],
+      "relation": "b-imports-a",
+      "shared": 4
     }
   ],
   "changesTogetherNote": [
@@ -233,7 +184,7 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 2,
-  "commit": "5c78c35cefc6bd98d5ef1862b9a1ad66294e8364",
+  "commit": "b53fa2e44a8fb25c9d2c1e7e84ed66db8e1d5141",
   "defaultBranch": "main",
   "derived": "18 parts, mostly Python (155 files), shell (30), TypeScript (6), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 5 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -604,7 +555,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-08T12:57:16.931Z",
+  "generatedAt": "2026-12-10T09:40:07.135Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
     "31 writes and 41 reads use paths built at run time and are not named here.",

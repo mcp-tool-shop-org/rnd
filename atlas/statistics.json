@@ -536,8 +536,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 55,
-        "lines": 1369,
+        "commits": 56,
+        "lines": 1376,
         "path": "atlas/README.md"
       },
       {
@@ -546,18 +546,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 55,
-        "lines": 4809,
+        "commits": 56,
+        "lines": 4832,
         "path": "atlas/page.json"
       },
       {
-        "commits": 55,
-        "lines": 17902,
+        "commits": 56,
+        "lines": 17968,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 55,
-        "lines": 41867,
+        "commits": 56,
+        "lines": 41881,
         "path": "atlas/structure.json"
       },
       {
@@ -781,8 +781,8 @@
         "path": "docs/standards.md"
       },
       {
-        "commits": 5,
-        "lines": 40,
+        "commits": 6,
+        "lines": 41,
         "path": "docs/watchlist.json"
       },
       {
@@ -1399,6 +1399,11 @@
         "commits": 1,
         "lines": 48,
         "path": "entries/2026/2026-12-10-openssf-and-runtime-sandbox-hardening-at-org-scale.md"
+      },
+      {
+        "commits": 1,
+        "lines": 54,
+        "path": "entries/2026/2026-12-10-storyboard-os-v160-two-plane-mcp-and-screenplay-compilers.md"
       },
       {
         "commits": 3,
@@ -6747,6 +6752,11 @@
       },
       {
         "commits": 1,
+        "lines": 58,
+        "path": "site/src/content/docs/briefs/storyboard-os-v160-two-plane-mcp-and-screenplay-compilers.md"
+      },
+      {
+        "commits": 1,
         "lines": 63,
         "path": "site/src/content/docs/briefs/sung-vocal-timing-and-pitch.md"
       },
@@ -7101,8 +7111,8 @@
         "path": "site/src/content/docs/watch/2026-12-06.md"
       },
       {
-        "commits": 2,
-        "lines": 31,
+        "commits": 3,
+        "lines": 32,
         "path": "site/src/content/docs/watch/2026-12-10.md"
       },
       {
@@ -7531,17 +7541,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-10T13:54:19.036Z",
+  "generatedAt": "2026-12-10T21:09:40.343Z",
   "generatedFrom": {
-    "commit": "099e833a2ec451be3d1463ad07e11e8b3a05725f"
-  },
-  "packageImports": {
-    "filesWithLeftOutImports": 0,
-    "importSitesNotPackageNames": 0,
-    "importSitesPackageInternal": 0,
-    "importSitesResolvedInRepository": 0,
-    "namesLeftOut": {},
-    "namesLeftOutOmitted": 0
+    "commit": "e6a3c6311f55cbc017ebaaa0d78b20093cbcf365"
   },
   "pairs": [
     {
@@ -7715,43 +7717,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 48,
-      "shared": 48,
+      "either": 49,
+      "shared": 49,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 48,
-      "shared": 48,
+      "either": 49,
+      "shared": 49,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 48,
-      "shared": 48,
+      "either": 49,
+      "shared": 49,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 48,
-      "shared": 48,
+      "either": 49,
+      "shared": 49,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 48,
-      "shared": 48,
+      "either": 49,
+      "shared": 49,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 48,
-      "shared": 48,
+      "either": 49,
+      "shared": 49,
       "strength": 1
     },
     {
@@ -7870,16 +7872,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-10T07:34:42-05:00",
+    "headDate": "2026-12-10T09:05:04-05:00",
     "inScopeFiles": 1263,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 726,
+    "qualifyingCommits": 728,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-13T12:34:42.000Z",
+    "since": "2026-06-13T14:05:04.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

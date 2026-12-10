@@ -2,8 +2,8 @@ name: Weekly Watch Scout
 
 on:
   schedule:
-    # Every Monday at 13:00 UTC (08:00 America/New_York EST / 09:00 EDT)
-    - cron: "0 13 * * 1"
+    # Every Monday at 06:00 UTC (01:00 America/New_York EST / 02:00 EDT), ahead of the 03:00 ET editorial pass
+    - cron: "0 6 * * 1"
   workflow_dispatch:
     inputs:
       days:

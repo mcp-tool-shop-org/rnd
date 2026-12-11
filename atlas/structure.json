@@ -779,6 +779,10 @@
           "path": "entries/2026/2026-12-10-storyboard-os-v160-two-plane-mcp-and-screenplay-compilers.md"
         },
         {
+          "hash": "627c085b087f424151c899956267a9d849873b08abec067a9ba898933d2bf488",
+          "path": "entries/2026/2026-12-11-mapanything-pycolmap-ba-360-sharpness.md"
+        },
+        {
           "hash": "a5eddb935af3e08f0db15e36d84adab5011df16da5ff617ad58a9fc74c90fdfa",
           "path": "entries/2026/2026-12-11-testing-os-v129-fail-closed-gates-and-swarm-reconcile.md"
         },
@@ -13048,6 +13052,10 @@
           "path": "site/src/content/docs/briefs/making-thinking-cheaper.md"
         },
         {
+          "hash": "8cb621b1edc0c6b1c2f28a2978894437a907d94d9322f52b122d90578dea2dc3",
+          "path": "site/src/content/docs/briefs/mapanything-pycolmap-ba-360-sharpness.md"
+        },
+        {
           "hash": "40537be7fab53d40413ed821978c8c644c4933fd2f3f7d944e201d7e14203648",
           "path": "site/src/content/docs/briefs/math-ladder.md"
         },
@@ -13196,7 +13204,7 @@
           "path": "site/src/content/docs/watch/2026-12-06.md"
         },
         {
-          "hash": "17a20f87d90ee88cb63bbab16dc54b7a54a67677fa666daa29f8a7c308288651",
+          "hash": "9918dceea805b3e3f5e1194b7553fac262790150a4adae762167270ace0c2596",
           "path": "site/src/content/docs/watch/2026-12-10.md"
         },
         {
@@ -15529,8 +15537,8 @@
   ],
   "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "f28c89e847437897a4c9753c7cd0025a5058d074",
-    "tracked": 1262
+    "commit": "425d58194e7ec88d0138b69c6f487fd47f6e5518",
+    "tracked": 1264
   },
   "landings": [
     {

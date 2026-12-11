@@ -552,12 +552,12 @@
       },
       {
         "commits": 58,
-        "lines": 18098,
+        "lines": 18080,
         "path": "atlas/statistics.json"
       },
       {
         "commits": 58,
-        "lines": 41905,
+        "lines": 41915,
         "path": "atlas/structure.json"
       },
       {
@@ -7561,9 +7561,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-11T06:05:27.339Z",
+  "generatedAt": "2026-12-11T12:12:55.416Z",
   "generatedFrom": {
-    "commit": "f28c89e847437897a4c9753c7cd0025a5058d074"
+    "commit": "425d58194e7ec88d0138b69c6f487fd47f6e5518"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7900,8 +7900,8 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-11T01:05:06-05:00",
-    "inScopeFiles": 1267,
+    "headDate": "2026-12-11T01:09:09-05:00",
+    "inScopeFiles": 1269,
     "pinnedStart": null,
     "priorFloor": "fallen",
     "qualifyingCommits": 730,
@@ -7909,7 +7909,7 @@
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-14T06:05:06.000Z",
+    "since": "2026-06-14T06:09:09.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

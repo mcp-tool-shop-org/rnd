@@ -1,6 +1,6 @@
 # rnd: how it works
 
-Mapped at 2026-12-10 from commit 112f99a by Atlas 1.28.1.
+Mapped at 2026-12-11 from commit 6d00f50 by Atlas 1.29.0.
 
 ## What this is
 
@@ -8,12 +8,9 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 
 18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-10 (3e306ce)
+## What changed since 2026-12-10 (112f99a)
 
-- experiments/colab-golden-path/data/windows/window*/gate.jsonl is now read by experiments/colab-golden-path/figures.py.
-- experiments/verifier-gold/calibration/results/2026-10-09-chain/cal-*-tune/metrics.json is now read by experiments/charts/make_charts.py.
-- site/public/charts/*.svg is now read by site/scripts/render_chart_pngs.py.
-- No file changed.
+Nothing structural changed since 2026-12-10; 1 file changed content.
 
 ## What comes in
 

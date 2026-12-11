@@ -536,8 +536,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 57,
-        "lines": 1385,
+        "commits": 58,
+        "lines": 1394,
         "path": "atlas/README.md"
       },
       {
@@ -546,18 +546,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 57,
-        "lines": 4876,
+        "commits": 58,
+        "lines": 4918,
         "path": "atlas/page.json"
       },
       {
-        "commits": 57,
-        "lines": 18048,
+        "commits": 58,
+        "lines": 18098,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 57,
-        "lines": 41899,
+        "commits": 58,
+        "lines": 41905,
         "path": "atlas/structure.json"
       },
       {
@@ -1409,6 +1409,11 @@
         "commits": 1,
         "lines": 54,
         "path": "entries/2026/2026-12-10-storyboard-os-v160-two-plane-mcp-and-screenplay-compilers.md"
+      },
+      {
+        "commits": 1,
+        "lines": 48,
+        "path": "entries/2026/2026-12-11-testing-os-v129-fail-closed-gates-and-swarm-reconcile.md"
       },
       {
         "commits": 3,
@@ -6776,6 +6781,11 @@
         "path": "site/src/content/docs/briefs/taking-size-words-literally.md"
       },
       {
+        "commits": 1,
+        "lines": 58,
+        "path": "site/src/content/docs/briefs/testing-os-v129-fail-closed-gates-and-swarm-reconcile.md"
+      },
+      {
         "commits": 2,
         "lines": 84,
         "path": "site/src/content/docs/briefs/verifier-calibration.md"
@@ -7121,8 +7131,8 @@
         "path": "site/src/content/docs/watch/2026-12-06.md"
       },
       {
-        "commits": 4,
-        "lines": 33,
+        "commits": 5,
+        "lines": 34,
         "path": "site/src/content/docs/watch/2026-12-10.md"
       },
       {
@@ -7551,9 +7561,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-11T06:05:04.891Z",
+  "generatedAt": "2026-12-11T06:05:27.339Z",
   "generatedFrom": {
-    "commit": "6d00f503bbc3ca7a137b8ccd3517a142a37332ed"
+    "commit": "f28c89e847437897a4c9753c7cd0025a5058d074"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7735,43 +7745,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 50,
-      "shared": 50,
+      "either": 51,
+      "shared": 51,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 50,
-      "shared": 50,
+      "either": 51,
+      "shared": 51,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 50,
-      "shared": 50,
+      "either": 51,
+      "shared": 51,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 50,
-      "shared": 50,
+      "either": 51,
+      "shared": 51,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 50,
-      "shared": 50,
+      "either": 51,
+      "shared": 51,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 50,
-      "shared": 50,
+      "either": 51,
+      "shared": 51,
       "strength": 1
     },
     {
@@ -7890,16 +7900,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-10T16:21:16-05:00",
-    "inScopeFiles": 1265,
+    "headDate": "2026-12-11T01:05:06-05:00",
+    "inScopeFiles": 1267,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 729,
+    "qualifyingCommits": 730,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-13T21:21:16.000Z",
+    "since": "2026-06-14T06:05:06.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

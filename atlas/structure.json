@@ -779,6 +779,10 @@
           "path": "entries/2026/2026-12-10-storyboard-os-v160-two-plane-mcp-and-screenplay-compilers.md"
         },
         {
+          "hash": "a5eddb935af3e08f0db15e36d84adab5011df16da5ff617ad58a9fc74c90fdfa",
+          "path": "entries/2026/2026-12-11-testing-os-v129-fail-closed-gates-and-swarm-reconcile.md"
+        },
+        {
           "hash": "284503f06d3f2f6017174af3540a70e10b7b1326bdda33eb283fe1b5c2b7804d",
           "path": "entries/2026/embeddinggemma-2.md"
         },
@@ -13092,6 +13096,10 @@
           "path": "site/src/content/docs/briefs/taking-size-words-literally.md"
         },
         {
+          "hash": "1ab20bc1a0c080e88c68a6d62cba33bc6751aeb7afc8ea10e1ea9355c429b148",
+          "path": "site/src/content/docs/briefs/testing-os-v129-fail-closed-gates-and-swarm-reconcile.md"
+        },
+        {
           "hash": "b696c036b39e0af7d42af5b6de20294bd031ce09e759c3199a2f512372dcbe84",
           "path": "site/src/content/docs/briefs/verifier-calibration.md"
         },
@@ -15521,8 +15529,8 @@
   ],
   "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "6d00f503bbc3ca7a137b8ccd3517a142a37332ed",
-    "tracked": 1260
+    "commit": "f28c89e847437897a4c9753c7cd0025a5058d074",
+    "tracked": 1262
   },
   "landings": [
     {

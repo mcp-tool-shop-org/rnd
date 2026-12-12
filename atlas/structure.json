@@ -787,6 +787,10 @@
           "path": "entries/2026/2026-12-11-testing-os-v129-fail-closed-gates-and-swarm-reconcile.md"
         },
         {
+          "hash": "ed506a299799d69fdc1ae17983b7843dd3922b44021ce01c6284273f5e92682f",
+          "path": "entries/2026/2026-12-12-cross-engine-comedic-prosody-and-mcp-sidecar-streaming.md"
+        },
+        {
           "hash": "284503f06d3f2f6017174af3540a70e10b7b1326bdda33eb283fe1b5c2b7804d",
           "path": "entries/2026/embeddinggemma-2.md"
         },
@@ -13024,6 +13028,10 @@
           "path": "site/src/content/docs/briefs/compact-context-window-cabinet.md"
         },
         {
+          "hash": "1711b88a0c3062e026b4f78e4a403e63da3220bb6615b0cb23d6964975c3fdde",
+          "path": "site/src/content/docs/briefs/cross-engine-comedic-prosody-and-mcp-sidecar-streaming.md"
+        },
+        {
           "hash": "db1b291b42a500df1f4229d6612e2b3e428b95607aa90ce3420be91bf0dfa0a3",
           "path": "site/src/content/docs/briefs/cuda-13-4.md"
         },
@@ -13204,7 +13212,7 @@
           "path": "site/src/content/docs/watch/2026-12-06.md"
         },
         {
-          "hash": "9918dceea805b3e3f5e1194b7553fac262790150a4adae762167270ace0c2596",
+          "hash": "441538e56923f8f0497dc697f237ab4fb70cb1ce5f90b89ffa21862c1aa9fea8",
           "path": "site/src/content/docs/watch/2026-12-10.md"
         },
         {
@@ -15535,10 +15543,10 @@
       "to": "scripts"
     }
   ],
-  "engine": "1.29.0",
+  "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "425d58194e7ec88d0138b69c6f487fd47f6e5518",
-    "tracked": 1264
+    "commit": "2d7f48e7740a438b3eadd4af1d9d9a31da683745",
+    "tracked": 1266
   },
   "landings": [
     {

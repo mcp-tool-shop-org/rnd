@@ -791,6 +791,10 @@
           "path": "entries/2026/2026-12-12-cross-engine-comedic-prosody-and-mcp-sidecar-streaming.md"
         },
         {
+          "hash": "7ef1ac8936d1568f361e8526163809cd7ce07f14ca9bf5edd833e172ca092a59",
+          "path": "entries/2026/2026-12-13-living-worlds-browser-pure-rpg-and-3dgs-standees.md"
+        },
+        {
           "hash": "284503f06d3f2f6017174af3540a70e10b7b1326bdda33eb283fe1b5c2b7804d",
           "path": "entries/2026/embeddinggemma-2.md"
         },
@@ -13052,6 +13056,10 @@
           "path": "site/src/content/docs/briefs/intel-npu.md"
         },
         {
+          "hash": "aa274ee507eebd27c4b06b00bc4ef01b53236ee086e75551f7da1cc15baeb919",
+          "path": "site/src/content/docs/briefs/living-worlds-browser-pure-rpg-and-3dgs-standees.md"
+        },
+        {
           "hash": "5d43e9c5e327f825b8be53823d65b40f8db68a560edbd4b028a0665f02106c89",
           "path": "site/src/content/docs/briefs/local-translation-quality.md"
         },
@@ -13212,7 +13220,7 @@
           "path": "site/src/content/docs/watch/2026-12-06.md"
         },
         {
-          "hash": "441538e56923f8f0497dc697f237ab4fb70cb1ce5f90b89ffa21862c1aa9fea8",
+          "hash": "a92ddc8b83d7275d5f560c7dfd8f8eb49e18e433540d831e9220348103266724",
           "path": "site/src/content/docs/watch/2026-12-10.md"
         },
         {
@@ -15543,10 +15551,10 @@
       "to": "scripts"
     }
   ],
-  "engine": "1.28.0",
+  "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "2d7f48e7740a438b3eadd4af1d9d9a31da683745",
-    "tracked": 1266
+    "commit": "a0c134ae924631d64525140ea12412fab5d67644",
+    "tracked": 1268
   },
   "landings": [
     {

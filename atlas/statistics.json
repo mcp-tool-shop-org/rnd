@@ -536,8 +536,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 59,
-        "lines": 1400,
+        "commits": 60,
+        "lines": 1404,
         "path": "atlas/README.md"
       },
       {
@@ -546,18 +546,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 59,
-        "lines": 4930,
+        "commits": 60,
+        "lines": 4940,
         "path": "atlas/page.json"
       },
       {
-        "commits": 59,
-        "lines": 18094,
+        "commits": 60,
+        "lines": 18160,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 59,
-        "lines": 41929,
+        "commits": 60,
+        "lines": 41945,
         "path": "atlas/structure.json"
       },
       {
@@ -1419,6 +1419,11 @@
         "commits": 1,
         "lines": 48,
         "path": "entries/2026/2026-12-11-testing-os-v129-fail-closed-gates-and-swarm-reconcile.md"
+      },
+      {
+        "commits": 1,
+        "lines": 48,
+        "path": "entries/2026/2026-12-12-cross-engine-comedic-prosody-and-mcp-sidecar-streaming.md"
       },
       {
         "commits": 3,
@@ -6692,6 +6697,11 @@
       },
       {
         "commits": 1,
+        "lines": 70,
+        "path": "site/src/content/docs/briefs/cross-engine-comedic-prosody-and-mcp-sidecar-streaming.md"
+      },
+      {
+        "commits": 1,
         "lines": 67,
         "path": "site/src/content/docs/briefs/cuda-13-4.md"
       },
@@ -7141,8 +7151,8 @@
         "path": "site/src/content/docs/watch/2026-12-06.md"
       },
       {
-        "commits": 6,
-        "lines": 35,
+        "commits": 7,
+        "lines": 36,
         "path": "site/src/content/docs/watch/2026-12-10.md"
       },
       {
@@ -7571,9 +7581,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-12T23:28:51.059Z",
+  "generatedAt": "2026-12-13T16:04:08.054Z",
   "generatedFrom": {
-    "commit": "2d7f48e7740a438b3eadd4af1d9d9a31da683745"
+    "commit": "a0c134ae924631d64525140ea12412fab5d67644"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7755,43 +7765,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 52,
-      "shared": 52,
+      "either": 53,
+      "shared": 53,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 52,
-      "shared": 52,
+      "either": 53,
+      "shared": 53,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 52,
-      "shared": 52,
+      "either": 53,
+      "shared": 53,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 52,
-      "shared": 52,
+      "either": 53,
+      "shared": 53,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 52,
-      "shared": 52,
+      "either": 53,
+      "shared": 53,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 52,
-      "shared": 52,
+      "either": 53,
+      "shared": 53,
       "strength": 1
     },
     {
@@ -7910,16 +7920,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-11T07:18:35-05:00",
-    "inScopeFiles": 1271,
+    "headDate": "2026-12-12T18:34:25-05:00",
+    "inScopeFiles": 1273,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 731,
+    "qualifyingCommits": 732,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-14T12:18:35.000Z",
+    "since": "2026-06-15T23:34:25.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

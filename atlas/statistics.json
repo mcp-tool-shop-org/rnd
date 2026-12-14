@@ -536,8 +536,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 60,
-        "lines": 1404,
+        "commits": 62,
+        "lines": 1416,
         "path": "atlas/README.md"
       },
       {
@@ -546,18 +546,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 60,
-        "lines": 4940,
+        "commits": 62,
+        "lines": 4966,
         "path": "atlas/page.json"
       },
       {
-        "commits": 60,
-        "lines": 18160,
+        "commits": 62,
+        "lines": 18290,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 60,
-        "lines": 41945,
+        "commits": 62,
+        "lines": 41965,
         "path": "atlas/structure.json"
       },
       {
@@ -1424,6 +1424,16 @@
         "commits": 1,
         "lines": 48,
         "path": "entries/2026/2026-12-12-cross-engine-comedic-prosody-and-mcp-sidecar-streaming.md"
+      },
+      {
+        "commits": 1,
+        "lines": 47,
+        "path": "entries/2026/2026-12-13-living-worlds-browser-pure-rpg-and-3dgs-standees.md"
+      },
+      {
+        "commits": 1,
+        "lines": 45,
+        "path": "entries/2026/2026-12-14-mathematical-jazz-improvisation-and-musical-prosody.md"
       },
       {
         "commits": 3,
@@ -6727,6 +6737,11 @@
       },
       {
         "commits": 1,
+        "lines": 95,
+        "path": "site/src/content/docs/briefs/living-worlds-browser-pure-rpg-and-3dgs-standees.md"
+      },
+      {
+        "commits": 1,
         "lines": 36,
         "path": "site/src/content/docs/briefs/local-translation-quality.md"
       },
@@ -6744,6 +6759,11 @@
         "commits": 1,
         "lines": 40,
         "path": "site/src/content/docs/briefs/math-ladder.md"
+      },
+      {
+        "commits": 1,
+        "lines": 59,
+        "path": "site/src/content/docs/briefs/mathematical-jazz-improvisation-and-musical-prosody.md"
       },
       {
         "commits": 1,
@@ -7151,8 +7171,8 @@
         "path": "site/src/content/docs/watch/2026-12-06.md"
       },
       {
-        "commits": 7,
-        "lines": 36,
+        "commits": 9,
+        "lines": 38,
         "path": "site/src/content/docs/watch/2026-12-10.md"
       },
       {
@@ -7581,9 +7601,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-13T16:04:08.054Z",
+  "generatedAt": "2026-12-14T18:38:16.645Z",
   "generatedFrom": {
-    "commit": "a0c134ae924631d64525140ea12412fab5d67644"
+    "commit": "6b26d1b6d92427134f3385f2dba9c85c4b74f8de"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7765,43 +7785,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 53,
-      "shared": 53,
+      "either": 55,
+      "shared": 55,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 53,
-      "shared": 53,
+      "either": 55,
+      "shared": 55,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 53,
-      "shared": 53,
+      "either": 55,
+      "shared": 55,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 53,
-      "shared": 53,
+      "either": 55,
+      "shared": 55,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 53,
-      "shared": 53,
+      "either": 55,
+      "shared": 55,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 53,
-      "shared": 53,
+      "either": 55,
+      "shared": 55,
       "strength": 1
     },
     {
@@ -7920,16 +7940,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-12T18:34:25-05:00",
-    "inScopeFiles": 1273,
+    "headDate": "2026-12-14T13:37:15-05:00",
+    "inScopeFiles": 1275,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 732,
+    "qualifyingCommits": 734,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-15T23:34:25.000Z",
+    "since": "2026-06-17T18:37:15.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

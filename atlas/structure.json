@@ -795,6 +795,10 @@
           "path": "entries/2026/2026-12-13-living-worlds-browser-pure-rpg-and-3dgs-standees.md"
         },
         {
+          "hash": "2ff6f4baf585ff8dc57bd34253cfc40575bfff3c48fe648b06b41946e5c49a35",
+          "path": "entries/2026/2026-12-14-mathematical-jazz-improvisation-and-musical-prosody.md"
+        },
+        {
           "hash": "284503f06d3f2f6017174af3540a70e10b7b1326bdda33eb283fe1b5c2b7804d",
           "path": "entries/2026/embeddinggemma-2.md"
         },
@@ -13076,6 +13080,10 @@
           "path": "site/src/content/docs/briefs/math-ladder.md"
         },
         {
+          "hash": "f71818392ddbe5493b60b6b6b86b3f7b9c2f76ff1000dbab435c356562308554",
+          "path": "site/src/content/docs/briefs/mathematical-jazz-improvisation-and-musical-prosody.md"
+        },
+        {
           "hash": "86bb430ee51738a5bac245348e5b1b58c65bf7b87171ca9049c70bc513040b86",
           "path": "site/src/content/docs/briefs/merchant-league-live-testnet-qualification.md"
         },
@@ -13220,7 +13228,7 @@
           "path": "site/src/content/docs/watch/2026-12-06.md"
         },
         {
-          "hash": "a92ddc8b83d7275d5f560c7dfd8f8eb49e18e433540d831e9220348103266724",
+          "hash": "d054e1e9ce548734620fedd5299d9b0d8f858653afd155c697a4b19d662f7534",
           "path": "site/src/content/docs/watch/2026-12-10.md"
         },
         {
@@ -15553,8 +15561,8 @@
   ],
   "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "a0c134ae924631d64525140ea12412fab5d67644",
-    "tracked": 1268
+    "commit": "6b26d1b6d92427134f3385f2dba9c85c4b74f8de",
+    "tracked": 1270
   },
   "landings": [
     {

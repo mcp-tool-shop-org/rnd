@@ -4018,6 +4018,177 @@
       "snapshot_sha256": "f1ef89fbe30abc08de2d55ad48bd40659bc0b82a777e97fc9c91aa24e7973274",
       "snapshot_file": "2026-12-15/soulx-singer-apache-2.0.txt",
       "archive_url": null
+    },
+    {
+      "id": "sembridge-apache-2.0",
+      "owner": "ASLP-lab (Northwestern Polytechnical University)",
+      "kind": "model-card",
+      "covers": [
+        "ASLP-lab/SemBridge (0.8B continuous-latent AR + LocDiT + 44.1 kHz SA-VAE + BigVGAN-Large unified TTS/SVS code and HF weights)"
+      ],
+      "url": "https://raw.githubusercontent.com/ASLP-lab/SemBridge/main/LICENSE",
+      "page_date": "2026-10 (arXiv:2608.07462v3; repo LICENSE read 2026-12-15)",
+      "read_date": "2026-12-15",
+      "clauses": [
+        "Apache License Version 2.0",
+        "External Semantic Tokenizer (GLM-4-Voice) is not required for inference, and its code and weights are not included in this repository.",
+        "Example Assets in examples/ are not re-licensed under the source-code Apache-2.0 license; their original rights and applicable terms remain in effect."
+      ],
+      "uses": {
+        "assets": "allowed",
+        "training": "conditions",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "Apache-2.0: retain LICENSE and third-party notices on redistribution; never reuse bundled examples/audio/ prompts commercially; condition zero-shot synthesis only on licensed/consented studio or CC BY 4.0 prompts (e.g., VocalSet v1.2, vocadito, or studio dry speech)."
+      ],
+      "notes": "Read at source on 2026-12-15 from ASLP-lab/SemBridge LICENSE and Hugging Face model card (apache-2.0, ungated). Primary commercial-safe 44.1 kHz English SVS candidate.",
+      "restriction_search": "Checked full LICENSE including Third-Party Notices: pure Apache-2.0 code + weights; GLM-4-Voice excluded from inference; examples/ audio excluded from Apache-2.0 re-licensing.",
+      "snapshot_sha256": "fb3c334ba2ba504a146ab3702d98baa93ffb3b4857c6dc8257e73834075746d5",
+      "snapshot_file": "2026-12-15/sembridge-apache-2.0.txt",
+      "archive_url": null
+    },
+    {
+      "id": "bigvgan-v2-mit",
+      "owner": "NVIDIA Corporation",
+      "kind": "model-card",
+      "covers": [
+        "nvidia/bigvgan_v2_44khz_128band_512x (44.1 kHz 128-band hop-512 universal neural vocoder)"
+      ],
+      "url": "https://huggingface.co/nvidia/bigvgan_v2_44khz_128band_512x/raw/main/README.md",
+      "page_date": "2024-2025 (HF model card read 2026-12-15)",
+      "read_date": "2026-12-15",
+      "clauses": [
+        "license: mit"
+      ],
+      "uses": {
+        "assets": "allowed",
+        "training": "allowed",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "MIT: retain copyright and permission notice when redistributing code or weights. Commercial-safe replacement for AGPL-3.0 openvpi/vocoders in 44.1 kHz DiffSinger stacks."
+      ],
+      "notes": "Read at source on 2026-12-15 from huggingface.co/nvidia/bigvgan_v2_44khz_128band_512x/raw/main/README.md.",
+      "restriction_search": "Standard MIT license on Hugging Face card; ungated repository.",
+      "snapshot_sha256": "209c68252dd23468b4f95991a1fb535b35f8fb603ac3937ed5d5eb2b1d993439",
+      "snapshot_file": "2026-12-15/bigvgan-v2-mit.txt",
+      "archive_url": null
+    },
+    {
+      "id": "singmos-pro-mit",
+      "owner": "South-Twilight / Yuxun Tang et al.",
+      "kind": "code-licence",
+      "covers": [
+        "South-Twilight/SingMOS (singmos_pro wav2vec2_large_ll60k singing MOS predictor, arXiv:2510.01812v4)"
+      ],
+      "url": "https://raw.githubusercontent.com/South-Twilight/SingMOS/main/LICENSE",
+      "page_date": "2025-11-29 (v1.1.2; LICENSE read 2026-12-15)",
+      "read_date": "2026-12-15",
+      "clauses": [
+        "MIT License"
+      ],
+      "uses": {
+        "assets": "n/a",
+        "training": "n/a",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "MIT for predictor code; internal R&D evaluation harness use only (16 kHz input sampling rate — must be paired with native 44.1 kHz DSP spectral gates)."
+      ],
+      "notes": "Read at source on 2026-12-15 from South-Twilight/SingMOS LICENSE.",
+      "restriction_search": "Standard MIT license on repository code; verify upstream SSL checkpoint terms separately if ever redistributed outside internal eval.",
+      "snapshot_sha256": "5c42a84ad9fee5149ac5415358f6a1381b5c3260815b5a683dee5cb8532e3b4a",
+      "snapshot_file": "2026-12-15/singmos-pro-mit.txt",
+      "archive_url": null
+    },
+    {
+      "id": "sheet-mit",
+      "owner": "unilight / Wen-Chin Huang, Erica Cooper, Tomoki Toda",
+      "kind": "code-licence",
+      "covers": [
+        "unilight/sheet (SHEET / MOS-Bench Speech Human Evaluation Estimation Toolkit, arXiv:2411.03715)"
+      ],
+      "url": "https://raw.githubusercontent.com/unilight/sheet/main/LICENSE",
+      "page_date": "2026-11-16 (LICENSE read 2026-12-15)",
+      "read_date": "2026-12-15",
+      "clauses": [
+        "MIT License"
+      ],
+      "uses": {
+        "assets": "n/a",
+        "training": "n/a",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "MIT for toolkit code; internal R&D evaluation harness use only (16 kHz SSL backbone)."
+      ],
+      "notes": "Read at source on 2026-12-15 from unilight/sheet LICENSE.",
+      "restriction_search": "Standard MIT license on toolkit repository.",
+      "snapshot_sha256": "781651571fc517e1b2eb0d85042fbeca7905c8bd3356764f0787a9939dfbe88b",
+      "snapshot_file": "2026-12-15/sheet-mit.txt",
+      "archive_url": null
+    },
+    {
+      "id": "audiobox-aesthetics-cc-by-4.0",
+      "owner": "Meta Platforms, Inc. (facebookresearch)",
+      "kind": "model-card",
+      "covers": [
+        "facebookresearch/audiobox-aesthetics (4-axis Production Quality / Content Enjoyment / Production Complexity / Content Usefulness predictor, arXiv:2502.05139)"
+      ],
+      "url": "https://raw.githubusercontent.com/facebookresearch/audiobox-aesthetics/main/LICENSE",
+      "page_date": "2025-06-05 (LICENSE read 2026-12-15)",
+      "read_date": "2026-12-15",
+      "clauses": [
+        "Creative Commons Attribution 4.0 International"
+      ],
+      "uses": {
+        "assets": "n/a",
+        "training": "n/a",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "CC-BY-4.0 attribution when redistributing; internal R&D evaluation harness use only (hardcoded 16 kHz resampling in infer.py — blind above 8 kHz)."
+      ],
+      "notes": "Read at source on 2026-12-15 from facebookresearch/audiobox-aesthetics LICENSE.",
+      "restriction_search": "Standard CC-BY-4.0 license text verified at upstream repository root.",
+      "snapshot_sha256": "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94",
+      "snapshot_file": "2026-12-15/audiobox-aesthetics-cc-by-4.0.txt",
+      "archive_url": null
+    },
+    {
+      "id": "vocadito-cc-by-4.0",
+      "owner": "Rachel M. Bittner, Katherine Pasalo, Juan Jose Bosch, Gabriel Meseguer-Brocal, David Rubinstein",
+      "kind": "dataset-licence",
+      "covers": [
+        "vocadito (40 solo monophonic singing excerpts across 7 languages with musician F0/note/lyric annotations, DOI 10.5281/zenodo.5578807)"
+      ],
+      "url": "https://zenodo.org/records/5578807",
+      "page_date": "2021-10-19 (Zenodo record 5578807 read 2026-12-15)",
+      "read_date": "2026-12-15",
+      "clauses": [
+        "license: cc-by-4.0",
+        "DOI 10.5281/zenodo.5578807"
+      ],
+      "uses": {
+        "assets": "conditions",
+        "training": "conditions",
+        "evaluation": "allowed",
+        "code": "n/a"
+      },
+      "conditions": [
+        "CC BY 4.0: provide attribution to Bittner et al. (2021), vocadito (DOI 10.5281/zenodo.5578807), and never redistribute raw WAV files inside git repositories or npm tarballs."
+      ],
+      "notes": "Read at source on 2026-12-15 via Zenodo REST API record 5578807. Commercial-safe non-operatic solo singing prompt corpus complementing VocalSet v1.2.",
+      "restriction_search": "Standard Creative Commons Attribution 4.0 International (CC BY 4.0) on Zenodo record 5578807; contrasts with Cantoria (5878677, cc-by-nc-4.0) and CSD (4916302, cc-by-nc-sa-4.0) which remain quarantined.",
+      "snapshot_sha256": "7490c30b489b2d600d4180a53bbabfc448c8a6d1e3322928392c97228b536db7",
+      "snapshot_file": "2026-12-15/vocadito-cc-by-4.0.txt",
+      "archive_url": null
     }
   ]
 }

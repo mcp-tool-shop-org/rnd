@@ -799,6 +799,10 @@
           "path": "entries/2026/2026-12-14-mathematical-jazz-improvisation-and-musical-prosody.md"
         },
         {
+          "hash": "fb6dc8f98abba90a772613209d4f01feaa4ff5c7851841e92522a9a3c513e97a",
+          "path": "entries/2026/2026-12-15-natural-english-svs-vocal-melody-and-ear-protection-gates.md"
+        },
+        {
           "hash": "dbdfa79a820fc1578d79e6628fc608b76b40d2f3bfd90795b9083930e1be94d1",
           "path": "entries/2026/2026-12-15-soul-vocal-prosody-ventricular-rasp-and-dramatic-space.md"
         },
@@ -6164,7 +6168,7 @@
           "path": "licences/README.md"
         },
         {
-          "hash": "361019abbabdfe0c3877710147dc72180f76c78dd2ce7351bca240002480fafa",
+          "hash": "9e941d87843da76643e4cbfc781089f71c73c1cfcc3c31e085fe800edbdc2193",
           "path": "licences/registry.json"
         },
         {
@@ -15565,8 +15569,8 @@
   ],
   "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "da65e32de23f7796c1d916ee48ac9ac0547e5968",
-    "tracked": 1271
+    "commit": "f096f25e6e25f255c78a79bf889255568d75bada",
+    "tracked": 1272
   },
   "landings": [
     {

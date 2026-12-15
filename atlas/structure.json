@@ -795,7 +795,7 @@
           "path": "entries/2026/2026-12-13-living-worlds-browser-pure-rpg-and-3dgs-standees.md"
         },
         {
-          "hash": "2ff6f4baf585ff8dc57bd34253cfc40575bfff3c48fe648b06b41946e5c49a35",
+          "hash": "bb9228feaf5e8bbfd584c83ebd0f10fc679326c40e9788c79a372f0d6bfd9ac7",
           "path": "entries/2026/2026-12-14-mathematical-jazz-improvisation-and-musical-prosody.md"
         },
         {
@@ -13080,7 +13080,7 @@
           "path": "site/src/content/docs/briefs/math-ladder.md"
         },
         {
-          "hash": "f71818392ddbe5493b60b6b6b86b3f7b9c2f76ff1000dbab435c356562308554",
+          "hash": "964bf162e03844038c0077c4e28b1b08e3b53047e085e865d7e551e35bc876a0",
           "path": "site/src/content/docs/briefs/mathematical-jazz-improvisation-and-musical-prosody.md"
         },
         {
@@ -15559,9 +15559,9 @@
       "to": "scripts"
     }
   ],
-  "engine": "1.29.0",
+  "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "6b26d1b6d92427134f3385f2dba9c85c4b74f8de",
+    "commit": "ef3295682bca403a45e03ad3813dd45618c1b35a",
     "tracked": 1270
   },
   "landings": [

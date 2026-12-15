@@ -536,8 +536,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 62,
-        "lines": 1416,
+        "commits": 63,
+        "lines": 1422,
         "path": "atlas/README.md"
       },
       {
@@ -546,18 +546,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 62,
-        "lines": 4964,
+        "commits": 63,
+        "lines": 4980,
         "path": "atlas/page.json"
       },
       {
-        "commits": 62,
-        "lines": 18302,
+        "commits": 63,
+        "lines": 18316,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 62,
-        "lines": 41975,
+        "commits": 63,
+        "lines": 41983,
         "path": "atlas/structure.json"
       },
       {
@@ -1431,8 +1431,8 @@
         "path": "entries/2026/2026-12-13-living-worlds-browser-pure-rpg-and-3dgs-standees.md"
       },
       {
-        "commits": 1,
-        "lines": 45,
+        "commits": 2,
+        "lines": 81,
         "path": "entries/2026/2026-12-14-mathematical-jazz-improvisation-and-musical-prosody.md"
       },
       {
@@ -6761,8 +6761,8 @@
         "path": "site/src/content/docs/briefs/math-ladder.md"
       },
       {
-        "commits": 1,
-        "lines": 59,
+        "commits": 2,
+        "lines": 143,
         "path": "site/src/content/docs/briefs/mathematical-jazz-improvisation-and-musical-prosody.md"
       },
       {
@@ -7601,9 +7601,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-15T03:00:11.250Z",
+  "generatedAt": "2026-12-15T18:49:14.785Z",
   "generatedFrom": {
-    "commit": "ef3295682bca403a45e03ad3813dd45618c1b35a"
+    "commit": "da65e32de23f7796c1d916ee48ac9ac0547e5968"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7785,43 +7785,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 55,
-      "shared": 55,
+      "either": 56,
+      "shared": 56,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 55,
-      "shared": 55,
+      "either": 56,
+      "shared": 56,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 55,
-      "shared": 55,
+      "either": 56,
+      "shared": 56,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 55,
-      "shared": 55,
+      "either": 56,
+      "shared": 56,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 55,
-      "shared": 55,
+      "either": 56,
+      "shared": 56,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 55,
-      "shared": 55,
+      "either": 56,
+      "shared": 56,
       "strength": 1
     },
     {
@@ -7940,16 +7940,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-14T13:42:07-05:00",
-    "inScopeFiles": 1275,
+    "headDate": "2026-12-14T22:03:45-05:00",
+    "inScopeFiles": 1276,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 734,
+    "qualifyingCommits": 735,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-17T18:42:07.000Z",
+    "since": "2026-06-18T03:03:45.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

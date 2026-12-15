@@ -799,6 +799,10 @@
           "path": "entries/2026/2026-12-14-mathematical-jazz-improvisation-and-musical-prosody.md"
         },
         {
+          "hash": "dbdfa79a820fc1578d79e6628fc608b76b40d2f3bfd90795b9083930e1be94d1",
+          "path": "entries/2026/2026-12-15-soul-vocal-prosody-ventricular-rasp-and-dramatic-space.md"
+        },
+        {
           "hash": "284503f06d3f2f6017174af3540a70e10b7b1326bdda33eb283fe1b5c2b7804d",
           "path": "entries/2026/embeddinggemma-2.md"
         },
@@ -6160,7 +6164,7 @@
           "path": "licences/README.md"
         },
         {
-          "hash": "27c8e32f4502f43ce90b3a2df569e4978173950425911589126dd13ea79b07e5",
+          "hash": "361019abbabdfe0c3877710147dc72180f76c78dd2ce7351bca240002480fafa",
           "path": "licences/registry.json"
         },
         {
@@ -15559,10 +15563,10 @@
       "to": "scripts"
     }
   ],
-  "engine": "1.28.0",
+  "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "ef3295682bca403a45e03ad3813dd45618c1b35a",
-    "tracked": 1270
+    "commit": "da65e32de23f7796c1d916ee48ac9ac0547e5968",
+    "tracked": 1271
   },
   "landings": [
     {

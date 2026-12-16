@@ -1,0 +1,58 @@
+---
+id: 2026-12-16-sembridge-voice-design-and-vocal-melody-v2-empirical-proof
+title: "Empirical proof of natural 44.1 kHz English jazz-soul singing: SemBridge + Apache-2.0 Voice Design + VocalMelodyComposer v2 (Practice Runs 9–10B)"
+date: 2026-12-16
+kind: finding
+relevance: act
+fields: [audio, singing-voice-synthesis, music-dsp, speech-prosody, psychoacoustics, music-cognition]
+tags: [vocology, sembridge, qwen3-tts, voxcpm2, maya1, vocal-melody, audiobox-aesthetics, singmos-pro, ai-jam-sessions, dogfood-jazz-sessions]
+---
+
+## Summary
+
+Across six controlled blind listening rounds on our local RTX 5090 (`Practice Runs 9, 9B, 9C, 10, 10B`, and a `10B` Bonus Cast; `17` blind Director ear evaluations total, `$0` cloud spend, `100%` open-source `Apache-2.0` / `MIT` / `CC BY 4.0` stack), we resolved both vocal-studio bottlenecks identified in `2026-12-15-natural-english-svs-vocal-melody-and-ear-protection-gates` — **natural `44.1 kHz` English singing timbre** and **genuinely singable jazz-soul vocal melody** — achieving a **4-for-4 blind ear PASS** across both female alto (**Celeste**) and deep older Black jazz baritone (**Solomon**) in Practice Run 10B plus a **2-for-2 blind PASS** in the Bonus Cast.
+
+### Decisive Falsifications Proved Blind
+1. **`SoulX-Singer` (`24 kHz`) vs. `SemBridge` (`44.1 kHz`):** In Practice Run 9, `SemBridge` with direct spoken conditioning (`prompt_task="speech"`, `celeste-take-X`: `Audiobox PQ = 8.065`, `MixPQ = 7.816`, `MixCE = 7.580`, `PER = 0.0%`, `10–16 kHz Air = -18.56 dB`) beat both `SoulX-Singer` (`celeste-take-Y`: `PQ = 6.655`, `PER = 9.84%`, `Air = -69.94 dB`) and `SemBridge` conditioned on `vocadito_12` (`celeste-take-Z`: `Air = -75.22 dB`, `PER = 9.84%`), both rejected blind as *"too monotone"*.
+2. **Consumer-mic `10 kHz` roll-off in `vocadito`:** Direct LTAS measurement proved `vocadito_12` (`-59.2 dB`) and `vocadito_21` (`-68.7 dB`) carry a brick-wall cut above `10 kHz` that `SemBridge` clones verbatim (`-75.2 dB`).
+3. **`SingMOS-Pro` and naive wall-clock `RPA` invert human preference on monotone takes:** On Practice Run 9, both `SingMOS-Pro` (`Y 4.707 > Z 4.567 > X 4.418`) and unwarped `RPA` (`Y 87.3% > Z 80.2% > X 60.5%`) ranked Director preference backwards (`3-for-3` inverted). Replacing wall-clock `RPA` with Sakoe-Chiba constrained DTW (`±160 ms`) revealed that `celeste-take-X` actually sang at **`92.8% NARPA`, `r = 0.974`** with `101 ms` natural human rubato.
+4. **Two-Stage Self-Bootstrapping (`prompt_task="svs"`) causes codec-of-a-codec robotic enunciation:** In Practice Run 9B, feeding a Stage-1 `SemBridge` sung output back as an `svs` reference prompt failed `2-for-2` blind on both Celeste (`celeste-9b-A`) and Solomon (`solomon-9b-M2`), raising `Whisper PER` from `0.0%` to `6.7–7.3%` and clipping final consonants. Direct `prompt_task="speech"` won `2-for-2` (`0.0%` PER).
+5. **Micro-scripted `75–100 ms` `note_type=3` scoop splits break `SemBridge`'s `80 ms` patch grid:** Splitting stressed single-syllable words into `< 1` patch (`75–100 ms`) `note_type=2 -> 3` scoops degraded `celeste_9b1` from `92.8% NARPA / 5.0% GPE / 0.0% PER` down to `59.5% NARPA / 35.4% GPE / 7.8% PER / 84.2c std`.
+6. **ALL waveform pitch-shifters (`ffmpeg rubberband` R2) destroy human vocal naturalness:** In Practice Run 10, applying `ffmpeg rubberband` (`formant=preserved, pitchq=consistency`) to trim scalar phrase bias (`+23` to `+110 c`) failed `3-for-3` blind to the exact second (`6.70 s` — the exact split where the untouched spoken intro ended and `rubberband` touched the sung slice), and double-shifting a prompt (`+3.0 st`) plus singing made `solomon-10-B` sound *"like a martian the entire song"* (`PQ 8.12 -> 6.02`), while untouched `celeste-10-B` passed `3-for-3` blind.
+
+### Locked 7-Law Production Stack (Practice Run 10B + Bonus Cast Proof)
+1. **Direct `prompt_task="speech"` ONLY** (`cfg_value=1.90`, `temperature=0.90`, `flow_steps=20`), zero self-boot, **zero waveform pitch-shifters** anywhere on prompts or outputs.
+2. **100% open-source `Apache-2.0` local Voice Design casting (`E:/AI/voice-designer`):** Verified `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` (`Apache-2.0`), `openbmb/VoxCPM2` (`2B`, native `48 kHz`, `Apache-2.0`), and `maya-research/maya1` (`3B`, `Apache-2.0` + `snac` `MIT`) locally on RTX 5090 (shelving closed/SynthID-watermarked cloud generators). Inside `SemBridge`, **`Qwen3-TTS-12Hz-1.7B-VoiceDesign` beat `VoxCPM2` `2-for-2`** (`06_qwen3_gravel_sage` undisputed Solomon Champion: `MixPQ = 7.861`, `PQ Δ = +1.001`, `NARPA = 87.8%`, `r = 0.954`, `2-for-2` blind winner over both `10_qwen3_harlem_baritone_sage` [`PASS`, `PQ = 8.105`, `PER = 0.52%`] and `03_voxcpm2_midnight_sage` [`PASS`, `MixPQ = 6.156`, `NARPA = 56.4%`, `Air = -28.2 dB`]). Controlled vocal-fold gravel + high-frequency aspiration (`8–11 kHz = -5.9 dB`) prevents timbral monotony in slow ballads.
+3. **`VocalMelodyComposer v2` + 18-Bar Gospel-Jazz Harmony:** Replacing square `0.38–0.72 s` Viterbi durations (`CV = 0.28`) with bimodal jazz-soul phrasing (`0.250–0.325 s` swung pickups -> `1.000–1.850 s` emotional anchors, `dur CV = 0.634`, `7.4×` contrast, `15-st` span), Meyer-Huron `+7/+8 st` Chorus hook leaps, full-octave Verse-to-Chorus register bloom, `G7#5(b9)` half-cadence questions, Bar 8 Dorian `F13`/`G13` guide-tone lift, `Abmaj9`/`Bbmaj9` Chorus lift, and sustained-only `note_type=3 >= 0.425 s` melismas beat our `3-for-3` `v1` Champion blind: **`celeste-10b-A` (`celeste_10b_v2_pure_fm9`) = PASS (WINNER)** with all-time studio records **`MixPQ = 8.028`, `MixCE = 7.634`, `PQ Cohesion Δ = +1.201`, `NARPA = 90.0%`, `r = 0.965`, `std = 38.6c`, `PER = 1.6%`**.
+4. **Pitch-lock vocal keys inside `SemBridge`'s sweet spot:** Male baritone **`Dm9` (`MIDI 50–65`, `D3–F4`)** (eliminating `MIDI < 50` flat sag without pitch-shifting); female alto **`Fm9` (`MIDI 53–68`, `F3–Ab4`)**.
+5. **Best-of-`K=7` pure seed selection (`S_k`):** Rank pure untouched takes on `0%` PER bonus, natural on-key lock (`|bias| <= 45c`), `NARPA@50c`, `IntervalCorr`, `10–16 kHz Air`, and `Audiobox PQ/CE`.
+6. **Minimal subtractive `44.1 kHz` vocal chain + vocal-first backing:** Zero boost in `80–500 Hz`, gentle `-1.8 dB @ 235 Hz` mud tuck, slow optical leveler, band-passed plate reverb, `-18.5 LUFS` vocal over `-19.5 LUFS` vocal-first acoustic jazz backing (`-16.0 LUFS` master).
+7. **Validated ear-protection gate hierarchy:** Across Runs 9–10B + Bonus, **`Audiobox MixPQ` (`>= 7.75`) + `PQ Cohesion Δ` (`>= +0.85`) + DTW `NARPA@50c` (`>= 80%`) + `IntervalCorr` (`>= 0.93`)** matched every blind Director winner (`3-for-3` pairs in Runs 10B + Bonus), with archetype-aware `SustainedStd_c` (`25–58c` smooth alto / `35–90c` gravelly blues elder) and `SingMOS-Pro >= 4.15` kept strictly as a zero-weight glitch floor.
+
+## Key points
+
+- **Blind-proven roster ready for full-length songs (`dogfood-jazz-sessions`):**
+  - **Celeste (Lead Jazz Alto):** Locked `Kokoro-82M` (`af_heart + af_bella`, `Apache-2.0`) warm speech prompt + `SemBridge` pure `Fm9` `v2` (`MixPQ = 8.028`, `MixCE = 7.634`, `PQ Δ = +1.201`, `NARPA = 90.0%`).
+  - **Solomon (Lead Blues/Jazz Elder):** `06_qwen3_gravel_sage` (`Qwen3-TTS-1.7B-VoiceDesign`, `Apache-2.0`) + `SemBridge` pure `Dm9` `v2` (`MixPQ = 7.861`, `PQ Δ = +1.001`, `NARPA = 87.8%`, `r = 0.954`, `2-for-2` blind winner).
+  - **Harlem Jazz Elder (Secondary Elder):** `10_qwen3_harlem_baritone_sage` (`Qwen3-TTS-1.7B-VoiceDesign`, `Apache-2.0`, `131.3 Hz`, `PASS`, `PQ = 8.105`, `MixPQ = 7.747`, `MixCE = 7.443`, `PER = 0.52%`).
+  - **Midnight Gospel-Jazz Sage (Tertiary Elder):** `03_voxcpm2_midnight_sage` (`openbmb/VoxCPM2`, `48 kHz`, `Apache-2.0`, `PASS`).
+- **Five additional primary upstream licenses snapshotted (`E:/AI/licence-snapshots/2026-12-16/`) and registered in `licences/registry.json`:** `qwen3-tts-apache-2.0`, `voxcpm2-apache-2.0`, `maya1-apache-2.0`, `snac-mit`, and `hifi-tts-openslr109-cc-by-4.0`.
+
+## Studio relevance
+
+`act`: Lift the merge hold across `rnd` (`docs/soul-vocal-prosody-study`), `readouts` (`wave-16-natural-english-svs-melody-gates`), and `ai-jam-sessions` (`docs/soul-vocal-prosody-playbook`), shipping both the full diagnostic post-mortem and the blind-proven `SemBridge + Qwen3-TTS-1.7B-VoiceDesign + VocalMelodyComposer v2` production stack. Next production target: full-length 3-minute vocal soul-jazz sessions in `dogfood-jazz-sessions`.
+
+## Claims
+
+- [verified] [c-9b10e001] Across six blind RTX 5090 listening rounds (`Practice Runs 9, 9B, 9C, 10, 10B`, and Bonus Cast; `17` blind Director ear verdicts), pure untouched `SemBridge` (`Apache-2.0`, `44.1 kHz`) conditioned with direct `prompt_task="speech"` on `VocalMelodyComposer v2` achieved `4-for-4` blind PASS in Practice Run 10B (`celeste_10b_v2_pure_fm9` WINNER `MixPQ=8.028, MixCE=7.634, PQ Δ=+1.201, NARPA=90.0%, r=0.965, std=38.6c`; `solomon_10b_gravel_pure_dm9` WINNER `MixPQ=7.861, PQ Δ=+1.001, NARPA=87.8%, r=0.954`; `solomon_10b_harlem_pure_dm9` PASS `PQ=8.105, MixPQ=7.747, PER=0.52%`; `celeste_run9_champion_v1` PASS `MixPQ=7.816`) and `2-for-2` blind PASS in the Bonus Cast (`solomon_10b_gravel_pure_dm9` WINNER over `solomon_10b_midnight_sage_pure_dm9` PASS). (via: local blind keys and gate reports `practice_run9_report.json` through `practice_run10b_report.json` and `bonus_midnight_sage_report.json`, 2026-12-15/16)
+- [verified] [c-9b10e002] Blind ear testing empirically falsified three widely assumed SVS engineering workarounds: (1) Two-stage `prompt_task="svs"` self-bootstrapping failed `2-for-2` blind in Run 9B with robotic enunciation (`PER 0.0% -> 6.7–7.3%`); (2) micro-scripted `75–100 ms` `note_type=3` scoop splits degraded `celeste_9b1` to `59.5% NARPA / 35.4% GPE / 7.8% PER`; and (3) `ffmpeg rubberband` (`formant=preserved, pitchq=consistency`) failed `3-for-3` blind in Run 10 at the exact `6.70 s` sung onset (`celeste-10-A`, `solomon-10-A`) and across the entire double-shifted track (`solomon-10-B`, `PQ 8.12 -> 6.02`), while untouched `celeste-10-B` passed `3-for-3`. (via: `practice_run9b_report.json`, `practice_run10_report.json`, and Director blind verdicts, 2026-12-15)
+- [verified] [c-9b10e003] Primary upstream license snapshots for the local Voice Design casting studio (`QwenLM/Qwen3-TTS` `Apache-2.0`, `OpenBMB/VoxCPM` `Apache-2.0`, `maya-research/maya1` `Apache-2.0`, `hubertsiuzdak/snac` `MIT`, and `OpenSLR 109 Hi-Fi TTS` `CC BY 4.0`) were fetched directly from upstream on 2026-12-16, archived in `E:/AI/licence-snapshots/2026-12-16/`, and registered in `licences/registry.json`. (via: upstream GitHub/HF/OpenSLR fetches and `licences/registry.json`, 2026-12-16)
+
+## Sources
+
+- [primary] https://github.com/ASLP-lab/SemBridge — `ASLP-lab/SemBridge` (`Apache-2.0`, native `44.1 kHz` continuous-latent SVS & unified speech-singing).
+- [primary] https://github.com/QwenLM/Qwen3-TTS — `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` (`Apache-2.0`, `arXiv:2601.15621`, primary Voice Design casting engine for Solomon).
+- [primary] https://github.com/OpenBMB/VoxCPM — `openbmb/VoxCPM2` (`Apache-2.0`, `2B`, native `48 kHz` AudioVAE V2 Voice Design, `arXiv:2509.24650`).
+- [primary] https://huggingface.co/maya-research/maya1 — `maya-research/maya1` (`Apache-2.0`, `3B` Llama Voice Design paired with `hubertsiuzdak/snac` `MIT`).
+- [primary] https://www.openslr.org/109/ — Bakhturina et al. (2021), *Hi-Fi Multi-Speaker English TTS Dataset* (`OpenSLR 109`, `CC BY 4.0`, `44.1 kHz`).
+- [primary] https://aistudio.google.com/prompts/1D7DIw4QbhYZSEN9rtwEMIgr5Fdqb4V-g — Gemini 4 Carbon three-turn vocology & `VocalMelodyComposer v2` architectural consultation in Google AI Studio (`2026-12-15/16`).

@@ -963,7 +963,7 @@
       "conditions": [
         "MIT: a shipped binary carries the copyright line and licence text (a third-party notices file) if any of its code is carried over",
         "Its tags name model-file releases only, so it was read at commit 3596b26",
-        "The spike (escape-the-valley PR #26, S3) downloads kokoro-v1.0.onnx and voices-v1.0.bin from this repository's model-files-v1.0 release. The release text names the ONNX file an optimised f32 version from taylorchu/kokoro-onnx (kokoro-onnx-taylorchu-licence) and states no licence for the files; the README says 'kokoro model: Apache 2.0'. So the chain is Kokoro-82M (Apache-2.0) → taylorchu's ONNX conversion (MIT repo) → this release",
+        "The spike (escape-the-valley PR #26, S3) downloads kokoro-v1.0.onnx and voices-v1.0.bin from this repository's model-files-v1.0 release. The release text names the ONNX file an optimised f32 version from taylorchu/kokoro-onnx (kokoro-onnx-taylorchu-licence) and states no licence for the files; the README says 'kokoro model: Apache 2.0'. So the chain is Kokoro-82M (Apache-2.0) \u2192 taylorchu's ONNX conversion (MIT repo) \u2192 this release",
         "Before shipping (ETV Phase 7): pin the release asset by sha256, record the chain in the notices, and prefer a conversion the studio can reproduce from Kokoro-82M itself"
       ],
       "notes": "Read by R&D on 2026-10-22 for Escape the Valley 2.0's native build (the Rust spikes, escape-the-valley PR #26), at a pinned ref.",
@@ -1162,7 +1162,7 @@
         "code": "conditions"
       },
       "conditions": [
-        "MPL-2.0: a binary that ships it must also tell recipients where to get its source (see mpl-2.0-licence §3.2(a)). The file's own URLs point to Mozilla's certdata.txt at tip and to the MPL text, not to certifi's modified bundle, so they don't do this",
+        "MPL-2.0: a binary that ships it must also tell recipients where to get its source (see mpl-2.0-licence \u00a73.2(a)). The file's own URLs point to Mozilla's certdata.txt at tip and to the MPL text, not to certifi's modified bundle, so they don't do this",
         "So the notices file names the exact version and its source: the PyPI sdist certifi-2026.10.19.tar.gz and github.com/certifi/python-certifi at tag 2026.10.19",
         "The source line is generated for any MPL, LGPL or GPL-family entry, so a later version or dependency can't slip past"
       ],
@@ -1191,8 +1191,8 @@
         "code": "conditions"
       },
       "conditions": [
-        "§3.2(a): distributing Covered Software in executable form means making its source available and telling recipients how to get it, at no more than the cost of distribution",
-        "§3.2(b): the executable may be distributed under other terms, so long as they don't limit recipients' rights in the source",
+        "\u00a73.2(a): distributing Covered Software in executable form means making its source available and telling recipients how to get it, at no more than the cost of distribution",
+        "\u00a73.2(b): the executable may be distributed under other terms, so long as they don't limit recipients' rights in the source",
         "File-level copyleft: only the MPL files themselves (here certifi's), not the game"
       ],
       "notes": "Read by R&D on 2026-10-22 for Escape the Valley 1.3.1's third-party notices (escape-the-valley PR #25, issue #28), at a pinned ref.",
@@ -1252,7 +1252,7 @@
         "code": "conditions"
       },
       "conditions": [
-        "PSF §2: a binary that carries Python keeps PSF's licence agreement and copyright notice, so the notices file includes the runtime's LICENSE",
+        "PSF \u00a72: a binary that carries Python keeps PSF's licence agreement and copyright notice, so the notices file includes the runtime's LICENSE",
         "The repository LICENSE covers Python's own terms only. The libraries the build links (OpenSSL, libffi, zlib, expat, bzip2, xz, sqlite, mpdecimal) carry their own licences, which come from the build: python.org's Windows LICENSE.txt appends them; python-build-standalone (what uv installs) ships copies of the licence texts in its archive",
         "python-build-standalone builds against libedit, not readline, and disables _gdbm to avoid GPL links; releases before 2023 may link readline. Check the build in use"
       ],
@@ -1726,10 +1726,10 @@
       "owner": "Ollama (library page for Mistral AI's model)",
       "kind": "model-licence",
       "covers": [
-        "Ollama mistral-small3.2:24b (manifest sha256 5a408ab55df5c1b5cf46533c368813b30bf9e4d8fc39263bf2a3338cfa3b895b; model layer 41a5b0c3…; licence layer 43070e2d…)"
+        "Ollama mistral-small3.2:24b (manifest sha256 5a408ab55df5c1b5cf46533c368813b30bf9e4d8fc39263bf2a3338cfa3b895b; model layer 41a5b0c3\u2026; licence layer 43070e2d\u2026)"
       ],
       "url": "https://registry.ollama.ai/v2/library/mistral-small3.2/blobs/sha256:43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
-      "page_date": "Ollama licence layer sha256:43070e2d… (manifest library/mistral-small3.2:latest, read 2026-11-15)",
+      "page_date": "Ollama licence layer sha256:43070e2d\u2026 (manifest library/mistral-small3.2:latest, read 2026-11-15)",
       "read_date": "2026-11-15",
       "clauses": [
         "Version 2.0, January 2004",
@@ -1745,7 +1745,7 @@
         "Redistributing weights or derivatives: Apache-2.0 licence copy and notices.",
         "No condition attaches to model outputs."
       ],
-      "notes": "The Ollama tag's licence layer (sha256 43070e2d…) is byte-identical to apache.org's LICENSE-2.0.txt except a trailing newline, so the bundled licence is plain Apache-2.0 with nothing added. The manifest carries no HF commit or weights hash, so source_match stays unconfirmed in the lab's pin. Re-read 2026-11-15: the earlier url was the library web page, which does not show the licence text, and the quoted 'clause' carried an annotation, so the clause check could never match. The url now points at the licence layer blob itself (digest from the registry manifest, unchanged since 2026-10-27); its text equals apache.org's LICENSE-2.0.txt apart from one blank line. Library page: https://ollama.com/library/mistral-small3.2. Verdicts unchanged.",
+      "notes": "The Ollama tag's licence layer (sha256 43070e2d\u2026) is byte-identical to apache.org's LICENSE-2.0.txt except a trailing newline, so the bundled licence is plain Apache-2.0 with nothing added. The manifest carries no HF commit or weights hash, so source_match stays unconfirmed in the lab's pin. Re-read 2026-11-15: the earlier url was the library web page, which does not show the licence text, and the quoted 'clause' carried an annotation, so the clause check could never match. The url now points at the licence layer blob itself (digest from the registry manifest, unchanged since 2026-10-27); its text equals apache.org's LICENSE-2.0.txt apart from one blank line. Library page: https://ollama.com/library/mistral-small3.2. Verdicts unchanged.",
       "snapshot_sha256": "0ffddef9e48f8a09aed5caf2d44f7ba1c1be2d9b8e0a6f693b1635b2d5566645",
       "snapshot_file": "2026-11-15-main/mistral-small3.2-ollama-page.txt",
       "archive_url": "",
@@ -1859,10 +1859,10 @@
         "code": "allowed"
       },
       "conditions": [
-        "Redistributing the Work or Derivative Works: give recipients a copy of the License, retain notices, and include the attribution notice in a NOTICE file if one is distributed (§3).",
+        "Redistributing the Work or Derivative Works: give recipients a copy of the License, retain notices, and include the attribution notice in a NOTICE file if one is distributed (\u00a73).",
         "No condition attaches to model outputs."
       ],
-      "notes": "A separate agreement from nvidia-open-model-license, linked from the NVIDIA-Nemotron-3-Nano-4B-BF16 card (license_link). Grant is perpetual and irrevocable (§2), terminating only if You file patent or copyright infringement litigation against the Work or its output. Contains no guardrail termination clause.",
+      "notes": "A separate agreement from nvidia-open-model-license, linked from the NVIDIA-Nemotron-3-Nano-4B-BF16 card (license_link). Grant is perpetual and irrevocable (\u00a72), terminating only if You file patent or copyright infringement litigation against the Work or its output. Contains no guardrail termination clause.",
       "restriction_search": "Read full licence text (Sections 1-10) and searched snapshot for: prohibit, restrict, output, derivative, distill, synthetic, training, commercial, compete, guardrail, strictly; no restriction on evaluation or outputs.",
       "snapshot_sha256": "9c0ed40e21873a56383e4af807661ebf05fbfe33b3dd2e881562162f14ab3629",
       "snapshot_file": "2026-10-29/nvidia-nemotron-open-model-license.txt",
@@ -2649,7 +2649,7 @@
       "owner": "serde developers (serde)",
       "kind": "licence",
       "covers": [
-        "serde 1.0.229 (crates.io checksum 4148590afeba…): roll-core, roll-cli, roll-mcp; default-features off, alloc + derive"
+        "serde 1.0.229 (crates.io checksum 4148590afeba\u2026): roll-core, roll-cli, roll-mcp; default-features off, alloc + derive"
       ],
       "url": "https://raw.githubusercontent.com/serde-rs/serde/v1.0.229/LICENSE-MIT",
       "page_date": "MIT; tag v1.0.229; no copyright line in LICENSE-MIT",
@@ -2676,7 +2676,7 @@
       "owner": "serde developers (serde_json)",
       "kind": "licence",
       "covers": [
-        "serde_json 1.0.154 (checksum e7e9cc8b1b85…): canonical receipt JSON; preserve_order must stay off (src/map.rs:3 — the map is a BTreeMap by default)"
+        "serde_json 1.0.154 (checksum e7e9cc8b1b85\u2026): canonical receipt JSON; preserve_order must stay off (src/map.rs:3 \u2014 the map is a BTreeMap by default)"
       ],
       "url": "https://raw.githubusercontent.com/serde-rs/json/v1.0.154/LICENSE-MIT",
       "page_date": "MIT; tag v1.0.154; no copyright line in LICENSE-MIT",
@@ -2703,7 +2703,7 @@
       "owner": "The Rand Project Developers (rand_core)",
       "kind": "licence",
       "covers": [
-        "rand_core 0.10.1 (checksum 63b8176103e1…): roll-core's Rng/SeedableRng traits"
+        "rand_core 0.10.1 (checksum 63b8176103e1\u2026): roll-core's Rng/SeedableRng traits"
       ],
       "url": "https://raw.githubusercontent.com/rust-random/rand_core/v0.10.1/LICENSE-MIT",
       "page_date": "Copyright (c) 2018-2026 The Rand Project Developers (MIT; tag v0.10.1)",
@@ -2731,7 +2731,7 @@
       "owner": "Developers of the Rand project (rand_chacha, now in rust-random/rngs)",
       "kind": "licence",
       "covers": [
-        "rand_chacha 0.10.0 (checksum 3e6af7f3e25d…): ChaCha12Rng (src/chacha.rs:288), roll-core's PRNG; pulls ppv-lite86 with the simd feature"
+        "rand_chacha 0.10.0 (checksum 3e6af7f3e25d\u2026): ChaCha12Rng (src/chacha.rs:288), roll-core's PRNG; pulls ppv-lite86 with the simd feature"
       ],
       "url": "https://raw.githubusercontent.com/rust-random/rngs/1172d82adc728aaf0c56b8e6b703876b51c041a3/rand_chacha/LICENSE-MIT",
       "page_date": "Copyright 2018 Developers of the Rand project (MIT; commit 1172d82a from .cargo_vcs_info.json)",
@@ -2760,7 +2760,7 @@
       "owner": "The RustCrypto Project Developers (sha2)",
       "kind": "licence",
       "covers": [
-        "sha2 0.11.1 (checksum 47d7069beb7d…): SHA-256 for the RollAddress KDF and receipt digests; Cargo.toml `build = false` (line 18)"
+        "sha2 0.11.1 (checksum 47d7069beb7d\u2026): SHA-256 for the RollAddress KDF and receipt digests; Cargo.toml `build = false` (line 18)"
       ],
       "url": "https://raw.githubusercontent.com/RustCrypto/hashes/sha2-v0.11.1/sha2/LICENSE-MIT",
       "page_date": "Copyright (c) 2016-2026 The RustCrypto Project Developers (MIT; tag sha2-v0.11.1)",
@@ -2788,7 +2788,7 @@
       "owner": "RustCrypto Developers (digest)",
       "kind": "licence",
       "covers": [
-        "digest 0.11.3 (checksum f1dd6dbb5841…): transitive via sha2 (sha2's Cargo.toml asks digest 0.11)"
+        "digest 0.11.3 (checksum f1dd6dbb5841\u2026): transitive via sha2 (sha2's Cargo.toml asks digest 0.11)"
       ],
       "url": "https://raw.githubusercontent.com/RustCrypto/traits/digest-v0.11.3/digest/LICENSE-MIT",
       "page_date": "Copyright (c) 2017-2025 RustCrypto Developers (MIT; tag digest-v0.11.3)",
@@ -2817,7 +2817,7 @@
       "owner": "The CryptoCorrosion Contributors (ppv-lite86)",
       "kind": "licence",
       "covers": [
-        "ppv-lite86 0.2.21 (checksum 85eae3c4ed2f…): transitive via rand_chacha; SIMD unless its no_simd feature is on (Cargo.toml:47)"
+        "ppv-lite86 0.2.21 (checksum 85eae3c4ed2f\u2026): transitive via rand_chacha; SIMD unless its no_simd feature is on (Cargo.toml:47)"
       ],
       "url": "https://raw.githubusercontent.com/cryptocorrosion/cryptocorrosion/ppv-lite86-0.2.21/utils-simd/ppv-lite86/LICENSE-MIT",
       "page_date": "Copyright (c) 2019 The CryptoCorrosion Contributors (MIT; tag ppv-lite86-0.2.21)",
@@ -2845,7 +2845,7 @@
       "owner": "clap individual contributors (clap)",
       "kind": "licence",
       "covers": [
-        "clap 4.6.7 (checksum aa8876b300ab…): roll-cli argument parsing only"
+        "clap 4.6.7 (checksum aa8876b300ab\u2026): roll-cli argument parsing only"
       ],
       "url": "https://raw.githubusercontent.com/clap-rs/clap/v4.6.7/LICENSE-MIT",
       "page_date": "Copyright (c) Individual contributors (MIT; tag v4.6.7)",
@@ -2872,7 +2872,7 @@
       "owner": "The rust-random Project Developers (getrandom)",
       "kind": "licence",
       "covers": [
-        "getrandom 0.4.3 (checksum 300e883d756b…): roll-cli only, OS entropy when no seed is given (`pub fn fill`, src/lib.rs:87); never linked by roll-core"
+        "getrandom 0.4.3 (checksum 300e883d756b\u2026): roll-cli only, OS entropy when no seed is given (`pub fn fill`, src/lib.rs:87); never linked by roll-core"
       ],
       "url": "https://raw.githubusercontent.com/rust-random/getrandom/v0.4.3/LICENSE-MIT",
       "page_date": "Copyright (c) 2018-2026 The rust-random Project Developers (MIT; tag v0.4.3)",
@@ -2900,7 +2900,7 @@
       "owner": "FullContact, Inc and contributors (proptest)",
       "kind": "licence",
       "covers": [
-        "proptest 1.12.0 (checksum b8530004ccb1…): roll-core dev-dependency only (property tests); not shipped"
+        "proptest 1.12.0 (checksum b8530004ccb1\u2026): roll-core dev-dependency only (property tests); not shipped"
       ],
       "url": "https://raw.githubusercontent.com/proptest-rs/proptest/v1.12.0/proptest/LICENSE-MIT",
       "page_date": "Copyright (c) 2016 FullContact, Inc (MIT; tag v1.12.0)",
@@ -3102,17 +3102,17 @@
     },
     {
       "id": "decision-index-kit-code",
-      "owner": "Apolinário Passos (apolinario)",
+      "owner": "Apolin\u00e1rio Passos (apolinario)",
       "kind": "licence",
       "covers": [
         "github.com/apolinario/decision-index at commit f5a6e4fd85fed05e77878dfc4966d0568bfb45ec (the Decision Index kit that elephant-1's setup.sh installs)"
       ],
       "url": "https://raw.githubusercontent.com/apolinario/decision-index/f5a6e4fd85fed05e77878dfc4966d0568bfb45ec/LICENSE",
-      "page_date": "MIT License, Copyright (c) 2026 Apolinário Passos (commit f5a6e4fd85fed05e77878dfc4966d0568bfb45ec)",
+      "page_date": "MIT License, Copyright (c) 2026 Apolin\u00e1rio Passos (commit f5a6e4fd85fed05e77878dfc4966d0568bfb45ec)",
       "read_date": "2026-11-15",
       "clauses": [
         "MIT License",
-        "Copyright (c) 2026 Apolinário Passos",
+        "Copyright (c) 2026 Apolin\u00e1rio Passos",
         "Permission is hereby granted, free of charge"
       ],
       "uses": {
@@ -3279,7 +3279,7 @@
       "owner": "imodels (C. Singh and contributors)",
       "kind": "licence",
       "covers": [
-        "imodels, for its RuleFit implementation (the descriptive rule search of Note 4 §3)"
+        "imodels, for its RuleFit implementation (the descriptive rule search of Note 4 \u00a73)"
       ],
       "url": "https://raw.githubusercontent.com/csinva/imodels/v3.0.4/license.md",
       "page_date": "imodels license.md at release tag v3.0.4 (MIT)",
@@ -3306,7 +3306,7 @@
       "owner": "Christoph Molnar (rulefit)",
       "kind": "licence",
       "covers": [
-        "rulefit (Python), an alternative RuleFit implementation for Note 4 §3"
+        "rulefit (Python), an alternative RuleFit implementation for Note 4 \u00a73"
       ],
       "url": "https://raw.githubusercontent.com/christophM/rulefit/v0.3/LICENSE",
       "page_date": "rulefit LICENSE at tag v0.3 (MIT)",
@@ -3363,7 +3363,7 @@
       "owner": "The scikit-learn developers (scikit-learn)",
       "kind": "licence",
       "covers": [
-        "scikit-learn 1.9.1, for the L1-penalised multinomial logistic regression probe of the d5c pool audit (Note 4 v5 §3) and as imodels' base"
+        "scikit-learn 1.9.1, for the L1-penalised multinomial logistic regression probe of the d5c pool audit (Note 4 v5 \u00a73) and as imodels' base"
       ],
       "url": "https://raw.githubusercontent.com/scikit-learn/scikit-learn/1.9.1/COPYING",
       "page_date": "scikit-learn COPYING at release tag 1.9.1 (BSD 3-Clause)",
@@ -3392,7 +3392,7 @@
       "owner": "pandas (PyData Development Team and contributors)",
       "kind": "licence",
       "covers": [
-        "pandas 3.1.1, a dependency of imodels' RuleFit in the d5c pool audit (Note 4 v5 §3)"
+        "pandas 3.1.1, a dependency of imodels' RuleFit in the d5c pool audit (Note 4 v5 \u00a73)"
       ],
       "url": "https://raw.githubusercontent.com/pandas-dev/pandas/v3.1.1/LICENSE",
       "page_date": "pandas LICENSE at release tag v3.1.1 (BSD 3-Clause)",
@@ -3783,11 +3783,11 @@
         "code": "conditions"
       },
       "conditions": [
-        "Apache-2.0 §4: include a copy of the Apache-2.0 licence text and retain the copyright line ('Copyright Supranational LLC', from bindings/rust/src/lib.rs) in any redistributed source or shipped binary third-party notices",
-        "No NOTICE file exists in the repository root at commit 54e6e55674722fc2797ebb4bbb71b26d881eb4b8 (checked via GitHub contents API, 2026-11-29); if modified files are redistributed, carry prominent change notices per §4(b)"
+        "Apache-2.0 \u00a74: include a copy of the Apache-2.0 licence text and retain the copyright line ('Copyright Supranational LLC', from bindings/rust/src/lib.rs) in any redistributed source or shipped binary third-party notices",
+        "No NOTICE file exists in the repository root at commit 54e6e55674722fc2797ebb4bbb71b26d881eb4b8 (checked via GitHub contents API, 2026-11-29); if modified files are redistributed, carry prominent change notices per \u00a74(b)"
       ],
       "notes": "Read at source on 2026-11-29 against crates.io blst 0.3.17 Cargo.toml (license = \"Apache-2.0\"), .cargo_vcs_info.json (sha1 54e6e55674722fc2797ebb4bbb71b26d881eb4b8, path_in_vcs bindings/rust), src/lib.rs header ('Copyright Supranational LLC', SPDX-License-Identifier: Apache-2.0), and the pinned raw LICENSE file (11,357 bytes, standard Apache-2.0). Added for merchant-league v0.3.0 (#29).",
-      "restriction_search": "Standard Apache-2.0 text (11,357 bytes) with no custom clauses and no root NOTICE file. Only standard Apache-2.0 §4 redistribution and notice conditions apply; no restriction on evaluation or code use found.",
+      "restriction_search": "Standard Apache-2.0 text (11,357 bytes) with no custom clauses and no root NOTICE file. Only standard Apache-2.0 \u00a74 redistribution and notice conditions apply; no restriction on evaluation or code use found.",
       "snapshot_sha256": "0ffddef9e48f8a09aed5caf2d44f7ba1c1be2d9b8e0a6f693b1635b2d5566645",
       "snapshot_file": "2026-11-29/blst-apache-2-0.txt"
     },
@@ -3959,6 +3959,376 @@
       "restriction_search": "Standard MIT licence text; no custom restrictions found.",
       "snapshot_sha256": "d2b852220d1043148f523c4154e8bf7d9c5e419aede33b4c94115cfc457e4714",
       "snapshot_file": "2026-12-10/nianticlabs-spz-mit.txt"
+    },
+    {
+      "id": "vocalset-v1.2-cc-by-4.0",
+      "owner": "Northwestern University Interactive Audio Lab (Julia Wilkins, Prem Seetharaman, Alison Wahl, Bryan Pardo)",
+      "kind": "dataset-licence",
+      "covers": [
+        "VocalSet v1.2 (10.1 hours monophonic singing dataset across 20 professional singers, DOI 10.5281/zenodo.1442513)",
+        "Real-human bass-baritone zero-shot timbre conditioning prompts (male6 vocal_fry + breathy + row_vibrato)"
+      ],
+      "url": "https://zenodo.org/records/1442513",
+      "page_date": "Published March 8, 2018 | Version 1.2 (Modified January 24, 2020)",
+      "read_date": "2026-12-15",
+      "clauses": [
+        "Rights License Creative Commons Attribution 4.0 International",
+        "DOI 10.5281/zenodo.1442513"
+      ],
+      "uses": {
+        "assets": "conditions",
+        "training": "conditions",
+        "evaluation": "allowed",
+        "code": "n/a"
+      },
+      "conditions": [
+        "CC BY 4.0: provide attribution to Wilkins et al. (2018), VocalSet v1.2 (DOI 10.5281/zenodo.1442513, Creative Commons Attribution 4.0 International), and indicate if changes/adaptations were made; never redistribute raw VocalSet WAV archives inside git repositories or npm tarballs"
+      ],
+      "notes": "Read at source on 2026-12-15 from zenodo.org/records/1442513 for SoulX-Singer vocal prosody experiments (Practice Run 8) where male6 vocal_fry, breathy, and row_vibrato clips are locally conditioned through SoulX-Singer (Apache-2.0) without redistributing raw VocalSet recordings.",
+      "restriction_search": "Standard Creative Commons Attribution 4.0 International (CC BY 4.0) licence on Zenodo record 1442513; permits commercial and non-commercial use, adaptation, and conditioning subject to attribution.",
+      "snapshot_sha256": "e43220330aeaf2028fef8d1a66965a4b57cdd37c5b8f031704b9fff3a30bc519",
+      "snapshot_file": "2026-12-15/vocalset-v1.2-cc-by-4.0.txt",
+      "archive_url": "http://web.archive.org/web/20261110215546/https://zenodo.org/records/1442513"
+    },
+    {
+      "id": "soulx-singer-apache-2.0",
+      "owner": "Soul-AILab (SoulX-Singer)",
+      "kind": "model-card",
+      "covers": [
+        "Soul-AILab/SoulX-Singer (model.pt 704.34M zero-shot singing voice synthesis checkpoint & repository)"
+      ],
+      "url": "https://huggingface.co/Soul-AILab/SoulX-Singer/raw/main/README.md",
+      "page_date": "2026 (arXiv:2602.07803; HF README at main, read 2026-12-15)",
+      "read_date": "2026-12-15",
+      "clauses": [
+        "license: apache-2.0",
+        "We use the Apache 2.0 license. Researchers and developers are free to use the codes and model weights of our SoulX-Singer."
+      ],
+      "uses": {
+        "assets": "allowed",
+        "training": "allowed",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "Apache-2.0: redistributing code or weights carries LICENSE and any NOTICE; zero-shot voice cloning must use licensed/consented reference prompts only (for example studio-owned synthetic seeds or CC BY 4.0 VocalSet v1.2 with attribution)"
+      ],
+      "notes": "Read at source on 2026-12-15 from huggingface.co/Soul-AILab/SoulX-Singer/raw/main/README.md for ai-jam-sessions score-conditioned (--control score) vocal synthesis.",
+      "restriction_search": "Checked HF model card YAML (license: apache-2.0) and License/Usage Disclaimer sections; standard Apache-2.0 grant over code and model weights with responsible-use guidance on voice cloning.",
+      "snapshot_sha256": "f1ef89fbe30abc08de2d55ad48bd40659bc0b82a777e97fc9c91aa24e7973274",
+      "snapshot_file": "2026-12-15/soulx-singer-apache-2.0.txt",
+      "archive_url": null
+    },
+    {
+      "id": "sembridge-apache-2.0",
+      "owner": "ASLP-lab (Northwestern Polytechnical University)",
+      "kind": "model-card",
+      "covers": [
+        "ASLP-lab/SemBridge (0.8B continuous-latent AR + LocDiT + 44.1 kHz SA-VAE + BigVGAN-Large unified TTS/SVS code and HF weights)"
+      ],
+      "url": "https://raw.githubusercontent.com/ASLP-lab/SemBridge/main/LICENSE",
+      "page_date": "2026-10 (arXiv:2608.07462v3; repo LICENSE read 2026-12-15)",
+      "read_date": "2026-12-15",
+      "clauses": [
+        "Apache License Version 2.0",
+        "External Semantic Tokenizer (GLM-4-Voice) is not required for inference, and its code and weights are not included in this repository.",
+        "Example Assets in examples/ are not re-licensed under the source-code Apache-2.0 license; their original rights and applicable terms remain in effect."
+      ],
+      "uses": {
+        "assets": "allowed",
+        "training": "conditions",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "Apache-2.0: retain LICENSE and third-party notices on redistribution; never reuse bundled examples/audio/ prompts commercially; condition zero-shot synthesis only on licensed/consented studio or CC BY 4.0 prompts (e.g., VocalSet v1.2, vocadito, or studio dry speech)."
+      ],
+      "notes": "Read at source on 2026-12-15 from ASLP-lab/SemBridge LICENSE and Hugging Face model card (apache-2.0, ungated). Primary commercial-safe 44.1 kHz English SVS candidate.",
+      "restriction_search": "Checked full LICENSE including Third-Party Notices: pure Apache-2.0 code + weights; GLM-4-Voice excluded from inference; examples/ audio excluded from Apache-2.0 re-licensing.",
+      "snapshot_sha256": "fb3c334ba2ba504a146ab3702d98baa93ffb3b4857c6dc8257e73834075746d5",
+      "snapshot_file": "2026-12-15/sembridge-apache-2.0.txt",
+      "archive_url": null
+    },
+    {
+      "id": "bigvgan-v2-mit",
+      "owner": "NVIDIA Corporation",
+      "kind": "model-card",
+      "covers": [
+        "nvidia/bigvgan_v2_44khz_128band_512x (44.1 kHz 128-band hop-512 universal neural vocoder)"
+      ],
+      "url": "https://huggingface.co/nvidia/bigvgan_v2_44khz_128band_512x/raw/main/README.md",
+      "page_date": "2024-2025 (HF model card read 2026-12-15)",
+      "read_date": "2026-12-15",
+      "clauses": [
+        "license: mit"
+      ],
+      "uses": {
+        "assets": "allowed",
+        "training": "allowed",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "MIT: retain copyright and permission notice when redistributing code or weights. Commercial-safe replacement for AGPL-3.0 openvpi/vocoders in 44.1 kHz DiffSinger stacks."
+      ],
+      "notes": "Read at source on 2026-12-15 from huggingface.co/nvidia/bigvgan_v2_44khz_128band_512x/raw/main/README.md.",
+      "restriction_search": "Standard MIT license on Hugging Face card; ungated repository.",
+      "snapshot_sha256": "209c68252dd23468b4f95991a1fb535b35f8fb603ac3937ed5d5eb2b1d993439",
+      "snapshot_file": "2026-12-15/bigvgan-v2-mit.txt",
+      "archive_url": null
+    },
+    {
+      "id": "singmos-pro-mit",
+      "owner": "South-Twilight / Yuxun Tang et al.",
+      "kind": "code-licence",
+      "covers": [
+        "South-Twilight/SingMOS (singmos_pro wav2vec2_large_ll60k singing MOS predictor, arXiv:2510.01812v4)"
+      ],
+      "url": "https://raw.githubusercontent.com/South-Twilight/SingMOS/main/LICENSE",
+      "page_date": "2025-11-29 (v1.1.2; LICENSE read 2026-12-15)",
+      "read_date": "2026-12-15",
+      "clauses": [
+        "MIT License"
+      ],
+      "uses": {
+        "assets": "n/a",
+        "training": "n/a",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "MIT for predictor code; internal R&D evaluation harness use only (16 kHz input sampling rate \u2014 must be paired with native 44.1 kHz DSP spectral gates)."
+      ],
+      "notes": "Read at source on 2026-12-15 from South-Twilight/SingMOS LICENSE.",
+      "restriction_search": "Standard MIT license on repository code; verify upstream SSL checkpoint terms separately if ever redistributed outside internal eval.",
+      "snapshot_sha256": "5c42a84ad9fee5149ac5415358f6a1381b5c3260815b5a683dee5cb8532e3b4a",
+      "snapshot_file": "2026-12-15/singmos-pro-mit.txt",
+      "archive_url": null
+    },
+    {
+      "id": "sheet-mit",
+      "owner": "unilight / Wen-Chin Huang, Erica Cooper, Tomoki Toda",
+      "kind": "code-licence",
+      "covers": [
+        "unilight/sheet (SHEET / MOS-Bench Speech Human Evaluation Estimation Toolkit, arXiv:2411.03715)"
+      ],
+      "url": "https://raw.githubusercontent.com/unilight/sheet/main/LICENSE",
+      "page_date": "2026-11-16 (LICENSE read 2026-12-15)",
+      "read_date": "2026-12-15",
+      "clauses": [
+        "MIT License"
+      ],
+      "uses": {
+        "assets": "n/a",
+        "training": "n/a",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "MIT for toolkit code; internal R&D evaluation harness use only (16 kHz SSL backbone)."
+      ],
+      "notes": "Read at source on 2026-12-15 from unilight/sheet LICENSE.",
+      "restriction_search": "Standard MIT license on toolkit repository.",
+      "snapshot_sha256": "781651571fc517e1b2eb0d85042fbeca7905c8bd3356764f0787a9939dfbe88b",
+      "snapshot_file": "2026-12-15/sheet-mit.txt",
+      "archive_url": null
+    },
+    {
+      "id": "audiobox-aesthetics-cc-by-4.0",
+      "owner": "Meta Platforms, Inc. (facebookresearch)",
+      "kind": "model-card",
+      "covers": [
+        "facebookresearch/audiobox-aesthetics (4-axis Production Quality / Content Enjoyment / Production Complexity / Content Usefulness predictor, arXiv:2502.05139)"
+      ],
+      "url": "https://raw.githubusercontent.com/facebookresearch/audiobox-aesthetics/main/LICENSE",
+      "page_date": "2025-06-05 (LICENSE read 2026-12-15)",
+      "read_date": "2026-12-15",
+      "clauses": [
+        "Creative Commons Attribution 4.0 International"
+      ],
+      "uses": {
+        "assets": "n/a",
+        "training": "n/a",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "CC-BY-4.0 attribution when redistributing; internal R&D evaluation harness use only (hardcoded 16 kHz resampling in infer.py \u2014 blind above 8 kHz)."
+      ],
+      "notes": "Read at source on 2026-12-15 from facebookresearch/audiobox-aesthetics LICENSE.",
+      "restriction_search": "Standard CC-BY-4.0 license text verified at upstream repository root.",
+      "snapshot_sha256": "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94",
+      "snapshot_file": "2026-12-15/audiobox-aesthetics-cc-by-4.0.txt",
+      "archive_url": null
+    },
+    {
+      "id": "vocadito-cc-by-4.0",
+      "owner": "Rachel M. Bittner, Katherine Pasalo, Juan Jose Bosch, Gabriel Meseguer-Brocal, David Rubinstein",
+      "kind": "dataset-licence",
+      "covers": [
+        "vocadito (40 solo monophonic singing excerpts across 7 languages with musician F0/note/lyric annotations, DOI 10.5281/zenodo.5578807)"
+      ],
+      "url": "https://zenodo.org/records/5578807",
+      "page_date": "2021-10-19 (Zenodo record 5578807 read 2026-12-15)",
+      "read_date": "2026-12-15",
+      "clauses": [
+        "license: cc-by-4.0",
+        "DOI 10.5281/zenodo.5578807"
+      ],
+      "uses": {
+        "assets": "conditions",
+        "training": "conditions",
+        "evaluation": "allowed",
+        "code": "n/a"
+      },
+      "conditions": [
+        "CC BY 4.0: provide attribution to Bittner et al. (2021), vocadito (DOI 10.5281/zenodo.5578807), and never redistribute raw WAV files inside git repositories or npm tarballs."
+      ],
+      "notes": "Read at source on 2026-12-15 via Zenodo REST API record 5578807. Commercial-safe non-operatic solo singing prompt corpus complementing VocalSet v1.2.",
+      "restriction_search": "Standard Creative Commons Attribution 4.0 International (CC BY 4.0) on Zenodo record 5578807; contrasts with Cantoria (5878677, cc-by-nc-4.0) and CSD (4916302, cc-by-nc-sa-4.0) which remain quarantined.",
+      "snapshot_sha256": "7490c30b489b2d600d4180a53bbabfc448c8a6d1e3322928392c97228b536db7",
+      "snapshot_file": "2026-12-15/vocadito-cc-by-4.0.txt",
+      "archive_url": null
+    },
+    {
+      "id": "qwen3-tts-apache-2.0",
+      "owner": "Alibaba Cloud / Qwen Team (QwenLM)",
+      "kind": "model-card",
+      "covers": [
+        "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign (1.7B natural-language Voice Design TTS, arXiv:2601.15621)"
+      ],
+      "url": "https://raw.githubusercontent.com/QwenLM/Qwen3-TTS/main/LICENSE",
+      "page_date": "2026-01-15 (LICENSE read 2026-12-16)",
+      "read_date": "2026-12-16",
+      "clauses": [
+        "Apache License, Version 2.0"
+      ],
+      "uses": {
+        "assets": "allowed",
+        "training": "allowed",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "Standard Apache-2.0 notice preservation when redistributing code or weights; commercial use of generated dry reference prompts permitted."
+      ],
+      "notes": "Read at source on 2026-12-16 from QwenLM/Qwen3-TTS LICENSE; primary commercial-safe Voice Design casting engine for Solomon (06_qwen3_gravel_sage & 10_qwen3_harlem_baritone_sage).",
+      "restriction_search": "Standard Apache-2.0 license with no NC or commercial-revenue restrictions.",
+      "snapshot_file": "2026-12-16/qwen3-tts-apache-2.0.txt",
+      "archive_url": null,
+      "snapshot_sha256": "a44a6081c73ad75f0255bb2bb5cab74ef1829565a895a24e53a4f11290ab7655"
+    },
+    {
+      "id": "voxcpm2-apache-2.0",
+      "owner": "OpenBMB / Tsinghua University (openbmb)",
+      "kind": "model-card",
+      "covers": [
+        "openbmb/VoxCPM2 (2B tokenizer-free 48 kHz AudioVAE V2 Voice Design & controllable cloning TTS, arXiv:2509.24650)"
+      ],
+      "url": "https://raw.githubusercontent.com/OpenBMB/VoxCPM/main/LICENSE",
+      "page_date": "2026-04-01 (LICENSE read 2026-12-16)",
+      "read_date": "2026-12-16",
+      "clauses": [
+        "Apache License, Version 2.0"
+      ],
+      "uses": {
+        "assets": "allowed",
+        "training": "allowed",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "Standard Apache-2.0 notice preservation; commercial use of generated 48 kHz Voice Design speech prompts permitted."
+      ],
+      "notes": "Read at source on 2026-12-16 from OpenBMB/VoxCPM LICENSE; used for 48 kHz Voice Design casting (03_voxcpm2_midnight_sage PASS in 10B Bonus Cast).",
+      "restriction_search": "Standard Apache-2.0 license verified on both GitHub repo and HF model card.",
+      "snapshot_file": "2026-12-16/voxcpm2-apache-2.0.txt",
+      "archive_url": null,
+      "snapshot_sha256": "4f10acc209addacfad28293315c74c4cd648f771ee1263a748f1781d1e0265e4"
+    },
+    {
+      "id": "maya1-apache-2.0",
+      "owner": "Maya Research (maya-research)",
+      "kind": "model-card",
+      "covers": [
+        "maya-research/maya1 (3B Llama-backbone natural-language Voice Design TTS)"
+      ],
+      "url": "https://huggingface.co/maya-research/maya1/raw/main/README.md",
+      "page_date": "2025-11-01 (HF model card read 2026-12-16)",
+      "read_date": "2026-12-16",
+      "clauses": [
+        "license: apache-2.0"
+      ],
+      "uses": {
+        "assets": "allowed",
+        "training": "allowed",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "Standard Apache-2.0 notice preservation; pairs with MIT hubertsiuzdak/snac 24 kHz audio codec."
+      ],
+      "notes": "Read at source on 2026-12-16 from maya-research/maya1 HF README/card metadata.",
+      "restriction_search": "Apache-2.0 license declared in HF model card YAML frontmatter.",
+      "snapshot_file": "2026-12-16/maya1-apache-2.0.txt",
+      "archive_url": null,
+      "snapshot_sha256": "d00707985ecad2811b6e17bb30d1861cb6480eb140182f8113e6036899c1f659"
+    },
+    {
+      "id": "snac-mit",
+      "owner": "Hubert Siuzdak (hubertsiuzdak)",
+      "kind": "model-card",
+      "covers": [
+        "hubertsiuzdak/snac (Multi-Scale Neural Audio Codec 24 kHz decoder used with Maya1)"
+      ],
+      "url": "https://raw.githubusercontent.com/hubertsiuzdak/snac/main/LICENSE",
+      "page_date": "2024-10-01 (LICENSE read 2026-12-16)",
+      "read_date": "2026-12-16",
+      "clauses": [
+        "MIT License"
+      ],
+      "uses": {
+        "assets": "allowed",
+        "training": "allowed",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "Standard MIT copyright notice preservation."
+      ],
+      "notes": "Read at source on 2026-12-16 from hubertsiuzdak/snac LICENSE.",
+      "restriction_search": "Standard MIT license.",
+      "snapshot_file": "2026-12-16/snac-mit.txt",
+      "archive_url": null,
+      "snapshot_sha256": "a82cc54b23e2fa07772629f94effa8abfb7e6bc8ebfd31cb7ae5c606520650de"
+    },
+    {
+      "id": "hifi-tts-openslr109-cc-by-4.0",
+      "owner": "NVIDIA (Evelina Bakhturina, Vitaly Lavrukhin, Boris Ginsburg, Yang Zhang)",
+      "kind": "dataset-licence",
+      "covers": [
+        "NVIDIA Hi-Fi Multi-Speaker English TTS Dataset (OpenSLR 109, 10 LibriVox narrators at native 44.1 kHz)"
+      ],
+      "url": "https://www.openslr.org/109/",
+      "page_date": "2021-04-01 (OpenSLR 109 read 2026-12-16)",
+      "read_date": "2026-12-16",
+      "clauses": [
+        "CC BY 4.0"
+      ],
+      "uses": {
+        "assets": "conditions",
+        "training": "conditions",
+        "evaluation": "allowed",
+        "code": "n/a"
+      },
+      "conditions": [
+        "CC BY 4.0 attribution to Bakhturina et al. (2021), NVIDIA Hi-Fi TTS (OpenSLR 109); never redistribute raw WAV files inside git repositories or npm tarballs."
+      ],
+      "notes": "Read at source on 2026-12-16 from OpenSLR 109; used in Practice Run 9B to verify 44.1 kHz studio air vs vocadito 10 kHz consumer mic roll-off.",
+      "restriction_search": "Creative Commons Attribution 4.0 International (CC BY 4.0).",
+      "snapshot_file": "2026-12-16/hifi-tts-openslr109-cc-by-4.0.txt",
+      "archive_url": null,
+      "snapshot_sha256": "827f1dd8cbbaf4cc56b41408d1d28fafe151e463b09e2296160df6bbf1b76d95"
     }
   ]
 }

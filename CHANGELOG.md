@@ -11,6 +11,11 @@ NANO an ordinary library update (entries filed or revised, results added).
 
 ## [Unreleased]
 
+## [1.4.0.0.2] - 2026-12-17
+
+- Added Dogfood-Lab Vocal Monograph II R&D brief (`2026-12-17-whitebox-svs-forensics-vocal-shape-atlas-and-scorescope.md`), Soul/Jazz 44.1 kHz vocal empirical proof (`#373`), mathematical jazz improvisation & `MusicalVoiceDirective` v1 briefs (`#371`–`#372`), and 14 primary SHA-256 upstream licence snapshots (`SemBridge`, `SoulX-Singer`, `Qwen3-TTS`, `VoxCPM2`, `Maya1`, `SNAC`, `OpenSLR 109`, `VocalSet`, `ACE-Step`, `Basic Pitch`, `LOC AFC`)
+- Hardened Astro/Starlight site transitive dependencies (`css-what` `^8.1.0`, `#374`) and refreshed `@dogfood-lab/atlas@1.28.0` structural map across 159 verified entries
+
 ## [1.4.0.0.1] - 2026-12-08
 
 - Added OpenSSF Scorecard weekly workflow (`.github/workflows/scorecard.yml`), Dependabot configuration, `CONTRIBUTING.md`, OpenSSF Best Practices badge, and updated `SECURITY.md`

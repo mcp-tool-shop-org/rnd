@@ -811,6 +811,10 @@
           "path": "entries/2026/2026-12-16-sembridge-voice-design-and-vocal-melody-v2-empirical-proof.md"
         },
         {
+          "hash": "da4f813bf82d7f873dbe2d7052cf55ba685bc02c370785484044a4f877e83079",
+          "path": "entries/2026/2026-12-17-whitebox-svs-forensics-vocal-shape-atlas-and-scorescope.md"
+        },
+        {
           "hash": "284503f06d3f2f6017174af3540a70e10b7b1326bdda33eb283fe1b5c2b7804d",
           "path": "entries/2026/embeddinggemma-2.md"
         },
@@ -6172,7 +6176,7 @@
           "path": "licences/README.md"
         },
         {
-          "hash": "241dc4162470188c6eeb10439cb9e8cd039611f3b61c8b6d02c996db71514786",
+          "hash": "8be3090eeba8de3a2ed891bbad6add289ba4d8d9dc286cef5e8c4cf408d0bc06",
           "path": "licences/registry.json"
         },
         {
@@ -12670,11 +12674,11 @@
           "path": "site/astro.config.mjs"
         },
         {
-          "hash": "2463de9fbe4b011303a3f684960ae5b1793a779cc865d305efbc14a269e4c63c",
+          "hash": "d4930cb68858ac1f681798a273b621cfb28c8452ad0cc2305f215dfeacbf12ca",
           "path": "site/package-lock.json"
         },
         {
-          "hash": "b40d2308bdf4f17105863731c0ed1d1b7d14875505b32c8fbff1c7c64224c0e6",
+          "hash": "c4d34b8507cecd7c49bb77eef935c8964e0ebb77b3bddec6f9f965752b6ed3d7",
           "path": "site/package.json"
         },
         {
@@ -15571,10 +15575,10 @@
       "to": "scripts"
     }
   ],
-  "engine": "1.29.0",
+  "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "0090c841cb4d6cc71d0e182b1e5deaa769221a82",
-    "tracked": 1273
+    "commit": "3334987dad6e1968b45238bb90cd5cfd0f071bea",
+    "tracked": 1274
   },
   "landings": [
     {

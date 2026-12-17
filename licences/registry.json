@@ -4329,6 +4329,90 @@
       "snapshot_file": "2026-12-16/hifi-tts-openslr109-cc-by-4.0.txt",
       "archive_url": null,
       "snapshot_sha256": "827f1dd8cbbaf4cc56b41408d1d28fafe151e463b09e2296160df6bbf1b76d95"
+    },
+    {
+      "id": "ace-step-apache-2.0",
+      "owner": "ACE Studio & StepFun (ace-step/ACE-Step)",
+      "kind": "repo-licence",
+      "covers": [
+        "ace-step/ACE-Step (3.5B 48 kHz Music Generation Foundation Model benchmarked in Multi-Engine Singing Shootout)"
+      ],
+      "url": "https://raw.githubusercontent.com/ace-step/ACE-Step/main/LICENSE",
+      "page_date": "2025-05-06 (LICENSE read 2026-12-17)",
+      "read_date": "2026-12-17",
+      "clauses": [
+        "Apache-2.0"
+      ],
+      "uses": {
+        "assets": "allowed",
+        "training": "allowed",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "Standard Apache-2.0 attribution and NOTICE preservation."
+      ],
+      "notes": "Read at source on 2026-12-17; benchmarked and eliminated for sheet-locked hymn synthesis because unconstrained/Audio2Audio diffusion ignores symbolic New Britain pitch-rhythm locks.",
+      "restriction_search": "Standard Apache License 2.0.",
+      "snapshot_file": "2026-12-17/ace-step-apache-2.0.txt",
+      "archive_url": null,
+      "snapshot_sha256": "b728e3ba4b4e0f62399052e929f009e2b9d245a54dbb4887cfe9d6e834c5e6c9"
+    },
+    {
+      "id": "basic-pitch-apache-2.0",
+      "owner": "Spotify AB (spotify/basic-pitch)",
+      "kind": "repo-licence",
+      "covers": [
+        "spotify/basic-pitch (Lightweight ONNX Audio-to-MIDI Note Transcription inside vocal-critic sheet-diff)"
+      ],
+      "url": "https://raw.githubusercontent.com/spotify/basic-pitch/main/LICENSE",
+      "page_date": "2022-06-01 (LICENSE read 2026-12-17)",
+      "read_date": "2026-12-17",
+      "clauses": [
+        "Apache-2.0"
+      ],
+      "uses": {
+        "assets": "n/a",
+        "training": "allowed",
+        "evaluation": "allowed",
+        "code": "conditions"
+      },
+      "conditions": [
+        "Standard Apache-2.0 copyright and license notice preservation."
+      ],
+      "notes": "Read at source on 2026-12-17 from spotify/basic-pitch LICENSE.",
+      "restriction_search": "Standard Apache License 2.0.",
+      "snapshot_file": "2026-12-17/basic-pitch-apache-2.0.txt",
+      "archive_url": null,
+      "snapshot_sha256": "d98c2f738f4f7db10791fd2db4c4913c4a0a74f7ac6c0afc0bd647533cad3018"
+    },
+    {
+      "id": "loc-afc-amazing-grace-public-domain",
+      "owner": "Library of Congress — American Folklife Center (Chatham/Lomax/Halpert Field Collections, 1939–1946)",
+      "kind": "dataset-licence",
+      "covers": [
+        "Library of Congress AFC 'Amazing Grace' Early Field Recordings (incl. Seymour Mayo 1946 ihas.200049060, Halpert 1939, Lomax 1942)"
+      ],
+      "url": "https://www.loc.gov/collections/amazing-grace/articles-and-essays/early-sound-recordings-of-amazing-grace/",
+      "page_date": "1939-1946 (LOC AFC metadata verified 2026-12-17)",
+      "read_date": "2026-12-17",
+      "clauses": [
+        "Public Domain (U.S. Government / Library of Congress American Folklife Center archival field recordings)"
+      ],
+      "uses": {
+        "assets": "conditions",
+        "training": "n/a",
+        "evaluation": "allowed",
+        "code": "n/a"
+      },
+      "conditions": [
+        "Used strictly for clean-room statistical curve extraction (agogic rubato ratios, F0 scoop kinematics, phrase swell envelopes); zero archival audio samples are redistributed in git or npm packages."
+      ],
+      "notes": "Clean-room provenance manifest snapshotted 2026-12-17 at loc-afc-clean-corpus-manifest-pd.txt.",
+      "restriction_search": "No known copyright restrictions (U.S. Federal / AFC archival field recordings); used solely for statistical prosody measurement.",
+      "snapshot_file": "2026-12-17/loc-afc-clean-corpus-manifest-pd.txt",
+      "archive_url": null,
+      "snapshot_sha256": "6b2a2b128b25b56eab3791f816fc5727327cc405811f6c866db8fddcd6a80afd"
     }
   ]
 }

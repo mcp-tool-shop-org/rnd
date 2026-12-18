@@ -819,6 +819,10 @@
           "path": "entries/2026/2026-12-18-wave19-vibrato-mastery-pattern-db-and-ear-flywheel.md"
         },
         {
+          "hash": "b5f2e276015448ddda47ddba0135e425a2aa089643d28d28f5b4ff73e8b11bba",
+          "path": "entries/2026/2026-12-18-wave20-reference-shape-studies-and-whitebox-coda-forensics.md"
+        },
+        {
           "hash": "284503f06d3f2f6017174af3540a70e10b7b1326bdda33eb283fe1b5c2b7804d",
           "path": "entries/2026/embeddinggemma-2.md"
         },
@@ -15581,8 +15585,8 @@
   ],
   "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "b1468ec714c047678ebd4968c30caab8c02164a8",
-    "tracked": 1275
+    "commit": "f83f6b7495125c702184e7e590ad7bfcf561c346",
+    "tracked": 1276
   },
   "landings": [
     {

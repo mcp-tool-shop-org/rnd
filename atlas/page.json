@@ -112,8 +112,8 @@
       }
     ],
     "since": {
-      "commit": "01e2e165fbd7689f91f6cc9c2d6a7875e41ca6b4",
-      "generatedAt": "2026-12-18T21:00:23.870Z"
+      "commit": "b1468ec714c047678ebd4968c30caab8c02164a8",
+      "generatedAt": "2026-12-18T21:01:40.584Z"
     },
     "unchanged": true
   },
@@ -185,7 +185,7 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 2,
-  "commit": "b1468ec714c047678ebd4968c30caab8c02164a8",
+  "commit": "f83f6b7495125c702184e7e590ad7bfcf561c346",
   "defaultBranch": "main",
   "derived": "18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -596,7 +596,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-18T21:01:40.584Z",
+  "generatedAt": "2026-12-18T22:37:01.354Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
     "31 writes and 41 reads use paths built at run time and are not named here.",

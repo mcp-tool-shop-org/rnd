@@ -206,7 +206,7 @@
       "confidence": "full",
       "highWater": null,
       "name": "mcptoolshop_rnd",
-      "qualifyingSourceCommits": 606,
+      "qualifyingSourceCommits": 607,
       "rebaseline": null
     },
     {
@@ -381,8 +381,8 @@
         "path": ".polyglot-terms.json"
       },
       {
-        "commits": 674,
-        "lines": 3865,
+        "commits": 675,
+        "lines": 3870,
         "path": "CHANGELOG.md"
       },
       {
@@ -536,8 +536,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 64,
-        "lines": 1428,
+        "commits": 65,
+        "lines": 1434,
         "path": "atlas/README.md"
       },
       {
@@ -546,18 +546,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 64,
-        "lines": 4994,
+        "commits": 65,
+        "lines": 5010,
         "path": "atlas/page.json"
       },
       {
-        "commits": 64,
-        "lines": 18390,
+        "commits": 65,
+        "lines": 18463,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 64,
-        "lines": 42003,
+        "commits": 65,
+        "lines": 42019,
         "path": "atlas/structure.json"
       },
       {
@@ -1449,6 +1449,11 @@
         "commits": 1,
         "lines": 58,
         "path": "entries/2026/2026-12-16-sembridge-voice-design-and-vocal-melody-v2-empirical-proof.md"
+      },
+      {
+        "commits": 1,
+        "lines": 55,
+        "path": "entries/2026/2026-12-17-whitebox-svs-forensics-vocal-shape-atlas-and-scorescope.md"
       },
       {
         "commits": 3,
@@ -5671,8 +5676,8 @@
         "path": "licences/README.md"
       },
       {
-        "commits": 52,
-        "lines": 5976,
+        "commits": 53,
+        "lines": 6060,
         "path": "licences/registry.json"
       },
       {
@@ -5681,8 +5686,8 @@
         "path": "licences/snapshot.py"
       },
       {
-        "commits": 643,
-        "lines": 1287,
+        "commits": 644,
+        "lines": 1289,
         "path": "mcptoolshop_rnd/__init__.py"
       },
       {
@@ -7616,9 +7621,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-17T07:04:27.205Z",
+  "generatedAt": "2026-12-18T21:00:23.870Z",
   "generatedFrom": {
-    "commit": "3334987dad6e1968b45238bb90cd5cfd0f071bea"
+    "commit": "01e2e165fbd7689f91f6cc9c2d6a7875e41ca6b4"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7646,9 +7651,9 @@
     {
       "a": "CHANGELOG.md",
       "b": "mcptoolshop_rnd/__init__.py",
-      "either": 633,
-      "shared": 602,
-      "strength": 0.951027
+      "either": 634,
+      "shared": 603,
+      "strength": 0.951104
     },
     {
       "a": "README.es.md",
@@ -7800,43 +7805,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 57,
-      "shared": 57,
+      "either": 58,
+      "shared": 58,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 57,
-      "shared": 57,
+      "either": 58,
+      "shared": 58,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 57,
-      "shared": 57,
+      "either": 58,
+      "shared": 58,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 57,
-      "shared": 57,
+      "either": 58,
+      "shared": 58,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 57,
-      "shared": 57,
+      "either": 58,
+      "shared": 58,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 57,
-      "shared": 57,
+      "either": 58,
+      "shared": 58,
       "strength": 1
     },
     {
@@ -7955,16 +7960,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-16T19:06:47-05:00",
+    "headDate": "2026-12-17T02:21:59-05:00",
     "inScopeFiles": 1279,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 737,
+    "qualifyingCommits": 739,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-20T00:06:47.000Z",
+    "since": "2026-06-20T07:21:59.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

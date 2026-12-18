@@ -815,6 +815,10 @@
           "path": "entries/2026/2026-12-17-whitebox-svs-forensics-vocal-shape-atlas-and-scorescope.md"
         },
         {
+          "hash": "1e13c353a2cba82273e6fcc246d3c86386c39eaf83947fb7c62d0f2efc6dff27",
+          "path": "entries/2026/2026-12-18-wave19-vibrato-mastery-pattern-db-and-ear-flywheel.md"
+        },
+        {
           "hash": "284503f06d3f2f6017174af3540a70e10b7b1326bdda33eb283fe1b5c2b7804d",
           "path": "entries/2026/embeddinggemma-2.md"
         },
@@ -6255,7 +6259,7 @@
       "files": [
         {
           "constantOnly": true,
-          "hash": "90cae836715f93055cd20b18beb66c2fed8c3e8c8f694bdb3b3dae6c5dc7f9ed",
+          "hash": "fc41a80d5b4b4ce39384ffb5300515892421ff7a76d78806140cc13d28a40320",
           "path": "mcptoolshop_rnd/__init__.py"
         },
         {
@@ -12262,7 +12266,7 @@
           "path": ".polyglot-terms.json"
         },
         {
-          "hash": "a65f6c81c56775f4b2d4fb9909657fd9444bab102b0c5c67723edd470baabef9",
+          "hash": "55e71bcca3004a2fa85affb84e0bf2362eb5126fda4bbd68f8b54a5d19c9afd5",
           "path": "CHANGELOG.md"
         },
         {
@@ -15575,10 +15579,10 @@
       "to": "scripts"
     }
   ],
-  "engine": "1.28.0",
+  "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "3334987dad6e1968b45238bb90cd5cfd0f071bea",
-    "tracked": 1274
+    "commit": "b1468ec714c047678ebd4968c30caab8c02164a8",
+    "tracked": 1275
   },
   "landings": [
     {

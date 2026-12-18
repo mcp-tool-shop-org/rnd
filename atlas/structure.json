@@ -815,6 +815,10 @@
           "path": "entries/2026/2026-12-17-whitebox-svs-forensics-vocal-shape-atlas-and-scorescope.md"
         },
         {
+          "hash": "1e13c353a2cba82273e6fcc246d3c86386c39eaf83947fb7c62d0f2efc6dff27",
+          "path": "entries/2026/2026-12-18-wave19-vibrato-mastery-pattern-db-and-ear-flywheel.md"
+        },
+        {
           "hash": "284503f06d3f2f6017174af3540a70e10b7b1326bdda33eb283fe1b5c2b7804d",
           "path": "entries/2026/embeddinggemma-2.md"
         },
@@ -15577,8 +15581,8 @@
   ],
   "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "01e2e165fbd7689f91f6cc9c2d6a7875e41ca6b4",
-    "tracked": 1274
+    "commit": "b1468ec714c047678ebd4968c30caab8c02164a8",
+    "tracked": 1275
   },
   "landings": [
     {

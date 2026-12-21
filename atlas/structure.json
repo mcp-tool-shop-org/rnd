@@ -823,6 +823,42 @@
           "path": "entries/2026/2026-12-18-wave20-reference-shape-studies-and-whitebox-coda-forensics.md"
         },
         {
+          "hash": "f2944361032ddb1c77c2f020bde99fa265c49b2581a7e4afdd6c5ad55ae46580",
+          "path": "entries/2026/2026-12-18-wave21-motif-scale-lock-pat024-hold-restraint-and-mix-forensics.md"
+        },
+        {
+          "hash": "7863412c7c636a6ce7acee0fee4f26c4e7b9f944acf40203ffd8198f15f8e0bd",
+          "path": "entries/2026/2026-12-19-charter-worlds-3d-rigging-skinning-and-texture-readiness.md"
+        },
+        {
+          "hash": "7eb6e219ac90d5044d0e4ddc565ff40549892ad57d04a47c31656e1be7269620",
+          "path": "entries/2026/2026-12-19-wave22-emotional-prosody-danny-boy-rubato-and-v3-falsification.md"
+        },
+        {
+          "hash": "588db94a12a278f326742a4eda54336410843dd0f8f880bebf2413d1971852c2",
+          "path": "entries/2026/2026-12-19-wave23-porch-light-v4-validation-and-pat034-falsification.md"
+        },
+        {
+          "hash": "5bc99313f6b907c890403c7041e461c2638cc797f7e7834595c840f20504ec3f",
+          "path": "entries/2026/2026-12-19-wave24-acapella-and-1924-scat-vocal-shape-study.md"
+        },
+        {
+          "hash": "c6557136ab33eb9d3220d15ad929173906201d34284a29a5f6028c62d2f06387",
+          "path": "entries/2026/2026-12-19-wave25-archival-static-bandlimit-and-swung-jazz-blues-preview.md"
+        },
+        {
+          "hash": "4d2969668ddacc33f44cea84a47b1563369b976410f20e09c0ff5643b4c9c517",
+          "path": "entries/2026/2026-12-19-wave26-cellar-glass-studio-master-and-50pr-milestone.md"
+        },
+        {
+          "hash": "22b6d32ea78d80c747ffb69faa09843bdab180940a70c8631373ba3d01750663",
+          "path": "entries/2026/2026-12-19-wave27-bebop-scat-hold-pat044-046-and-dogfood-vocals-v030.md"
+        },
+        {
+          "hash": "50b522ed807bbedf722d44e3ac83b2b84cf8409f8e30c2423ccb45536e008b6d",
+          "path": "entries/2026/2026-12-20-charter-worlds-7-lanes-gate-b7-c3-and-releases.md"
+        },
+        {
           "hash": "284503f06d3f2f6017174af3540a70e10b7b1326bdda33eb283fe1b5c2b7804d",
           "path": "entries/2026/embeddinggemma-2.md"
         },
@@ -13256,7 +13292,11 @@
           "path": "site/src/content/docs/watch/2026-12-10.md"
         },
         {
-          "hash": "08f15bdbdbbbbcfaa642c8a3d59c10d784f8f661d681245a70228c01f3026764",
+          "hash": "4a58d7b7417f2109bf05b44e790054e83a8fffa9acb2a44b42dda5647b712c73",
+          "path": "site/src/content/docs/watch/2026-12-21.md"
+        },
+        {
+          "hash": "0efad3c0786996df8a4c3c343779f78dd6084ce11e71ac595751ea118a76023b",
           "path": "site/src/content/docs/watch/index.md"
         },
         {
@@ -15583,10 +15623,10 @@
       "to": "scripts"
     }
   ],
-  "engine": "1.29.0",
+  "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "f83f6b7495125c702184e7e590ad7bfcf561c346",
-    "tracked": 1276
+    "commit": "09c79af9996ecfc04ee15146bb68cc874ba64e61",
+    "tracked": 1286
   },
   "landings": [
     {

@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 from unittest import mock
 
-from mcptoolshop_rnd import catalog, cli, collect, layout, model, numbers, probe, questions, release, store, watch
+from mcptoolshop_rnd import catalog, cli, collect, frontmatter, layout, model, numbers, probe, questions, release, store, watch
 
 from .test_cli import CliBase
 from .test_rnd import ENTRY, write
@@ -1095,6 +1095,58 @@ class QuestionTests(CliBase):
         code, _, err = self.run_cli("check")
         self.assertEqual(code, 1)
         self.assertIn("duplicate id 'q-ok'", err)
+
+    def test_yaml_inline_scalar_quotes_interior_quotes_and_roundtrips(self):
+        # F-b96a1a9e: interior apostrophe/double-quote must be quoted by _yaml_inline_scalar
+        self.assertEqual(questions._yaml_inline_scalar("saint's-mile"), '"saint\'s-mile"')
+        self.assertEqual(questions._yaml_inline_scalar('say"hi'), "'say\"hi'")
+        self.assertEqual(questions._yaml_inline_scalar('a"b\'c'), "'a\"b''c'")
+
+        items = ["saint's-mile", 'say"hi', 'a"b\'c', "plain"]
+        rendered = ", ".join(questions._yaml_inline_scalar(x) for x in items)
+        self.assertEqual(frontmatter.parse(f"tags: [{rendered}]")["tags"], items)
+
+        qrel = questions.new_question(
+            self.root,
+            "Interior quote tags?",
+            fields=["saint's-field"],
+            tags=["saint's-mile", 'say"hi'],
+            qid="q-interior-quotes",
+            today="2026-11-20",
+        )
+        q_raw = (self.root / qrel).read_text(encoding="utf-8")
+        self.assertIn('fields: ["saint\'s-field"]', q_raw)
+        self.assertIn('tags: ["saint\'s-mile", \'say"hi\']', q_raw)
+        q_loaded, q_probs = questions.load(self.root / qrel, self.root)
+        self.assertEqual(q_probs, [])
+        self.assertEqual(q_loaded.fields, ["saint's-field"])
+        self.assertEqual(q_loaded.tags, ["saint's-mile", 'say"hi'])
+
+        code, out, err = self.run_cli(
+            "new",
+            "Entry with interior quote tags",
+            "--date",
+            "2026-11-20",
+            "--id",
+            "2026-11-20-interior-quotes",
+            "--field",
+            "saint's-field",
+            "--tag",
+            "saint's-mile",
+            "--tag",
+            'say"hi',
+        )
+        self.assertEqual(code, 0, err)
+        erel = out.strip()
+        e_raw = (self.root / erel).read_text(encoding="utf-8")
+        self.assertIn('fields: ["saint\'s-field"]', e_raw)
+        self.assertIn('tags: ["saint\'s-mile", \'say"hi\']', e_raw)
+        ent, e_probs = model.load(self.root / erel, self.root)
+        self.assertEqual([p for p in e_probs if p.level == "error"], [])
+        self.assertEqual(ent.fields, ["saint's-field"])
+        self.assertEqual(ent.tags, ["saint's-mile", 'say"hi'])
+        self.assertEqual(self.run_cli("check")[0], 0)
+        self.assertEqual(self.run_cli("build")[0], 0)
 
 
 class UsageMissTests(CliBase):

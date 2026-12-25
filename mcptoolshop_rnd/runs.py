@@ -224,6 +224,15 @@ def _licence_for(path: str, licences: list) -> str | None:
     return None
 
 
+def _validate_file_meta(size, tier, licence) -> None:
+    if size is not None and (isinstance(size, bool) or not isinstance(size, int)):
+        raise TypeError("manifest file bytes must be an integer or null")
+    if tier is not None and not isinstance(tier, str):
+        raise TypeError("manifest file tier must be a string or null")
+    if licence is not None and not isinstance(licence, str):
+        raise TypeError("manifest file licence must be a string or null")
+
+
 def index_rows(root: Path) -> tuple[dict, list[tuple[str, str, str]]]:
     """Rows for the six record tables, and problems as (level, where, message). An invalid experiment record is an
     error (the build stops, as it does for a bad entry); an unreadable rnd-data manifest is a warning and skipped,
@@ -308,9 +317,12 @@ def index_rows(root: Path) -> tuple[dict, list[tuple[str, str, str]]]:
                 sha = f["sha256"]
                 if not isinstance(fpath, str) or not isinstance(sha, str):
                     raise TypeError("datapack file path and sha256 must be strings")
+                fbytes = f.get("bytes")
+                flic = _licence_for(fpath, m_licences)
+                _validate_file_meta(fbytes, "T3", flic)
                 loc = f"{hosted['url']}@{hosted.get('revision', '')}/{fpath}" if hosted.get("url") else None
                 staged_dp.append((
-                    sha, f.get("bytes"), "T3", _licence_for(fpath, m_licences),
+                    sha, fbytes, "T3", flic,
                     f"datapack:{raw_name}", fpath, "hf" if loc else "unhosted", loc or "",
                 ))
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
@@ -356,8 +368,12 @@ def index_rows(root: Path) -> tuple[dict, list[tuple[str, str, str]]]:
                 fpath = f["path"]
                 if not isinstance(sha, str) or not isinstance(fpath, str):
                     raise TypeError("manifest file sha256 and path must be strings")
+                fbytes = f.get("bytes")
+                ftier = "T5" if private else f.get("tier", "T4")
+                flic = f.get("licence")
+                _validate_file_meta(fbytes, ftier, flic)
                 staged_mfs.append((mid, fpath, sha))
-                staged_files.append((sha, f.get("bytes"), "T5" if private else f.get("tier", "T4"), f.get("licence")))
+                staged_files.append((sha, fbytes, ftier, flic))
             m_copies = m.get("copies", [])
             if not isinstance(m_copies, list):
                 raise TypeError("manifest copies must be a list")

@@ -5,6 +5,7 @@ Exit codes: 0 ok · 1 invalid library files · 2 usage or not found ·
 """
 
 import argparse
+from collections import Counter
 import contextlib
 import importlib
 import json
@@ -75,6 +76,46 @@ def _in_instruments(path):
     if ROOT is None or path is None:
         return False
     return Path(path).resolve().is_relative_to((ROOT / "instruments").resolve())
+
+
+def _escape_like(value):
+    return str(value).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _unique_sql_cols(cols):
+    out = []
+    used = set()
+    remaining = Counter(cols)
+    for col in cols:
+        remaining[col] -= 1
+        if col not in used:
+            name = col
+        else:
+            n = 2
+            while f"{col}_{n}" in used or remaining.get(f"{col}_{n}", 0) > 0:
+                n += 1
+            name = f"{col}_{n}"
+        used.add(name)
+        out.append(name)
+    return out
+
+
+def _validate_datapack_dir(target):
+    if not isinstance(target, str) or not layout.NAME_RE.match(target):
+        return None, fail(
+            "BAD_NAME",
+            f"data pack name {target!r} is not valid",
+            "use lower-case letters, digits, '.', '_' and '-' (no path separators or '..')",
+        )
+    packs_root = (ROOT / datapack.DIR).resolve()
+    pack_dir = (packs_root / target).resolve()
+    if pack_dir.parent != packs_root:
+        return None, fail(
+            "BAD_NAME",
+            f"data pack name {target!r} escapes {datapack.DIR}/",
+            f"pass a pack folder name under {datapack.DIR}/",
+        )
+    return pack_dir, 0
 
 
 @contextlib.contextmanager
@@ -341,9 +382,11 @@ def cmd_show(args):
                     print(_read_markdown_body(ROOT / d["path"], d.get("body", "")))
                 emit(args, qdata, qtext)
                 return 0
+            esc_id = _escape_like(args.id)
             hits = [r[0] for r in con.execute(
-                "SELECT id FROM entries WHERE id LIKE ? UNION SELECT id FROM questions WHERE id LIKE ? LIMIT 5",
-                (f"%{args.id}%", f"%{args.id}%"))]
+                "SELECT id FROM entries WHERE id LIKE ? ESCAPE '\\' "
+                "UNION SELECT id FROM questions WHERE id LIKE ? ESCAPE '\\' LIMIT 5",
+                (f"%{esc_id}%", f"%{esc_id}%"))]
             return fail("NOT_FOUND", f"no entry {args.id!r}",
                         f"did you mean: {', '.join(hits)}" if hits else "try `rnd search <words>`")
         data = dict(row)
@@ -601,14 +644,27 @@ def cmd_layout(args):
     except layout.LayoutError as exc:
         return fail("GIT_FAILED", str(exc), "fix the git repository state before updating the layout baseline", 3)
     for path in new["private_allow"]:
-        new["private_allow"][path] = old["private_allow"].get(path, "")
+        old_why = old["private_allow"].get(path, "")
+        new["private_allow"][path] = old_why if isinstance(old_why, str) else ""
     # Entries added by hand (a page that documents the tag) stay while their file exists.
     for path, why in old["private_allow"].items():
-        if path not in new["private_allow"] and (ROOT / path).is_file():
+        if path not in new["private_allow"] and isinstance(why, str) and (ROOT / path).is_file():
             new["private_allow"][path] = why
     new["private_allow"] = dict(sorted(new["private_allow"].items()))
-    grew = [p for p, n in new["files"].items() if p not in old["files"] or n > old["files"][p]]
-    grew += [e for e, n in new["experiments"].items() if e not in old["experiments"] or n > old["experiments"][e]]
+    grew = [
+        p for p, n in new["files"].items()
+        if p not in old["files"]
+        or not isinstance(old["files"][p], int)
+        or isinstance(old["files"][p], bool)
+        or n > old["files"][p]
+    ]
+    grew += [
+        e for e, n in new["experiments"].items()
+        if e not in old["experiments"]
+        or not isinstance(old["experiments"][e], int)
+        or isinstance(old["experiments"][e], bool)
+        or n > old["experiments"][e]
+    ]
     if old["files"] or old["experiments"]:
         if grew and not args.allow_growth:
             return fail("BASELINE_GROWS", f"the baseline would grow: {', '.join(grew[:5])}{' ...' if len(grew) > 5 else ''}",
@@ -654,9 +710,11 @@ def cmd_catalog(args):
             row = con.execute("SELECT lanes FROM catalogs WHERE name=?", (args.name,)).fetchone()
             lanes = json.loads(row[0]) if row and row[0] else []
             for lane in lanes:
+                esc_lane = _escape_like(lane["title"])
                 lane["fits"] = dict(con.execute(
                     "SELECT coalesce(nullif(fit,''),'-'), count(*) FROM catalog_items WHERE catalog=? "
-                    "AND (' | ' || lanes || ' | ') LIKE ? GROUP BY 1", (args.name, f"% | {lane['title']} | %")).fetchall())
+                    "AND (' | ' || lanes || ' | ') LIKE ? ESCAPE '\\' GROUP BY 1",
+                    (args.name, f"% | {esc_lane} | %")).fetchall())
 
             def lanes_text(ls):
                 title_w = _col_width(ls, "title", ceiling=40)
@@ -685,8 +743,8 @@ def cmd_catalog(args):
             sql += " AND family=?"
             params.append(args.family)
         if args.lane:
-            sql += " AND (' | ' || lanes || ' | ') LIKE ?"
-            params.append(f"% | {args.lane} | %")
+            sql += " AND (' | ' || lanes || ' | ') LIKE ? ESCAPE '\\'"
+            params.append(f"% | {_escape_like(args.lane)} | %")
         rows = [dict(r) for r in con.execute(sql + " ORDER BY family, name", params)]
 
     def text(rs):
@@ -1003,16 +1061,18 @@ def cmd_sql(args):
         except sqlite3.Error as exc:
             return fail("SQL_ERROR", str(exc), "the index is read-only; list its tables with: rnd sql \"SELECT name FROM sqlite_master WHERE type='table'\"")
         truncated = len(fetched) > limit
-        rows = [dict(zip(cols, r)) for r in fetched[:limit]]
+        raw_rows = [tuple(r) for r in fetched[:limit]]
+        json_cols = _unique_sql_cols(cols)
+        rows = [dict(zip(json_cols, r)) for r in raw_rows]
     if truncated:
         print(f"warning: result truncated at {limit} row(s); add LIMIT or --limit (max {SQL_MAX_LIMIT})", file=sys.stderr)
 
-    def text(rs):
+    def text(_):
         if cols and getattr(args, "header", False):
             print(" | ".join(cols))
-        for r in rs:
-            print(" | ".join(str(v) for v in r.values()))
-        if not rs:
+        for r in raw_rows:
+            print(" | ".join(str(v) for v in r))
+        if not raw_rows:
             print("0 rows", file=sys.stderr)
     emit(args, rows, text)
     return 0
@@ -1071,7 +1131,7 @@ def cmd_runs(args):
                 return fail("RUNS_USAGE", f"--pin {spec!r} is not KEY=VALUE", "for example --pin role-set=47a5882")
             pin_kv.append((key, value))
         else:
-            escaped = spec.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            escaped = _escape_like(spec)
             sql += " AND pins LIKE ? ESCAPE '\\'"
             params.append(f"%{escaped}%")
     with open_db(args) as con:
@@ -1305,7 +1365,7 @@ def cmd_where(args):
         if len(key) >= 8 and all(c in "0123456789abcdef" for c in key.lower()):
             shas = [r[0] for r in con.execute("SELECT sha256 FROM files WHERE sha256 LIKE ?", (key.lower() + "%",))]
         else:
-            escaped_key = key.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            escaped_key = _escape_like(key)
             shas = [r[0] for r in con.execute(
                 "SELECT DISTINCT sha256 FROM manifest_files WHERE path = ? OR path LIKE ? ESCAPE '\\'",
                 (key, f"%/{escaped_key}"),
@@ -1483,7 +1543,10 @@ def cmd_datapack(args):
             if not args.target or not args.source:
                 return fail("USAGE", "build needs a pack name and --source DIR",
                             "rnd datapack build <name> --source experiments/<x>  (reads datapacks/<name>/spec.json)")
-            spec_path = ROOT / datapack.DIR / args.target / "spec.json"
+            pack_dir, rc = _validate_datapack_dir(args.target)
+            if rc:
+                return rc
+            spec_path = pack_dir / "spec.json"
             spec = datapack.load(spec_path)
             source = (ROOT / args.source).resolve()
             try:
@@ -1497,8 +1560,8 @@ def cmd_datapack(args):
                                exclude=spec.get("exclude", []), licences=spec.get("licences", []),
                                generators=spec.get("generators", []), host=spec.get("host", {}),
                                origin=origin, version=str(spec.get("version", "1")))
-            path = datapack.write(m, ROOT / datapack.DIR / args.target)
-            rel_out = path.relative_to(ROOT).as_posix()
+            path = datapack.write(m, pack_dir)
+            rel_out = path.relative_to(ROOT.resolve()).as_posix()
             payload = {
                 "name": m["name"],
                 "version": m["version"],
@@ -1515,7 +1578,10 @@ def cmd_datapack(args):
             if not args.target or not args.copy:
                 return fail("USAGE", "verify needs a pack name and --copy DIR",
                             "rnd datapack verify <name> --copy <downloaded folder>")
-            m = datapack.load(ROOT / datapack.DIR / args.target / datapack.MANIFEST)
+            pack_dir, rc = _validate_datapack_dir(args.target)
+            if rc:
+                return rc
+            m = datapack.load(pack_dir / datapack.MANIFEST)
             rep = datapack.verify(m, Path(args.copy))
 
             def text(r):

@@ -432,3 +432,81 @@ class CommandTests(LayoutBase):
         repo = Path(__file__).resolve().parent.parent
         problems = layout.check(repo, registry_ids=layout.registry_ids(repo))
         self.assertEqual([p for p in problems if p[0] == "error"], [])
+
+    def test_wave2_layout_regressions(self):
+        # F-8e9ea0b1: private tag inside a file > TAG_SCAN_LIMIT outside experiments/ is still caught.
+        big_note = write(self.root, "entries/big-leak.md", "")
+        big_note.write_bytes((b"a" * 2048) + TAG.encode() + (b"b" * 100))
+        with mock.patch.object(layout, "TAG_SCAN_LIMIT", 1024), mock.patch.object(layout, "SCAN_CHUNK_BYTES", 256):
+            errs = self.errors()
+        self.assertIn(("entries/big-leak.md", "carries the private tag; private files live in rnd-data-private"), errs)
+        big_note.unlink()
+
+        # F-b0725acd: non-UTF-8 bytes in JSON readers and non-dict files items degrade cleanly without crashing.
+        (self.root / layout.BASELINE).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / layout.BASELINE).write_bytes(b"\xff\xfe")
+        self.assertTrue(any(w == layout.BASELINE and "not valid JSON" in m for w, m in self.errors()))
+        (self.root / layout.BASELINE).unlink()
+
+        self.experiment("badutf8")
+        (self.root / "experiments/badutf8/experiment.json").write_bytes(b"\xff\xfe")
+        self.assertTrue(any(w == "experiments/badutf8/experiment.json" and "not valid JSON" in m for w, m in self.errors()))
+
+        reg_path = self.root / "licences/registry.json"
+        reg_path.parent.mkdir(parents=True, exist_ok=True)
+        reg_path.write_bytes(b"\xff\xfe")
+        self.assertIsNone(layout.registry_ids(self.root))
+
+        companion = self.root / "rnd-data-private"
+        companion.mkdir(parents=True, exist_ok=True)
+        (companion / "manifest.json").write_bytes(b"\xff\xfe")
+        with mock.patch.dict(os.environ, {"RND_DATA_PRIVATE": str(companion)}):
+            _, msg = layout.private_manifest(self.root)
+            self.assertIsNotNone(msg)
+            self.assertIn("UnicodeDecodeError", msg)
+            (companion / "manifest.json").write_text(json.dumps({"files": ["not-a-dict"]}), encoding="utf-8")
+            _, msg2 = layout.private_manifest(self.root)
+            self.assertIsNotNone(msg2)
+
+        # F-d7f2221e: malformed private_allow (non-string) and non-int/bool/negative files/experiments in baseline.
+        write(self.root, "entries/blind_note.md", "# x\n")
+        write(self.root, layout.BASELINE, json.dumps({
+            "schema": layout.BASELINE_SCHEMA,
+            "files": {"experiments/badutf8/README.md": "100", "experiments/badutf8/b": True, "experiments/badutf8/c": -1},
+            "experiments": {"badutf8": None},
+            "no_record": [123],
+            "private_allow": {"entries/blind_note.md": None, "entries/2026/2026-01-02-sample.md": 42},
+        }))
+        code, _, err = self.run_cli("check")
+        self.assertEqual(code, 1)
+        self.assertNotIn("INTERNAL", err)
+        self.assertIn("must be a non-negative integer", err)
+        self.assertIn("must be a string reason", err)
+        code, _, err = self.run_cli("layout", "baseline")
+        self.assertEqual(code, 1)
+        self.assertIn("BASELINE_INVALID", err)
+        self.assertNotIn("INTERNAL", err)
+
+        # F-e0dec32a: non-string why on outcome=results, invalid calendar dates, negative projected_cost.
+        bad_rec = record(
+            "demo",
+            budgets=[{
+                "cost_unit": "colab_units",
+                "cap": 100,
+                "set_by": "the Director",
+                "phases": [{"name": "p1", "cap": 100, "set_by": "the Director", "from": "2026-02-30"}],
+            }],
+            runs=[{
+                **RUN,
+                "date": "2026-02-30",
+                "projected_cost": -5.0,
+                "outcome": "results",
+                "why": ["not", "a", "string"],
+            }],
+        )
+        self.experiment("demo", bad_rec)
+        msgs = " | ".join(layout.validate_data(self.root, "demo", bad_rec))
+        self.assertIn("runs[0].why must be a string or null", msgs)
+        self.assertIn("runs[0].date must be a valid YYYY-MM-DD calendar date", msgs)
+        self.assertIn("runs[0].projected_cost must be a number, 0 or more, or null", msgs)
+        self.assertIn("phases[0].from must be a valid YYYY-MM-DD calendar date", msgs)

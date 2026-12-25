@@ -63,6 +63,7 @@ def _resolve_readable_entry(root: Path, target: str) -> model.Entry:
         candidate = target_path.resolve()
 
     target_posix = Path(target).as_posix()
+    unreadable_by_stem = None
     for path in model.entry_paths(root_res):
         res = path.resolve()
         rel = res.relative_to(root_res).as_posix()
@@ -72,6 +73,13 @@ def _resolve_readable_entry(root: Path, target: str) -> model.Entry:
                 msg = probs[0].message if probs else f"{rel}: unreadable entry"
                 raise SimilarError("UNREADABLE", msg, "fix the entry's encoding or frontmatter", exit_code=1)
             return entry
+        if entry is None and res.stem == target and unreadable_by_stem is None:
+            unreadable_by_stem = (rel, probs)
+
+    if unreadable_by_stem is not None:
+        rel, probs = unreadable_by_stem
+        msg = probs[0].message if probs else f"{rel}: unreadable entry"
+        raise SimilarError("UNREADABLE", msg, "fix the entry's encoding or frontmatter", exit_code=1)
 
     if candidate.is_file():
         load_root = root_res if candidate.is_relative_to(root_res) else candidate.parent
@@ -137,7 +145,7 @@ def _open_memory_claims_fts(entries: list[model.Entry]) -> sqlite3.Connection:
                 )
                 con.executemany(
                     "INSERT INTO claims_fts VALUES (?,?,?)",
-                    [(e.id, n, c["text"]) for n, c in enumerate(e.claims)],
+                    [(e.id, n, model.strip_binding_comments(c["text"])) for n, c in enumerate(e.claims)],
                 )
         return con
     except BaseException:

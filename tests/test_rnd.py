@@ -178,6 +178,26 @@ class FrontmatterTests(unittest.TestCase):
                 frontmatter.read(doc)
             self.assertIn(needle, str(ctx.exception), doc)
 
+    def test_inline_comment_immediately_after_colon_parses_none_list_and_map(self):
+        # F-a25191e5
+        raw = (
+            "---\n"
+            "empty_tag: # none yet\n"
+            "tags: # list below\n"
+            "  - cuda\n"
+            "  - graphs\n"
+            "nested: # map below\n"
+            "  key: val\n"
+            'quoted_hash: "# literal"\n'
+            "---\n"
+            "body\n"
+        )
+        meta, _ = frontmatter.read(raw)
+        self.assertIsNone(meta["empty_tag"])
+        self.assertEqual(meta["tags"], ["cuda", "graphs"])
+        self.assertEqual(meta["nested"], {"key": "val"})
+        self.assertEqual(meta["quoted_hash"], "# literal")
+
 
 class ModelTests(unittest.TestCase):
     def setUp(self):
@@ -366,6 +386,42 @@ class StoreTests(unittest.TestCase):
         self.assertTrue(any("fit must be one of" in p for p in problems))
         self.assertTrue(any("'ghost' is not in the snapshot" in p for p in problems))
 
+    def test_fingerprint_detects_backdated_edit_registry_change_and_handles_missing_stat(self):
+        # F-e93fada7
+        import os
+        from unittest import mock
+
+        p_sample = self.root / "entries/2026/2026-01-02-sample.md"
+        p_newer = write(
+            self.root,
+            "entries/2026/2026-01-05-newer.md",
+            ENTRY.replace("2026-01-02-sample", "2026-01-05-newer").replace("Sample entry", "Newer"),
+        )
+        # Ensure p_newer has a strictly higher mtime than p_sample.
+        st_new = p_newer.stat()
+        os.utime(p_sample, ns=(st_new.st_atime_ns, st_new.st_mtime_ns - 10_000_000_000))
+        fp1 = store.fingerprint(self.root)
+
+        # Backdate p_sample's mtime (older than p_newer's mtime) and change size: fingerprint must change.
+        p_sample.write_text(ENTRY + "\nextra\n", encoding="utf-8")
+        os.utime(p_sample, ns=(st_new.st_atime_ns, st_new.st_mtime_ns - 20_000_000_000))
+        fp2 = store.fingerprint(self.root)
+        self.assertNotEqual(fp1, fp2)
+
+        # Adding/changing licences/registry.json changes fingerprint.
+        reg = write(self.root, "licences/registry.json", json.dumps({"entries": [{"id": "mit"}]}))
+        fp3 = store.fingerprint(self.root)
+        self.assertNotEqual(fp2, fp3)
+        reg.write_text(json.dumps({"entries": [{"id": "mit"}, {"id": "apache-2.0"}]}), encoding="utf-8")
+        fp4 = store.fingerprint(self.root)
+        self.assertNotEqual(fp3, fp4)
+
+        # Vanished path raising OSError during stat does not crash fingerprint.
+        ghost = self.root / "entries/2026/vanished.md"
+        with mock.patch.object(model, "entry_paths", return_value=[p_sample, ghost]):
+            fp5 = store.fingerprint(self.root)
+        self.assertTrue(fp5.startswith(store.SCHEMA_ID + ":"))
+
 
 class ReadoutsTests(unittest.TestCase):
     def setUp(self):
@@ -523,6 +579,37 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(release.ReleaseError) as ctx:
             release.read_version(root)
         self.assertTrue(ctx.exception.hint)
+
+    def test_questions_in_changelog_and_bad_changelog_encoding(self):
+        # F-4b58af86
+        from mcptoolshop_rnd import release
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        self.assertIn("questions", release.LIBRARY_DIRS)
+        write(
+            root,
+            "questions/2026-01-10-q1.md",
+            "---\nid: 2026-01-10-q1\ntitle: Does FP8 hold?\ndate: 2026-01-10\nstatus: open\nfields: [gpu-computing]\n---\n",
+        )
+        section = release.changelog_section(
+            root,
+            "1.0.0.0.1",
+            [("A", "questions/2026-01-10-q1.md"), ("D", "questions/2026-01-01-old-q.md")],
+            today="2026-01-10",
+        )
+        self.assertIn("- Added `2026-01-10-q1`: Does FP8 hold?", section)
+        self.assertIn("- Removed `2026-01-01-old-q`", section)
+        self.assertNotIn("version bump only", section)
+
+        (root / "CHANGELOG.md").write_bytes(b"\xff\xfe")
+        for fn in (
+            lambda: release._updated_changelog_text(root, section),
+            lambda: release._top_released_section(root),
+        ):
+            with self.assertRaises(release.ReleaseError) as ctx:
+                fn()
+            self.assertEqual(ctx.exception.code, "BAD_CHANGELOG")
+            self.assertTrue(ctx.exception.hint)
 
 
 class ShimAndMainTests(unittest.TestCase):

@@ -82,6 +82,8 @@ def _parse_map(lines, i, indent):
         if not m:
             raise FrontmatterError(f"line {i + 1}: expected 'key: value', got {line.strip()!r}")
         key, rest = m.group(1), (m.group(2) or "").strip()
+        if rest.startswith("#"):
+            rest = ""
         header_line = i + 1
         i += 1
         if rest[:1] in ("|", ">"):
@@ -165,7 +167,10 @@ def _parse_list(lines, i, indent):
         line = lines[i]
         if _indent(line, i + 1) != indent or not line.lstrip().startswith("-"):
             return out, i
-        content = line.lstrip()[1:].strip()
+        after_dash = line.lstrip()[1:]
+        content = after_dash.strip()
+        if after_dash[:1].isspace() and content.startswith("#"):
+            content = ""
         if KEY_RE.match(content):
             # "- key: value" starts a map whose keys align after the dash.
             lines[i] = " " * (indent + 2) + content

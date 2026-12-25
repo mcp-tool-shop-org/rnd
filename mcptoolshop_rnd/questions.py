@@ -141,10 +141,12 @@ def _yaml_scalar(value: str) -> str:
     )
     if not needs_quote:
         return value
-    if '"' not in value:
+    if '"' not in value and "\\" not in value:
         return f'"{value}"'
     if "'" not in value:
         return f"'{value}'"
+    if "\n" not in value:
+        return "'" + value.replace("'", "''") + "'"
     return "|-\n  " + "\n  ".join(value.splitlines())
 
 

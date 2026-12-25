@@ -105,12 +105,31 @@ def _probe_db(db_path):
 def fingerprint(root):
     """Cheap change detector over every file the index is built from, and the schema it's built with: an rnd
     upgrade that changes the tables rebuilds the index instead of serving the old one."""
-    paths = list(model.entry_paths(root)) + list(questions.question_paths(root))
-    for d in catalog.catalog_dirs(root):
+    root_path = Path(root)
+    paths = list(model.entry_paths(root_path)) + list(questions.question_paths(root_path))
+    for d in catalog.catalog_dirs(root_path):
         paths.extend(p for p in d.glob("*.json"))
-    paths.extend(runs.source_paths(root))
-    stamp = max((p.stat().st_mtime_ns for p in paths), default=0)
-    return f"{SCHEMA_ID}:{len(paths)}:{stamp}"
+    paths.extend(runs.source_paths(root_path))
+    registry = root_path / "licences" / "registry.json"
+    if registry.exists():
+        paths.append(registry)
+    root_res = root_path.resolve()
+    entries = []
+    for p in paths:
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        try:
+            rel = p.resolve().relative_to(root_res).as_posix()
+        except ValueError:
+            rel = p.as_posix()
+        entries.append((rel, st.st_mtime_ns, st.st_size))
+    h = hashlib.sha256()
+    h.update(SCHEMA_ID.encode("ascii"))
+    for rel, mtime_ns, size in sorted(set(entries)):
+        h.update(f"\0{rel}\t{mtime_ns}\t{size}".encode("utf-8", "surrogateescape"))
+    return f"{SCHEMA_ID}:{h.hexdigest()[:24]}"
 
 
 def build(root, db_path=None):
@@ -160,7 +179,7 @@ def build(root, db_path=None):
                 if e.claims:
                     con.executemany(
                         "INSERT INTO claims_fts VALUES (?,?,?)",
-                        [(e.id, n, c["text"]) for n, c in enumerate(e.claims)],
+                        [(e.id, n, model.strip_binding_comments(c["text"])) for n, c in enumerate(e.claims)],
                     )
                 rel_rows = [
                     (e.id, c["id"] or "", rel_name, tid, claim_owner.get(tid, ""))
@@ -353,9 +372,12 @@ def record_search_miss(root, query_text, db_path=None, now=None):
     mp = misses_path(root, db_path)
     _guard_not_instruments(root, mp)
     ts = now or datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    mp.parent.mkdir(parents=True, exist_ok=True)
-    with open(mp, "a", encoding="utf-8", newline="\n") as fh:
-        fh.write(json.dumps({"time": ts, "query": q}, ensure_ascii=False) + "\n")
+    try:
+        mp.parent.mkdir(parents=True, exist_ok=True)
+        with open(mp, "a", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps({"time": ts, "query": q}, ensure_ascii=False) + "\n")
+    except OSError:
+        return False
     return True
 
 

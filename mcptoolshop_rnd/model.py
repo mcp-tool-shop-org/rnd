@@ -799,6 +799,7 @@ def resolve_entry(root, target):
 
     target_posix = Path(target).as_posix()
     loaded = []
+    seen_ids = {}
     unreadable_by_stem = None
     for path in entry_paths(root_res):
         res = path.resolve()
@@ -810,6 +811,14 @@ def resolve_entry(root, target):
             if res.stem == target and unreadable_by_stem is None:
                 unreadable_by_stem = (rel, probs)
             continue
+        if entry.id in seen_ids:
+            raise ReconcileError(
+                "DUPLICATE_ENTRY_ID",
+                f"duplicate entry id {entry.id!r} ({seen_ids[entry.id]} and {entry.path})",
+                "run `rnd check` and resolve duplicate entry ids first",
+                exit_code=1,
+            )
+        seen_ids[entry.id] = entry.path
         loaded.append((entry, res))
 
     for entry, resolved in loaded:
@@ -858,6 +867,14 @@ def assign_claim_ids(root, target):
         edits[ord_idx] = {"assign_id": cid, "expected_id": "", "expected_text": c["text"]}
         assigned.append(cid)
     if edits:
+        inst_dir = (root.resolve() / "instruments").resolve()
+        if resolved.resolve().is_relative_to(inst_dir):
+            raise ReconcileError(
+                "INSTRUMENTS_PROTECTED",
+                f"{entry.path} is an instrument file and cannot be modified by this command",
+                "instrument files are edited only by the R&D seat in a reviewed diff",
+                exit_code=2,
+            )
         _apply_claim_line_edits(resolved, edits, root=root)
     return entry.id, entry.path, assigned
 
@@ -865,9 +882,19 @@ def assign_claim_ids(root, target):
 def reconcile_entry(root, target):
     """Reconcile forward relations (`supersedes`, `contradicts`, `supports`) stated by `target`."""
     root = Path(root)
-    entry, resolved, entries = resolve_entry(root, target)
+    root_res = root.resolve()
+    entry, resolved, entries = resolve_entry(root_res, target)
     _require_single_claims_heading(_read_raw_text(resolved).splitlines(keepends=True), entry.path)
-    path_by_entry = {e.id: root / e.path for e in entries}
+    seen_entry_ids = {}
+    for e in entries:
+        if e.id in seen_entry_ids:
+            raise ReconcileError(
+                "DUPLICATE_ENTRY_ID",
+                f"duplicate entry id {e.id!r} ({seen_entry_ids[e.id]} and {e.path})",
+                "run `rnd check` and resolve duplicate entry ids first",
+                exit_code=1,
+            )
+        seen_entry_ids[e.id] = e.path
     explicit = {}
     duplicate_ids = set()
     taken = set()
@@ -888,11 +915,11 @@ def reconcile_entry(root, target):
                 taken.add(pid)
                 provisional[pid] = (e, ord_idx, c)
 
-    file_edits = {}  # entry_id -> {ord_idx: {"state": ..., "assign_id": ..., "add_inverse": [...]}}
+    file_edits = {}  # resolved_path -> {ord_idx: {"state": ..., "assign_id": ..., "add_inverse": [...]}}
     links = []
 
-    def slot(eid, ord_idx, expected_id, expected_text):
-        return file_edits.setdefault(eid, {}).setdefault(
+    def slot(target_path, ord_idx, expected_id, expected_text):
+        return file_edits.setdefault(target_path, {}).setdefault(
             ord_idx,
             {
                 "state": None,
@@ -915,7 +942,7 @@ def reconcile_entry(root, target):
                 "",
             ) or make_claim_id(entry.id, c["text"], taken)
             taken.add(src_id)
-            slot(entry.id, src_ord, "", c["text"])["assign_id"] = src_id
+            slot(resolved, src_ord, "", c["text"])["assign_id"] = src_id
 
         for rel_name, tids in forward:
             inv_rel = INVERSE_OF[rel_name]
@@ -944,14 +971,15 @@ def reconcile_entry(root, target):
                         "instrument files are edited only by the R&D seat in a reviewed diff",
                         exit_code=2,
                     )
-                if dst_entry.id == entry.id and dst_ord == src_ord:
+                dst_path = (root_res / dst_entry.path).resolve()
+                if dst_path == resolved and dst_ord == src_ord:
                     raise ReconcileError(
                         "SELF_RELATION",
                         f"claim {src_id} cannot state '{rel_name}' on itself",
                         "point the relation at another claim id",
                         exit_code=1,
                     )
-                dst_slot = slot(dst_entry.id, dst_ord, dst_claim["id"], dst_claim["text"])
+                dst_slot = slot(dst_path, dst_ord, dst_claim["id"], dst_claim["text"])
                 if not dst_claim["id"]:
                     dst_slot["assign_id"] = tid
                 if new_state == "superseded":
@@ -969,14 +997,29 @@ def reconcile_entry(root, target):
                     "dst_entry": dst_entry.id,
                 })
 
+    inst_dir = (root_res / "instruments").resolve()
     planned_writes = []
-    for eid, edits in sorted(file_edits.items()):
-        p = path_by_entry[eid]
-        new_raw = _plan_claim_line_edits(p, edits, root=root)
+    for p, edits in sorted(file_edits.items(), key=lambda kv: kv[0].as_posix()):
+        if p.resolve().is_relative_to(inst_dir):
+            raise ReconcileError(
+                "INSTRUMENTS_PROTECTED",
+                f"refusing to modify instrument file {_display_rel_path(p, root_res)}",
+                "instrument files are edited only by the R&D seat in a reviewed diff",
+                exit_code=2,
+            )
+        new_raw = _plan_claim_line_edits(p, edits, root=root_res)
         if new_raw is not None:
             planned_writes.append((p, new_raw))
 
     if planned_writes:
+        for p, _ in planned_writes:
+            if p.resolve().is_relative_to(inst_dir):
+                raise ReconcileError(
+                    "INSTRUMENTS_PROTECTED",
+                    f"refusing to modify instrument file {_display_rel_path(p, root_res)}",
+                    "instrument files are edited only by the R&D seat in a reviewed diff",
+                    exit_code=2,
+                )
         release._atomic_write_many([(p, new_raw.encode("utf-8")) for p, new_raw in planned_writes])
-    changed_files = [p.relative_to(root).as_posix() for p, _ in planned_writes]
+    changed_files = [p.relative_to(root_res).as_posix() for p, _ in planned_writes]
     return {"entry": entry.id, "links": links, "changed_files": changed_files}

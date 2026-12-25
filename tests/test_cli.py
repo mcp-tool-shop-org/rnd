@@ -1091,6 +1091,92 @@ class CheckAndQueryFilterTests(CliBase):
                 self.assertIn("BAD_LIMIT", err, (cmd, bad_lim))
                 self.assertIn("hint:", err, (cmd, bad_lim))
 
+    def test_wave2_cli_regressions(self):
+        # F-107fe0fd: catalog lanes and list --lane escape SQL LIKE wildcards (%, _, \).
+        write(self.root, "catalogs/demo/catalog.json", json.dumps({
+            "upstream": "https://github.com/x/y",
+            "ref": "abc123",
+            "synced_at": "2026-01-02",
+            "license": "MIT",
+            "lanes": [
+                {"title": "100% GPU_Ops", "description": "", "count": 1},
+                {"title": "1000 GPUXOps", "description": "", "count": 1},
+            ],
+            "items": [
+                {"name": "item-pct", "family": "tilegym", "lanes": ["100% GPU_Ops"],
+                 "description": "Pct lane item", "license": "", "path": "p1", "url": "u1"},
+                {"name": "item-other", "family": "nemo-rl", "lanes": ["1000 GPUXOps"],
+                 "description": "Other lane item", "license": "", "path": "p2", "url": "u2"},
+            ],
+        }))
+        write(self.root, "catalogs/demo/review.json", json.dumps({
+            "families": {"tilegym": {"fit": "adjacent", "note": "k"}},
+            "items": {"item-other": {"fit": "general", "note": "g"}},
+        }))
+        code, out, err = self.run_cli("catalog", "list", "demo", "--lane", "%", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out), [])
+        code, out, err = self.run_cli("catalog", "list", "demo", "--lane", "100% GPU_Ops", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["name"] for r in json.loads(out)], ["item-pct"])
+        code, out, err = self.run_cli("catalog", "lanes", "demo", "--json")
+        self.assertEqual(code, 0, err)
+        lanes_by_title = {r["title"]: r["fits"] for r in json.loads(out)}
+        self.assertEqual(lanes_by_title["100% GPU_Ops"], {"adjacent": 1})
+        self.assertEqual(lanes_by_title["1000 GPUXOps"], {"general": 1})
+
+        # F-27cf4f4f: cmd_sql preserves duplicate column names in text (--header/plain) and --json.
+        code, out, err = self.run_cli(
+            "sql",
+            "SELECT 'a' AS id, 'b' AS id, 'c' AS id_2",
+            "--header",
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.splitlines(), ["id | id | id_2", "a | b | c"])
+        code, out, err = self.run_cli(
+            "sql",
+            "SELECT 'a' AS id, 'b' AS id, 'c' AS id_2",
+            "--json",
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out), [{"id": "a", "id_3": "b", "id_2": "c"}])
+        code, out, err = self.run_cli("sql", "SELECT 'x' AS id, 'y' AS id", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out), [{"id": "x", "id_2": "y"}])
+
+        # F-2e3e277c: cmd_datapack rejects traversal and absolute target names before reading JSON.
+        outside_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, outside_dir, True)
+        (outside_dir / "spec.json").write_text('{"title": "leaked"}', encoding="utf-8")
+        (outside_dir / "datapack.json").write_text('{"name": "leaked", "files": []}', encoding="utf-8")
+        for bad_target in ("../outside", "..", str(outside_dir), "a/b"):
+            code, _, err = self.run_cli("datapack", "build", bad_target, "--source", "entries")
+            self.assertEqual(code, 2, (bad_target, err))
+            self.assertIn("BAD_NAME", err)
+            code, _, err = self.run_cli("datapack", "verify", bad_target, "--copy", str(outside_dir))
+            self.assertEqual(code, 2, (bad_target, err))
+            self.assertIn("BAD_NAME", err)
+
+        # F-d0227167: rnd new round-trips titles with trailing and doubled backslashes.
+        for idx, title in enumerate((
+            "Path: ends with \\",
+            "Win: C:\\\\dir\\\\file",
+            "Mix: 'single' and \"double\" \\",
+        )):
+            eid = f"2026-02-06-bs-{idx}"
+            code, out, err = self.run_cli("new", title, "--date", "2026-02-06", "--id", eid, "--field", "gpu-computing")
+            self.assertEqual(code, 0, (title, err))
+            meta, _ = frontmatter.read((self.root / out.strip()).read_text(encoding="utf-8"))
+            self.assertEqual(meta["title"], title)
+
+        # F-d87630a2: zero-hit search in read-only env (OSError on miss log) still prints 'no matches' and exits 0.
+        self.assertEqual(self.run_cli("build")[0], 0)
+        with mock.patch("builtins.open", side_effect=PermissionError(13, "read-only")):
+            code, out, err = self.run_cli("search", "nonexistenttermxyz")
+        self.assertEqual(code, 0, err)
+        self.assertIn("no matches", out)
+        self.assertNotIn("INTERNAL", err)
+
 
 if __name__ == "__main__":
     unittest.main()

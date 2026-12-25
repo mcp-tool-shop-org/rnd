@@ -520,3 +520,64 @@ class PhaseBudgetTests(RunsBase):
         self.assertIn(long_hw, long_line)
         self.assertEqual(short_line.index("results"), long_line.index("results"))
         self.assertEqual(short_line.index("2026-10-19"), long_line.index("2026-10-19"))
+
+    def test_index_rows_deduplicates_stages_and_guards_malformed_manifests(self):
+        # F-78640749: duplicate (manifest_id, path), partial-commit on failing manifest, non-dict items, malformed pack.
+        sha1, sha2, sha3 = "a" * 64, "b" * 64, "c" * 64
+        # 1. Duplicate path within one rnd-data manifest + colliding manifest id across two manifests.
+        write(self.root, "rnd-data/runs/dup1/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_RUN_SCHEMA,
+            "id": "dup",
+            "files": [
+                {"path": "out/a.json", "sha256": sha1, "bytes": 10},
+                {"path": "out/a.json", "sha256": sha2, "bytes": 20},
+            ],
+            "copies": [{"sha256": sha1, "store": "d", "location": "runs/dup1/a.json"}],
+        }))
+        write(self.root, "rnd-data/runs/dup2/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_RUN_SCHEMA,
+            "id": "dup",
+            "files": [{"path": "out/a.json", "sha256": sha3, "bytes": 30}],
+            "copies": [],
+        }))
+        # 2. Manifest failing mid-parse (bad copies) must NOT leave partial rows indexed.
+        sha_partial = "1" * 64
+        write(self.root, "rnd-data/runs/halfbad/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_RUN_SCHEMA,
+            "id": "halfbad",
+            "files": [{"path": "out/partial.json", "sha256": sha_partial, "bytes": 5}],
+            "copies": [{"sha256": sha_partial}],  # missing store & location
+        }))
+        # 3. Non-dict item in rnd-data files raises AttributeError if unguarded.
+        write(self.root, "rnd-data/runs/nondict/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_RUN_SCHEMA,
+            "id": "nondict",
+            "files": ["not-a-dict"],
+            "copies": [],
+        }))
+        # 4. Malformed datapack manifest (non-dict file item) is skipped with a warning.
+        write(self.root, "datapacks/badpack/datapack.json", json.dumps({
+            "name": "badpack",
+            "files": ["not-a-dict"],
+        }))
+
+        rows, probs = runs.index_rows(self.root)
+        # No partial rows from halfbad.
+        self.assertNotIn(sha_partial, {f[0] for f in rows["files"]})
+        self.assertFalse(any(mf[0] == "rnd-data:halfbad" for mf in rows["manifest_files"]))
+        # Duplicate (manifest_id, path) deduplicated with warning.
+        dup_mfs = [mf for mf in rows["manifest_files"] if mf[0] == "rnd-data:dup" and mf[1] == "out/a.json"]
+        self.assertEqual(len(dup_mfs), 1)
+        self.assertTrue(any("duplicate manifest_files" in p[2] for p in probs))
+        self.assertTrue(any("halfbad" in p[1] and "skipped" in p[2] for p in probs))
+        self.assertTrue(any("nondict" in p[1] and "skipped" in p[2] for p in probs))
+        self.assertTrue(any("badpack" in p[1] and "skipped" in p[2] for p in probs))
+        # Full store.build succeeds without sqlite3.IntegrityError.
+        counts, _ = store.build(self.root, self.root / "dedup.db")
+        self.assertIsNotNone(counts)
+
+        # Sibling traversal check: runs.record rejects path traversal experiment names.
+        with self.assertRaises(runs.RecordError) as ctx:
+            runs.record(self.root, "../outside", runs.from_outcome(OUTCOME, venue="colab", cost_unit="colab_units"))
+        self.assertEqual(ctx.exception.code, "NO_RECORD")
+        self.assertEqual(ctx.exception.exit_code, 2)

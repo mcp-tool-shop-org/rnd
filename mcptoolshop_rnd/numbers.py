@@ -267,10 +267,13 @@ def default_bindable_paths(root: Path) -> list[Path]:
             rel = p.relative_to(exp_dir)
             if "staging" not in rel.parts:
                 paths.append(p)
+    root_res = root.resolve()
     seen = set()
     unique = []
     for p in paths:
         rp = p.resolve()
+        if not rp.is_relative_to(root_res):
+            continue
         if rp not in seen:
             seen.add(rp)
             unique.append(p)
@@ -284,12 +287,20 @@ def _resolve_sync_paths(root: Path, raw_paths: list[str] | None) -> list[Path]:
     out: list[Path] = []
     seen = set()
     for raw in raw_paths:
-        cand = Path(raw)
-        if not cand.is_absolute():
-            cwd_cand = (Path.cwd() / cand).resolve()
-            cand = cwd_cand if cwd_cand.exists() else (root_res / cand).resolve()
+        cand_in = Path(raw)
+        if not cand_in.is_absolute():
+            lib_cand = (root_res / cand_in).resolve()
+            cwd_cand = (Path.cwd() / cand_in).resolve()
+            if lib_cand.exists() and lib_cand.is_relative_to(root_res):
+                cand = lib_cand
+            elif cwd_cand.exists() and cwd_cand.is_relative_to(root_res):
+                cand = cwd_cand
+            elif cwd_cand.exists():
+                cand = cwd_cand
+            else:
+                cand = lib_cand
         else:
-            cand = cand.resolve()
+            cand = cand_in.resolve()
         if not cand.exists():
             raise NumbersError("NOT_FOUND", f"no file or folder {raw!r}", "pass paths inside the library", exit_code=2)
         if not cand.is_relative_to(root_res):
@@ -301,8 +312,11 @@ def _resolve_sync_paths(root: Path, raw_paths: list[str] | None) -> list[Path]:
             )
         if cand.is_dir():
             for p in sorted(cand.rglob("*.md")):
-                if p.resolve() not in seen:
-                    seen.add(p.resolve())
+                rp = p.resolve()
+                if not rp.is_relative_to(root_res):
+                    continue
+                if rp not in seen:
+                    seen.add(rp)
                     out.append(p)
         else:
             if cand not in seen:
@@ -460,7 +474,9 @@ def check_all(root: Path, entries: list[model.Entry] | None = None) -> list[mode
         rel = path.relative_to(root).as_posix()
         try:
             text = _read_raw_text(path)
-        except (OSError, UnicodeDecodeError):
+        except (OSError, UnicodeDecodeError) as exc:
+            if not rel.startswith(("entries/", "instruments/", "questions/")):
+                problems.append(model.Problem("error", rel, f"unreadable: {exc}"))
             continue
         for b in find_bindings(text):
             if b["literal"] is None:

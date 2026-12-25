@@ -708,6 +708,9 @@ class VerifyJsonTests(CliBase):
     def test_one_missing_run(self):
         code, d = self.json_run("--run", "nope")
         self.assertEqual((code, d["problems"]), (1, [{"rule": "NO_RUN", "where": "nope"}]))
+        # F-e2d4a8d1: NO_RUN JSON output includes counts and checked keys
+        self.assertEqual(d["counts"], {"manifests": 0, "public_git_files": 0, "declared_blobs_checked": 0})
+        self.assertEqual(d["checked"], [])
 
     def test_every_damage_class_has_its_rule(self):
         blobs = sorted(self.blobs.glob("blobs/*/*"))
@@ -1000,3 +1003,133 @@ class HardeningTests(unittest.TestCase):
         for obj in (rawdata.RawError, rawdata.sha256_file, rawdata.store_root,
                     rawdata.blob_rel, rawdata.run_id, rawdata.plan_runs):
             self.assertTrue(bool(obj.__doc__), obj)
+
+    def test_run_id_collision_removed_tmp_file_and_already_tagged_private(self):
+        # F-4e7c48e4: colliding group paths 'a/b' and 'a--b' refuse before any mutation
+        src_col = self.base / "src_collision"
+        write(src_col, "a/b/outcome.json", '{"w": 1}\n')
+        write(src_col, "a--b/outcome.json", '{"w": 2}\n')
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_tree(src_col, self.public, self.private, "col", lambda r: None)
+        self.assertEqual(ctx.exception.code, "RUN_ID_COLLISION")
+        self.assertFalse((self.public / "runs" / "col--a--b").exists())
+
+        # F-60f9de37: legitimate '*.tmp' file removed on update=True is cleaned up so verify passes
+        src_tmp = self.base / "src_tmp"
+        write(src_tmp, "r1/outcome.json", '{"v": 1}\n')
+        write(src_tmp, "r1/scratch.tmp", "temp data\n")
+        rawdata.ingest_tree(src_tmp, self.public, self.private, "tmp", lambda r: None)
+        self.assertTrue((self.public / "runs/tmp--r1/files/scratch.tmp").is_file())
+        (src_tmp / "r1" / "scratch.tmp").unlink()
+        write(src_tmp, "r1/outcome.json", '{"v": 2}\n')
+        rawdata.ingest_tree(src_tmp, self.public, self.private, "tmp", lambda r: None, update=True)
+        self.assertFalse((self.public / "runs/tmp--r1/files/scratch.tmp").exists())
+        self.assertEqual(rawdata.verify(self.public, self.private, public_only=True), [])
+
+        # F-976dca77: already-tagged note file stays intact, marked tagged=True, no untagged_why
+        src_tag = self.base / "src_already_tagged"
+        raw_tagged = f"<!-- {TAG} -->\n# already tagged\n"
+        write(src_tag, "notes.md", raw_tagged)
+        st = rawdata.ingest_private(src_tag, self.private, "pretagged", lambda r: "item-text")
+        self.assertEqual((st["tagged"], st["pinned_untagged"], st["data_untagged"]), (1, 0, 0))
+        pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
+        entry = next(e for e in pm["files"] if e["path"] == "private/pretagged/notes.md")
+        self.assertTrue(entry["tagged"])
+        self.assertNotIn("untagged_why", entry)
+        self.assertEqual((self.private / entry["path"]).read_text(encoding="utf-8"), raw_tagged)
+
+    def test_source_symlinks_refused_in_plan_runs_and_ingest_private(self):
+        # F-6905f4af: symlinks inside source directory are refused with BAD_PATH
+        outside = self.base / "outside_secret.txt"
+        outside.write_text("top secret\n", encoding="utf-8")
+        src_sym = self.base / "src_sym"
+        write(src_sym, "r1/outcome.json", '{"ok": 1}\n')
+        link = src_sym / "r1" / "leak.txt"
+        try:
+            os.symlink(outside, link)
+        except OSError:
+            self.skipTest("file symlinks require privileges on this Windows host")
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.plan_runs(src_sym)
+        self.assertEqual(ctx.exception.code, "BAD_PATH")
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_tree(src_sym, self.public, self.private, "sym", lambda r: None)
+        self.assertEqual(ctx.exception.code, "BAD_PATH")
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_private(src_sym, self.private, "sympriv", lambda r: "item-text")
+        self.assertEqual(ctx.exception.code, "BAD_PATH")
+
+    def test_unreadable_files_fail_closed_in_classifier_and_public_tree_scan(self):
+        # F-a3151709: unreadable file during content_markers check raises RawError('UNREADABLE_FILE')
+        rules = rawdata.load_rules(RULES)
+        src = self.base / "src_unreadable"
+        write(src, "colab/w1/job.log", "plain\n")
+        classify, _ = rawdata.rules_classifier(rules, src, {})
+        with mock.patch("builtins.open", side_effect=PermissionError("locked")):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                classify("colab/w1/job.log")
+        self.assertEqual(ctx.exception.code, "UNREADABLE_FILE")
+
+        # F-a3151709: unreadable file in public tree emits UNREADABLE_FILE instead of silently passing
+        write(self.public, "notes.txt", "hello\n")
+        real_open = open
+
+        def deny_notes(file, *args, **kwargs):
+            if Path(file).name == "notes.txt":
+                raise PermissionError("locked")
+            return real_open(file, *args, **kwargs)
+
+        with mock.patch("builtins.open", side_effect=deny_notes):
+            probs = rawdata._public_tree_problems(self.public, [])
+        self.assertTrue(any(getattr(p, "rule", "") == "UNREADABLE_FILE" and getattr(p, "where", "") == "notes.txt" for p in probs))
+
+    def test_verify_public_only_blob_validation_missing_store_continuation_and_relicense_atomicity(self):
+        src = self.base / "src_v"
+        write(src, "r1/outcome.json", '{"v": 1}\n')
+        (src / "r1" / "big.bin").write_bytes(b"b" * (rawdata.SMALL_LIMIT + 1))
+        write(src, "r2/outcome.json", '{"v": 2}\n')
+        write(src, "r2/job.log", "ok\n")
+        rawdata.ingest_tree(src, self.public, self.private, "ver", lambda r: None)
+
+        # F-218e91e1 (2): missing store_root records once and still checks later manifests' tampered git files
+        (self.public / "runs/ver--r2/files/job.log").write_text("tampered\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, {}, clear=True):
+            probs = rawdata.verify(self.public, self.private)
+        rules_seen = [getattr(p, "rule", "") for p in probs]
+        self.assertEqual(rules_seen.count("NO_STORE_ROOT"), 1)
+        self.assertIn("HASH_DIFFERS", rules_seen)
+
+        # Restore job.log
+        (self.public / "runs/ver--r2/files/job.log").write_text("ok\n", encoding="utf-8")
+
+        # F-218e91e1 (3): blob copy with no declared byte size in files[] emits BAD_MANIFEST
+        mp1 = self.public / "runs/ver--r1/manifest.json"
+        m1_orig = mp1.read_text(encoding="utf-8")
+        m1 = json.loads(m1_orig)
+        for f in m1["files"]:
+            if f["path"] == "big.bin":
+                f["bytes"] = "not-an-int"
+        mp1.write_text(json.dumps(m1), encoding="utf-8")
+        probs_nosize = rawdata.verify(self.public, self.private)
+        self.assertTrue(any(getattr(p, "rule", "") == "BAD_MANIFEST" and "no declared byte size" in p for p in probs_nosize))
+
+        # F-218e91e1 (1): public_only validates blob location and sha256 before skipping non-'rnd-data' stores
+        m1_bad = json.loads(m1_orig)
+        m1_bad["copies"].append({"sha256": m1_bad["files"][0]["sha256"], "store": "d", "location": "../../escape"})
+        m1_bad["copies"].append({"sha256": "", "store": "d", "location": "blobs/00/" + "0" * 64})
+        mp1.write_text(json.dumps(m1_bad), encoding="utf-8")
+        probs_pub = rawdata.verify(self.public, public_only=True)
+        pub_rules = {getattr(p, "rule", "") for p in probs_pub}
+        self.assertIn("BAD_PATH", pub_rules)
+        self.assertIn("BAD_MANIFEST", pub_rules)
+        mp1.write_text(m1_orig, encoding="utf-8")
+
+        # F-5e53d844: relicense does not write earlier manifests if a later manifest is corrupt
+        before_r1 = mp1.read_bytes()
+        mp2 = self.public / "runs/ver--r2/manifest.json"
+        mp2.write_text("{corrupt", encoding="utf-8")
+        rules = rawdata.load_rules(RULES)
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.relicense(self.public, rules, "ver")
+        self.assertEqual(ctx.exception.code, "BAD_MANIFEST")
+        self.assertEqual(mp1.read_bytes(), before_r1)

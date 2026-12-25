@@ -147,7 +147,10 @@ def load_records(lines) -> dict[str, dict[int, Gen]]:
                     t, lp = pair
                     if isinstance(lp, bool):
                         raise TypeError("logprob cannot be a boolean")
-                    parsed_step.append((str(t), float(lp)))
+                    lp_val = float(lp)
+                    if not math.isfinite(lp_val):
+                        raise ValueError(f"logprob must be finite, got {lp!r}")
+                    parsed_step.append((str(t), lp_val))
                 top.append(parsed_step)
             raw_tokens = row.get("tokens") or []
             if not isinstance(raw_tokens, list):
@@ -380,7 +383,14 @@ def parse_log(text: str) -> dict:
 def analyze(records: dict[str, dict[int, Gen]], logs: dict[str, str] | None = None, reference: str | None = None,
             arms: list[str] | None = None) -> dict:
     """Compare every pair of arms, parse server logs, and compute reference tie-breaks."""
-    arms = arms or sorted(records)
+    arms = list(arms) if arms else sorted(records)
+    unknown = [a for a in arms if a not in records]
+    if unknown:
+        hint = f"available arms: {', '.join(sorted(records))}" if records else "no arms loaded in records"
+        raise AbmineError("ABMINE_ARM", f"unknown arm(s): {', '.join(repr(a) for a in unknown)}", hint)
+    if reference and reference not in records:
+        hint = f"available arms: {', '.join(sorted(records))}" if records else "no arms loaded in records"
+        raise AbmineError("ABMINE_ARM", f"unknown reference arm: {reference!r}", hint)
     out = {"arms": arms, "prompts": {a: sorted(records[a]) for a in arms},
            "matrix": matrix(records, arms), "logs": {a: parse_log(t) for a, t in (logs or {}).items()}}
     if reference:
@@ -560,15 +570,19 @@ def probe(post: Callable[[dict], dict], model: str, rendered: str, gen: Gen, pos
     the recorded prompt token count and step-0 candidates (tokens in order, log-probabilities within `tol`), or
     nothing is trusted and the probe stops. Each later position must show a prompt token count one higher per
     replayed token; where it doesn't, the text re-tokenised differently, and the row says so."""
-    rows = []
-    for pos in [0] + [p for p in positions if p != 0]:
-        if isinstance(pos, bool) or not isinstance(pos, int):
-            raise AbmineError("ABMINE_BAD_POSITION", f"position {pos!r} must be an integer", "pass integer positions within 0..len(gen.tokens)")
-        if pos < 0:
-            raise AbmineError("ABMINE_BAD_POSITION", f"position {pos} cannot be negative", "pass positions >= 0")
-        if pos > len(gen.tokens):
-            raise AbmineError("ABMINE_BAD_POSITION", f"position {pos} is past the generation's {len(gen.tokens)} tokens",
+    validated_positions = []
+    for p in positions:
+        if isinstance(p, bool) or not isinstance(p, int):
+            raise AbmineError("ABMINE_BAD_POSITION", f"position {p!r} must be an integer", "pass integer positions within 0..len(gen.tokens)")
+        if p < 0:
+            raise AbmineError("ABMINE_BAD_POSITION", f"position {p} cannot be negative", "pass positions >= 0")
+        if p > len(gen.tokens):
+            raise AbmineError("ABMINE_BAD_POSITION", f"position {p} is past the generation's {len(gen.tokens)} tokens",
                               f"pass positions <= {len(gen.tokens)}")
+        if p != 0:
+            validated_positions.append(p)
+    rows = []
+    for pos in [0] + validated_positions:
         r = post(replay_body(model, rendered, gen.tokens[:pos], k, options))
         if not isinstance(r, dict):
             raise AbmineError("ABMINE_BAD_REPLY", "probe reply must be a JSON object", "check the /api/generate response shape")
@@ -589,19 +603,23 @@ def probe(post: Callable[[dict], dict], model: str, rendered: str, gen: Gen, pos
                 lp = float(lp_val)
             except (TypeError, ValueError) as exc:
                 raise AbmineError("ABMINE_BAD_REPLY", f"probe reply candidate has invalid logprob: {lp_val!r}", "expected numeric logprob") from exc
+            if not math.isfinite(lp):
+                raise AbmineError("ABMINE_BAD_REPLY", f"probe reply candidate has non-finite logprob: {lp_val!r}", "expected finite numeric logprob")
             top.append((str(c["token"]), lp))
         pec = r.get("prompt_eval_count")
         row = {"position": pos, "top": top, "prompt_eval_count": pec}
         if pos == 0:
             want = gen.top[0] if gen.top else []
-            n = min(len(want), len(top))
-            same_tokens = n > 0 and [t for t, _ in top[:n]] == [t for t, _ in want[:n]]
-            same_lps = same_tokens and all(abs(a[1] - b[1]) <= tol for a, b in zip(top[:n], want[:n]))
-            if pec != gen.prompt_eval_count or not same_lps:
+            expected_n = min(len(want), k)
+            enough = expected_n > 0 and len(top) >= expected_n and (len(want) < 2 or len(top) >= 2)
+            same_tokens = enough and [t for t, _ in top[:expected_n]] == [t for t, _ in want[:expected_n]]
+            same_lps = same_tokens and all(abs(a[1] - b[1]) <= tol for a, b in zip(top[:expected_n], want[:expected_n]))
+            pec_ok = pec is not None and not isinstance(pec, bool) and pec == gen.prompt_eval_count
+            if not pec_ok or not same_lps:
                 raise AbmineError(
                     "ABMINE_REPLAY_MISMATCH",
                     f"the replay does not reproduce step 0 (prompt tokens {pec} vs {gen.prompt_eval_count}; "
-                    f"top {top[:n]} vs {want[:n]}); nothing after it is trusted",
+                    f"top {top[:expected_n]} vs {want[:expected_n]}); nothing after it is trusted",
                     "verify model, template, options, and prompt match the recorded generation",
                 )
             row["reproduces_step0"] = True

@@ -44,6 +44,8 @@ PRIVATE = (
     (re.compile(r"(?<![A-Za-z0-9+.-])[A-Za-z]:[\\/]"), "a drive path"),
     (re.compile(r"\\\\"), "a backslash path"),
     (layout.HOME_PATH_RE, "a home directory"),
+    (layout.MACHINE_PATH_RE, "a machine path"),
+    (re.compile(r"(?i)(?<![A-Za-z0-9_.-])/mnt/[a-z]/"), "a WSL mount path"),
     (re.compile(r"(?i)appdata|localappdata"), "an AppData path"),
     (re.compile(r'(?i)"(argv|environment|env|server_config_line)"\s*:'), "an environment field"),
 )
@@ -87,7 +89,7 @@ def git_show(clone: Path, commit: str, path: str) -> bytes:
         raise CollectError("COLLECT_BAD_SPEC", f"invalid git path {path!r}")
     try:
         got = subprocess.run(["git", "-C", str(clone), "show", "--end-of-options", f"{commit}:{path}"],
-                             capture_output=True, timeout=60)
+                             stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
     except (OSError, subprocess.SubprocessError) as exc:
         raise CollectError("COLLECT_SOURCE_UNREADABLE", f"{commit[:7]}:{path} could not be read from the clone ({exc})") from exc
     if got.returncode != 0:
@@ -227,7 +229,7 @@ def guard_public(text: str, name: str, module=None, *, exp_name: str | None = No
 
 
 def render(record: dict) -> str:
-    return json.dumps(record, indent=2) + "\n"
+    return json.dumps(record, indent=2, allow_nan=False) + "\n"
 
 
 def collect_one(exp_dir: Path, spec: dict, source: dict, clone: Path, module) -> tuple[str, str]:
@@ -268,7 +270,14 @@ def collect_one(exp_dir: Path, spec: dict, source: dict, clone: Path, module) ->
         raise CollectError("COLLECT_NO_PROVENANCE",
                            f"{source['fn']}'s record must carry provenance with repo {spec['repo']}, "
                            f"source {source['path']} and the sha256 of the bytes it read")
-    text = render(record)
+    try:
+        text = render(record)
+    except (TypeError, ValueError) as exc:
+        raise CollectError(
+            "COLLECT_TRIM_FAILED",
+            f"experiments/{exp_dir.name}: {mod_name}:{source['fn']} produced non-JSON-serializable output ({type(exc).__name__}: {exc})",
+            f"ensure {mod_name}:{source['fn']} returns finite JSON-serializable values",
+        ) from exc
     guard_public(text, source["out"], module, exp_name=exp_dir.name)
     return source["out"], text
 
@@ -278,9 +287,12 @@ def run(root: Path, name: str, clone: Path | None = None, check: bool = False) -
 
     if not NAME_RE.match(name or ""):
         raise CollectError("COLLECT_BAD_NAME", f"{name!r} is not an experiment folder name")
+    experiments_root = (root / "experiments").resolve()
     exp_dir = root / "experiments" / name
-    spec = load_spec(exp_dir)
     exp_resolved = exp_dir.resolve()
+    if exp_resolved == experiments_root or not exp_resolved.is_relative_to(experiments_root):
+        raise CollectError("COLLECT_BAD_SPEC", f"experiments/{name} escapes experiments/")
+    spec = load_spec(exp_dir)
     inst_resolved = (root / "instruments").resolve()
     for source in spec["sources"]:
         out = source["out"]

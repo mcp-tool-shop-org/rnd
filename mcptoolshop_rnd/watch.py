@@ -294,32 +294,71 @@ def from_feed(text: str) -> list[dict]:
     items = []
     if root.tag == f"{ATOM}feed":
         for e in root.findall(f"{ATOM}entry"):
-            link = next((l.get("href") for l in e.findall(f"{ATOM}link") if l.get("rel", "alternate") == "alternate"), None)
-            items.append({"key": (e.findtext(f"{ATOM}id") or link or "").strip(),
-                          "title": (e.findtext(f"{ATOM}title") or "").strip(),
-                          "date": e.findtext(f"{ATOM}published") or e.findtext(f"{ATOM}updated"), "url": link})
+            link = next(
+                (
+                    href
+                    for l in e.findall(f"{ATOM}link")
+                    if l.get("rel", "alternate") == "alternate"
+                    for href in [(l.get("href") or "").strip()]
+                    if href
+                ),
+                None,
+            )
+            key = (e.findtext(f"{ATOM}id") or "").strip() or (link or "")
+            title = (e.findtext(f"{ATOM}title") or "").strip()
+            pub = (e.findtext(f"{ATOM}published") or "").strip()
+            upd = (e.findtext(f"{ATOM}updated") or "").strip()
+            items.append({"key": key, "title": title, "date": pub or upd or None, "url": link})
     elif root.tag in ("rss", "RDF", f"{RDF}RDF"):
         rss_items = list(root.iter("item"))
         if rss_items or root.tag == "rss":
             for e in rss_items:
                 link = (e.findtext("link") or "").strip() or None
-                items.append({"key": (e.findtext("guid") or link or e.findtext("title") or "").strip(),
-                              "title": (e.findtext("title") or "").strip(), "date": e.findtext("pubDate"), "url": link})
+                guid = (e.findtext("guid") or "").strip()
+                title = (e.findtext("title") or "").strip()
+                pub = (e.findtext("pubDate") or "").strip() or None
+                items.append({"key": guid or link or title, "title": title, "date": pub, "url": link})
         else:
             for e in root.iter(f"{RSS1}item"):
                 link = (e.findtext(f"{RSS1}link") or "").strip() or None
-                items.append({"key": (e.findtext(f"{RSS1}guid") or link or e.findtext(f"{RSS1}title") or "").strip(),
-                              "title": (e.findtext(f"{RSS1}title") or "").strip(),
-                              "date": e.findtext("{http://purl.org/dc/elements/1.1/}date"), "url": link})
+                guid = (e.findtext(f"{RSS1}guid") or "").strip()
+                title = (e.findtext(f"{RSS1}title") or "").strip()
+                dc_date = (e.findtext("{http://purl.org/dc/elements/1.1/}date") or "").strip() or None
+                items.append({"key": guid or link or title, "title": title, "date": dc_date, "url": link})
     else:
         raise WatchError("WATCH_BAD_PAYLOAD", f"unexpected feed root tag {root.tag!r}; expected Atom feed, RSS, or RDF")
     return [i for i in items if i["key"]]
 
 
+def _compile_page_pattern(pattern, url: str) -> re.Pattern:
+    if not isinstance(pattern, str) or not pattern:
+        raise WatchError(
+            "WATCHLIST_INVALID",
+            f"page source at {url} needs a non-empty pattern with one capturing group",
+            "set 'pattern' to a regex with exactly one capturing group",
+        )
+    try:
+        compiled = re.compile(pattern)
+    except re.error as exc:
+        raise WatchError(
+            "WATCHLIST_INVALID",
+            f"page pattern does not compile for {url}: {exc}",
+            "fix the regex syntax in the source's 'pattern' field",
+        ) from exc
+    if compiled.groups != 1:
+        raise WatchError(
+            "WATCHLIST_INVALID",
+            f"page pattern for {url} must have exactly 1 capturing group, got {compiled.groups}",
+            "wrap the target version or item in a single (...) capturing group",
+        )
+    return compiled
+
+
 def from_page(text: str, pattern: str, url: str) -> list[dict]:
     """Extract unique regex matches from an HTML/text page into watch items."""
+    compiled = _compile_page_pattern(pattern, url)
     out, seen = [], set()
-    for m in re.finditer(pattern, text):
+    for m in compiled.finditer(text):
         raw_match = m.group(1)
         if raw_match is None:
             continue
@@ -339,13 +378,26 @@ def from_page(text: str, pattern: str, url: str) -> list[dict]:
 def fetch_items(source: dict, *, github=None, fetch=None) -> list[dict]:
     """Fetch and parse watch items for a single watchlist `source` entry."""
     github = github or gh_json
-    kind, url = source["kind"], source["url"]
+    if not isinstance(source, dict):
+        raise WatchError("WATCHLIST_INVALID", "watchlist source must be an object")
+    kind = source.get("kind")
+    url = source.get("url")
+    if kind not in KINDS:
+        raise WatchError(
+            "WATCHLIST_INVALID",
+            f"unsupported source kind {kind!r}; must be one of {', '.join(KINDS)}",
+            f"use one of: {', '.join(KINDS)}",
+        )
+    if not isinstance(url, str) or not url.strip():
+        raise WatchError("WATCHLIST_INVALID", f"source url must be a non-empty string, got {url!r}")
     if kind == "github-releases":
         repo = _validate_github_url(url)
         return from_releases(github(f"repos/{repo}/releases", "per_page=15"))
     if kind == "github-commits":
         repo = _validate_github_url(url)
         return from_commits(github(f"repos/{repo}/commits", "per_page=30"))
+    if kind == "page":
+        _compile_page_pattern(source.get("pattern"), url)
     allow_http = source.get("allow_http") is True and kind in ("feed", "page")
     try:
         validate_url(url, allow_http=allow_http, resolve_dns=False)
@@ -361,7 +413,9 @@ def fetch_items(source: dict, *, github=None, fetch=None) -> list[dict]:
         return from_hf_list(json.loads(text))
     if kind == "feed":
         return from_feed(text)
-    return from_page(text, source["pattern"], url)
+    if kind == "page":
+        return from_page(text, source["pattern"], url)
+    raise WatchError("WATCHLIST_INVALID", f"unsupported source kind {kind!r}")
 
 
 def _resolve_workers(workers: int | None, *, default: int) -> int:

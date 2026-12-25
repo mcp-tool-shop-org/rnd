@@ -137,6 +137,7 @@ class ProbeFlowTests(unittest.TestCase):
         with mock.patch.object(probe.subprocess, "run", return_value=done) as run:
             self.assertEqual(probe.gh_json("repos/a/b"), {"name": "café"})
         self.assertEqual(run.call_args.kwargs.get("encoding"), "utf-8")
+        self.assertEqual(run.call_args.kwargs.get("stdin"), subprocess.DEVNULL)
         failed = subprocess.CompletedProcess([], 1, stdout="", stderr="gh: Not Found (HTTP 404)")
         with mock.patch.object(probe.subprocess, "run", return_value=failed):
             with self.assertRaises(probe.ProbeError):
@@ -156,6 +157,11 @@ class ProbeFlowTests(unittest.TestCase):
             self.assertEqual(ctx.exception.code, "PROBE_UNSUPPORTED_URL")
 
         class FakeResp(io.BytesIO):
+            def __init__(self, payload: bytes, peer=("93.184.216.34", 443)):
+                super().__init__(payload)
+                sock = mock.Mock()
+                sock.getpeername.return_value = peer
+                self._sock = sock
             def geturl(self):
                 return "https://pypi.org/pypi/x/json"
             def __enter__(self):
@@ -288,6 +294,94 @@ class ProbeFlowTests(unittest.TestCase):
                 got = probe.fetch_safe_bytes("https://example.com/api", headers={}, max_bytes=len(payload))
             self.assertEqual(got, payload)
             self.assertGreaterEqual(chunked_resp.read_calls, 3)
+
+            # F-d08eccf8: _check_peer_ip fails closed when peer socket is absent or getpeername() raises OSError
+            no_sock_resp = HeaderResp(b"{}", peer=None)
+            with mock.patch.object(probe.urllib.request, "build_opener", return_value=OpenerOf(no_sock_resp)):
+                with self.assertRaises(ValueError):
+                    probe.fetch_safe_bytes("https://example.com/api", headers={}, max_bytes=1024)
+            bad_peer_resp = HeaderResp(b"{}")
+            bad_peer_resp.fp.raw._sock.getpeername.side_effect = OSError("not connected")
+            with mock.patch.object(probe.urllib.request, "build_opener", return_value=OpenerOf(bad_peer_resp)):
+                with self.assertRaises(ValueError):
+                    probe.fetch_safe_bytes("https://example.com/api", headers={}, max_bytes=1024)
+
+        # F-d08eccf8: DNS-pinning resolves once, connects directly to pinned IP, preserves TLS SNI, and blocks rebinding
+        dns_calls = []
+
+        def rebinding_dns(host, port, *args, **kwargs):
+            dns_calls.append((host, port))
+            if len(dns_calls) == 1:
+                return [(probe.socket.AF_INET, probe.socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
+            # Second resolution would rebind to loopback if TOCTOU existed
+            return [(probe.socket.AF_INET, probe.socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+
+        connected_addrs = []
+        sni_hosts = []
+
+        class FakeSocket:
+            def __init__(self, af, socktype, proto):
+                self.closed = False
+                self._peer = None
+            def settimeout(self, t):
+                pass
+            def connect(self, sockaddr):
+                connected_addrs.append(sockaddr)
+                self._peer = sockaddr
+            def getpeername(self):
+                return self._peer
+            def makefile(self, mode="r", *args, **kwargs):
+                buf = io.BytesIO(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                buf._sock = self
+                return buf
+            def sendall(self, data):
+                pass
+            def close(self):
+                self.closed = True
+
+        def fake_wrap(self_ctx, raw_sock, server_hostname=None, **kw):
+            sni_hosts.append(server_hostname)
+            return raw_sock
+
+        with mock.patch.object(probe.socket, "getaddrinfo", side_effect=rebinding_dns), \
+                mock.patch.object(probe.socket, "socket", side_effect=FakeSocket), \
+                mock.patch("ssl.SSLContext.wrap_socket", autospec=True, side_effect=fake_wrap):
+            got = probe.fetch_safe_bytes("https://pinned.example/data", headers={"User-Agent": probe.UA})
+        self.assertEqual(got, b"{}")
+        self.assertEqual(len(dns_calls), 1, "DNS must be resolved once per hop (no TOCTOU re-resolution)")
+        self.assertEqual(connected_addrs, [("93.184.216.34", 443)])
+        self.assertEqual(sni_hosts, ["pinned.example"])
+
+        # F-d08eccf8: intermediate 3xx redirect to private IP is blocked before any socket connects to private IP
+        hop_connects = []
+        hop_dns = []
+
+        def redirect_dns(host, port, *args, **kwargs):
+            hop_dns.append(host)
+            if host == "start.example":
+                return [(probe.socket.AF_INET, probe.socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
+            if host == "rebind-hop.example":
+                return [(probe.socket.AF_INET, probe.socket.SOCK_STREAM, 6, "", ("10.0.0.5", port))]
+            return [(probe.socket.AF_INET, probe.socket.SOCK_STREAM, 6, "", ("93.184.216.35", port))]
+
+        class RedirectSocket(FakeSocket):
+            def connect(self, sockaddr):
+                hop_connects.append(sockaddr)
+                self._peer = sockaddr
+            def makefile(self, mode="r", *args, **kwargs):
+                buf = io.BytesIO(
+                    b"HTTP/1.1 302 Found\r\nLocation: https://rebind-hop.example/secret\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                )
+                buf._sock = self
+                return buf
+
+        with mock.patch.object(probe.socket, "getaddrinfo", side_effect=redirect_dns), \
+                mock.patch.object(probe.socket, "socket", side_effect=RedirectSocket), \
+                mock.patch("ssl.SSLContext.wrap_socket", autospec=True, side_effect=fake_wrap):
+            with self.assertRaises(ValueError):
+                probe.fetch_safe_bytes("https://start.example/go", headers={"User-Agent": probe.UA})
+        self.assertEqual(hop_connects, [("93.184.216.34", 443)])
+        self.assertEqual(hop_dns, ["start.example", "rebind-hop.example"])
 
         # gh_json fields, FileNotFoundError, TimeoutExpired, and empty list preservation
         done_list = subprocess.CompletedProcess([], 0, stdout="[]", stderr="")
@@ -568,6 +662,7 @@ class CatalogUnitTests(unittest.TestCase):
         with mock.patch.object(catalog.subprocess, "run", return_value=done) as run:
             catalog._gh(["api", "repos/x/y"])
         self.assertEqual(run.call_args.kwargs.get("errors"), "replace")
+        self.assertEqual(run.call_args.kwargs.get("stdin"), subprocess.DEVNULL)
         self.assertIsNotNone(run.call_args.kwargs.get("timeout"))
 
         (self.cat_dir / "source.json").write_text(json.dumps({"repo": "x/y", "groupings_file": "lanes.json"}),
@@ -794,6 +889,30 @@ class CatalogUnitTests(unittest.TestCase):
         self.assertNotIn(str(self.cat_dir), rev_problems[0])
         self.assertNotIn(self.cat_dir.as_posix(), rev_problems[0])
 
+    def test_load_rejects_invalid_fit_override_non_string_note_and_null_meta(self):
+        # F-37ceedb3: invalid item fit does not override valid family fit; non-string note flagged; null meta normalized
+        (self.cat_dir / "source.json").write_text(json.dumps({"repo": "x/y", "title": None}), encoding="utf-8")
+        (self.cat_dir / "catalog.json").write_text(json.dumps({
+            "upstream": None,
+            "ref": None,
+            "synced_at": None,
+            "license": None,
+            "items": [{"name": "a", "family": "f"}],
+        }), encoding="utf-8")
+        (self.cat_dir / "review.json").write_text(json.dumps({
+            "families": {"f": {"fit": "direct", "note": "family note"}},
+            "items": {"a": {"fit": "bogus", "note": 12345}},
+        }), encoding="utf-8")
+        meta, items, problems = catalog.load(self.cat_dir)
+        self.assertEqual(items[0]["fit"], "direct")
+        self.assertEqual(items[0]["note"], "")
+        self.assertEqual(items[0]["family_note"], "family note")
+        self.assertTrue(any("fit must be one of" in p for p in problems))
+        self.assertTrue(any("note must be a string" in p for p in problems))
+        self.assertEqual(meta["title"], "demo")
+        for key in ("upstream", "ref", "synced_at", "license"):
+            self.assertEqual(meta[key], "")
+
 
 class ReadoutsUnitTests(unittest.TestCase):
     def setUp(self):
@@ -926,6 +1045,28 @@ class ReadoutsUnitTests(unittest.TestCase):
         with self.assertRaises(readouts.ReadoutsError) as ctx:
             readouts.search(self.tmp / "missing_ro", "!!!")
         self.assertEqual(ctx.exception.code, "READOUTS_MISSING")
+
+        # F-c73032f7: limit validation and strict/quoted fts table identifiers
+        for bad_limit in (-1, 0, None, True, False, "5"):
+            with self.assertRaises(readouts.ReadoutsError) as ctx:
+                readouts.search(root, "alpha", limit=bad_limit)
+            self.assertEqual(ctx.exception.code, "READOUTS_BAD_LIMIT")
+
+        kw_root = self.tmp / "ro_kw"
+        kw_db = kw_root / "kw.db"
+        kw_db.parent.mkdir(parents=True, exist_ok=True)
+        con = sqlite3.connect(kw_db)
+        con.execute('CREATE VIRTUAL TABLE "order" USING fts5(slug, name, claim)')
+        con.execute('INSERT INTO "order" VALUES (?,?,?)', ("k1", "Order item", "quoted sql keyword table"))
+        con.commit()
+        con.close()
+        (kw_root / "index.json").write_text(json.dumps({"knowledge_bases": [
+            {"name": "digit-fts", "db": "kw.db", "fts": "123table"},
+            {"name": "kw-fts", "db": "kw.db", "fts": "order"},
+        ]}), encoding="utf-8")
+        kw_rows, kw_probs = readouts.search(kw_root, "keyword")
+        self.assertEqual([r["slug"] for r in kw_rows], ["k1"])
+        self.assertTrue(any("digit-fts: index entry has no usable fts/db" in p for p in kw_probs))
 
         # F-c0242fcf: public docstrings and structured error hints across probe, catalog, and readouts
         for obj in (

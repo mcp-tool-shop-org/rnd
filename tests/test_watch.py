@@ -79,6 +79,72 @@ class ParserTests(unittest.TestCase):
         items = watch.from_page(text("cuda-page.html"), src["pattern"], src["url"])
         self.assertEqual([i["key"] for i in items], ["CUDA Toolkit 13.4 Update 2"])
 
+    def test_from_feed_strips_whitespace_only_ids_guids_dates_and_atom_hrefs(self):
+        # F-3e10894b: whitespace-only Atom <id>/<published>/<link href> fall back instead of dropping item
+        atom = (
+            '<?xml version="1.0"?>'
+            '<feed xmlns="http://www.w3.org/2005/Atom">'
+            '<entry>'
+            '<id>   \n\t  </id>'
+            '<title>  Atom Item  </title>'
+            '<link rel="alternate" href="   "/>'
+            '<link rel="alternate" href="  https://example.test/atom-1  "/>'
+            '<published>  \n  </published>'
+            '<updated> 2026-12-20T00:00:00Z </updated>'
+            '</entry>'
+            '</feed>'
+        )
+        atom_items = watch.from_feed(atom)
+        self.assertEqual(len(atom_items), 1)
+        self.assertEqual(atom_items[0]["key"], "https://example.test/atom-1")
+        self.assertEqual(atom_items[0]["url"], "https://example.test/atom-1")
+        self.assertEqual(atom_items[0]["date"], "2026-12-20T00:00:00Z")
+
+        # F-3e10894b: whitespace-only RSS <guid> falls back to <link> or <title>
+        rss = (
+            '<?xml version="1.0"?>'
+            '<rss version="2.0"><channel>'
+            '<item><guid>  \n </guid><link> https://example.test/rss-1 </link><title>R1</title></item>'
+            '<item><guid>  </guid><link>   </link><title> R2 Title </title></item>'
+            '</channel></rss>'
+        )
+        rss_items = watch.from_feed(rss)
+        self.assertEqual([i["key"] for i in rss_items], ["https://example.test/rss-1", "R2 Title"])
+
+        rdf = (
+            '<?xml version="1.0"?>'
+            '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/">'
+            '<item><guid> \t </guid><title> RDF Title </title></item>'
+            '</rdf:RDF>'
+        )
+        rdf_items = watch.from_feed(rdf)
+        self.assertEqual([i["key"] for i in rdf_items], ["RDF Title"])
+
+    def test_fetch_items_and_from_page_reject_invalid_kind_and_bad_page_patterns(self):
+        # F-50ed306d: invalid kind and 0-group / 2-group / missing page patterns raise WatchError('WATCHLIST_INVALID')
+        with self.assertRaises(watch.WatchError) as ctx:
+            watch.fetch_items({"id": "bad", "kind": "unknown-kind", "url": "https://example.test/x"}, fetch=lambda _u: "ok")
+        self.assertEqual(ctx.exception.code, "WATCHLIST_INVALID")
+
+        for bad_pat in (None, "", "no-capture-group", r"(one)(two)", "(unclosed"):
+            with self.assertRaises(watch.WatchError) as ctx:
+                watch.from_page("no-capture-group onetwo", bad_pat, "https://example.test/p")
+            self.assertEqual(ctx.exception.code, "WATCHLIST_INVALID")
+            with self.assertRaises(watch.WatchError) as ctx:
+                watch.fetch_items({"id": "p", "kind": "page", "url": "https://example.test/p", "pattern": bad_pat},
+                                  fetch=lambda _u: "no-capture-group onetwo")
+            self.assertEqual(ctx.exception.code, "WATCHLIST_INVALID")
+
+        # check() isolates invalid kind / 0-group pattern into unknown without crashing sibling sources
+        sources = [
+            {"id": "bad-kind", "kind": "bogus", "url": "https://example.test/x", "why": "w"},
+            {"id": "bad-pat", "kind": "page", "url": "https://example.test/p", "pattern": "no-group", "why": "w"},
+            {"id": "good", "kind": "feed", "url": "https://example.test/f", "why": "w"},
+        ]
+        rep, _ = watch.check(sources, {}, fetch=lambda _u: text("feed-rss.xml"), now="t1")
+        self.assertEqual(rep["unknown"], ["bad-kind", "bad-pat"])
+        self.assertIsNone(rep["sources"][2]["unknown"])
+
 
 class FetchTests(unittest.TestCase):
     def test_each_kind_goes_to_its_source(self):
@@ -324,6 +390,11 @@ class HttpGuardTests(unittest.TestCase):
                 watch.http_text("https://rebind.example/feed")
 
         class FakeResp(io.BytesIO):
+            def __init__(self, payload: bytes, peer=("93.184.216.34", 443)):
+                super().__init__(payload)
+                sock = mock.Mock()
+                sock.getpeername.return_value = peer
+                self._sock = sock
             def geturl(self):
                 return "https://example.com/feed"
             def __enter__(self):

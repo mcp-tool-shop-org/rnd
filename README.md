@@ -62,13 +62,14 @@ Requires Python 3.10 or later and nothing else (standard library only). Runs on
 Windows, macOS and Linux. From the repo root:
 
 ```bash
-python -m rnd search cuda graphs            # full-text over entries + catalogues (stemmed: pair finds pairs)
+python -m rnd --self-check                  # read-only environment, SQLite/FTS5, git & index diagnostic (--json)
+python -m rnd search cuda graphs            # full-text over entries + catalogues (--since/--until/--tag/--relevance)
 python -m rnd search --exact PAIR           # whole words, same case: the product, not the word
 python -m rnd probe https://github.com/NVIDIA/NeMo-Relay   # licence, release, telemetry hits, already in rnd?
 python -m rnd show 2026-10-07-cuda-graphs   # one entry, with backlinks
 python -m rnd list --relevance act --since 2026-11-01 --limit 20  # what needs doing
 python -m rnd tools                         # instruments this seat can use
-python -m rnd readouts splice glitch --any  # search the readouts knowledge bases too
+python -m rnd readouts splice glitch --any  # search the readouts knowledge bases too (--show <kb>:<slug>)
 python -m rnd catalog lanes                 # NVIDIA skills by lane, with studio fit
 python -m rnd catalog list --fit adjacent   # skills worth using when the need arises
 python -m rnd new "Paper title" --kind paper --field audio --tag pitch
@@ -95,7 +96,7 @@ That installs the `rnd` command, not the library: the entries live in this
 repository. The command finds a library in this order: `--library DIR`, then
 `$RND_ROOT`, then the nearest folder at or above the current one that holds
 `entries/` and `instruments/`. Outside a library it stops with `NO_LIBRARY`;
-only `rnd readouts` works without one.
+only `rnd --self-check`, `rnd readouts`, `rnd abmine`, and `rnd raw` (when `--public` or `$RND_DATA` is set) work without one.
 
 In Python, import `mcptoolshop_rnd`: that name always works. `rnd` is kept as a
 compatibility alias, but an unrelated PyPI package is also called `rnd`, and if
@@ -375,6 +376,7 @@ the last check:
 ```bash
 python -m rnd watch                  # what's new; records what it saw
 python -m rnd watch --no-save --json # look without recording
+python -m rnd watch --since 2026-12-01 --no-save  # stateless date window, even on first run
 python -m rnd watch --only ollama    # one source
 ```
 
@@ -437,7 +439,7 @@ studio's workflow standards.
     already in the store is left alone, and so is its source); without `--link` the
     source is not changed. `rnd raw ingest --update` deletes a run's earlier small files in
     the two stores before writing the new ones. `--dry-run` writes nothing.
-- **Read, never written:** `rnd readouts` (SQLite read-only mode), `rnd collect` source
+- **Read, never written:** `rnd --self-check`, `rnd readouts` (SQLite read-only mode), `rnd collect` source
   clones (`git show`), `rnd raw verify`, `rnd datapack verify --copy`,
   `rnd runs record --from`, `rnd abmine`, and `rnd similar` and `rnd digest`,
   which work in memory and write nothing anywhere: no temporary file, no

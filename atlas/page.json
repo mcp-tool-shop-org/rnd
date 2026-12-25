@@ -98,7 +98,7 @@
     "fileCounts": {
       "added": 0,
       "assigned": 0,
-      "changed": 2,
+      "changed": 15,
       "moved": 0,
       "parts": 2,
       "removed": 0,
@@ -106,16 +106,24 @@
     },
     "items": [
       {
+        "kind": "landing",
+        "sentence": "site/ is now also read by CONTRIBUTING.md.",
+        "subjects": [
+          "site/",
+          "CONTRIBUTING.md"
+        ]
+      },
+      {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-12-25; 2 files changed content.",
+        "sentence": "15 files changed content, across 2 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "3eee8ec9c4c79927450d9a05e10e7c22778a5bf2",
-      "generatedAt": "2026-12-25T11:30:17.047Z"
+      "commit": "5577f2eee97a8c7e4801d6e4ac91fea7395c9a2e",
+      "generatedAt": "2026-12-25T11:31:57.241Z"
     },
-    "unchanged": true
+    "unchanged": false
   },
   "changesTogether": [
     {
@@ -200,7 +208,7 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 9 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 6,
-  "commit": "5577f2eee97a8c7e4801d6e4ac91fea7395c9a2e",
+  "commit": "34bcfaf32599b526cb4042ca477a3096626cce06",
   "defaultBranch": "main",
   "derived": "18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), JavaScript (4), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -614,7 +622,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-25T11:31:57.241Z",
+  "generatedAt": "2026-12-25T12:01:57.289Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
     "33 writes and 42 reads use paths built at run time and are not named here.",

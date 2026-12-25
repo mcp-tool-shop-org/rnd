@@ -6345,7 +6345,7 @@
       "files": [
         {
           "constantOnly": true,
-          "hash": "7e2ffbf77dd8ece5b3c5c4db74f7394fccdd312075ddb47349be4d6a9ac5b5b9",
+          "hash": "d81e205c53074bf7e735366b4fd93109fa5bce470d2543795459597acebf0b7b",
           "path": "mcptoolshop_rnd/__init__.py"
         },
         {
@@ -13569,7 +13569,7 @@
           "path": ".gitignore"
         },
         {
-          "hash": "07777ebee80f701e6978a8e23bb69c5e31454faae46341ae3f4151ea68067180",
+          "hash": "cec6cb8eae7ad584a7cbe14f57be257cc24800305e23e12af71ee86d481cf23e",
           "path": ".polyglot-pins.json"
         },
         {
@@ -13577,11 +13577,11 @@
           "path": ".polyglot-terms.json"
         },
         {
-          "hash": "774f19c672a466cdddcf53fbaa0a2332302b7e8abb2ef0b20c8e3c1d04c817ab",
+          "hash": "eebf155c8c47c2c8525bac65c126e38560606d58e6218b2890e35d77a7742b31",
           "path": "CHANGELOG.md"
         },
         {
-          "hash": "ea45ce8f698816ec3d8efccc0efe0824c419f3f935b8f449b875e23202886ffd",
+          "hash": "8f7e3e630377f8a02ec2d35921da6c0eba11975c33a905d590b3e16a48fe2159",
           "path": "CONTRIBUTING.md"
         },
         {
@@ -13589,47 +13589,47 @@
           "path": "LICENSE"
         },
         {
-          "hash": "58524e53e626c016c5ed84efe2eec4c547da0f14906482766560993f09a90461",
+          "hash": "7a1db762e72f55fb56b79420b0c561c1f5308a4a2bafedad6f0cf8630a805ac9",
           "path": "README.es.md"
         },
         {
-          "hash": "246ca6dcce145346d8a1013d42dec65472a55cf89ddfc29fd9efbf3d608841ef",
+          "hash": "0e70460d0e9e8e8c5da23e387ca438c3d11bfba287c71cc2ad82c09f5ecd13ff",
           "path": "README.fr.md"
         },
         {
-          "hash": "ab0cf128f0e183a39c554167fb888f2708ad9233e8227e11d93fe4608fa462dc",
+          "hash": "b235c04d21f50e61aa1bc19a8688885409f9b1dfffc890bf0c20db0fb574d8f4",
           "path": "README.hi.md"
         },
         {
-          "hash": "c788326d4a5c8ef12a8235e249c678e5ab68a6b8a8e3f65b51a5b43ec26c2724",
+          "hash": "5ee0374217c7407db4adef6c80b612afe532e456a71049595a717d5bf1c87875",
           "path": "README.it.md"
         },
         {
-          "hash": "7ead1dcc45fdc01ec92f3648527946e6caf84e8e95c419dcb9426a81f0d306b0",
+          "hash": "0a7c1f90ade17063fae7da3fbd1a5d14cead2ab382e884dd35c2bc0dae797a12",
           "path": "README.ja.md"
         },
         {
-          "hash": "22101fa3eaf916ebdead2c7828755dc8ca1b89289366914558d69dedee7c8c81",
+          "hash": "997833e02f9288ac2569978a99dd6270fd5248144ee4f2080b88339b9f986f6f",
           "path": "README.md"
         },
         {
-          "hash": "549f061db70d1a565996276a5eddeb1dd991343f5dd232b102ac77b0071bec68",
+          "hash": "ae18f0f8ca37a223e33b92d79e032192ca6d43947c6615c308615afc39ad9c3c",
           "path": "README.pt-BR.md"
         },
         {
-          "hash": "de4a07d6310cd32d7a8f79d419d696a5aed8c0c873c5a92e98507c9f6d86a9bb",
+          "hash": "7c4a22079376fc0b9c42ba839eb7eb9d10f745d564cfc8a4a95a2350fd1a8f4b",
           "path": "README.zh.md"
         },
         {
-          "hash": "ace284e116a3de8d883b4526a990afd45634d4216012d233202e8973d261f7d6",
+          "hash": "7a7a67b9fe61022653c1c7885fb6acb834ccfdf602cedb8f8b0bd8e7b04ac5ef",
           "path": "SCORECARD.md"
         },
         {
-          "hash": "873d3e9ef9799688e3f0def623a746162c0d9de382b32b4f137399cffbda5d24",
+          "hash": "73797adb5dbb5294856c4d5fb744f4197e4db957d5c21145165c40b5859aa3fa",
           "path": "SECURITY.md"
         },
         {
-          "hash": "3dd6b77f06ef457c242eb7796105d654f9e72a746bb4795ae638b023704a70f0",
+          "hash": "88988d59a081fd0fe32865fe97972eec872ef4f9c633f7ccee0070245ac30ccd",
           "path": "SHIP_GATE.md"
         },
         {
@@ -17171,7 +17171,7 @@
   ],
   "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "5577f2eee97a8c7e4801d6e4ac91fea7395c9a2e",
+    "commit": "34bcfaf32599b526cb4042ca477a3096626cce06",
     "tracked": 1299
   },
   "landings": [
@@ -20921,6 +20921,11 @@
     },
     {
       "readers": [
+        {
+          "by": "CONTRIBUTING.md",
+          "call": "--prefix",
+          "confidence": "text"
+        },
         {
           "by": "entries/2026/2026-12-03-dogfood-swarm-v2-three-campaign-empirical-readout.md",
           "call": "--prefix",

@@ -131,7 +131,7 @@ def _probe_db(db_path):
         return False, None
 
 
-_FINGERPRINT_RE = re.compile(r"[0-9a-f]+:[0-9a-f]+")
+_FINGERPRINT_RE = re.compile(r"[0-9a-f]{12}:(?:[0-9a-f]{24}|\d+:\d+)")
 
 
 def _is_outdated_schema_db(db_path):
@@ -143,10 +143,8 @@ def _is_outdated_schema_db(db_path):
             qc = con.execute("PRAGMA quick_check(1)").fetchone()
             if not qc or qc[0] != "ok":
                 return False
-            has_meta = con.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'"
-            ).fetchone()
-            if not has_meta:
+            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "meta" not in tables or "entries" not in tables:
                 return False
             row = con.execute("SELECT value FROM meta WHERE key='fingerprint'").fetchone()
             fp = row[0] if row else None

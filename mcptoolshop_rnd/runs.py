@@ -118,7 +118,23 @@ def from_outcome(outcome: dict, **given) -> dict:
 def record(root: Path, experiment: str, run: dict, replace: bool = False) -> str:
     """Add the run to experiments/<experiment>/experiment.json, or replace a run with the same id when `replace`.
     The whole record is validated before anything is written. Returns 'added' or 'replaced'."""
-    path = root / "experiments" / experiment / "experiment.json"
+    if not isinstance(experiment, str) or not layout.NAME_RE.match(experiment):
+        raise RecordError(
+            "NO_RECORD",
+            f"experiment name {experiment!r} is not valid",
+            "pass an experiment folder name under experiments/ (lower-case letters, digits, '.', '_' and '-')",
+            exit_code=2,
+        )
+    exp_root = (Path(root) / "experiments").resolve()
+    exp_dir = (exp_root / experiment).resolve()
+    if exp_dir.parent != exp_root:
+        raise RecordError(
+            "NO_RECORD",
+            f"experiment {experiment!r} escapes experiments/",
+            "pass an experiment folder name under experiments/",
+            exit_code=2,
+        )
+    path = exp_dir / "experiment.json"
     if not path.is_file():
         raise RecordError("NO_RECORD", f"experiments/{experiment}/experiment.json doesn't exist",
                           "`rnd new-experiment` makes one, or write the record for an older experiment first",
@@ -195,6 +211,9 @@ def source_paths(root: Path) -> list[Path]:
         paths += sorted(data.glob("runs/*/manifest.json"))
     if (layout.private_root(root) / "manifest.json").exists():
         paths.append(layout.private_root(root) / "manifest.json")
+    registry = root / "licences" / "registry.json"
+    if registry.exists():
+        paths.append(registry)
     return paths
 
 
@@ -212,11 +231,21 @@ def index_rows(root: Path) -> tuple[dict, list[tuple[str, str, str]]]:
     rows = {k: [] for k in ("experiments", "runs", "budgets", "files", "manifest_files", "copies")}
     problems = []
     files = {}
+    seen_manifest_files = set()
 
-    def add_file(sha, size, tier, licence, manifest_id, path, store, location):
+    def record_manifest_file(manifest_id, path, sha, where):
+        key = (manifest_id, path)
+        if key in seen_manifest_files:
+            problems.append(("warning", where, f"duplicate manifest_files entry ({manifest_id}, {path!r}); keeping first"))
+            return False
+        seen_manifest_files.add(key)
+        rows["manifest_files"].append((manifest_id, path, sha))
+        return True
+
+    def add_file(sha, size, tier, licence, manifest_id, path, store, location, where=None):
         if sha not in files:
             files[sha] = (sha, size, tier, licence)
-        rows["manifest_files"].append((manifest_id, path, sha))
+        record_manifest_file(manifest_id, path, sha, where or path)
         rows["copies"].append((sha, store, location))
 
     try:
@@ -246,11 +275,11 @@ def index_rows(root: Path) -> tuple[dict, list[tuple[str, str, str]]]:
 
     # Data packs: each file's hash from the manifest; the hosted copy when the pack is uploaded.
     for mpath in datapack.manifests(root):
+        dp_where = f"datapacks/{mpath.parent.name}/{mpath.name}"
         try:
             m = datapack.load(mpath)
         except datapack.DatapackError:
             continue  # rnd check reports it
-        name = m.get("name") or mpath.parent.name
         hosted = {}
         if (mpath.parent / "hosted.json").exists():
             try:
@@ -259,10 +288,36 @@ def index_rows(root: Path) -> tuple[dict, list[tuple[str, str, str]]]:
                     hosted = loaded_hosted
             except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                 hosted = {}
-        for f in m.get("files", []):
-            loc = f"{hosted['url']}@{hosted.get('revision', '')}/{f['path']}" if hosted.get("url") else None
-            add_file(f["sha256"], f.get("bytes"), "T3", _licence_for(f["path"], m.get("licences")),
-                     f"datapack:{name}", f["path"], "hf" if loc else "unhosted", loc or "")
+        staged_dp = []
+        try:
+            if not isinstance(m, dict):
+                raise TypeError("datapack manifest must be a JSON object")
+            raw_name = m.get("name") or mpath.parent.name
+            if not isinstance(raw_name, str):
+                raise TypeError("datapack name must be a string")
+            m_files = m.get("files", [])
+            if not isinstance(m_files, list):
+                raise TypeError("datapack files must be a list")
+            m_licences = m.get("licences")
+            if m_licences is not None and not isinstance(m_licences, list):
+                raise TypeError("datapack licences must be a list")
+            for f in m_files:
+                if not isinstance(f, dict):
+                    raise TypeError("datapack file entry must be an object")
+                fpath = f["path"]
+                sha = f["sha256"]
+                if not isinstance(fpath, str) or not isinstance(sha, str):
+                    raise TypeError("datapack file path and sha256 must be strings")
+                loc = f"{hosted['url']}@{hosted.get('revision', '')}/{fpath}" if hosted.get("url") else None
+                staged_dp.append((
+                    sha, f.get("bytes"), "T3", _licence_for(fpath, m_licences),
+                    f"datapack:{raw_name}", fpath, "hf" if loc else "unhosted", loc or "",
+                ))
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            problems.append(("warning", dp_where, f"skipped: {type(exc).__name__}: {exc}"))
+            continue
+        for entry in staged_dp:
+            add_file(*entry, where=dp_where)
 
     # rnd-data (public) and rnd-data-private, when their checkouts are present. Copies come only from each
     # manifest's own `copies`. A private file a public manifest lists has no hash there, so it's indexed from the
@@ -280,17 +335,49 @@ def index_rows(root: Path) -> tuple[dict, list[tuple[str, str, str]]]:
                 raise ValueError("manifest must be a JSON object")
             if m.get("schema") != (RNDDATA_PRIVATE_SCHEMA if private else RNDDATA_RUN_SCHEMA):
                 raise ValueError(f"schema must be {RNDDATA_PRIVATE_SCHEMA if private else RNDDATA_RUN_SCHEMA}")
-            mid = "rnd-data-private" if private else f"rnd-data:{m['id']}"
-            for f in m["files"]:
+            if private:
+                mid = "rnd-data-private"
+            else:
+                raw_mid = m["id"]
+                if not isinstance(raw_mid, str) or not raw_mid:
+                    raise TypeError("manifest id must be a non-empty string")
+                mid = f"rnd-data:{raw_mid}"
+            m_files = m["files"]
+            if not isinstance(m_files, list):
+                raise TypeError("manifest files must be a list")
+            staged_files = []
+            staged_mfs = []
+            for f in m_files:
+                if not isinstance(f, dict):
+                    raise TypeError("manifest file entry must be an object")
                 sha = f.get("sha256")
                 if not sha:
                     continue  # listed private, without its hash
-                rows["manifest_files"].append((mid, f["path"], sha))
-                if sha not in files:
-                    files[sha] = (sha, f.get("bytes"), "T5" if private else f.get("tier", "T4"), f.get("licence"))
-            rows["copies"] += [(c["sha256"], c["store"], c["location"]) for c in m.get("copies", [])]
-        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+                fpath = f["path"]
+                if not isinstance(sha, str) or not isinstance(fpath, str):
+                    raise TypeError("manifest file sha256 and path must be strings")
+                staged_mfs.append((mid, fpath, sha))
+                staged_files.append((sha, f.get("bytes"), "T5" if private else f.get("tier", "T4"), f.get("licence")))
+            m_copies = m.get("copies", [])
+            if not isinstance(m_copies, list):
+                raise TypeError("manifest copies must be a list")
+            staged_copies = []
+            for c in m_copies:
+                if not isinstance(c, dict):
+                    raise TypeError("manifest copy entry must be an object")
+                c_sha, c_store, c_loc = c["sha256"], c["store"], c["location"]
+                if not isinstance(c_sha, str) or not isinstance(c_store, str) or not isinstance(c_loc, str):
+                    raise TypeError("manifest copy fields must be strings")
+                staged_copies.append((c_sha, c_store, c_loc))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, json.JSONDecodeError) as exc:
             problems.append(("warning", where, f"skipped: {type(exc).__name__}: {exc}"))
+            continue
+        for file_row in staged_files:
+            if file_row[0] not in files:
+                files[file_row[0]] = file_row
+        for mid_val, fpath, sha in staged_mfs:
+            record_manifest_file(mid_val, fpath, sha, where)
+        rows["copies"].extend(staged_copies)
     # Every file under experiments/ that git would commit: one copy, in the repository. Indexed last, so a file a
     # manifest already names keeps that manifest's tier and licence.
     for p in lib_files:

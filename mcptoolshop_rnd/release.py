@@ -21,7 +21,7 @@ from . import frontmatter
 LEVELS = ("major", "minor", "patch", "micro", "nano")
 VERSION_RE = re.compile(r'^__version__ = "([^"]+)"', re.M)
 CHANGELOG_HEADING_RE = re.compile(r"^## \[([^\]]+)\]", re.M)
-LIBRARY_DIRS = ("entries", "instruments", "experiments", "catalogs")
+LIBRARY_DIRS = ("entries", "instruments", "questions", "experiments", "catalogs")
 CHANGES_DIR = "changes"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -154,7 +154,15 @@ def _atomic_write_many(pairs: list[tuple[Path, bytes]]) -> None:
 
 def _updated_version_text(root, new):
     p = Path(root) / "mcptoolshop_rnd" / "__init__.py"
-    return VERSION_RE.sub(f'__version__ = "{new}"', p.read_text(encoding="utf-8"))
+    try:
+        text = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ReleaseError(
+            "BAD_VERSION",
+            f"cannot read mcptoolshop_rnd/__init__.py: {exc}",
+            "ensure mcptoolshop_rnd/__init__.py exists and is UTF-8 encoded",
+        ) from exc
+    return VERSION_RE.sub(f'__version__ = "{new}"', text)
 
 
 def write_version(root, new):
@@ -240,7 +248,11 @@ def changelog_section(root, version, changed, notes=(), today=None):
     words = {"A": "Added", "M": "Updated", "D": "Removed"}
     lines = [f"## [{version}] - {today or date.today().isoformat()}", ""]
     lines += [f"- {n}" for n in notes]
-    entries = [(s, p) for s, p in changed if p.startswith(("entries/", "instruments/")) and p.endswith(".md")]
+    entries = [
+        (s, p)
+        for s, p in changed
+        if p.startswith(("entries/", "instruments/", "questions/")) and p.endswith(".md")
+    ]
     for s, p in entries:
         title = _title(root, p) if s != "D" else ""
         lines.append(f"- {words[s]} `{Path(p).stem}`" + (f": {title}" if title else ""))
@@ -264,7 +276,14 @@ def _updated_changelog_text(root, section):
             "missing CHANGELOG.md",
             "create CHANGELOG.md with a '## [Unreleased]' heading",
         )
-    text = p.read_text(encoding="utf-8")
+    try:
+        text = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ReleaseError(
+            "BAD_CHANGELOG",
+            f"cannot read CHANGELOG.md: {exc}",
+            "ensure CHANGELOG.md is readable UTF-8 text with a '## [Unreleased]' heading",
+        ) from exc
     marker = "## [Unreleased]"
     if marker not in text:
         raise ReleaseError(
@@ -287,7 +306,14 @@ def _top_released_section(root):
     cl_path = Path(root) / "CHANGELOG.md"
     if not cl_path.is_file():
         return None, None
-    text = cl_path.read_text(encoding="utf-8")
+    try:
+        text = cl_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ReleaseError(
+            "BAD_CHANGELOG",
+            f"cannot read CHANGELOG.md: {exc}",
+            "ensure CHANGELOG.md is readable UTF-8 text",
+        ) from exc
     matches = [m for m in CHANGELOG_HEADING_RE.finditer(text) if m.group(1).strip().lower() != "unreleased"]
     if not matches:
         return None, None

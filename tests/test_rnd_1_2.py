@@ -3,6 +3,7 @@
 import datetime as dt
 import json
 import os
+from pathlib import Path
 import shutil
 from unittest import mock
 
@@ -1288,6 +1289,80 @@ class InstrumentsAndExtrasTests(CliBase):
         code, show_json, err = self.run_cli("show", "2026-01-15-bound-claims", "--json")
         self.assertEqual(code, 0, err)
         self.assertIn("<!-- rnd:experiments/demo/results.json#accuracy:.1% -->", json.loads(show_json)["claims"][0]["text"])
+
+    def test_wave2_core_regressions(self):
+        # F-5b484a44: duplicate entry id colliding with instruments/ refuses reconcile & leaves instrument intact.
+        inst_path = self.root / "instruments/tool-x.md"
+        inst_before = inst_path.read_bytes()
+        colliding = write(
+            self.root,
+            "entries/2026/tool-x.md",
+            "---\nid: tool-x\ntitle: Colliding entry\ndate: 2026-01-20\nkind: finding\nrelevance: act\n"
+            "fields: [gpu-computing]\n---\n\n## Claims\n\n"
+            "- [verified] Collides with instrument. (via: bench, 2026-01-20) "
+            f"(supersedes: {model.make_claim_id('2026-01-02-sample', 'Graphs replay with one call.')})\n",
+        )
+        code, _, err = self.run_cli("reconcile", "entries/2026/tool-x.md")
+        self.assertEqual(code, 1)
+        self.assertIn("DUPLICATE_ENTRY_ID", err)
+        self.assertEqual(inst_path.read_bytes(), inst_before)
+        colliding.unlink()
+
+        # F-986a6de2: _resolve_sync_paths resolves relative paths against --library before cwd,
+        # and skips symlinked .md files whose resolved target escapes root.
+        import tempfile
+        other_cwd = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, other_cwd, True)
+        write(other_cwd, "entries/2026/2026-01-02-sample.md", "other cwd file\n")
+        prev_cwd = Path.cwd()
+        try:
+            os.chdir(other_cwd)
+            resolved = numbers._resolve_sync_paths(self.root, ["entries/2026/2026-01-02-sample.md"])
+        finally:
+            os.chdir(prev_cwd)
+        self.assertEqual(resolved, [(self.root / "entries/2026/2026-01-02-sample.md").resolve()])
+
+        outside_md = other_cwd / "secret.md"
+        outside_md.write_text("secret\n", encoding="utf-8")
+        escaped_path = self.root / "entries/2026/escaped-link.md"
+        escaped_path.write_text("placeholder\n", encoding="utf-8")
+        orig_resolve = Path.resolve
+
+        def fake_resolve(p_self, *args, **kwargs):
+            if p_self.name == "escaped-link.md":
+                return orig_resolve(outside_md, *args, **kwargs)
+            return orig_resolve(p_self, *args, **kwargs)
+
+        with mock.patch.object(Path, "resolve", fake_resolve):
+            self.assertNotIn(escaped_path, numbers.default_bindable_paths(self.root))
+            self.assertNotIn(escaped_path, numbers._resolve_sync_paths(self.root, ["entries"]))
+        escaped_path.unlink()
+
+        # F-f1620ea9: numbers.check_all reports non-UTF-8 files under briefs/ and experiments/**/*.md.
+        bad_brief = self.root / "site/src/content/docs/briefs/corrupt.md"
+        bad_brief.parent.mkdir(parents=True, exist_ok=True)
+        bad_brief.write_bytes(b"\xff\xfe")
+        bad_exp_note = self.root / "experiments/demo-utf8/notes.md"
+        bad_exp_note.parent.mkdir(parents=True, exist_ok=True)
+        bad_exp_note.write_bytes(b"\xff\xfe")
+        probs = numbers.check_all(self.root)
+        err_paths = {p.path for p in probs if p.level == "error" and "unreadable:" in p.message}
+        self.assertIn("site/src/content/docs/briefs/corrupt.md", err_paths)
+        self.assertIn("experiments/demo-utf8/notes.md", err_paths)
+        bad_brief.unlink()
+        bad_exp_note.unlink()
+
+        # F-d0227167: new-question round-trips titles with trailing and doubled backslashes.
+        for qid, title in (
+            ("q-bs-1", "Path: ends with \\"),
+            ("q-bs-2", "Win: C:\\\\a\\\\b?"),
+            ("q-bs-3", "Mix: 's' and \"d\" \\"),
+        ):
+            code, out, err = self.run_cli("new-question", title, "--id", qid, "--field", "gpu-computing", "--date", "2026-11-20")
+            self.assertEqual(code, 0, (qid, err))
+            q_loaded, q_probs = questions.load(self.root / out.strip(), self.root)
+            self.assertEqual(q_probs, [], qid)
+            self.assertEqual(q_loaded.title, title)
 
 
 if __name__ == "__main__":

@@ -1032,6 +1032,87 @@ class DigestRangeAndFilterTests(DigestCommandTests):
         self.assertTrue(any(s["side"] == "until" and "2026-01-26-bad-until.md" in s["path"] for s in bad_rep["skipped"]))
         self.assertIn("warning: until entries/2026/2026-01-26-bad-until.md:", err_bad)
 
+    def test_wave2_similar_and_digest_regressions(self):
+        # F-1dda2a10 (a): similar by entry id on unreadable file returns UNREADABLE (exit 1), not NOT_FOUND.
+        bad_entry = write(self.root, "entries/2026/2026-01-27-broken-id.md", "---\nunclosed: true\n")
+        code, _, err = self.run_cli("similar", "2026-01-27-broken-id")
+        self.assertEqual(code, 1)
+        self.assertIn("UNREADABLE", err)
+        bad_entry.unlink()
+
+        # F-1dda2a10 (b): claims_fts strips <!-- rnd:... --> binding comments on both memory and disk DB paths.
+        write(self.root, "experiments/demo/results.json", json.dumps({"accuracy": 0.842}))
+        write(self.root, "experiments/demo/README.md", "# Demo\n")
+        write(self.root, "experiments/demo/experiment.json", json.dumps({
+            "schema": "rnd-experiment/v1", "name": "demo", "status": "running",
+            "design": "README.md", "template": None, "budgets": [], "licences": [], "runs": [],
+        }))
+        bound_entry = write(
+            self.root,
+            "entries/2026/2026-01-28-bound-fts.md",
+            "---\nid: 2026-01-28-bound-fts\ntitle: Bound FTS\ndate: 2026-01-28\nkind: finding\n"
+            "relevance: act\nfields: [gpu-computing]\n---\n\n## Claims\n\n"
+            "- [verified] Accuracy reached 84.2%<!-- rnd:experiments/demo/results.json#accuracy:.1% -->. "
+            "(via: experiments/demo/results.json, 2026-01-28)\n\n## Sources\n\n- [rig] bench\n",
+        )
+        # In-memory path (no rnd.db yet)
+        code, out, err = self.run_cli("similar", "--text", "experiments results json", "--json")
+        self.assertEqual(code, 0, err)
+        hits_mem = json.loads(out)["claims"][0]["hits"]
+        self.assertNotIn("2026-01-28-bound-fts", [h["entry_id"] for h in hits_mem])
+        # Disk DB path
+        self.assertEqual(self.run_cli("build")[0], 0)
+        code, out, err = self.run_cli("similar", "--text", "experiments results json", "--json")
+        self.assertEqual(code, 0, err)
+        hits_disk = json.loads(out)["claims"][0]["hits"]
+        self.assertNotIn("2026-01-28-bound-fts", [h["entry_id"] for h in hits_disk])
+        bound_entry.unlink()
+
+        # F-adc7bb0c: unclosed code fences warn symmetrically on since/until/worktree without claiming skipped.
+        unclosed_doc = (
+            "---\nid: 2026-01-29-fence\ntitle: Fence\ndate: 2026-01-29\nkind: finding\n"
+            "relevance: act\nfields: [gpu-computing]\n---\n\n## Summary\n\n```python\nx = 1\n"
+        )
+        write(self.root, "entries/2026/2026-01-29-fence.md", unclosed_doc)
+        self._git("init", "-q")
+        self._git("add", "-A")
+        self._git("commit", "-q", "-m", "base-fence", commit_date="2026-01-29T12:00:00+00:00")
+        code, out, _ = self.run_cli("digest", "--since", "HEAD", "--json")
+        self.assertEqual(code, 0)
+        rep = json.loads(out)
+        self.assertEqual(rep["skipped"], [])
+        self.assertTrue(any("since entries/2026/2026-01-29-fence.md: unclosed code fence" in w for w in rep["warnings"]))
+        self.assertTrue(any("worktree entries/2026/2026-01-29-fence.md: unclosed code fence" in w for w in rep["warnings"]))
+        code, out_u, _ = self.run_cli("digest", "--since", "HEAD", "--until", "HEAD", "--json")
+        self.assertEqual(code, 0)
+        rep_u = json.loads(out_u)
+        self.assertEqual(rep_u["skipped"], [])
+        self.assertTrue(any("until entries/2026/2026-01-29-fence.md: unclosed code fence" in w for w in rep_u["warnings"]))
+
+        # F-ba8e277b: Pass 2 claim diffing preserves unmatched old ID'd claim for subsequent unassigned new claim.
+        write(
+            self.root,
+            "entries/2026/2026-01-30-pass2.md",
+            "---\nid: 2026-01-30-pass2\ntitle: Pass 2\ndate: 2026-01-30\nkind: finding\n"
+            "relevance: act\nfields: [gpu-computing]\n---\n\n## Claims\n\n"
+            "- [unverified] [c-old11111] Shared claim text.\n\n## Sources\n\n- [rig] bench\n",
+        )
+        self._git("add", "-A")
+        self._git("commit", "-q", "-m", "pass2-before", commit_date="2026-01-30T12:00:00+00:00")
+        write(
+            self.root,
+            "entries/2026/2026-01-30-pass2.md",
+            "---\nid: 2026-01-30-pass2\ntitle: Pass 2\ndate: 2026-01-30\nkind: finding\n"
+            "relevance: act\nfields: [gpu-computing]\n---\n\n## Claims\n\n"
+            "- [unverified] [c-new22222] Shared claim text.\n"
+            "- [unverified] Shared claim text.\n\n## Sources\n\n- [rig] bench\n",
+        )
+        code, out_p2, err_p2 = self.run_cli("digest", "--since", "HEAD", "--json")
+        self.assertEqual(code, 0, err_p2)
+        rep_p2 = json.loads(out_p2)
+        self.assertEqual(rep_p2["claims_removed"], [])
+        self.assertEqual([c["id"] for c in rep_p2["claims_added"]], ["c-new22222"])
+
 
 if __name__ == "__main__":
     unittest.main()

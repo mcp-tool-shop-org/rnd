@@ -418,6 +418,7 @@ def run_bounded_subprocess(
     popen_kwargs: dict = {
         "cwd": str(cwd),
         "env": exec_env,
+        "stdin": subprocess.DEVNULL,
         "stdout": subprocess.PIPE,
         "stderr": subprocess.PIPE,
         "text": True,
@@ -450,7 +451,14 @@ def apply_vm_containment(
         raise ContainmentError(why)
 
     runner = run_cmd or (
-        lambda c: subprocess.run(c, capture_output=True, text=True, check=False, timeout=30)
+        lambda c: subprocess.run(
+            c,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
     )
 
     # Create unprivileged builder user if not already present

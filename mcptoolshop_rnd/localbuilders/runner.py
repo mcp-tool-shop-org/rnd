@@ -984,6 +984,7 @@ def build_receipt(
     synthetic_strings_verified: bool = True,
     install_cmd: str | None = None,
     install_exit_code: int = 0,
+    install_stderr_tail: str | None = None,
     pip_freeze_sha256: str | None = None,
     venv_python_version: str | None = None,
     effort_raw: Any = None,
@@ -1067,6 +1068,7 @@ def build_receipt(
         "reason": grade_reason,
         "aider_exit_code": aider_exit_code,
         "aider_stderr_tail": aider_stderr_tail,
+        "install_stderr_tail": install_stderr_tail,
         "model": {
             "tag": model_tag,
             "digest": model_digest,
@@ -1232,6 +1234,7 @@ def run_single_task(
     if not cfg.model_settings_file.exists():
         write_model_settings_file(cfg.model_settings_file, cfg.served_as)
     validate_model_settings_file(cfg.model_settings_file)
+    cand_cfg = load_candidate_config(cfg.candidate_config_path, candidate=cfg.candidate or cfg.served_as)
 
     ws_dir = cfg.work_root / f"ws-{cfg.task.id}"
     home_dir = cfg.work_root / f"home-{cfg.task.id}"
@@ -1258,13 +1261,14 @@ def run_single_task(
         bank_dir=eff_bank_dir,
     )
 
+    t_setup0 = time.monotonic()
     setup_res = (
         setup_runner(cfg.task, prepared.workspace_dir, cfg.work_root)
         if setup_runner is not None
         else setup_task_venv(cfg.task, prepared.workspace_dir, cfg.work_root, bank_dir=eff_bank_dir)
     )
+    setup_wall_s = time.monotonic() - t_setup0
 
-    cand_cfg = load_candidate_config(cfg.candidate_config_path, candidate=cfg.candidate or cfg.served_as)
     state = ProxyState(
         upstream_url=cfg.upstream_url,
         config=cand_cfg,
@@ -1275,13 +1279,18 @@ def run_single_task(
 
     aider_exit_code: int | None = None
     aider_stderr_tail: str | None = None
+    install_stderr_tail: str | None = None
     if not setup_res.ok or setup_res.install_exit_code != 0:
+        err_text = (setup_res.stderr or "").strip()
+        out_text = (setup_res.stdout or "").strip()
+        raw_install_tail = (err_text or out_text)[-2000:].strip()
+        install_stderr_tail = raw_install_tail or None
         grade_res = _failed_grade_for_reason(
             cfg.task,
             "setup_failed",
             detail_reason=setup_res.reason or None,
         )
-        wall_s = 0.0
+        wall_s = setup_wall_s
     else:
         prepare_workspace_permissions(
             prepared,
@@ -1397,6 +1406,12 @@ def run_single_task(
                     "score_error",
                     detail_reason=str(exc),
                 )
+            except (OSError, WorkspaceError) as exc:
+                grade_res = _failed_grade_for_reason(
+                    cfg.task,
+                    "score_error",
+                    detail_reason=f"{type(exc).__name__}: {exc}",
+                )
 
     analytics = parse_analytics_log(analytics_log)
     summary = state.summary()
@@ -1408,6 +1423,7 @@ def run_single_task(
         synthetic_strings_verified=bool(aider_check["synthetic_strings_verified"]),
         install_cmd=setup_res.install_cmd,
         install_exit_code=setup_res.install_exit_code,
+        install_stderr_tail=install_stderr_tail,
         pip_freeze_sha256=setup_res.pip_freeze_sha256,
         venv_python_version=setup_res.venv_python_version,
         pins=cfg.pins,

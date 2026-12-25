@@ -6093,6 +6093,275 @@ class Wave4LocalbuildersFixesTests(unittest.TestCase):
             self.assertNotIn("<acct>", stdout_buf.getvalue())
 
 
+class Wave7LocalbuildersFixesTests(unittest.TestCase):
+    def _make_min_repo_and_task(self, tmp: Path, task_id: str = "w7-task") -> tuple[Path, workspace.TaskSpec]:
+        repo = tmp / "repo"
+        (repo / "src").mkdir(parents=True)
+        (repo / "src" / "m.py").write_text("x = 1\n", encoding="utf-8")
+        g_env = workspace.git_env(tmp / "ghome")
+        subprocess.run(["git", "init", "-q"], cwd=str(repo), env=g_env, check=True)
+        subprocess.run(["git", "config", "user.name", "t"], cwd=str(repo), env=g_env, check=True)
+        subprocess.run(["git", "config", "user.email", "t@localhost"], cwd=str(repo), env=g_env, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=str(repo), env=g_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "p"], cwd=str(repo), env=g_env, check=True)
+        parent_sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=str(repo), env=g_env, capture_output=True, text=True, check=True
+        ).stdout.strip()
+        task = workspace.TaskSpec.from_dict(
+            {
+                "id": task_id,
+                "parent_commit": parent_sha,
+                "test_file": "tests/test_m.py",
+                "target_node_id": "tests/test_m.py::test_ok",
+                "twin_node_id": "tests/test_m_twin.py::test_twin",
+                "test_cmd": "{venv}/bin/python -m pytest",
+                "install": "echo {venv}",
+                "allowed_paths": ["src/m.py"],
+                "baseline": {"passed": 0, "skipped": 0, "xfail": 0},
+                "scrubbed_test_content": "def test_ok():\n    assert True\n",
+                "twin_test_content": "def test_twin():\n    assert True\n",
+            }
+        )
+        return repo, task
+
+    def test_f27f9da19_run_bounded_subprocess_and_apply_vm_containment_devnull_stdin(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            captured_popen_kwargs: list[dict] = []
+            real_popen = contain.subprocess.Popen
+
+            def _spy_popen(*args, **kwargs):
+                captured_popen_kwargs.append(dict(kwargs))
+                return real_popen(*args, **kwargs)
+
+            with mock.patch.object(contain.subprocess, "Popen", side_effect=_spy_popen):
+                res = contain.run_bounded_subprocess(
+                    [sys.executable, "-c", "import sys; print(repr(sys.stdin.read()))"],
+                    cwd=tmp,
+                    env=os.environ.copy(),
+                    timeout=10,
+                )
+            self.assertEqual(res.returncode, 0)
+            self.assertEqual(res.stdout.strip(), "''")
+            self.assertEqual(captured_popen_kwargs[0].get("stdin"), subprocess.DEVNULL)
+
+            captured_run_kwargs: list[dict] = []
+
+            def _fake_run(cmd, **kwargs):
+                captured_run_kwargs.append(dict(kwargs))
+                if cmd[:2] == ["id", "-u"]:
+                    return subprocess.CompletedProcess(cmd, 0, "1000\n", "")
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+
+            cfg = contain.ContainmentConfig(
+                bank_dir=tmp / "bank",
+                twins_dir=tmp / "twins",
+                receipts_dir=tmp / "receipts",
+            )
+            with (
+                mock.patch.object(contain.subprocess, "run", side_effect=_fake_run),
+                mock.patch.object(contain, "lock_secret_directories", return_value=[]),
+            ):
+                contain.apply_vm_containment(cfg, mounts_text="tmpfs /tmp tmpfs rw 0 0\n")
+            self.assertTrue(captured_run_kwargs)
+            self.assertTrue(all(kw.get("stdin") == subprocess.DEVNULL for kw in captured_run_kwargs))
+
+    def test_f43c024da_setup_failed_receipt_records_install_stderr_tail_and_wall_time(self):
+        import time
+
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            repo, task = self._make_min_repo_and_task(tmp, "w7-setup-diag")
+            long_stderr = ("A" * 2500) + "FINAL_PIP_ERROR"
+            with _StubLlamaServer() as stub, _mock_installed_aider(version="0.86.1"):
+                cfg1 = runner.RunTaskConfig(
+                    source_repo=repo,
+                    task=task,
+                    candidate_config_path=CARD_VALUES_JSON,
+                    candidate="qwen3.8-27b",
+                    model_settings_file=tmp / "settings.yml",
+                    served_as="qwen3.8-27b",
+                    model_tag="qwen3.8:27b-q8_0",
+                    model_digest="sha256:aaee06c39dcf",
+                    aider_version=proxy.PINNED_AIDER_VERSION,
+                    upstream_url=stub.url,
+                    work_root=tmp / "work1",
+                    receipt_path=tmp / "receipts" / "r1.json",
+                    machine_line={"gpu": "NVIDIA A100-SXM4-40GB"},
+                    use_sudo_builder=False,
+                    _test_allow_uncontained=True,
+                )
+
+                def _fail_stderr(t, ws, wr):
+                    time.sleep(0.02)
+                    return runner.TaskEnvSetupResult(
+                        ok=False,
+                        venv_dir=wr / f"venv-{t.id}",
+                        python_executable=Path(sys.executable),
+                        install_cmd="pip install bad",
+                        install_exit_code=1,
+                        pip_freeze_sha256=None,
+                        venv_python_version=None,
+                        reason="setup_failed",
+                        stdout="ignored stdout",
+                        stderr=long_stderr,
+                    )
+
+                rec1 = runner.run_single_task(
+                    cfg1,
+                    setup_runner=_fail_stderr,
+                    aider_runner=lambda *a: self.fail("aider must not run on setup_failed"),
+                    scorer_fn=lambda *a: self.fail("scorer must not run on setup_failed"),
+                )
+                self.assertEqual(rec1["status"], "setup_failed")
+                self.assertEqual(rec1["grade"]["reasons"], ["setup_failed"])
+                self.assertEqual(len(rec1["install_stderr_tail"]), 2000)
+                self.assertTrue(rec1["install_stderr_tail"].endswith("FINAL_PIP_ERROR"))
+                self.assertGreater(rec1["wall_time_s"], 0.0)
+
+                cfg2 = runner.RunTaskConfig(
+                    source_repo=repo,
+                    task=task,
+                    candidate_config_path=CARD_VALUES_JSON,
+                    candidate="qwen3.8-27b",
+                    model_settings_file=tmp / "settings.yml",
+                    served_as="qwen3.8-27b",
+                    model_tag="qwen3.8:27b-q8_0",
+                    model_digest="sha256:aaee06c39dcf",
+                    aider_version=proxy.PINNED_AIDER_VERSION,
+                    upstream_url=stub.url,
+                    work_root=tmp / "work2",
+                    receipt_path=tmp / "receipts" / "r2.json",
+                    machine_line={"gpu": "NVIDIA A100-SXM4-40GB"},
+                    use_sudo_builder=False,
+                    _test_allow_uncontained=True,
+                )
+
+                def _fail_stdout_only(t, ws, wr):
+                    time.sleep(0.02)
+                    return runner.TaskEnvSetupResult(
+                        ok=False,
+                        venv_dir=wr / f"venv-{t.id}",
+                        python_executable=Path(sys.executable),
+                        install_cmd="pip install bad",
+                        install_exit_code=2,
+                        pip_freeze_sha256=None,
+                        venv_python_version=None,
+                        reason="setup_failed",
+                        stdout=("B" * 2100) + "STDOUT_DIAG_TAIL",
+                        stderr="   \n",
+                    )
+
+                rec2 = runner.run_single_task(
+                    cfg2,
+                    setup_runner=_fail_stdout_only,
+                    aider_runner=lambda *a: self.fail("aider must not run on setup_failed"),
+                    scorer_fn=lambda *a: self.fail("scorer must not run on setup_failed"),
+                )
+                self.assertEqual(rec2["grade"]["reasons"], ["setup_failed"])
+                self.assertEqual(len(rec2["install_stderr_tail"]), 2000)
+                self.assertTrue(rec2["install_stderr_tail"].endswith("STDOUT_DIAG_TAIL"))
+                self.assertGreater(rec2["wall_time_s"], 0.0)
+
+    def test_fc082222b_run_single_task_catches_oserror_and_workspace_error_and_writes_receipt(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            repo, task = self._make_min_repo_and_task(tmp, "w7-score-exc")
+            with _StubLlamaServer() as stub, _mock_installed_aider(version="0.86.1"):
+                for label, exc, expected_prefix in (
+                    ("oserror", FileNotFoundError("venv python missing"), "FileNotFoundError: venv python missing"),
+                    ("workspace", workspace.WorkspaceError("held-out twin unreadable"), "WorkspaceError: held-out twin unreadable"),
+                ):
+                    receipt_path = tmp / "receipts" / f"{label}.json"
+                    work_root = tmp / f"work-{label}"
+                    cfg = runner.RunTaskConfig(
+                        source_repo=repo,
+                        task=task,
+                        candidate_config_path=CARD_VALUES_JSON,
+                        candidate="qwen3.8-27b",
+                        model_settings_file=tmp / "settings.yml",
+                        served_as="qwen3.8-27b",
+                        model_tag="qwen3.8:27b-q8_0",
+                        model_digest="sha256:aaee06c39dcf",
+                        aider_version=proxy.PINNED_AIDER_VERSION,
+                        upstream_url=stub.url,
+                        work_root=work_root,
+                        receipt_path=receipt_path,
+                        machine_line={"gpu": "NVIDIA A100-SXM4-40GB"},
+                        use_sudo_builder=False,
+                        _test_allow_uncontained=True,
+                    )
+                    setup_ok = runner.TaskEnvSetupResult(
+                        ok=True,
+                        venv_dir=work_root / f"venv-{task.id}",
+                        python_executable=Path(sys.executable),
+                        install_cmd="echo {venv}",
+                        install_exit_code=0,
+                        pip_freeze_sha256="0" * 64,
+                        venv_python_version="Python 3.12.8",
+                    )
+                    with mock.patch.object(runner, "run_pytest_and_score", side_effect=exc):
+                        rec = runner.run_single_task(
+                            cfg,
+                            setup_runner=lambda t, ws, wr, s=setup_ok: s,
+                            aider_runner=lambda cmd, ws, env: 0,
+                        )
+                    self.assertFalse(rec["correct"])
+                    self.assertEqual(rec["grade"]["status"], "score_error")
+                    self.assertEqual(rec["reason"], expected_prefix)
+                    self.assertTrue(receipt_path.is_file())
+                    self.assertIsNone(rec["install_stderr_tail"])
+                    self.assertEqual(len(rec["generations_sha256"]), 64)
+
+    def test_fffc999c2_run_single_task_loads_candidate_config_before_workspace_and_setup(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            repo, task = self._make_min_repo_and_task(tmp, "w7-fail-fast")
+            bad_cfg_path = tmp / "missing-card-values.json"
+            with _StubLlamaServer() as stub, _mock_installed_aider(version="0.86.1"):
+                cfg = runner.RunTaskConfig(
+                    source_repo=repo,
+                    task=task,
+                    candidate_config_path=bad_cfg_path,
+                    candidate="qwen3.8-27b",
+                    model_settings_file=tmp / "settings.yml",
+                    served_as="qwen3.8-27b",
+                    model_tag="qwen3.8:27b-q8_0",
+                    model_digest="sha256:aaee06c39dcf",
+                    aider_version=proxy.PINNED_AIDER_VERSION,
+                    upstream_url=stub.url,
+                    work_root=tmp / "work",
+                    receipt_path=tmp / "receipts" / "r.json",
+                    machine_line={"gpu": "NVIDIA A100-SXM4-40GB"},
+                    use_sudo_builder=False,
+                    _test_allow_uncontained=True,
+                )
+                with (
+                    mock.patch.object(
+                        runner,
+                        "prepare_task_history_files",
+                        side_effect=AssertionError("history files must not be created"),
+                    ),
+                    mock.patch.object(
+                        runner,
+                        "prepare_builder_log_files",
+                        side_effect=AssertionError("builder log files must not be created"),
+                    ),
+                    mock.patch.object(
+                        runner,
+                        "build_workspace",
+                        side_effect=AssertionError("workspace must not be built"),
+                    ),
+                ):
+                    with self.assertRaises(proxy.ProxyConfigError):
+                        runner.run_single_task(
+                            cfg,
+                            setup_runner=lambda *a: self.fail("setup must not run"),
+                            aider_runner=lambda *a: self.fail("aider must not run"),
+                            scorer_fn=lambda *a: self.fail("scorer must not run"),
+                        )
+
+
 if __name__ == "__main__":
     unittest.main()
 

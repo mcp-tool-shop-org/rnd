@@ -96,24 +96,24 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 2,
+      "added": 1,
       "assigned": 0,
       "changed": 0,
       "moved": 0,
-      "parts": 2,
+      "parts": 1,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-12-25; 2 files added.",
+        "sentence": "Nothing structural changed since 2026-12-25; 1 file added.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "57bafd43be285eefbc9563cc4fbd81d80241db15",
-      "generatedAt": "2026-12-25T16:53:33.932Z"
+      "commit": "e8ceb2a6afb1f03b8dba95f2568b38e37454d4cf",
+      "generatedAt": "2026-12-25T18:14:40.262Z"
     },
     "unchanged": true
   },
@@ -200,7 +200,7 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 9 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 6,
-  "commit": "e8ceb2a6afb1f03b8dba95f2568b38e37454d4cf",
+  "commit": "e0b89b27eacace73f1145b28e592849aa9ca0e0c",
   "defaultBranch": "main",
   "derived": "18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), JavaScript (4), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -487,7 +487,7 @@
       "to": "mcptoolshop_rnd"
     }
   ],
-  "engine": "1.29.0",
+  "engine": "1.28.0",
   "generated": [
     {
       "into": true,
@@ -614,7 +614,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-25T18:14:40.262Z",
+  "generatedAt": "2026-12-25T22:48:27.799Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
     "33 writes and 42 reads use paths built at run time and are not named here.",

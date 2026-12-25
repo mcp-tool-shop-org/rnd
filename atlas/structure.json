@@ -126,6 +126,10 @@
           "path": "changes/2026-12-25-ab4624c2-archive-cross-morphology-semanti.md"
         },
         {
+          "hash": "2ac312a73c019d7a45c683210d5bb645342e01dadd55f0c56855c04499ee112b",
+          "path": "changes/2026-12-25-bf49cfae-archive-charter-worlds-post-1-0-.md"
+        },
+        {
           "hash": "644ec38028712ed47c7618619591e23db091b79904da46176b6bc48adbac5be1",
           "path": "changes/2026-12-25-c0739164-fold-kimi-architectural-consult-.md"
         }
@@ -901,6 +905,10 @@
         {
           "hash": "e3df93f0a2d47e9357f1e56dd8e86c6c4fba17419a62e116dd143193331bc966",
           "path": "entries/2026/2026-12-25-armature-procedural-ai-mocap-mcp-and-license-audit.md"
+        },
+        {
+          "hash": "d0600b1fc5fc291df670b818d56609d9c9f43927d33cf3c501eeb3a2abca7171",
+          "path": "entries/2026/2026-12-25-charter-worlds-multi-repo-architecture-and-kimi-consult-rulings.md"
         },
         {
           "hash": "627c6027672a316babb30f9a75d16580bf243081dee2e16bb8c501ba97204b81",
@@ -17247,8 +17255,8 @@
   ],
   "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "57bafd43be285eefbc9563cc4fbd81d80241db15",
-    "tracked": 1304
+    "commit": "e8ceb2a6afb1f03b8dba95f2568b38e37454d4cf",
+    "tracked": 1306
   },
   "landings": [
     {

@@ -82,6 +82,14 @@ REQUIRED_TABLES = frozenset(re.findall(r"CREATE\s+(?:VIRTUAL\s+)?TABLE\s+([a-z_]
 FTS_TABLES = ("entries_fts", "claims_fts", "questions_fts", "catalog_fts")
 
 
+def is_locked_error(exc):
+    """True when an SQLite OperationalError indicates the database is locked or busy."""
+    if not isinstance(exc, sqlite3.OperationalError):
+        return False
+    msg = str(exc).lower()
+    return "locked" in msg or "busy" in msg
+
+
 def _probe_db(db_path):
     """Open `db_path` read-only and verify integrity, required tables, FTS5 vtables, and fingerprint."""
     if not db_path.is_file():
@@ -98,6 +106,10 @@ def _probe_db(db_path):
                 con.execute(f"SELECT 1 FROM {fts} LIMIT 1").fetchone()
             row = con.execute("SELECT value FROM meta WHERE key='fingerprint'").fetchone()
             return True, (row[0] if row else None)
+    except sqlite3.OperationalError as exc:
+        if is_locked_error(exc):
+            raise
+        return False, None
     except sqlite3.DatabaseError:
         return False, None
 

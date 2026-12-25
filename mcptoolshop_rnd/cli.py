@@ -7,6 +7,7 @@ Exit codes: 0 ok · 1 invalid library files · 2 usage or not found ·
 import argparse
 from collections import Counter
 import contextlib
+import difflib
 import importlib
 import json
 import os
@@ -118,6 +119,42 @@ def _validate_datapack_dir(target):
     return pack_dir, 0
 
 
+def _is_db_corruption_error(exc):
+    if not isinstance(exc, sqlite3.DatabaseError):
+        return False
+    msg = str(exc).lower()
+    return (
+        "malformed" in msg
+        or "corrupt" in msg
+        or "not a database" in msg
+        or "no such table" in msg
+        or "no such module" in msg
+    )
+
+
+def _fail_db_error(target, exc, *, write=False):
+    if store.is_locked_error(exc):
+        return fail(
+            "DB_LOCKED",
+            f"index {target} is locked or busy: {exc}",
+            "wait for the other process to finish or close it, or pass a different path with --db / $RND_DB",
+            3,
+        )
+    if _is_db_corruption_error(exc):
+        return fail(
+            "INDEX_INVALID",
+            f"index {target} is corrupt or unreadable: {exc}",
+            "run `rnd build` to rebuild the index",
+            1,
+        )
+    verb = "cannot write index" if write else "cannot open or read index"
+    if isinstance(exc, OSError):
+        hint = "pass a writable file path to --db or $RND_DB (not a directory)"
+    else:
+        hint = "check file permissions and disk health, or run `rnd build` (or pass --db / $RND_DB)"
+    return fail("DB_ERROR", f"{verb} {target}: {exc}", hint, 2)
+
+
 @contextlib.contextmanager
 def open_db(args):
     target = args.db or store.default_db(ROOT)
@@ -127,8 +164,7 @@ def open_db(args):
     try:
         con, problems = store.connect(ROOT, args.db)
     except (sqlite3.Error, OSError) as exc:
-        sys.exit(fail("DB_ERROR", f"cannot open or write index {target}: {exc}",
-                      "pass a writable file path to --db or $RND_DB (not a directory)", 2))
+        sys.exit(_fail_db_error(target, exc))
     report(problems, quiet_warnings=True)
     if con is None:
         sys.exit(fail("INDEX_INVALID", "the index could not be built", "run `rnd check` to see every problem", 1))
@@ -136,6 +172,8 @@ def open_db(args):
         print("warning: files have errors; showing the last good index (run `rnd check`)", file=sys.stderr)
     try:
         yield con
+    except sqlite3.Error as exc:
+        sys.exit(_fail_db_error(target, exc))
     finally:
         con.close()
 
@@ -201,8 +239,7 @@ def _build_index(args):
     try:
         counts, problems = store.build(ROOT, args.db)
     except (sqlite3.Error, OSError) as exc:
-        return None, fail("DB_ERROR", f"cannot write index {target}: {exc}",
-                          "pass a writable file path to --db or $RND_DB (not a directory)", 2)
+        return None, _fail_db_error(target, exc, write=True)
     report(problems)
     if counts is None:
         return None, fail("INDEX_INVALID", "build halted on errors; the previous index was kept",
@@ -286,9 +323,16 @@ def cmd_search(args):
                   if include_questions else [])
         except sqlite3.OperationalError as exc:
             msg = str(exc).lower()
-            if not args.raw or "malformed" in msg or "corrupt" in msg or "no such" in msg:
+            if store.is_locked_error(exc) or "disk i/o" in msg:
+                raise
+            if (not args.raw or "malformed" in msg or "corrupt" in msg
+                    or "not a database" in msg or "no such table" in msg or "no such module" in msg):
                 return fail("INDEX_INVALID", str(exc), "run `rnd build` to rebuild the index", 1)
-            return fail("QUERY_INVALID", str(exc), "drop --raw to search plain words")
+            return fail(
+                "QUERY_INVALID",
+                str(exc),
+                'quote terms with hyphens or colons (e.g. "cuda-graphs"), or drop --raw to search plain words',
+            )
         except sqlite3.DatabaseError as exc:
             return fail("INDEX_INVALID", str(exc), "run `rnd build` to rebuild the index", 1)
 
@@ -383,10 +427,44 @@ def cmd_show(args):
                 emit(args, qdata, qtext)
                 return 0
             esc_id = _escape_like(args.id)
+            if ":" in args.id:
+                cat, name = args.id.split(":", 1)
+                esc_name = _escape_like(name)
+                hits = [r[0] for r in con.execute(
+                    "SELECT catalog || ':' || name FROM catalog_items "
+                    "WHERE (catalog || ':' || name) LIKE ? ESCAPE '\\' "
+                    "ORDER BY catalog, name LIMIT 5",
+                    (f"%{esc_id}%",))]
+                if len(hits) < 5 and name:
+                    for r in con.execute(
+                        "SELECT catalog || ':' || name FROM catalog_items "
+                        "WHERE catalog = ? AND name LIKE ? ESCAPE '\\' "
+                        "ORDER BY name LIMIT 5",
+                        (cat, f"%{esc_name}%"),
+                    ):
+                        if r[0] not in hits:
+                            hits.append(r[0])
+                        if len(hits) >= 5:
+                            break
+                if not hits:
+                    cat_candidates = [r[0] for r in con.execute(
+                        "SELECT catalog || ':' || name FROM catalog_items ORDER BY catalog, name")]
+                    hits = difflib.get_close_matches(args.id, cat_candidates, n=5, cutoff=0.6)
+                fallback = f"try `rnd catalog list {cat}` or `rnd search <words>`" if cat else "try `rnd search <words>`"
+                return fail("NOT_FOUND", f"no catalogue item {args.id!r}",
+                            f"did you mean: {', '.join(hits)}" if hits else fallback)
             hits = [r[0] for r in con.execute(
                 "SELECT id FROM entries WHERE id LIKE ? ESCAPE '\\' "
-                "UNION SELECT id FROM questions WHERE id LIKE ? ESCAPE '\\' LIMIT 5",
-                (f"%{esc_id}%", f"%{esc_id}%"))]
+                "UNION SELECT id FROM questions WHERE id LIKE ? ESCAPE '\\' "
+                "UNION SELECT catalog || ':' || name FROM catalog_items "
+                "WHERE (catalog || ':' || name) LIKE ? ESCAPE '\\' LIMIT 5",
+                (f"%{esc_id}%", f"%{esc_id}%", f"%{esc_id}%"))]
+            if not hits:
+                candidates = [r[0] for r in con.execute(
+                    "SELECT id FROM entries "
+                    "UNION SELECT id FROM questions "
+                    "UNION SELECT catalog || ':' || name FROM catalog_items")]
+                hits = difflib.get_close_matches(args.id, candidates, n=5, cutoff=0.6)
             return fail("NOT_FOUND", f"no entry {args.id!r}",
                         f"did you mean: {', '.join(hits)}" if hits else "try `rnd search <words>`")
         data = dict(row)
@@ -1059,6 +1137,8 @@ def cmd_sql(args):
             cols = [c[0] for c in cur.description or []]
             fetched = cur.fetchmany(limit + 1)
         except sqlite3.Error as exc:
+            if store.is_locked_error(exc):
+                raise
             return fail("SQL_ERROR", str(exc), "the index is read-only; list its tables with: rnd sql \"SELECT name FROM sqlite_master WHERE type='table'\"")
         truncated = len(fetched) > limit
         raw_rows = [tuple(r) for r in fetched[:limit]]
@@ -1088,6 +1168,12 @@ def _pin_matches(actual, expected):
 
 def cmd_runs(args):
     if args.action == "record":
+        if args.outcome is not None:
+            return fail(
+                "RUNS_USAGE",
+                "--outcome cannot be used with `rnd runs record`",
+                "drop --outcome (the outcome comes from outcome.json), or use `rnd runs list --outcome ...` to filter",
+            )
         if not args.experiment or not args.source:
             return fail("RUNS_USAGE", "record needs --experiment and --from", "rnd runs record --experiment NAME --from outcome.json")
         try:
@@ -1117,6 +1203,26 @@ def cmd_runs(args):
             f"{d['action']} run {d['run']['id']} in {d['path']} "
             f"({d['run']['outcome']}, {d['run']['cost']} {d['run']['cost_unit']})"))
         return 0
+    record_only = [
+        flag
+        for flag, present in (
+            ("--from", args.source is not None),
+            ("--date", args.date is not None),
+            ("--id", args.id is not None),
+            ("--projected-cost", args.projected_cost is not None),
+            ("--raw-manifest", args.raw_manifest is not None),
+            ("--replace", bool(args.replace)),
+        )
+        if present
+    ]
+    if record_only:
+        flags_txt = ", ".join(record_only)
+        verb = "is" if len(record_only) == 1 else "are"
+        if args.source is not None:
+            hint = "did you mean `rnd runs record ...`? List filters are --experiment, --venue, --cost-unit, --outcome, and --pin"
+        else:
+            hint = f"{flags_txt} {verb} only for `rnd runs record`; list filters are --experiment, --venue, --cost-unit, --outcome, and --pin"
+        return fail("RUNS_USAGE", f"{flags_txt} cannot be used with `rnd runs list`", hint)
     sql, params = "SELECT * FROM runs WHERE 1=1", []
     for col, val in (("experiment", args.experiment), ("venue", args.venue), ("outcome", args.outcome),
                      ("cost_unit", args.cost_unit)):
@@ -1164,7 +1270,13 @@ def cmd_runs(args):
 def cmd_ledger(args):
     with open_db(args) as con:
         if not con.execute("SELECT 1 FROM experiments WHERE name = ?", (args.experiment,)).fetchone():
-            return fail("NO_EXPERIMENT", f"no experiment record named {args.experiment!r}", "list them: rnd sql \"SELECT name FROM experiments\"")
+            avail = [r[0] for r in con.execute("SELECT name FROM experiments ORDER BY name")]
+            if not avail:
+                hint = "no experiments recorded yet; run `rnd new-experiment <name>`"
+            else:
+                close = difflib.get_close_matches(args.experiment, avail, n=5, cutoff=0.6)
+                hint = f"did you mean: {', '.join(close)}" if close else f"available experiments: {', '.join(avail)}"
+            return fail("NO_EXPERIMENT", f"no experiment record named {args.experiment!r}", hint)
         budgets = {r["cost_unit"]: dict(r) for r in con.execute("SELECT * FROM budgets WHERE experiment = ?", (args.experiment,))}
         excluded = {unit: set(json.loads(b["excludes"] or "[]")) for unit, b in budgets.items()}
         groups = {unit: json.loads(b["reconciled"] or "[]") for unit, b in budgets.items()}

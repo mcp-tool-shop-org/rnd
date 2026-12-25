@@ -653,3 +653,83 @@ class PhaseBudgetTests(RunsBase):
         self.assertFalse(any(p.level == "error" for p in build_probs))
         code, _, err = self.run_cli("build")
         self.assertEqual(code, 0, err)
+
+    def test_wave7_runs_mode_flags_unreadable_experiment_and_ledger_hints(self):
+        # F-394b4b65: reject record-only flags in list mode and --outcome in record mode.
+        src = self.outcome()
+        code, _, err = self.run_cli("runs", "--from", src, "--experiment", "demo")
+        self.assertEqual(code, 2)
+        self.assertIn("RUNS_USAGE", err)
+        self.assertIn("rnd runs record", err)
+
+        for flag_args in (
+            ("--date", "2026-01-01"),
+            ("--id", "w0"),
+            ("--projected-cost", "0"),
+            ("--raw-manifest", "m1"),
+            ("--replace",),
+        ):
+            code, _, err = self.run_cli("runs", *flag_args)
+            self.assertEqual(code, 2, (flag_args, err))
+            self.assertIn("RUNS_USAGE", err)
+            self.assertIn("rnd runs record", err)
+
+        code, _, err = self.run_cli(
+            "runs", "record", "--experiment", "demo", "--from", src,
+            "--venue", "colab", "--cost-unit", "colab_units", "--outcome", "results",
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("RUNS_USAGE", err)
+        self.assertIn("--outcome", err)
+
+        # F-f72352b6: cmd_ledger suggests close match or available experiments instead of raw SQL.
+        self.assertEqual(self.run_cli("build")[0], 0)
+        code, _, err = self.run_cli("ledger", "demx")
+        self.assertEqual(code, 2)
+        self.assertIn("NO_EXPERIMENT", err)
+        self.assertIn("did you mean: demo", err)
+        self.assertNotIn("SELECT name FROM experiments", err)
+
+        code, _, err = self.run_cli("ledger", "zzz")
+        self.assertEqual(code, 2)
+        self.assertIn("NO_EXPERIMENT", err)
+        self.assertIn("available experiments: demo", err)
+        self.assertNotIn("SELECT name FROM experiments", err)
+
+        # F-566860ee: unreadable file under experiments/ reports INDEX_INVALID (exit 1) naming the file,
+        # preserves the previous index, and never misdiagnoses as DB_ERROR.
+        db_file = self.root / "rnd.db"
+        before_db = db_file.read_bytes()
+        write(self.root, "experiments/demo/data/locked.txt", "data")
+        real_sha = runs._sha256
+
+        def fail_locked(path):
+            if path.name == "locked.txt":
+                raise PermissionError(13, "permission denied", str(path))
+            return real_sha(path)
+
+        with mock.patch.object(runs, "_sha256", side_effect=fail_locked):
+            code, _, err = self.run_cli("build")
+        self.assertEqual(code, 1, err)
+        self.assertIn("INDEX_INVALID", err)
+        self.assertIn("experiments/demo/data/locked.txt", err)
+        self.assertIn("could not read file", err)
+        self.assertNotIn("DB_ERROR", err)
+        self.assertEqual(db_file.read_bytes(), before_db)
+
+        # Also cover OSError on rec.read_text() after validate_record succeeds.
+        orig_read_text = runs.Path.read_text
+
+        def fail_rec_read(path_self, *args, **kwargs):
+            if path_self.name == "experiment.json":
+                raise PermissionError(13, "locked", str(path_self))
+            return orig_read_text(path_self, *args, **kwargs)
+
+        with mock.patch.object(layout, "validate_record", return_value=[]), \
+                mock.patch.object(runs.Path, "read_text", fail_rec_read):
+            _, probs = runs.index_rows(self.root)
+        self.assertTrue(
+            any(p[0] == "error" and p[1] == "experiments/demo/experiment.json" and "could not read file" in p[2]
+                for p in probs),
+            probs,
+        )

@@ -1303,6 +1303,57 @@ class CheckAndQueryFilterTests(CliBase):
         self.assertIn("--state, --unlinked", err)
         self.assertIn("only apply to `rnd claims list`", err)
 
+    def test_wave13_list_questions_and_claims_column_alignment(self):
+        # F-ebe423ff: IDs longer than 72 chars stay aligned and untruncated in `list` and `questions`.
+        over72_entry_id = "2026-12-18-wave21-motif-scale-lock-pat024-hold-restraint-and-mix-forensics-ext"
+        self.assertGreater(len(over72_entry_id), 72)
+        write(self.root, f"entries/2026/{over72_entry_id}.md",
+              "---\n"
+              f"id: {over72_entry_id}\n"
+              "title: Over 72 entry\n"
+              "date: 2026-12-18\n"
+              "kind: finding\n"
+              "relevance: act\n"
+              "fields: [gpu-computing]\n"
+              "---\n\n## Summary\n\nBody.\n\n"
+              "## Claims\n\n"
+              "- [wrong] [c-wrg00001] Short state claim. (via: bench, 2026-12-18)\n"
+              "- [verified] [c-ver00001] Mid state claim. (via: bench, 2026-12-18)\n"
+              "- [unverified] [c-unv00001] Long state claim.\n")
+        over72_q_id = "2026-12-18-" + ("question-slug-" * 5) + "tail"
+        self.assertGreater(len(over72_q_id), 72)
+        write(self.root, "questions/q-short.md",
+              "---\nid: q-short\ntitle: Short Q?\ndate: 2026-12-17\nstatus: open\nfields: [gpu-computing]\n---\n\nQ\n")
+        write(self.root, f"questions/{over72_q_id}.md",
+              f"---\nid: {over72_q_id}\ntitle: Over 72 Q?\ndate: 2026-12-18\nstatus: open\nfields: [gpu-computing]\n---\n\nQ\n")
+
+        code, list_out, err = self.run_cli("list")
+        self.assertEqual(code, 0, err)
+        e_long = next(ln for ln in list_out.splitlines() if over72_entry_id in ln)
+        e_short = next(ln for ln in list_out.splitlines() if "2026-01-02-sample" in ln)
+        self.assertEqual(e_long.index("[finding/"), e_short.index("[finding/"))
+
+        code, q_out, err = self.run_cli("questions")
+        self.assertEqual(code, 0, err)
+        q_long = next(ln for ln in q_out.splitlines() if over72_q_id in ln)
+        q_short = next(ln for ln in q_out.splitlines() if "q-short" in ln)
+        self.assertEqual(q_long.index("[open]"), q_short.index("[open]"))
+
+        # F-c02e47df: `claims` pads `[state]` so `entry_id` aligns vertically across mixed states; `--json` unchanged.
+        code, claims_out, err = self.run_cli("claims", "--entry", over72_entry_id)
+        self.assertEqual(code, 0, err)
+        row_lines = [ln for ln in claims_out.splitlines() if over72_entry_id in ln]
+        self.assertEqual(len(row_lines), 3)
+        entry_cols = {ln.index(over72_entry_id) for ln in row_lines}
+        self.assertEqual(len(entry_cols), 1, row_lines)
+        self.assertIn("[wrong]      " + over72_entry_id, row_lines[0])
+        self.assertIn("[verified]   " + over72_entry_id, row_lines[1])
+        self.assertIn("[unverified] " + over72_entry_id, row_lines[2])
+
+        code, claims_json, err = self.run_cli("claims", "--entry", over72_entry_id, "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["state"] for r in json.loads(claims_json)], ["wrong", "verified", "unverified"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -587,7 +587,7 @@ def cmd_list(args):
         rows = [dict(r) for r in con.execute(sql, params)]
 
     def text(rs):
-        id_w = _col_width(rs, "id", default=44, ceiling=72)
+        id_w = max((len(str(r.get("id") or "")) for r in rs), default=44)
         for r in rs:
             print(f"{r['date']}  {r['id']:<{id_w}} [{r['kind']}/{r['relevance']}] {r['title']}")
         print(f"{len(rs)} entries")
@@ -1028,11 +1028,13 @@ def cmd_claims(args):
             rows.append(d)
 
     def text(rs):
+        state_w = max((len(f"[{r['state']}]") for r in rs), default=0)
         for r in rs:
             rel_parts = [f"{k}: {', '.join(v)}" for k, v in r["relations"].items() if v]
             rel_txt = f" ({'; '.join(rel_parts)})" if rel_parts else ""
             claim_text = model.strip_binding_comments(r["text"])
-            print(f"  {r['id'] or '-':<12} [{r['state']}] {r['entry_id']} — {claim_text}{rel_txt}")
+            state_tok = f"[{r['state']}]"
+            print(f"  {r['id'] or '-':<12} {state_tok:<{state_w}} {r['entry_id']} — {claim_text}{rel_txt}")
         print(f"{len(rs)} claims")
     emit(args, rows, text)
     return 0
@@ -1138,7 +1140,7 @@ def cmd_questions(args):
                 break
 
     def text(rs):
-        id_w = _col_width(rs, "id", default=44, ceiling=72)
+        id_w = max((len(str(r.get("id") or "")) for r in rs), default=44)
         for r in rs:
             ans = f" -> {', '.join(r['answered_by'])}" if r["answered_by"] else ""
             print(f"{r['date']}  {r['id']:<{id_w}} [{r['status']}] {r['title']}{ans}")

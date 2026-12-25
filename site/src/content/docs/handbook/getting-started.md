@@ -28,7 +28,8 @@ rnd --library path/to/rnd search cuda
 
 The package holds the tool, not the library; the entries live in the clone.
 `rnd` finds a library from `--library`, then `$RND_ROOT`, then the nearest folder
-at or above the current one with `entries/` and `instruments/`. Outside a
+at or above the current one with `entries/` and `instruments/` (or the source
+checkout itself when running directly from a clone). Outside a
 library every command except `rnd readouts`, `rnd abmine`, and `rnd raw`
 (when `--public` or `$RND_DATA` is set) stops with `NO_LIBRARY`.
 

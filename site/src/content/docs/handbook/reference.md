@@ -11,7 +11,7 @@ python -m rnd [--library DIR] [--db PATH] [--debug] [--version] <command> [optio
 
 | global flag | effect |
 |---|---|
-| `--library DIR` | the library checkout. Default: `$RND_ROOT`, else the nearest folder at or above the current one holding `entries/` and `instruments/` |
+| `--library DIR` | the library checkout. Default: `$RND_ROOT`, else the nearest folder at or above the current one holding `entries/` and `instruments/` (else the source checkout when running directly from a clone) |
 | `--db PATH` | index path. Default: `rnd.db` in the library, or `$RND_DB` |
 | `--debug` | print the full traceback on an unexpected error |
 | `--version` | print the version and exit |
@@ -132,7 +132,8 @@ full-text table, with prefix matching (`listener` also finds `listeners`).
 
 A read-only SQL query against the index (`--limit N` caps rows, default `1000`, max `5000`; `--header` prints column names; `--json` returns objects). Tables: `entries`, `entry_fields`,
 `entry_tags`, `sources`, `claims`, `claim_relations`, `links`, `questions`,
-`question_fields`, `catalogs`, `catalog_items`, `meta`, plus the FTS tables
+`question_fields`, `catalogs`, `catalog_items`, `experiments`, `runs`, `budgets`,
+`files`, `manifest_files`, `copies`, `meta`, plus the FTS tables
 `entries_fts`, `claims_fts`, `questions_fts` and `catalog_fts`.
 
 ```bash
@@ -406,4 +407,4 @@ error: NOT_FOUND: no entry 'cuda-graph'
 | catalogues, `probe` & `watch` | catalogue sync codes, `PROBE_*`, `WATCH*` |
 | `abmine` | `ABMINE_RECORD`, `ABMINE_EMPTY`, `ABMINE_LOG`, `ABMINE_ARM` |
 | experiments, `runs` & `collect` | `NEW_EXPERIMENT`, `BASELINE_INVALID`, `BASELINE_GROWS`, `RUNS_USAGE`, `OUTCOME_*`, `NO_RECORD`, `RECORD_INVALID`, `RUN_EXISTS`, `NO_EXPERIMENT`, `COLLECT_*` |
-| `datapack` & `raw` stores | `BAD_NAME`, `NO_SOURCE`, `NO_FILES`, `INVALID`, `RAW_*`, `STORE_LOCAL`, `NO_STORE_ROOT`, `BLOB_CLASH`, `NO_HARDLINK`, `COPY_HASH`, `NOT_A_STORE`, `BAD_REASON`, `RUN_CHANGED`, `PRIVATE_EXISTS`, `NO_RUNS` |
+| `datapack` & `raw` stores | `BAD_NAME`, `NO_SOURCE`, `NO_FILES`, `INVALID`, `RAW_*`, `REASONS_SHAPE`, `STORE_LOCAL`, `NO_STORE_ROOT`, `BLOB_CLASH`, `NO_HARDLINK`, `COPY_HASH`, `NOT_A_STORE`, `BAD_REASON`, `RUN_CHANGED`, `PRIVATE_EXISTS`, `NO_RUNS` |

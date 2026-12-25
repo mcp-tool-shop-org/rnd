@@ -542,8 +542,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 81,
-        "lines": 1666,
+        "commits": 83,
+        "lines": 1678,
         "path": "atlas/README.md"
       },
       {
@@ -552,18 +552,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 81,
-        "lines": 5790,
+        "commits": 83,
+        "lines": 5814,
         "path": "atlas/page.json"
       },
       {
-        "commits": 81,
-        "lines": 22217,
+        "commits": 83,
+        "lines": 22349,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 81,
-        "lines": 52269,
+        "commits": 83,
+        "lines": 52293,
         "path": "atlas/structure.json"
       },
       {
@@ -645,6 +645,11 @@
         "commits": 2,
         "lines": 12,
         "path": "changes/2026-11-21-ed340127-a-deep-research-harvest-filed-se.md"
+      },
+      {
+        "commits": 2,
+        "lines": 12,
+        "path": "changes/2026-12-25-065937cf-archive-armature-procedural-ai-m.md"
       },
       {
         "commits": 2,
@@ -1550,6 +1555,11 @@
         "commits": 1,
         "lines": 60,
         "path": "entries/2026/2026-12-23-sprint90-multimorph-mocap-facet-dogfood-and-skintokens-audit.md"
+      },
+      {
+        "commits": 2,
+        "lines": 168,
+        "path": "entries/2026/2026-12-25-armature-procedural-ai-mocap-mcp-and-license-audit.md"
       },
       {
         "commits": 1,
@@ -7762,9 +7772,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-25T16:43:43.392Z",
+  "generatedAt": "2026-12-25T16:53:33.932Z",
   "generatedFrom": {
-    "commit": "85564b5a3744989ccedb2bad8e3202d62280f111"
+    "commit": "57bafd43be285eefbc9563cc4fbd81d80241db15"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7939,43 +7949,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 72,
-      "shared": 72,
+      "either": 73,
+      "shared": 73,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 72,
-      "shared": 72,
+      "either": 73,
+      "shared": 73,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 72,
-      "shared": 72,
+      "either": 73,
+      "shared": 73,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 72,
-      "shared": 72,
+      "either": 73,
+      "shared": 73,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 72,
-      "shared": 72,
+      "either": 73,
+      "shared": 73,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 72,
-      "shared": 72,
+      "either": 73,
+      "shared": 73,
       "strength": 1
     },
     {
@@ -8143,16 +8153,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-25T07:47:01-05:00",
-    "inScopeFiles": 1308,
+    "headDate": "2026-12-25T11:47:39-05:00",
+    "inScopeFiles": 1309,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 802,
+    "qualifyingCommits": 803,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-28T12:47:01.000Z",
+    "since": "2026-06-28T16:47:39.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

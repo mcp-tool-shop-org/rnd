@@ -124,6 +124,10 @@
         {
           "hash": "36e0286dfad8425aa5e9b4eb60ea9ab16861ae28f0c42e2df2c8ae06d3ea9a1a",
           "path": "changes/2026-12-25-ab4624c2-archive-cross-morphology-semanti.md"
+        },
+        {
+          "hash": "644ec38028712ed47c7618619591e23db091b79904da46176b6bc48adbac5be1",
+          "path": "changes/2026-12-25-c0739164-fold-kimi-architectural-consult-.md"
         }
       ],
       "globs": [
@@ -895,7 +899,7 @@
           "path": "entries/2026/2026-12-23-sprint90-multimorph-mocap-facet-dogfood-and-skintokens-audit.md"
         },
         {
-          "hash": "7af2f478e0805a0c803749df27d8ff802b71a90dcebc0b305de2407c568406cc",
+          "hash": "e3df93f0a2d47e9357f1e56dd8e86c6c4fba17419a62e116dd143193331bc966",
           "path": "entries/2026/2026-12-25-armature-procedural-ai-mocap-mcp-and-license-audit.md"
         },
         {
@@ -17243,8 +17247,8 @@
   ],
   "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "85564b5a3744989ccedb2bad8e3202d62280f111",
-    "tracked": 1303
+    "commit": "57bafd43be285eefbc9563cc4fbd81d80241db15",
+    "tracked": 1304
   },
   "landings": [
     {

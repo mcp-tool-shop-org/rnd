@@ -36,7 +36,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.tag || github.ref }}
+  group: ${{ github.workflow }}-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -83,12 +83,20 @@ jobs:
             echo "::error::No git tag '$TAG' found in ${GITHUB_REPOSITORY}. Push tag '$TAG' before dispatching release."
             exit 1
           fi
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
-            if [ "$draft" != "true" ]; then
+          set +e
+          release_out="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>&1)"
+          release_rc=$?
+          set -e
+          if [ "$release_rc" -eq 0 ]; then
+            if [ "$release_out" != "true" ]; then
               echo "::error::GitHub release for tag '$TAG' is already published (immutable releases cannot be mutated)."
               exit 1
             fi
+          elif printf '%s' "$release_out" | grep -qiE 'release not found'; then
+            : # no release exists yet
+          else
+            echo "::error::Failed to query GitHub release state for tag '$TAG': ${release_out}"
+            exit 1
           fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -232,6 +240,13 @@ jobs:
           cat "checksums-${VERSION}.txt"
           popd >/dev/null
 
+      - name: Upload checksums artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-checksums
+          path: release-assets/checksums-*.txt
+          if-no-files-found: error
+
       - name: Attest SLSA build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -252,15 +267,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            IS_DRAFT="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')"
-            if [ "$IS_DRAFT" = "true" ]; then
+          set +e
+          release_out="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>&1)"
+          release_rc=$?
+          set -e
+          if [ "$release_rc" -eq 0 ]; then
+            if [ "$release_out" = "true" ]; then
               gh release upload "$TAG" release-assets/* --clobber --repo "$GITHUB_REPOSITORY"
             else
               echo "::error::GitHub release for tag '$TAG' is already published; refusing to mutate an immutable release."
               exit 1
             fi
-          else
+          elif printf '%s' "$release_out" | grep -qiE 'release not found'; then
             gh release create "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
               --draft \
@@ -268,6 +286,9 @@ jobs:
               --title "mcptoolshop-rnd ${TAG}" \
               --generate-notes \
               release-assets/*
+          else
+            echo "::error::Failed to query GitHub release state for tag '$TAG': ${release_out}"
+            exit 1
           fi
 
   publish:
@@ -286,6 +307,17 @@ jobs:
         with:
           name: dist
           path: dist
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-checksums
+          path: checksums
+
+      - name: Verify SHA-256 checksums before PyPI publish
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          (cd dist && sha256sum -c "../checksums/checksums-${VERSION}.txt")
 
       - name: Publish to PyPI
         id: publish

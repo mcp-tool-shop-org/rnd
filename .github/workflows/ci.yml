@@ -21,20 +21,51 @@ on:
       - "site/scripts/**"
       - "experiments/**"
       - "licences/**"
+      - "scripts/**"
       - "rnd.sh"
       - "rnd.cmd"
+      - ".gitattributes"
       - ".github/workflows/**"
+      - ".github/requirements-py310.txt"
   pull_request:
     branches: [main]
+    paths:
+      - "mcptoolshop_rnd/**"
+      - "rnd/**"
+      - "tests/**"
+      - "fuzz/**"
+      - "entries/**"
+      - "instruments/**"
+      - "catalogs/**"
+      - "atlas/**"
+      - "verify.sh"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".coveragerc"
+      - "codecov.yml"
+      - "site/public/charts/**"
+      - "site/scripts/**"
+      - "experiments/**"
+      - "licences/**"
+      - "scripts/**"
+      - "rnd.sh"
+      - "rnd.cmd"
+      - ".gitattributes"
+      - ".github/workflows/**"
+      - ".github/requirements-py310.txt"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
+# Estimated runner-minute budget per push/PR (~10-14 billed min total):
+# - 4x ubuntu-latest matrix legs (3.10, 3.12, 3.13, 3.14): ~2-3 min each (3.11 is covered indirectly between 3.10 floor and 3.12+ lockfile to avoid +25% CI cost).
+# - 1x windows-latest smoke leg (2x billed multiplier): ~2-3 wall min (~4-6 billed min).
+# - 1x ubuntu-latest codecov upload: <1 min.
 jobs:
   ci:
     runs-on: ubuntu-latest
@@ -55,14 +86,14 @@ jobs:
         id: hygiene
         run: |
           bad=""
-          while IFS= read -r f; do
+          while IFS= read -r -d '' f; do
             case "$f" in
               .env.example|*/.env.example) continue ;;
               .env|*/.env|.env.*|*/.env.*|*.pem|*.key|*.p12|*.pfx|venv/*|*/venv/*)
                 bad="${bad}${f}"$'\n'
                 ;;
             esac
-          done < <(git ls-files)
+          done < <(git -c core.quotepath=false ls-files -z)
           if [ -n "$bad" ]; then
             echo "::error::Forbidden tracked secret, certificate, or venv files detected:"
             printf '%s' "$bad"
@@ -82,8 +113,8 @@ jobs:
       - name: Sync Python 3.10 test dependencies
         if: matrix.python-version == '3.10'
         run: |
-          uv venv
-          uv pip install --python .venv/bin/python "hypothesis>=6.131.9,<6.170" "pytest>=8.0" "setuptools>=77"
+          uv venv --python 3.10
+          uv pip install --python .venv/bin/python --no-deps -r .github/requirements-py310.txt
 
       - name: Lint (ruff)
         id: lint
@@ -149,6 +180,8 @@ jobs:
           fi
           /tmp/pkg-sdist/bin/rnd --library "$GITHUB_WORKSPACE" --db /tmp/pkg-sdist.db search cuda --limit 1 || { echo "::error::sdist smoke: 'rnd search cuda' failed"; exit 1; }
           echo "== pip-audit"
+          uv export --frozen --all-groups --no-emit-project --format requirements.txt -o /tmp/audit-reqs.txt
+          uv run --no-sync pip-audit --strict -s osv -r /tmp/audit-reqs.txt
           uv run --no-sync pip-audit --strict -s osv .
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -174,7 +207,7 @@ jobs:
             if [ "${{ matrix.python-version }}" = "3.12" ]; then
               echo "| Lint (\`ruff\`) | ${{ steps.lint.outcome }} | \`ruff check .\` |"
               echo "| Coverage | ${{ steps.coverage.outcome }} | \`--fail-under=90\` on \`mcptoolshop_rnd\` and \`rnd\` via \`pytest -W error\` |"
-              echo "| Package & audit | ${{ steps.package.outcome }} | Wheel/sdist build, \`twine check --strict\`, offline smoke, \`pip-audit --strict -s osv .\` |"
+              echo "| Package & audit | ${{ steps.package.outcome }} | Wheel/sdist build, \`twine check --strict\`, offline smoke, \`pip-audit --strict -s osv\` (lockfile + project) |"
               echo "| Atlas check | ${{ steps.atlas.outcome }} | \`npx --yes @dogfood-lab/atlas@1.28.0 check\` |"
             else
               echo "| Pytest (\`-W error\`) | ${{ steps.pytest.outcome }} | \`uv run pytest -W error\` |"

@@ -241,6 +241,16 @@ class Packaging(unittest.TestCase):
             sdists = list(dist.glob("*.tar.gz"))
             self.assertEqual(len(wheels), 1)
             self.assertEqual(len(sdists), 1)
+            expected_pkg_files = {
+                p.relative_to(ROOT).as_posix()
+                for top in ("mcptoolshop_rnd", "rnd")
+                for p in (ROOT / top).rglob("*")
+                if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"
+            }
+            self.assertIn("mcptoolshop_rnd/__init__.py", expected_pkg_files)
+            self.assertIn("mcptoolshop_rnd/localbuilders/setup_vm.sh", expected_pkg_files)
+            self.assertIn("mcptoolshop_rnd/run_vocabulary.json", expected_pkg_files)
+            self.assertIn("rnd/__init__.py", expected_pkg_files)
             with zipfile.ZipFile(wheels[0]) as zf:
                 whl_names = set(zf.namelist())
                 meta_names = [n for n in whl_names if n.endswith(".dist-info/METADATA")]
@@ -252,26 +262,16 @@ class Packaging(unittest.TestCase):
                 entry_points = configparser.ConfigParser()
                 entry_points.read_string(zf.read(ep_names[0]).decode("utf-8"))
                 self.assertEqual(entry_points.get("console_scripts", "rnd"), "mcptoolshop_rnd.cli:main")
-            for expected in (
-                "mcptoolshop_rnd/__init__.py",
-                "mcptoolshop_rnd/localbuilders/__init__.py",
-                "mcptoolshop_rnd/localbuilders/setup_vm.sh",
-                "mcptoolshop_rnd/run_vocabulary.json",
-                "rnd/__init__.py",
-            ):
-                self.assertIn(expected, whl_names)
+                lic_names = [n for n in whl_names if n.endswith(".dist-info/licenses/LICENSE")]
+                self.assertEqual(len(lic_names), 1, f"expected one dist-info/licenses/LICENSE in wheel, got {lic_names}")
+            missing_whl = sorted(expected_pkg_files - whl_names)
+            self.assertEqual(missing_whl, [], f"wheel missing source/data files: {missing_whl}")
             with tarfile.open(sdists[0], "r:gz") as tf:
                 sdist_names = {m.name.split("/", 1)[1] for m in tf.getmembers() if "/" in m.name}
-            for expected in (
-                "pyproject.toml",
-                "LICENSE",
-                "mcptoolshop_rnd/__init__.py",
-                "mcptoolshop_rnd/localbuilders/__init__.py",
-                "mcptoolshop_rnd/localbuilders/setup_vm.sh",
-                "mcptoolshop_rnd/run_vocabulary.json",
-                "rnd/__init__.py",
-            ):
-                self.assertIn(expected, sdist_names)
+            self.assertIn("pyproject.toml", sdist_names)
+            self.assertIn("LICENSE", sdist_names)
+            missing_sdist = sorted(expected_pkg_files - sdist_names)
+            self.assertEqual(missing_sdist, [], f"sdist missing source/data files: {missing_sdist}")
 
 
 class PackagingAndCiContracts(unittest.TestCase):
@@ -447,10 +447,24 @@ class PackagingAndCiContracts(unittest.TestCase):
         self.assertIn("rnd.exe", ci)
         self.assertIn("mcptoolshop_rnd check", ci)
 
-        checkout_count = ci.count("actions/checkout@")
-        persist_false_count = ci.count("persist-credentials: false")
-        self.assertEqual(checkout_count, 3)
-        self.assertEqual(persist_false_count, checkout_count)
+        ci_lines = ci.splitlines()
+        checkout_indices = [i for i, line in enumerate(ci_lines) if "actions/checkout@" in line]
+        self.assertEqual(len(checkout_indices), 3)
+        for idx in checkout_indices:
+            indent = len(ci_lines[idx]) - len(ci_lines[idx].lstrip())
+            block = [ci_lines[idx]]
+            for next_line in ci_lines[idx + 1 :]:
+                stripped = next_line.strip()
+                if stripped.startswith("- ") and (len(next_line) - len(next_line.lstrip())) <= indent:
+                    break
+                if stripped and (len(next_line) - len(next_line.lstrip())) < indent:
+                    break
+                block.append(next_line)
+            self.assertIn(
+                "persist-credentials: false",
+                "\n".join(block),
+                f"checkout step at line {idx + 1} missing persist-credentials: false",
+            )
 
         self.assertEqual(ci.count("id-token: write"), 1)
         codecov_section = ci.split("\n  codecov:", 1)[1].split("\n  windows-smoke:", 1)[0]

@@ -8,10 +8,6 @@ on:
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
@@ -19,6 +15,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: ${{ github.workflow }}-build-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,13 +62,13 @@ jobs:
             echo "| Install dependencies | ${{ steps.install.outcome }} | \`npm ci --ignore-scripts\` |"
             echo "| Audit dependencies | ${{ steps.audit.outcome }} | \`npm audit --audit-level=high\` |"
             echo "| Build site | ${{ steps.build.outcome }} | \`npm run build\` |"
-            echo "| Verify built site | ${{ steps.verify.outcome }} | Non-empty \`site/dist/index.html\` and \`site/dist/404.html\` |"
+            echo "| Verify built site | ${{ steps.verify.outcome }} | Non-empty \`site/dist/index.html\`, \`site/dist/404.html\`, \`site/dist/rss.xml\`, \`site/dist/feed.json\`, \`site/dist/watch/rss.xml\`, and \`site/dist/briefs/rss.xml\` |"
             echo "| Upload Pages artifact | ${{ steps.upload.outcome }} | \`site/dist\` artifact |"
             if [ "${{ job.status }}" != "success" ]; then
               echo ""
               echo "Remediation:"
               echo "- If \`npm audit --audit-level=high\` failed, update vulnerable dependencies in \`site/package-lock.json\`."
-              echo "- If \`npm run build\` or \`Verify built site\` failed, run \`npm --prefix site ci --ignore-scripts && npm --prefix site run build\` locally and confirm \`site/dist/index.html\` and \`site/dist/404.html\` are non-empty."
+              echo "- If \`npm run build\` or \`Verify built site\` failed, run \`npm --prefix site ci --ignore-scripts && npm --prefix site run build\` locally and confirm \`site/dist/index.html\`, \`site/dist/404.html\`, \`site/dist/rss.xml\`, \`site/dist/feed.json\`, \`site/dist/watch/rss.xml\`, and \`site/dist/briefs/rss.xml\` are non-empty."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -77,6 +76,9 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: ${{ github.workflow }}-deploy-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       pages: write
       id-token: write

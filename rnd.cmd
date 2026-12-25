@@ -7,12 +7,12 @@ if defined PYTHONPATH (
     set "PYTHONPATH=%~dp0"
 )
 if defined PYTHON goto :run_custom
-python --version >nul 2>&1
+python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
 if not errorlevel 1 (
     python -m mcptoolshop_rnd %*
     exit /b %ERRORLEVEL%
 )
-py -3 --version >nul 2>&1
+py -3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
 if not errorlevel 1 (
     py -3 -m mcptoolshop_rnd %*
     exit /b %ERRORLEVEL%
@@ -21,7 +21,7 @@ if not errorlevel 1 (
 exit /b 1
 
 :run_custom
-"%PYTHON%" --version >nul 2>&1
+"%PYTHON%" -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" >nul 2>&1
 if errorlevel 1 goto :missing_custom
 "%PYTHON%" -m mcptoolshop_rnd %*
 exit /b %ERRORLEVEL%

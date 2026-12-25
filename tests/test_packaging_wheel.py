@@ -457,21 +457,32 @@ class PackagingAndCiContracts(unittest.TestCase):
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         pages = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
         release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        scorecard = (ROOT / ".github" / "workflows" / "scorecard.yml").read_text(encoding="utf-8")
         scout = (ROOT / ".github" / "workflows" / "weekly-watch-scout.yml").read_text(encoding="utf-8")
 
         for wf_name, text in (
             ("ci.yml", ci),
             ("pages.yml", pages),
             ("release.yml", release),
+            ("scorecard.yml", scorecard),
             ("weekly-watch-scout.yml", scout),
         ):
             self.assertIn("| Check | Status | Details |", text, f"{wf_name} missing summary table header")
             self.assertIn("$GITHUB_STEP_SUMMARY", text, f"{wf_name} missing step summary output")
 
-        for step_id in ("hygiene", "verify", "coverage", "package", "atlas", "unit", "wheel"):
+        for step_id in ("hygiene", "pytest", "verify", "coverage", "package", "atlas", "unit", "wheel"):
             self.assertIn(f"id: {step_id}", ci)
             self.assertIn(f"steps.{step_id}.outcome", ci)
-        self.assertIn(r"All Python ${{ matrix.python-version }} checks passed: Tracked-file hygiene and \`verify.sh\`.", ci)
+        ci_summary = ci.split("- name: Write CI summary", 1)[1].split("  codecov:", 1)[0]
+        non312_table = ci_summary.split("            else\n", 1)[1].split("            fi\n", 1)[0]
+        self.assertLess(
+            non312_table.index(r"Pytest (\`-W error\`)"),
+            non312_table.index(r"Verify (\`verify.sh\`)"),
+        )
+        self.assertIn(
+            r"All Python ${{ matrix.python-version }} checks passed: Tracked-file hygiene, \`pytest -W error\`, and \`verify.sh\`.",
+            ci,
+        )
         self.assertNotIn("All Python 3.10 checks passed", ci)
         self.assertNotIn("packaging checks, and (on 3.12)", ci)
 
@@ -494,6 +505,15 @@ class PackagingAndCiContracts(unittest.TestCase):
         self.assertIn("Unexpected isDraft value", release)
         self.assertIn("https://pypi.org/project/mcptoolshop-rnd/", release)
         self.assertIn("releases/tag/${TAG}", release)
+
+        for step_id in ("analysis", "artifact", "sarif"):
+            self.assertIn(f"id: {step_id}", scorecard)
+            self.assertIn(f"steps.{step_id}.outcome", scorecard)
+        self.assertIn("Summarize scorecard result", scorecard)
+        self.assertIn("### OpenSSF Scorecard (${{ job.status }})", scorecard)
+        self.assertIn("results.sarif", scorecard)
+        self.assertIn("security/code-scanning", scorecard)
+        self.assertIn("actions/runs/", scorecard)
 
         for step_id in ("scout", "artifact", "issue"):
             self.assertIn(f"id: {step_id}", scout)

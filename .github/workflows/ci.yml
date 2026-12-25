@@ -204,14 +204,15 @@ jobs:
             echo "| Check | Status | Details |"
             echo "| --- | --- | --- |"
             echo "| Tracked-file hygiene | ${{ steps.hygiene.outcome }} | Secret, certificate, and venv path check |"
-            echo "| Verify (\`verify.sh\`) | ${{ steps.verify.outcome }} | Unit tests, library check, index build, CLI smoke |"
             if [ "${{ matrix.python-version }}" = "3.12" ]; then
+              echo "| Verify (\`verify.sh\`) | ${{ steps.verify.outcome }} | Unit tests, library check, index build, CLI smoke |"
               echo "| Lint (\`ruff\`) | ${{ steps.lint.outcome }} | \`ruff check .\` |"
               echo "| Coverage | ${{ steps.coverage.outcome }} | \`--fail-under=90\` on \`mcptoolshop_rnd\` and \`rnd\` via \`pytest -W error\` |"
               echo "| Package & audit | ${{ steps.package.outcome }} | Wheel/sdist build, \`twine check --strict\`, offline smoke, \`pip-audit --strict -s osv\` (lockfile + py310 reqs + project) |"
               echo "| Atlas check | ${{ steps.atlas.outcome }} | \`npx --yes @dogfood-lab/atlas@1.28.0 check\` |"
             else
               echo "| Pytest (\`-W error\`) | ${{ steps.pytest.outcome }} | \`uv run pytest -W error\` |"
+              echo "| Verify (\`verify.sh\`) | ${{ steps.verify.outcome }} | Unit tests, library check, index build, CLI smoke |"
             fi
             if [ "${{ matrix.python-version }}" = "3.12" ] && [ "${{ steps.coverage.outcome }}" = "failure" ] && [ -f .coverage ]; then
               echo ""
@@ -225,7 +226,7 @@ jobs:
               if [ "${{ matrix.python-version }}" = "3.12" ]; then
                 echo "All checks passed: Tracked-file hygiene, \`ruff\`, \`verify.sh\`, coverage >=90%, wheel/sdist build and offline smoke, \`pip-audit\`, and \`atlas check\`."
               else
-                echo "All Python ${{ matrix.python-version }} checks passed: Tracked-file hygiene and \`verify.sh\`."
+                echo "All Python ${{ matrix.python-version }} checks passed: Tracked-file hygiene, \`pytest -W error\`, and \`verify.sh\`."
               fi
             else
               echo ""

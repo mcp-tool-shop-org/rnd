@@ -145,9 +145,21 @@ function buildEntryContent(entry: DocsEntry, url: string, origin: string): {
 
 function parseEntryDate(dateStr?: string): Date | null {
   if (!dateStr) return null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (isoMatch) {
+    const year = Number(isoMatch[1]);
+    const month = Number(isoMatch[2]);
+    const day = Number(isoMatch[3]);
     const parsed = new Date(`${dateStr}T00:00:00Z`);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
+    if (
+      Number.isNaN(parsed.getTime()) ||
+      parsed.getUTCFullYear() !== year ||
+      parsed.getUTCMonth() + 1 !== month ||
+      parsed.getUTCDate() !== day
+    ) {
+      return null;
+    }
+    return parsed;
   }
   const fallback = new Date(dateStr);
   return Number.isNaN(fallback.getTime()) ? null : fallback;

@@ -19,17 +19,19 @@ const STATUS_FILTERS = [
   { key: 'confirmed', label: 'Confirmed' },
   { key: 'measured', label: 'Measured' },
   { key: 'interim', label: 'Interim' },
+  { key: 'disproved', label: 'Disproved' },
   { key: 'research', label: 'Research' },
   { key: 'provisional', label: 'Provisional' },
 ] as const;
 
-type StatusTone = 'confirmed' | 'warn' | 'measured' | 'neutral';
+type StatusTone = 'confirmed' | 'warn' | 'measured' | 'disproved' | 'neutral';
 
 function statusTone(status?: string): StatusTone {
   const s = (status ?? '').toLowerCase();
-  if (s.includes('confirmed')) return 'confirmed';
-  if (s.includes('provisional') || s.includes('interim')) return 'warn';
-  if (s.includes('measured')) return 'measured';
+  if (/\bdisproved\b/.test(s)) return 'disproved';
+  if (/\bconfirmed\b/.test(s)) return 'confirmed';
+  if (/\b(?:provisional|interim)\b/.test(s)) return 'warn';
+  if (/\bmeasured\b/.test(s)) return 'measured';
   return 'neutral';
 }
 
@@ -173,7 +175,8 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
           const cardStatus = (card.dataset.status ?? '').toLowerCase();
           const cardSearch = (card.dataset.search ?? '').toLowerCase();
 
-          const matchesStatus = activeStatus === 'all' || cardStatus.includes(activeStatus);
+          const statusTokens = cardStatus.split(/[^a-z0-9-]+/).filter(Boolean);
+          const matchesStatus = activeStatus === 'all' || statusTokens.includes(activeStatus);
           const matchesQuery = terms.length === 0 || terms.every((term) => cardSearch.includes(term));
           const visible = matchesStatus && matchesQuery;
 
@@ -225,6 +228,33 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
     --bd-dim: var(--color-dim, var(--sl-color-gray-3));
     --bd-accent: var(--color-accent, var(--sl-color-accent-high));
     --bd-accent-text: var(--color-action-text, var(--sl-color-text-invert));
+    --bd-badge-confirmed-border: rgba(52, 211, 153, 0.45);
+    --bd-badge-confirmed-bg: rgba(16, 185, 129, 0.14);
+    --bd-badge-confirmed-fg: #6ee7b7;
+    --bd-badge-warn-border: rgba(251, 191, 36, 0.45);
+    --bd-badge-warn-bg: rgba(245, 158, 11, 0.14);
+    --bd-badge-warn-fg: #fcd34d;
+    --bd-badge-measured-border: rgba(56, 189, 248, 0.45);
+    --bd-badge-measured-bg: rgba(14, 165, 233, 0.14);
+    --bd-badge-measured-fg: #7dd3fc;
+    --bd-badge-disproved-border: rgba(248, 113, 113, 0.45);
+    --bd-badge-disproved-bg: rgba(239, 68, 68, 0.14);
+    --bd-badge-disproved-fg: #fca5a5;
+  }
+
+  :global(:root[data-theme='light']) .bd-root {
+    --bd-badge-confirmed-border: rgba(5, 150, 105, 0.45);
+    --bd-badge-confirmed-bg: rgba(16, 185, 129, 0.12);
+    --bd-badge-confirmed-fg: #065f46;
+    --bd-badge-warn-border: rgba(217, 119, 6, 0.45);
+    --bd-badge-warn-bg: rgba(245, 158, 11, 0.14);
+    --bd-badge-warn-fg: #92400e;
+    --bd-badge-measured-border: rgba(2, 132, 199, 0.45);
+    --bd-badge-measured-bg: rgba(14, 165, 233, 0.12);
+    --bd-badge-measured-fg: #075985;
+    --bd-badge-disproved-border: rgba(220, 38, 38, 0.45);
+    --bd-badge-disproved-bg: rgba(239, 68, 68, 0.12);
+    --bd-badge-disproved-fg: #991b1b;
   }
 
   .bd-root,
@@ -393,21 +423,27 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
   }
 
   .bd-badge--confirmed {
-    border-color: var(--sl-color-green, rgba(52, 211, 153, 0.4));
-    background-color: var(--sl-color-green-low, rgba(52, 211, 153, 0.15));
-    color: var(--color-accent, var(--sl-color-green-high));
+    border-color: var(--bd-badge-confirmed-border);
+    background-color: var(--bd-badge-confirmed-bg);
+    color: var(--bd-badge-confirmed-fg);
   }
 
   .bd-badge--warn {
-    border-color: var(--sl-color-orange, rgba(251, 191, 36, 0.35));
-    background-color: var(--sl-color-orange-low, rgba(251, 191, 36, 0.1));
-    color: var(--sl-color-orange-high, #fcd34d);
+    border-color: var(--bd-badge-warn-border);
+    background-color: var(--bd-badge-warn-bg);
+    color: var(--bd-badge-warn-fg);
   }
 
   .bd-badge--measured {
-    border-color: var(--sl-color-blue, rgba(56, 189, 248, 0.3));
-    background-color: var(--sl-color-blue-low, rgba(56, 189, 248, 0.1));
-    color: var(--sl-color-blue-high, #7dd3fc);
+    border-color: var(--bd-badge-measured-border);
+    background-color: var(--bd-badge-measured-bg);
+    color: var(--bd-badge-measured-fg);
+  }
+
+  .bd-badge--disproved {
+    border-color: var(--bd-badge-disproved-border);
+    background-color: var(--bd-badge-disproved-bg);
+    color: var(--bd-badge-disproved-fg);
   }
 
   .bd-badge--neutral {

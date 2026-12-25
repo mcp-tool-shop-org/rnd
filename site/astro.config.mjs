@@ -7,6 +7,8 @@ const site = 'https://mcp-tool-shop-org.github.io';
 const base = '/rnd';
 const ogImage = `${site}${base}/rss-logo.png`;
 const rssFeedPath = `${base}/rss.xml`;
+const watchRssFeedPath = `${base}/watch/rss.xml`;
+const briefsRssFeedPath = `${base}/briefs/rss.xml`;
 const jsonFeedPath = `${base}/feed.json`;
 
 // https://astro.build/config
@@ -22,6 +24,24 @@ export default defineConfig({
         { tag: 'meta', attrs: { property: 'og:image', content: ogImage } },
         { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary' } },
         { tag: 'meta', attrs: { name: 'twitter:image', content: ogImage } },
+        {
+          tag: 'link',
+          attrs: {
+            rel: 'alternate',
+            type: 'application/rss+xml',
+            title: 'Research and Development — Weekly Watch (RSS)',
+            href: watchRssFeedPath,
+          },
+        },
+        {
+          tag: 'link',
+          attrs: {
+            rel: 'alternate',
+            type: 'application/rss+xml',
+            title: 'Research and Development — Research Briefs (RSS)',
+            href: briefsRssFeedPath,
+          },
+        },
         {
           tag: 'link',
           attrs: {

@@ -154,6 +154,12 @@ class Records(unittest.TestCase):
         ):
             with self.assertRaises(abmine.AbmineError):
                 abmine.load_records([json.dumps(bad)])
+        # F-9c1adb24: non-finite JSON logprobs (NaN / Infinity / -Infinity) must be rejected
+        for non_finite in ("NaN", "Infinity", "-Infinity"):
+            raw_line = f'{{"kind": "result", "arm": "A", "prompt": 0, "tokens": ["x"], "top": [[["x", {non_finite}]]]}}'
+            with self.assertRaises(abmine.AbmineError) as ctx:
+                abmine.load_records([raw_line])
+            self.assertEqual(ctx.exception.code, "ABMINE_RECORD")
 
 
 class MatrixAndTieBreak(unittest.TestCase):
@@ -190,6 +196,15 @@ class MatrixAndTieBreak(unittest.TestCase):
         text = abmine.render(rep)
         self.assertIn("tie-break S0 vs S2, prompt 0 fork 1: reference -> S0", text)
         self.assertIn("chosen-token MAE vs reference", text)
+
+    def test_analyze_rejects_unknown_arms_and_reference(self):
+        # F-9c1adb24: unknown arm in arms or reference raises AbmineError('ABMINE_ARM'), not KeyError
+        with self.assertRaises(abmine.AbmineError) as ctx:
+            abmine.analyze(self.recs, arms=["S0", "nonexistent"])
+        self.assertEqual(ctx.exception.code, "ABMINE_ARM")
+        with self.assertRaises(abmine.AbmineError) as ctx:
+            abmine.analyze(self.recs, reference="missing-ref")
+        self.assertEqual(ctx.exception.code, "ABMINE_ARM")
 
 
 class Logs(unittest.TestCase):
@@ -358,6 +373,95 @@ class Probe(unittest.TestCase):
                 "m", "R", g, [], 2, {},
             )
 
+    def test_probe_rejects_bool_positions_nonfinite_logprobs_truncated_step0_and_none_pec(self):
+        g = gen("ab", [[("a", -0.1), ("b", -2.0), ("c", -3.0)]], pec=10)
+        called = []
+
+        def tracking_post(body):
+            called.append(body)
+            return self.reply([("a", -0.1), ("b", -2.0)], 10)
+
+        # F-ffc9f72b: False == 0 must not be silently dropped from positions
+        for bad_pos in ([False], [True], [0, False]):
+            called.clear()
+            with self.assertRaises(abmine.AbmineError) as ctx:
+                abmine.probe(tracking_post, "m", "R", g, bad_pos, 2, {})
+            self.assertEqual(ctx.exception.code, "ABMINE_BAD_POSITION")
+            self.assertEqual(called, [])
+
+        # F-9c1adb24: non-finite logprobs in probe reply rejected with ABMINE_BAD_REPLY
+        for bad_lp in (float("nan"), float("inf"), float("-inf")):
+            with self.assertRaises(abmine.AbmineError) as ctx:
+                abmine.probe(lambda b: self.reply([("a", bad_lp), ("b", -2.0)], 10), "m", "R", g, [], 2, {})
+            self.assertEqual(ctx.exception.code, "ABMINE_BAD_REPLY")
+
+        # F-ffc9f72b: truncated 1-candidate step-0 reply fails against multi-candidate recorded top-K
+        with self.assertRaises(abmine.AbmineError) as ctx:
+            abmine.probe(lambda b: self.reply([("a", -0.1)], 10), "m", "R", g, [], 2, {})
+        self.assertEqual(ctx.exception.code, "ABMINE_REPLAY_MISMATCH")
+        with self.assertRaises(abmine.AbmineError) as ctx:
+            abmine.probe(lambda b: self.reply([("a", -0.1)], 10), "m", "R", g, [], 1, {})
+        self.assertEqual(ctx.exception.code, "ABMINE_REPLAY_MISMATCH")
+
+        # F-ffc9f72b: None == None prompt_eval_count is rejected at step 0
+        g_no_pec = gen("ab", [[("a", -0.1), ("b", -2.0)]], pec=None)
+        with self.assertRaises(abmine.AbmineError) as ctx:
+            abmine.probe(lambda b: self.reply([("a", -0.1), ("b", -2.0)], None), "m", "R", g_no_pec, [], 2, {})
+        self.assertEqual(ctx.exception.code, "ABMINE_REPLAY_MISMATCH")
+
+    def test_probe_preflight_arg_validation_post_wrapping_and_record_int_validation(self):
+        import urllib.error
+
+        # F-c1c55f44: invalid k and tol fail preflight with ABMINE_BAD_ARG before calling post()
+        g = gen("ab", [[("a", -0.1), ("b", -2.0)], [("b", -0.2), ("c", -1.0)]], pec=10)
+        called = []
+
+        def tracking_post(body):
+            called.append(body)
+            return self.reply([("a", -0.1), ("b", -2.0)], 10)
+
+        for bad_k in (0, -1, True, False, 1.5, "2"):
+            called.clear()
+            with self.assertRaises(abmine.AbmineError) as ctx:
+                abmine.probe(tracking_post, "m", "R", g, [1], bad_k, {})
+            self.assertEqual(ctx.exception.code, "ABMINE_BAD_ARG")
+            self.assertTrue(ctx.exception.hint)
+            self.assertEqual(called, [])
+
+        for bad_tol in (-1e-3, float("nan"), float("inf"), float("-inf"), True, False, "0.1"):
+            called.clear()
+            with self.assertRaises(abmine.AbmineError) as ctx:
+                abmine.probe(tracking_post, "m", "R", g, [1], 2, {}, tol=bad_tol)
+            self.assertEqual(ctx.exception.code, "ABMINE_BAD_ARG")
+            self.assertTrue(ctx.exception.hint)
+            self.assertEqual(called, [])
+
+        # F-c1c55f44: transport errors during post() wrap in ABMINE_POST_FAILED naming failing position
+        for exc in (urllib.error.URLError("connection refused"), TimeoutError("timed out"), OSError("reset")):
+            calls = []
+
+            def fail_at_pos1(body, err=exc):
+                calls.append(body)
+                if len(calls) == 1:
+                    return self.reply([("a", -0.1), ("b", -2.0)], 10)
+                raise err
+
+            with self.assertRaises(abmine.AbmineError) as ctx:
+                abmine.probe(fail_at_pos1, "m", "R", g, [1], 2, {})
+            self.assertEqual(ctx.exception.code, "ABMINE_POST_FAILED")
+            self.assertIn("position 1", str(ctx.exception))
+            self.assertIn("Ollama", ctx.exception.hint)
+
+        # F-c1c55f44: load_records validates optional integer metric fields
+        for field in ("prompt_eval_count", "eval_count", "eval_duration_ns"):
+            for bad_val in ("10", True, 1.5, [1]):
+                line = row("A", 0, ["x"], [[("x", -0.1), ("y", -1.0)]], **{field: bad_val})
+                with self.assertRaises(abmine.AbmineError) as ctx:
+                    abmine.load_records([line])
+                self.assertEqual(ctx.exception.code, "ABMINE_RECORD")
+                self.assertIn(field, str(ctx.exception))
+                self.assertTrue(ctx.exception.hint)
+
 
 class Cli(unittest.TestCase):
     def run_cli(self, *argv):
@@ -371,6 +475,8 @@ class Cli(unittest.TestCase):
                                     "--log", f"sandbox={LOG}")
         self.assertEqual(code, 0)
         self.assertIn("stock A vs sandbox: 1 of 3 prompts identical", out)
+        self.assertIn("max 1.2942", out)
+        self.assertIn("spike at step 14: |Δz| 1.2942", out)
         self.assertIn("flash_attn auto -> enabled", out)
         code, out, _ = self.run_cli("abmine", "analyze", str(RECORD), "--json", "--reference", "stock B")
         self.assertEqual(code, 0)

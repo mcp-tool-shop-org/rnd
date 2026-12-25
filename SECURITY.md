@@ -4,9 +4,9 @@
 
 | Version | Supported |
 |---------|-----------|
+| 1.5.x   | Yes       |
 | 1.4.x   | Yes       |
-| 1.3.x   | Yes       |
-| < 1.3   | No        |
+| < 1.4   | No        |
 
 ## Reporting a Vulnerability
 
@@ -68,7 +68,7 @@ Include:
     already in the store is left alone, and so is its source); without `--link` the
     source is not changed. `rnd raw ingest --update` deletes a run's earlier small files in
     the two stores before writing the new ones. `--dry-run` writes nothing.
-- **Read, never written:** `rnd readouts` (SQLite read-only mode), `rnd collect` source
+- **Read, never written:** `rnd --self-check`, `rnd readouts` (SQLite read-only mode), `rnd collect` source
   clones (`git show`), `rnd raw verify`, `rnd datapack verify --copy`,
   `rnd runs record`'s `--from` source files, `rnd abmine`, and `rnd similar` and `rnd digest`,
   which work in memory and write nothing anywhere: no temporary file, no

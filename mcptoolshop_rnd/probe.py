@@ -21,6 +21,7 @@ import json
 import re
 import socket
 import subprocess
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -73,6 +74,87 @@ def _is_global_ip(ip) -> bool:
     )
 
 
+def _validate_host(host: str) -> str:
+    norm = (host or "").rstrip(".").lower()
+    if not norm:
+        raise ValueError("URL has no hostname")
+    if norm in ("localhost", "localhost.localdomain") or norm.endswith((".localhost", ".local", ".internal")):
+        raise ValueError(f"forbidden host {norm!r}")
+    try:
+        ip = ipaddress.ip_address(norm)
+    except ValueError:
+        ip = None
+    if ip is not None:
+        if not _is_global_ip(ip):
+            raise ValueError(f"non-global IP host {norm!r} is forbidden")
+    else:
+        try:
+            packed = socket.inet_aton(norm)
+        except OSError:
+            packed = None
+        if packed is not None and not _is_global_ip(ipaddress.ip_address(packed)):
+            raise ValueError(f"non-global IP host {norm!r} is forbidden")
+    return norm
+
+
+def _resolve_global_addrs(host: str, port: int) -> list:
+    norm = _validate_host(host)
+    infos = socket.getaddrinfo(norm, port, type=socket.SOCK_STREAM)
+    if not infos:
+        raise OSError(f"could not resolve host {norm!r}")
+    for _fam, _typ, _proto, _canon, sockaddr in infos:
+        addr = str(sockaddr[0]).split("%", 1)[0]
+        resolved_ip = ipaddress.ip_address(addr)
+        if not _is_global_ip(resolved_ip):
+            raise ValueError(f"host {norm!r} resolved to non-global IP {addr}")
+    return infos
+
+
+def _connect_pinned(
+    host: str,
+    port: int,
+    timeout,
+    source_address=None,
+    pinned_addrs: dict | None = None,
+) -> tuple[socket.socket, str]:
+    norm = _validate_host(host)
+    key = (norm, int(port))
+    infos = pinned_addrs.pop(key, None) if pinned_addrs is not None else None
+    if infos is None:
+        infos = _resolve_global_addrs(norm, int(port))
+    last_err: OSError | None = None
+    for af, socktype, proto, _canon, sockaddr in infos:
+        addr = str(sockaddr[0]).split("%", 1)[0]
+        resolved_ip = ipaddress.ip_address(addr)
+        if not _is_global_ip(resolved_ip):
+            raise ValueError(f"host {norm!r} resolved to non-global IP {addr}")
+        sock = socket.socket(af, socktype, proto)
+        try:
+            if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT and timeout is not None:
+                sock.settimeout(timeout)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(sockaddr)
+            try:
+                peer = sock.getpeername()
+            except OSError as exc:
+                raise ValueError(f"could not verify peer IP for {norm!r}: {exc}") from exc
+            if not isinstance(peer, tuple) or not peer:
+                raise ValueError(f"could not verify peer IP for {norm!r}: invalid peer address")
+            peer_addr = str(peer[0]).split("%", 1)[0]
+            peer_ip = ipaddress.ip_address(peer_addr)
+            if not _is_global_ip(peer_ip):
+                raise ValueError(f"connected peer {peer_addr} for {norm!r} is not a global IP")
+            return sock, peer_addr
+        except ValueError:
+            sock.close()
+            raise
+        except OSError as exc:
+            sock.close()
+            last_err = exc
+    raise last_err or OSError(f"could not connect to {norm!r}:{port}")
+
+
 def validate_url(url: str, *, allow_http: bool = False, resolve_dns: bool = False) -> urllib.parse.SplitResult:
     """Validate URL scheme, host safety, and optional DNS resolution against SSRF targets."""
     if not isinstance(url, str) or not url.strip():
@@ -86,47 +168,93 @@ def validate_url(url: str, *, allow_http: bool = False, resolve_dns: bool = Fals
         raise ValueError(f"unsupported URL scheme {scheme!r}")
     if parts.username is not None or parts.password is not None:
         raise ValueError("URL credentials are not allowed")
-    host = (parts.hostname or "").rstrip(".").lower()
-    if not host:
-        raise ValueError("URL has no hostname")
+    host = _validate_host(parts.hostname or "")
     _ = parts.port  # validate port range
-    if host in ("localhost", "localhost.localdomain") or host.endswith((".localhost", ".local", ".internal")):
-        raise ValueError(f"forbidden host {host!r}")
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        ip = None
-    if ip is not None:
-        if not _is_global_ip(ip):
-            raise ValueError(f"non-global IP host {host!r} is forbidden")
-    else:
-        try:
-            packed = socket.inet_aton(host)
-        except OSError:
-            packed = None
-        if packed is not None and not _is_global_ip(ipaddress.ip_address(packed)):
-            raise ValueError(f"non-global IP host {host!r} is forbidden")
     if resolve_dns:
         port = parts.port or (443 if scheme == "https" else 80)
-        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        if not infos:
-            raise OSError(f"could not resolve host {host!r}")
-        for _fam, _typ, _proto, _canon, sockaddr in infos:
-            addr = sockaddr[0].split("%", 1)[0]
-            resolved_ip = ipaddress.ip_address(addr)
-            if not _is_global_ip(resolved_ip):
-                raise ValueError(f"host {host!r} resolved to non-global IP {addr}")
+        _resolve_global_addrs(host, port)
     return parts
+
+
+class _SafeHTTPConnection(http.client.HTTPConnection):
+    _pinned_addrs: dict | None = None
+    _verified_peer_ip: str | None = None
+
+    def connect(self):
+        if self._tunnel_host:
+            raise ValueError("HTTP proxy tunneling is not allowed")
+        self.sock, self._verified_peer_ip = _connect_pinned(
+            self.host, self.port, self.timeout, self.source_address, self._pinned_addrs
+        )
+
+    def getresponse(self):
+        resp = super().getresponse()
+        resp._verified_peer_ip = self._verified_peer_ip
+        return resp
+
+
+class _SafeHTTPSConnection(http.client.HTTPSConnection):
+    _pinned_addrs: dict | None = None
+    _verified_peer_ip: str | None = None
+
+    def connect(self):
+        if self._tunnel_host:
+            raise ValueError("HTTPS proxy tunneling is not allowed")
+        raw_sock, self._verified_peer_ip = _connect_pinned(
+            self.host, self.port, self.timeout, self.source_address, self._pinned_addrs
+        )
+        try:
+            self.sock = self._context.wrap_socket(raw_sock, server_hostname=self.host)
+        except BaseException:
+            raw_sock.close()
+            raise
+
+    def getresponse(self):
+        resp = super().getresponse()
+        resp._verified_peer_ip = self._verified_peer_ip
+        return resp
+
+
+class _SafeHTTPHandler(urllib.request.HTTPHandler):
+    def __init__(self, *, allow_http: bool = False, pinned: dict | None = None):
+        super().__init__()
+        self.allow_http = allow_http
+        self._pinned = pinned
+
+    def http_open(self, req):
+        validate_url(req.full_url, allow_http=self.allow_http, resolve_dns=False)
+        pinned = self._pinned
+
+        class _PinnedHTTPConnection(_SafeHTTPConnection):
+            _pinned_addrs = pinned
+
+        return self.do_open(_PinnedHTTPConnection, req)
+
+
+class _SafeHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, *, pinned: dict | None = None, context=None):
+        super().__init__(context=context)
+        self._pinned = pinned
+
+    def https_open(self, req):
+        validate_url(req.full_url, allow_http=False, resolve_dns=False)
+        pinned = self._pinned
+
+        class _PinnedHTTPSConnection(_SafeHTTPSConnection):
+            _pinned_addrs = pinned
+
+        return self.do_open(_PinnedHTTPSConnection, req, context=self._context)
 
 
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
     max_redirections = MAX_REDIRECTS
     max_repeats = 3
 
-    def __init__(self, *, allow_http: bool = False, max_redirects: int = MAX_REDIRECTS):
+    def __init__(self, *, allow_http: bool = False, max_redirects: int = MAX_REDIRECTS, pinned: dict | None = None):
         self.allow_http = allow_http
         self.max_redirects = max_redirects
         self.max_redirections = max_redirects
+        self._pinned = pinned
         self._hops = 0
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -137,7 +265,12 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
                 "the server redirected too many times; verify the target URL",
             )
         target = urllib.parse.urljoin(req.full_url, newurl)
-        validate_url(target, allow_http=self.allow_http, resolve_dns=True)
+        parts = validate_url(target, allow_http=self.allow_http, resolve_dns=False)
+        r_host = (parts.hostname or "").rstrip(".").lower()
+        r_port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
+        addrs = _resolve_global_addrs(r_host, r_port)
+        if self._pinned is not None:
+            self._pinned[(r_host, r_port)] = addrs
         return super().redirect_request(req, fp, code, msg, headers, target)
 
 
@@ -149,19 +282,23 @@ def _check_peer_ip(resp, url: str) -> None:
         sock = getattr(raw, "_sock", None) or getattr(fp, "_sock", None)
     if sock is None:
         sock = getattr(resp, "_sock", None)
-    if sock is None or not hasattr(sock, "getpeername"):
-        return
-    try:
-        peer = sock.getpeername()
-    except OSError:
-        return
-    if not isinstance(peer, tuple) or not peer:
-        return
-    addr = str(peer[0]).split("%", 1)[0]
+    if sock is not None and hasattr(sock, "getpeername"):
+        try:
+            peer = sock.getpeername()
+        except OSError as exc:
+            raise ValueError(f"could not verify peer IP for {url}: {exc}") from exc
+        if not isinstance(peer, tuple) or not peer:
+            raise ValueError(f"could not verify peer IP for {url}: invalid peer address")
+        addr = str(peer[0]).split("%", 1)[0]
+    else:
+        verified = getattr(resp, "_verified_peer_ip", None)
+        if not isinstance(verified, str) or not verified:
+            raise ValueError(f"could not verify peer IP for {url}: peer socket unavailable")
+        addr = verified.split("%", 1)[0]
     try:
         peer_ip = ipaddress.ip_address(addr)
-    except ValueError:
-        return
+    except ValueError as exc:
+        raise ValueError(f"could not verify peer IP for {url}: {exc}") from exc
     if not _is_global_ip(peer_ip):
         raise ValueError(f"connected peer {addr} for {url} is not a global IP")
 
@@ -197,6 +334,21 @@ def _check_content_length(resp, url: str, max_bytes: int) -> None:
             )
 
 
+def _set_resp_timeout(resp, remaining: float) -> None:
+    sock = None
+    fp = getattr(resp, "fp", None)
+    if fp is not None:
+        raw = getattr(fp, "raw", None)
+        sock = getattr(raw, "_sock", None) or getattr(fp, "_sock", None)
+    if sock is None:
+        sock = getattr(resp, "_sock", None)
+    if sock is not None and hasattr(sock, "settimeout"):
+        try:
+            sock.settimeout(remaining)
+        except OSError:
+            pass
+
+
 def fetch_safe_bytes(
     url: str,
     *,
@@ -204,26 +356,41 @@ def fetch_safe_bytes(
     max_bytes: int = MAX_HTTP_BYTES,
     allow_http: bool = False,
     max_redirects: int = MAX_REDIRECTS,
+    timeout: float | None = None,
 ) -> bytes:
-    """Fetch `url` with SSRF validation, redirect limits, and byte caps."""
+    """Fetch `url` with SSRF validation, redirect limits, byte caps, and an overall wall-clock deadline."""
     if max_bytes < 0:
         raise ValueError(f"invalid max_bytes {max_bytes}")
-    validate_url(url, allow_http=allow_http, resolve_dns=True)
+    effective_timeout = TIMEOUT if timeout is None else timeout
+    parts = validate_url(url, allow_http=allow_http, resolve_dns=False)
+    host = (parts.hostname or "").rstrip(".").lower()
+    port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
+    pinned = {(host, port): _resolve_global_addrs(host, port)}
     req = urllib.request.Request(url, headers=headers)
     opener = urllib.request.build_opener(
-        _SafeRedirectHandler(allow_http=allow_http, max_redirects=max_redirects)
+        urllib.request.ProxyHandler({}),
+        _SafeHTTPHandler(allow_http=allow_http, pinned=pinned),
+        _SafeHTTPSHandler(pinned=pinned),
+        _SafeRedirectHandler(allow_http=allow_http, max_redirects=max_redirects, pinned=pinned),
     )
-    with opener.open(req, timeout=TIMEOUT) as resp:
+    deadline = time.monotonic() + effective_timeout
+    with opener.open(req, timeout=effective_timeout) as resp:
         validate_url(resp.geturl(), allow_http=allow_http, resolve_dns=False)
         _check_peer_ip(resp, url)
         _check_content_length(resp, url, max_bytes)
         chunks = []
         total = 0
         while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(f"timed out reading response from {url} after {effective_timeout}s")
+            _set_resp_timeout(resp, remaining)
             to_read = min(HTTP_CHUNK_BYTES, max_bytes - total + 1)
             chunk = resp.read(to_read)
             if not chunk:
                 break
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"timed out reading response from {url} after {effective_timeout}s")
             total += len(chunk)
             if total > max_bytes:
                 raise FetchResponseError(
@@ -275,13 +442,75 @@ def _gh_error_hint(said: str) -> str:
     low = said.lower()
     if any(k in low for k in ("auth", "login", "token", "credentials", "unauthorized", "http 401")):
         return "log in to the GitHub CLI (`gh auth login`) or check `gh auth status`"
-    if "rate limit" in low or "http 429" in low or ("403" in low and "limit" in low):
+    if "rate limit" in low or "http 429" in low or "too many requests" in low or ("403" in low and "limit" in low):
         return "GitHub API rate limit reached; wait and retry or check `gh api rate_limit`"
     if "404" in low or "not found" in low:
         return "check that the repository or endpoint exists and is accessible to your account"
-    if any(k in low for k in ("timed out", "timeout", "network", "connection", "could not resolve", "dns", "eof", "tls", "ssl")):
+    if "403" in low or "forbidden" in low:
+        return "access forbidden; check repository permissions and `gh auth status`"
+    if any(k in low for k in (
+        "timed out", "timeout", "network", "connection", "could not resolve",
+        "no such host", "unreachable", "dns", "eof", "tls", "ssl",
+    )):
         return "check network access and retry"
     return "check `gh auth status`, repository permissions, and network access"
+
+
+def format_network_error(exc: BaseException) -> str:
+    """Format an HTTP/network exception as 'ExcType: detail (hint)', closing HTTPError handles."""
+    base = f"{type(exc).__name__}: {exc}"
+    hint = ""
+    if isinstance(exc, urllib.error.HTTPError):
+        try:
+            code = getattr(exc, "code", None)
+            headers = getattr(exc, "headers", None)
+            raw_ra = headers.get("Retry-After") if headers is not None and hasattr(headers, "get") else None
+            retry_after = str(raw_ra).strip() if raw_ra is not None else ""
+            retry_label = f"{retry_after}s" if retry_after.isascii() and retry_after.isdigit() else retry_after
+            if code == 429:
+                hint = f"rate limited; retry after {retry_label}" if retry_label else "rate limited; wait and retry"
+            elif code == 503:
+                hint = (
+                    f"service temporarily unavailable; retry after {retry_label}"
+                    if retry_label
+                    else "service temporarily unavailable; retry later"
+                )
+            elif code in (401, 403):
+                hint = "authentication or access denied; check credentials or permissions"
+            elif code == 404:
+                hint = "resource not found; verify the URL exists and is public"
+            elif isinstance(code, int) and 500 <= code < 600:
+                hint = "remote server error; retry later"
+        finally:
+            try:
+                exc.close()
+            except Exception:
+                pass
+    elif isinstance(exc, urllib.error.URLError):
+        reason = getattr(exc, "reason", None)
+        if isinstance(reason, socket.gaierror):
+            hint = "DNS lookup failed; check network connection or hostname"
+        elif isinstance(reason, TimeoutError):
+            hint = "request timed out; check network access and retry"
+        elif isinstance(reason, OSError):
+            hint = "network request failed; check network access and retry"
+        else:
+            low = str(reason or exc).lower()
+            if "timed out" in low or "timeout" in low:
+                hint = "request timed out; check network access and retry"
+            elif any(k in low for k in ("getaddrinfo", "name or service", "could not resolve", "no such host", "dns")):
+                hint = "DNS lookup failed; check network connection or hostname"
+            else:
+                hint = "check network access and retry"
+    elif isinstance(exc, socket.gaierror):
+        hint = "DNS lookup failed; check network connection or hostname"
+    elif isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)):
+        hint = "request timed out; check network access and retry"
+    elif isinstance(exc, http.client.HTTPException):
+        hint = "incomplete or malformed HTTP response; retry the request"
+    elif isinstance(exc, OSError):
+        hint = "network error; check connection and retry"
+    return f"{base} ({hint})" if hint else base
 
 
 def gh_json(path: str, *fields: str) -> dict | list:
@@ -297,7 +526,8 @@ def gh_json(path: str, *fields: str) -> dict | list:
         args += ["-f", f]
     # gh writes UTF-8; without an explicit encoding Windows decodes it as cp1252 and fails on real payloads.
     try:
-        got = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT)
+        got = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=TIMEOUT)
     except FileNotFoundError as exc:
         raise ProbeError("PROBE_GH_FAILED", "the GitHub CLI 'gh' is not on PATH",
                          "install and log in to the GitHub CLI (gh auth login)") from exc
@@ -326,7 +556,7 @@ def _safe(fn, *args):
         return None, f"{exc} ({exc.hint})" if exc.hint else str(exc)
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, subprocess.TimeoutExpired,
             json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
-        return None, f"{type(exc).__name__}: {exc}"
+        return None, format_network_error(exc)
 
 
 def from_github(repo: dict, release: dict | None, code: dict | None) -> dict:
@@ -472,6 +702,8 @@ def probe(url: str, *, github=None, fetch=None, library=None) -> dict:
             if release is not None and not isinstance(release, dict):
                 release, why_r = None, f"unexpected GitHub release payload type {type(release).__name__}"
             if release is None:
+                if why_r and ("404" in why_r or "not found" in why_r.lower()):
+                    why_r = "no published releases (HTTP 404)"
                 report["unknown"]["release"] = why_r
             if code is not None and not isinstance(code, dict):
                 code, why_c = None, f"unexpected GitHub code search payload type {type(code).__name__}"

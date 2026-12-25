@@ -5,9 +5,15 @@ import tailwindcss from '@tailwindcss/vite';
 
 const site = 'https://mcp-tool-shop-org.github.io';
 const base = '/rnd';
-const ogImage = `${site}${base}/rss-logo.png`;
+const ogImage = `${site}${base}/og-card.png`;
+const ogImageWidth = '1200';
+const ogImageHeight = '630';
+const ogImageAlt = 'Research and Development — MCP Tool Shop open research bench';
 const rssFeedPath = `${base}/rss.xml`;
+const watchRssFeedPath = `${base}/watch/rss.xml`;
+const briefsRssFeedPath = `${base}/briefs/rss.xml`;
 const jsonFeedPath = `${base}/feed.json`;
+const scrollRegionsScriptPath = `${base}/scripts/scroll-regions.js`;
 
 // https://astro.build/config
 export default defineConfig({
@@ -20,8 +26,30 @@ export default defineConfig({
       description: "The studio's research bench: entries, experiments, instruments and catalogues.",
       head: [
         { tag: 'meta', attrs: { property: 'og:image', content: ogImage } },
-        { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary' } },
+        { tag: 'meta', attrs: { property: 'og:image:width', content: ogImageWidth } },
+        { tag: 'meta', attrs: { property: 'og:image:height', content: ogImageHeight } },
+        { tag: 'meta', attrs: { property: 'og:image:alt', content: ogImageAlt } },
+        { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
         { tag: 'meta', attrs: { name: 'twitter:image', content: ogImage } },
+        { tag: 'meta', attrs: { name: 'twitter:image:alt', content: ogImageAlt } },
+        {
+          tag: 'link',
+          attrs: {
+            rel: 'alternate',
+            type: 'application/rss+xml',
+            title: 'Research and Development — Weekly Watch (RSS)',
+            href: watchRssFeedPath,
+          },
+        },
+        {
+          tag: 'link',
+          attrs: {
+            rel: 'alternate',
+            type: 'application/rss+xml',
+            title: 'Research and Development — Research Briefs (RSS)',
+            href: briefsRssFeedPath,
+          },
+        },
         {
           tag: 'link',
           attrs: {
@@ -38,6 +66,13 @@ export default defineConfig({
             type: 'application/feed+json',
             title: 'Research and Development (JSON Feed)',
             href: jsonFeedPath,
+          },
+        },
+        {
+          tag: 'script',
+          attrs: {
+            src: scrollRegionsScriptPath,
+            defer: true,
           },
         },
       ],

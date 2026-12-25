@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=78.1.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -34,7 +34,7 @@ dependencies = []
 
 [dependency-groups]
 build = [
-    "setuptools>=77",
+    "setuptools>=78.1.1",
 ]
 dev = [
     "build>=1.2",
@@ -43,7 +43,7 @@ dev = [
     "pip-audit>=2.10",
     "pytest>=8.0",
     "ruff>=0.16",
-    "setuptools>=77",
+    "setuptools>=78.1.1",
     "twine>=6.0",
 ]
 
@@ -68,6 +68,8 @@ include = ["mcptoolshop_rnd*", "rnd*"]
 version = { attr = "mcptoolshop_rnd.__version__" }
 
 [tool.uv]
+# uv.lock covers Python >=3.11; Python 3.10 CI uses exact-pinned .github/requirements-py310.txt.
+# CI tests 3.10 (floor) and 3.12-3.14 (lockfile range), covering 3.11 indirectly to avoid +25% runner minutes.
 environments = ["python_full_version >= '3.11'"]
 
 [tool.pytest.ini_options]
@@ -78,7 +80,7 @@ norecursedirs = [".*", ".hypothesis", ".venv", "fixtures", "experiments", "site"
 [tool.ruff]
 target-version = "py310"
 line-length = 120
-include = ["mcptoolshop_rnd/**/*.py", "rnd/**/*.py", "tests/**/*.py", "fuzz/**/*.py"]
+include = ["mcptoolshop_rnd/**/*.py", "rnd/**/*.py", "tests/**/*.py", "fuzz/**/*.py", "scripts/**/*.py", "licences/**/*.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W"]

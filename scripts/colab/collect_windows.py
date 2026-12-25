@@ -126,6 +126,29 @@ def token_hit(text):
     return any(rx.search(text) for rx in TOKEN_RES)
 
 
+_UNSAFE_PATH_CHARS_RE = re.compile(r'[<>:"|?*\x00-\x1f]')
+_WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:")
+
+
+def sanitize_rel_path(rel: str) -> str:
+    """Scrub private terms and sanitize a relative path for safe cross-platform disk output."""
+    scrubbed = scrub(rel).replace("\\", "/")
+    if not scrubbed or scrubbed.startswith("/") or _WINDOWS_DRIVE_RE.match(scrubbed):
+        print("REFUSED: unsafe absolute or empty output path after scrubbing", file=sys.stderr)
+        sys.exit(1)
+    safe_parts: list[str] = []
+    for raw_seg in scrubbed.split("/"):
+        if raw_seg in ("", ".", ".."):
+            print("REFUSED: unsafe path segment ('..' or empty) in output path", file=sys.stderr)
+            sys.exit(1)
+        seg = _UNSAFE_PATH_CHARS_RE.sub("_", raw_seg).rstrip(". ")
+        if not seg or seg in (".", ".."):
+            print("REFUSED: output path segment became empty or traversal after sanitization", file=sys.stderr)
+            sys.exit(1)
+        safe_parts.append(seg)
+    return "/".join(safe_parts)
+
+
 # ---------------------------------------------------------------- ledger
 def expand_keys(cell):
     keys = []
@@ -300,18 +323,29 @@ def main():
         ),
     )
     ap.add_argument("--src", required=True, help="Existing source receipts/colab directory to read (never modified)")
-    ap.add_argument("--out", required=True, help="Destination directory path for scrubbed windows.csv and MANIFEST.tsv (created if absent)")
+    ap.add_argument(
+        "--out",
+        default=None,
+        help="Destination directory path for scrubbed windows.csv and MANIFEST.tsv (created if absent). Required unless --dry-run is set.",
+    )
+    ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Run all scrubbing, token-leak, and outcome-vocabulary checks and print the audit summary without writing files",
+    )
     ap.add_argument(
         "--terms",
         default=default_terms,
         help='Path to private scrub terms JSON ({"<term>": "<replacement>"}); default: ~/.config/rnd/collect-scrub.json',
     )
     a = ap.parse_args()
-    src, out = a.src, a.out
+    src, out, dry_run = a.src, a.out, a.dry_run
+    if not dry_run and out is None:
+        ap.error("--out is required unless --dry-run is set")
     if not os.path.isdir(src):
         print(f"REFUSED: --src is not an existing directory: {src}", file=sys.stderr)
         sys.exit(1)
-    if not out or not out.strip():
+    if out is not None and not out.strip():
         print("REFUSED: --out must be a non-empty directory path", file=sys.stderr)
         sys.exit(1)
     PRIVATE_TERMS[:] = load_private_terms(a.terms)
@@ -334,11 +368,20 @@ def main():
 
     outputs = {}
     copied = {}
+    safe_rels = {}
     for r in files:
+        safe_r = sanitize_rel_path(r)
+        safe_rels[r] = safe_r
         ok, why = copy_decision(r, sizes[r])
         copied[r] = (ok, why)
         if ok:
-            dest = ("windows/_top/" + r) if "/" not in r else ("windows/" + r)
+            dest = ("windows/_top/" + safe_r) if "/" not in safe_r else ("windows/" + safe_r)
+            if dest in outputs:
+                print(
+                    f"REFUSED: sanitized output path collision for {dest}",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
             outputs[dest] = scrub(read_text(os.path.join(src, r)))
     ledger_path = os.path.join(src, "units-ledger.md")
     if os.path.isfile(ledger_path):
@@ -362,8 +405,9 @@ def main():
                      and (re.match(r"^window\w*-(?:[a-z0-9.-]+-)?\d{8}$", d) or d == "token-scope-check"
                           or d.startswith("cpu-measure")))
     if not folders:
+        tail = "empty windows.csv (dry-run)" if dry_run else "writing empty windows.csv"
         print(
-            f"WARNING: no matching window directories found in --src ({src}); writing empty windows.csv",
+            f"WARNING: no matching window directories found in --src ({src}); {tail}",
             file=sys.stderr,
         )
     cols = ["window", "date", "card", "role", "purpose", "cap_units", "spent_units", "spent_basis", "exec_wall_s",
@@ -451,7 +495,7 @@ def main():
                 wall = str(int((datetime.strptime(pr["ended"], f) - datetime.strptime(pr["started"], f)).total_seconds()))
             except Exception:
                 pass
-        if not wall and isinstance(pr.get("seconds"), (int, float)):
+        if not wall and not isinstance(pr.get("seconds"), bool) and isinstance(pr.get("seconds"), (int, float)):
             wall = str(pr["seconds"])
         ok = "" if "ok" not in pr else str(bool(pr["ok"])).lower()
         rate = ""
@@ -482,16 +526,40 @@ def main():
             cls, owhy = OUTCOME_OVERRIDES[key]
             source = "r&d"
         oc = load_json(os.path.join(dp, "outcome.json")) or {}
-        scrubbed_d = scrub(d)
-        if oc.get("outcome"):
-            cls, owhy, source = oc["outcome"], oc.get("why", ""), "outcome.json"
-            if cls not in OUTCOMES:  # a label outside the vocabulary is kept, flagged, and fails the run at the end
-                print(f"OFF-VOCABULARY outcome {cls!r} in {scrubbed_d}/outcome.json", file=sys.stderr)
-                bad_outcomes.append(scrubbed_d)
-            if spent is None and isinstance(oc.get("spent"), (int, float)):
-                spent, basis = oc["spent"], oc.get("basis", "")
-            if not cap and oc.get("cap") is not None:
-                cap = str(oc["cap"])
+        scrubbed_d = sanitize_rel_path(d)
+        if "outcome" in oc and oc["outcome"] is not None:
+            if not isinstance(oc["outcome"], str):
+                print(
+                    f"REFUSED: outcome.json 'outcome' in {scrubbed_d} must be a string, "
+                    f"got {type(oc['outcome']).__name__}",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            if "why" in oc and oc["why"] is not None and not isinstance(oc["why"], str):
+                print(
+                    f"REFUSED: outcome.json 'why' in {scrubbed_d} must be a string, "
+                    f"got {type(oc['why']).__name__}",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            if "basis" in oc and oc["basis"] is not None and not isinstance(oc["basis"], str):
+                print(
+                    f"REFUSED: outcome.json 'basis' in {scrubbed_d} must be a string, "
+                    f"got {type(oc['basis']).__name__}",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            if oc["outcome"]:
+                cls, owhy, source = oc["outcome"], oc.get("why") or "", "outcome.json"
+                if cls not in OUTCOMES:  # a label outside the vocabulary is kept, flagged, and fails the run at the end
+                    print(f"OFF-VOCABULARY outcome {cls!r} in {scrubbed_d}/outcome.json", file=sys.stderr)
+                    bad_outcomes.append(scrubbed_d)
+                raw_spent = oc.get("spent")
+                if spent is None and not isinstance(raw_spent, bool) and isinstance(raw_spent, (int, float)):
+                    spent, basis = raw_spent, oc.get("basis") or ""
+                raw_cap = oc.get("cap")
+                if not cap and raw_cap is not None and not isinstance(raw_cap, bool):
+                    cap = str(raw_cap)
         scrubbed_why = scrub(owhy or "")
         rows.append({"window": scrubbed_d, "date": date, "card": card, "role": role, "purpose": scrub(purpose),
                      "cap_units": cap, "spent_units": "" if spent is None else "%g" % spent,
@@ -517,9 +585,13 @@ def main():
             ncopied += 1
         else:
             nhash += 1
-        lines.append("\t".join([scrub(r), str(n), digest, "yes" if ok else "no", scrub(why)]))
+        lines.append("\t".join([safe_rels[r], str(n), digest, "yes" if ok else "no", scrub(why)]))
     outputs["MANIFEST.tsv"] = "\n".join(lines) + "\n"
 
+    for rel in sorted(outputs):
+        if token_hit(rel):
+            print("REFUSED: token-shaped string in output path (match not shown)", file=sys.stderr)
+            sys.exit(1)
     for rel, txt in sorted(outputs.items()):
         if token_hit(txt):
             print("REFUSED: token-shaped string in output file " + rel + " (match not shown)", file=sys.stderr)
@@ -529,15 +601,25 @@ def main():
         print("REFUSED: outcome.json labels outside the vocabulary in " + ", ".join(bad_outcomes), file=sys.stderr)
         sys.exit(1)
 
-    for rel, txt in outputs.items():
-        dest = os.path.join(out, rel)
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
-        with open(dest, "w", encoding="utf-8", newline="\n") as f:
-            f.write(txt)
+    if out is not None:
+        out_abs = os.path.abspath(out)
+        for rel in outputs:
+            dest = os.path.abspath(os.path.join(out_abs, rel))
+            if os.path.commonpath([out_abs, dest]) != out_abs:
+                print("REFUSED: output path escapes --out directory", file=sys.stderr)
+                sys.exit(1)
+    if not dry_run:
+        out_abs = os.path.abspath(out)
+        for rel, txt in outputs.items():
+            dest = os.path.abspath(os.path.join(out_abs, rel))
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "w", encoding="utf-8", newline="\n") as f:
+                f.write(txt)
 
     table_rows = [("window", "class", "reason")]
     for d, c, why in reasons:
-        table_rows.append((d, c or "(blank)", why or "-"))
+        flat_why = " ".join(why.split())
+        table_rows.append((d, c or "(blank)", flat_why or "-"))
     w_width = max(len(row[0]) for row in table_rows)
     c_width = max(len(row[1]) for row in table_rows)
     for w_col, c_col, r_col in table_rows:
@@ -555,6 +637,8 @@ def main():
     print(f"BLANK SPENT: {', '.join(blanks) if blanks else '(none)'}")
     print("\nwindows rows=%d copied=%d hashed_only=%d (files=%d) bytes_hashed=%d"
           % (len(rows), ncopied, nhash, len(files), total))
+    if dry_run:
+        print("(dry-run; no files written)")
 
 
 if __name__ == "__main__":

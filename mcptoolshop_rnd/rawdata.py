@@ -173,10 +173,44 @@ def group_of(rel: str, run_dirs: set[str]) -> str:
     return parts[0] if len(parts) > 1 else "."
 
 
+def _iter_source_files(source: Path, exclude: tuple = ()) -> tuple[list[tuple[Path, str]], int]:
+    """Enumerate regular non-excluded files strictly contained inside `source`, refusing symlinks and escapes."""
+    source_res = source.resolve()
+    kept: list[tuple[Path, str]] = []
+    excluded_count = 0
+    for p in sorted(source.rglob("*")):
+        rel = p.relative_to(source).as_posix()
+        if any(rel == x or rel.startswith(x.rstrip("/") + "/") for x in exclude):
+            if not p.is_symlink() and p.is_file():
+                excluded_count += 1
+            continue
+        if p.is_symlink():
+            raise RawError("BAD_PATH", f"{rel}: symlinks are not allowed in ingest source",
+                           "replace the symlink with a regular file or exclude it")
+        if not p.is_file():
+            continue
+        try:
+            p_res = p.resolve()
+        except OSError as exc:
+            raise RawError(
+                "BAD_PATH",
+                f"{rel}: cannot resolve source path ({exc})",
+                "check file permissions and ensure all source files stay inside the source directory",
+            ) from exc
+        if not p_res.is_relative_to(source_res):
+            raise RawError(
+                "BAD_PATH",
+                f"{rel}: resolved path escapes source directory",
+                "replace escaping paths or symlinks with regular files inside the source directory, or exclude them",
+            )
+        kept.append((p, rel))
+    return kept, excluded_count
+
+
 def plan_runs(source: Path, exclude: tuple = ()) -> dict[str, list[str]]:
     """Group all non-excluded files under `source` into run or collection directories."""
-    files = sorted(p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file())
-    files = [f for f in files if not any(f == x or f.startswith(x.rstrip("/") + "/") for x in exclude)]
+    kept, _ = _iter_source_files(source, exclude)
+    files = [rel for _p, rel in kept]
     run_dirs = {f.rsplit("/", 1)[0] for f in files if f.endswith("/outcome.json")}
     groups = {}
     for f in files:
@@ -200,40 +234,85 @@ def load_rules(path: Path) -> dict:
     try:
         rules = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise RawError("RULES_UNREADABLE", f"{path}: {exc}")
+        raise RawError(
+            "RULES_UNREADABLE",
+            f"{path}: {exc}",
+            "check that the rules file exists and is valid UTF-8 JSON (see docs/raw-data-rules/)",
+        )
     if not isinstance(rules, dict):
-        raise RawError("RULES_SCHEMA", f"{path}: rules must be a JSON object")
+        raise RawError(
+            "RULES_SCHEMA",
+            f"{path}: rules must be a JSON object",
+            f"write a JSON object with schema {RULES_SCHEMA!r}; see docs/raw-data-rules/",
+        )
     if rules.get("schema") != RULES_SCHEMA:
-        raise RawError("RULES_SCHEMA", f"{path}: schema must be {RULES_SCHEMA!r}")
+        raise RawError(
+            "RULES_SCHEMA",
+            f"{path}: schema must be {RULES_SCHEMA!r}",
+            f'set "schema" to {RULES_SCHEMA!r}; see docs/raw-data-rules/',
+        )
     for key in ("private", "public", "content_markers", "licences"):
         if key in rules:
             val = rules[key]
-            if not isinstance(val, list) or not all(isinstance(r, dict) for r in val):
-                raise RawError("RULES_SCHEMA", f"{path}: {key!r} must be a list of objects")
+            if not isinstance(val, list):
+                raise RawError(
+                    "RULES_SCHEMA",
+                    f"{path}: {key!r} must be a list of objects",
+                    f'set "{key}" to a JSON array of rule objects; see docs/raw-data-rules/',
+                )
+            for idx, item in enumerate(val):
+                if not isinstance(item, dict):
+                    raise RawError(
+                        "RULES_SCHEMA",
+                        f"{path}: {key}[{idx}] must be an object",
+                        f"each entry in {key} must be a JSON object; see docs/raw-data-rules/",
+                    )
     if rules.get("default") not in REASONS:
-        raise RawError("RULES_REASON", f"{path}: {rules.get('default')!r} is not one of {', '.join(REASONS)}")
-    for r in rules.get("private", []) + rules.get("content_markers", []):
-        if r.get("reason") not in REASONS:
-            raise RawError("RULES_REASON", f"{path}: {r.get('reason')!r} is not one of {', '.join(REASONS)}")
-    for m in rules.get("content_markers", []):
+        raise RawError(
+            "RULES_REASON",
+            f"{path}: default {rules.get('default')!r} is not one of {', '.join(REASONS)}",
+            f'set "default" to one of: {", ".join(REASONS)}; see docs/raw-data-rules/',
+        )
+    for section in ("private", "content_markers"):
+        for idx, r in enumerate(rules.get(section, [])):
+            if r.get("reason") not in REASONS:
+                raise RawError(
+                    "RULES_REASON",
+                    f"{path}: {section}[{idx}].reason {r.get('reason')!r} is not one of {', '.join(REASONS)}",
+                    f"set {section}[{idx}].reason to one of: {', '.join(REASONS)}; see docs/raw-data-rules/",
+                )
+    for idx, m in enumerate(rules.get("content_markers", [])):
         marker = m.get("marker")
         if not isinstance(marker, str) or not marker:
-            raise RawError("RULES_PATTERN", f"{path}: every content_markers rule needs a non-empty 'marker' string")
-    for r in rules.get("private", []) + rules.get("public", []) + rules.get("licences", []):
-        name_pat = r.get("name")
-        path_pat = r.get("path")
-        has_name = isinstance(name_pat, str) and bool(name_pat)
-        has_path = isinstance(path_pat, str) and bool(path_pat)
-        if (
-            not (has_name or has_path)
-            or (name_pat is not None and not isinstance(name_pat, str))
-            or (path_pat is not None and not isinstance(path_pat, str))
-        ):
-            raise RawError("RULES_PATTERN", f"{path}: every rule needs a 'name' or 'path' pattern")
-    for r in rules.get("licences", []):
+            raise RawError(
+                "RULES_PATTERN",
+                f"{path}: content_markers[{idx}] needs a non-empty 'marker' string",
+                "set 'marker' to a non-empty text substring to scan for; see docs/raw-data-rules/",
+            )
+    for section in ("private", "public", "licences"):
+        for idx, r in enumerate(rules.get(section, [])):
+            name_pat = r.get("name")
+            path_pat = r.get("path")
+            has_name = isinstance(name_pat, str) and bool(name_pat)
+            has_path = isinstance(path_pat, str) and bool(path_pat)
+            if (
+                not (has_name or has_path)
+                or (name_pat is not None and not isinstance(name_pat, str))
+                or (path_pat is not None and not isinstance(path_pat, str))
+            ):
+                raise RawError(
+                    "RULES_PATTERN",
+                    f"{path}: {section}[{idx}] needs a 'name' or 'path' pattern",
+                    f"set a non-empty glob string in 'name' and/or 'path' on {section}[{idx}]; see docs/raw-data-rules/",
+                )
+    for idx, r in enumerate(rules.get("licences", [])):
         lic = r.get("licence")
         if not isinstance(lic, str) or not lic.strip():
-            raise RawError("RULES_PATTERN", f"{path}: every licences rule needs a non-empty 'licence' string")
+            raise RawError(
+                "RULES_PATTERN",
+                f"{path}: licences[{idx}] needs a non-empty 'licence' string",
+                f"set 'licence' to a non-empty string on licences[{idx}]; see docs/raw-data-rules/",
+            )
     return rules
 
 
@@ -246,7 +325,7 @@ def _rule_matches(rule: dict, rel: str) -> bool:
     return True
 
 
-def _has_marker(path: Path, marker: bytes) -> bool:
+def _has_marker(path: Path, marker: bytes, *, raise_on_error: bool = False) -> bool:
     if not marker:
         return False
     tail = b""
@@ -257,6 +336,8 @@ def _has_marker(path: Path, marker: bytes) -> bool:
                     return True
                 tail = chunk[-(len(marker) - 1):] if len(marker) > 1 else b""
     except OSError:
+        if raise_on_error:
+            raise
         return False
     return False
 
@@ -277,7 +358,15 @@ def rules_classifier(rules: dict, source: Path, reasons: dict):
             if _rule_matches(r, rel):
                 return r["reason"]
         for m in rules.get("content_markers", []):
-            if _has_marker(source / rel, m["marker"].encode()):
+            try:
+                found = _has_marker(source / rel, m["marker"].encode(), raise_on_error=True)
+            except OSError as exc:
+                raise RawError(
+                    "UNREADABLE_FILE",
+                    f"{rel}: cannot read file to scan for content marker {m['marker']!r} ({exc})",
+                    "check file permissions or unlock the file before ingesting",
+                ) from exc
+            if found:
                 return m["reason"]
         for r in rules.get("public", []):
             if _rule_matches(r, rel):
@@ -316,7 +405,11 @@ def _place_blob(src: Path, sha: str, root: Path, link: bool) -> str:
         shutil.copy2(src, tmp)
         _make_writable(tmp)
         if sha256_file(tmp) != sha:
-            raise RawError("COPY_HASH", f"the copy of {src.name} doesn't hash to {sha[:12]}")
+            raise RawError(
+                "COPY_HASH",
+                f"the copy of {src.name} doesn't hash to {sha[:12]}",
+                "the source file changed during copy or the destination disk errored; stop writers to the source and retry",
+            )
         os.chmod(tmp, stat.S_IREAD)
         os.replace(tmp, target)
         return "copied"
@@ -333,7 +426,11 @@ def _safe_private_run_path(
     rel: str,
 ) -> Path:
     if not _is_safe_relpath(rel):
-        raise RawError("BAD_PATH", f"unsafe private manifest path {rel!r}")
+        raise RawError(
+            "BAD_PATH",
+            f"unsafe private manifest path {rel!r}",
+            "repair the path in private/manifest.json or restore it from git",
+        )
     cur = private
     for part in rel.split("/")[:-1]:
         cur = cur / part
@@ -341,18 +438,34 @@ def _safe_private_run_path(
             try:
                 cur_res = cur.resolve()
             except OSError as exc:
-                raise RawError("BAD_PATH", f"unresolvable private path {rel!r}: {exc}") from exc
+                raise RawError(
+                    "BAD_PATH",
+                    f"unresolvable private path {rel!r}: {exc}",
+                    "repair broken symlinks or paths in the private store before retrying",
+                ) from exc
             if not cur_res.is_relative_to(private_res) or (
                 cur_res != private_runs_res and not cur_res.is_relative_to(private_runs_res)
             ):
-                raise RawError("BAD_PATH", f"private path {rel!r} traverses symlink outside private store")
+                raise RawError(
+                    "BAD_PATH",
+                    f"private path {rel!r} traverses symlink outside private store",
+                    "remove escaping symlinks under private/runs/ before retrying",
+                )
     fp = private / rel
     try:
         fp_res = fp.resolve()
     except OSError as exc:
-        raise RawError("BAD_PATH", f"unresolvable private path {rel!r}: {exc}") from exc
+        raise RawError(
+            "BAD_PATH",
+            f"unresolvable private path {rel!r}: {exc}",
+            "repair broken symlinks or paths in the private store before retrying",
+        ) from exc
     if not fp_res.is_relative_to(private_runs_res) or not fp_res.is_relative_to(run_priv_res):
-        raise RawError("BAD_PATH", f"private path {rel!r} escapes private runs directory")
+        raise RawError(
+            "BAD_PATH",
+            f"private path {rel!r} escapes private runs directory",
+            "repair the path in private/manifest.json or remove escaping symlinks",
+        )
     return fp
 
 
@@ -362,23 +475,47 @@ def _load_private(private: Path) -> dict:
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise RawError("BAD_MANIFEST", f"private/manifest.json: {exc}") from exc
+            raise RawError(
+                "BAD_MANIFEST",
+                f"private/manifest.json: {exc}",
+                "repair private/manifest.json or restore it from git before ingesting",
+            ) from exc
         if not isinstance(data, dict) or not isinstance(data.get("files"), list) or not isinstance(data.get("copies"), list):
-            raise RawError("BAD_MANIFEST", "private/manifest.json must contain files and copies lists")
+            raise RawError(
+                "BAD_MANIFEST",
+                "private/manifest.json must contain files and copies lists",
+                "restore private/manifest.json from git or repair its top-level 'files' and 'copies' arrays",
+            )
         for i, entry in enumerate(data["files"]):
             if not isinstance(entry, dict) or not isinstance(entry.get("path"), str) or not entry["path"]:
-                raise RawError("BAD_MANIFEST", f"private/manifest.json: files[{i}] must be an object with string 'path'")
+                raise RawError(
+                    "BAD_MANIFEST",
+                    f"private/manifest.json: files[{i}] must be an object with string 'path'",
+                    "repair the malformed files entry in private/manifest.json or restore it from git",
+                )
             if not _is_safe_relpath(entry["path"]):
-                raise RawError("BAD_PATH", f"private/manifest.json: unsafe files[{i}].path {entry['path']!r}")
+                raise RawError(
+                    "BAD_PATH",
+                    f"private/manifest.json: unsafe files[{i}].path {entry['path']!r}",
+                    "repair unsafe paths in private/manifest.json or restore it from git",
+                )
         for i, copy in enumerate(data["copies"]):
             if (
                 not isinstance(copy, dict)
                 or not isinstance(copy.get("location"), str) or not copy["location"]
                 or not isinstance(copy.get("store"), str) or not copy["store"]
             ):
-                raise RawError("BAD_MANIFEST", f"private/manifest.json: copies[{i}] must be an object with 'store' and 'location'")
+                raise RawError(
+                    "BAD_MANIFEST",
+                    f"private/manifest.json: copies[{i}] must be an object with 'store' and 'location'",
+                    "repair the malformed copies entry in private/manifest.json or restore it from git",
+                )
             if not _is_safe_relpath(copy["location"]):
-                raise RawError("BAD_PATH", f"private/manifest.json: unsafe copies[{i}].location {copy['location']!r}")
+                raise RawError(
+                    "BAD_PATH",
+                    f"private/manifest.json: unsafe copies[{i}].location {copy['location']!r}",
+                    "repair unsafe copy locations in private/manifest.json or restore it from git",
+                )
         return data
     return {"schema": PRIVATE_SCHEMA, "files": [], "copies": []}
 
@@ -397,7 +534,11 @@ def _stage_copy(src: Path, dst: Path, sha: str) -> Path:
         shutil.copy2(src, tmp)
         _make_writable(tmp)
         if sha256_file(tmp) != sha:
-            raise RawError("COPY_HASH", f"{dst.name} doesn't hash to its source")
+            raise RawError(
+                "COPY_HASH",
+                f"{dst.name} doesn't hash to its source",
+                "the source file changed during copy or the destination disk errored; stop writers to the source and retry",
+            )
         return tmp
     except BaseException:
         if tmp.exists():
@@ -427,9 +568,18 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
     if not source.is_dir():
         raise RawError("NO_SOURCE", f"{source} is not an existing directory",
                        "pass an existing source directory containing run outputs to ingest")
-    for d, what in ((public, "store.json"), (private, "README.md")):
-        if not (d / what).is_file():
-            raise RawError("NOT_A_STORE", f"{d} is not an rnd-data checkout (no {what})")
+    if not (public / "store.json").is_file():
+        raise RawError(
+            "NOT_A_STORE",
+            f"{public} is not an rnd-data checkout (no store.json)",
+            "pass --public <path> or set $RND_DATA to an rnd-data checkout containing store.json",
+        )
+    if not (private / "README.md").is_file():
+        raise RawError(
+            "NOT_A_STORE",
+            f"{private} is not an rnd-data-private checkout (no README.md)",
+            "pass --private <path> or set $RND_DATA_PRIVATE to an rnd-data-private checkout containing README.md",
+        )
     root = None if dry_run else store_root(public, "d")
     pm = _load_private(private)
     known_private = {f["path"] for f in pm["files"] if isinstance(f, dict) and isinstance(f.get("path"), str)}
@@ -444,28 +594,50 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
     private_runs_res = (private / "runs").resolve()
 
     staged = []
+    seen_rids: dict[str, str] = {}
     for group, files in sorted(groups.items()):
         rid = run_id(f"{prefix}/{group}" if group != "." else prefix)
+        if rid in (".", "..") or not SAFE_ID_RE.match(rid):
+            raise RawError("BAD_NAME", f"invalid run id {rid!r} for group {group!r}",
+                           "group folder names must use letters, digits, '.', '_' and '-'")
+        if rid in seen_rids:
+            raise RawError(
+                "RUN_ID_COLLISION",
+                f"groups {seen_rids[rid]!r} and {group!r} both map to run id {rid!r}",
+                "rename one of the source directories so each group maps to a unique run id",
+            )
+        seen_rids[rid] = group
         run_pub_res = (public / "runs" / rid).resolve()
         run_priv_res = (private / "runs" / rid).resolve()
         if not run_pub_res.is_relative_to(public_runs_res) or not run_priv_res.is_relative_to(private_runs_res):
-            raise RawError("BAD_NAME", f"run id {rid!r} escapes runs directory")
+            raise RawError("BAD_NAME", f"run id {rid!r} escapes runs directory",
+                           "rename the source group directory so its run id stays inside runs/")
         entries, copies, counted, private_rows = [], [], {}, []
         for rel in files:
             src = source / rel
-            sha, size = sha256_file(src), src.stat().st_size
+            try:
+                sha, size = sha256_file(src), src.stat().st_size
+            except OSError as exc:
+                raise RawError(
+                    "UNREADABLE_FILE",
+                    f"{rel}: cannot read source file ({exc})",
+                    "check file permissions or unlock the file before ingesting",
+                ) from exc
             inner = rel if group == "." else rel[len(group) + 1:]
             if not _is_safe_relpath(inner):
-                raise RawError("BAD_PATH", f"{rel}: unsafe relative path {inner!r}")
+                raise RawError("BAD_PATH", f"{rel}: unsafe relative path {inner!r}",
+                               "rename the file to a clean relative path without drive prefixes or traversal")
             reason = classify(rel)
             if reason is not None and reason not in REASONS:
-                raise RawError("BAD_REASON", f"{rel}: {reason!r} is not one of {', '.join(REASONS)}")
+                raise RawError("BAD_REASON", f"{rel}: {reason!r} is not one of {', '.join(REASONS)}",
+                               f"use one of the allowed reasons: {', '.join(REASONS)}")
             if reason is None:
                 entries.append({"path": inner, "sha256": sha, "bytes": size, "tier": "T4",
                                 "licence": licence_for(rel), "visibility": "public"})
                 store_, loc = ("rnd-data", f"runs/{rid}/files/{inner}") if size <= SMALL_LIMIT else ("d", blob_rel(sha))
                 if store_ == "rnd-data" and not (public / loc).resolve().is_relative_to(public_res):
-                    raise RawError("BAD_PATH", f"{loc} escapes public store")
+                    raise RawError("BAD_PATH", f"{loc} escapes public store",
+                                   "ensure destination paths stay inside the public store directory")
                 copies.append({"sha256": sha, "store": store_, "location": loc})
             else:
                 if reason in LISTED_REASONS:
@@ -475,7 +647,8 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
                     counted[reason] = counted.get(reason, 0) + 1
                 ppath = f"runs/{rid}/{inner}"
                 if not (private / ppath).resolve().is_relative_to(private_res):
-                    raise RawError("BAD_PATH", f"{ppath} escapes private store")
+                    raise RawError("BAD_PATH", f"{ppath} escapes private store",
+                                   "ensure destination paths stay inside the private store directory")
                 store_, loc = ("rnd-data-private", ppath) if size <= SMALL_LIMIT else ("d", blob_rel(sha))
                 private_rows.append(({"path": ppath, "sha256": sha, "bytes": size, "reason": reason, "tagged": False},
                                      {"sha256": sha, "store": store_, "location": loc}, src, size))
@@ -489,7 +662,11 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
             try:
                 old = json.loads(mpath.read_text(encoding="utf-8"))
             except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-                raise RawError("BAD_MANIFEST", f"{mpath}: {exc}") from exc
+                raise RawError(
+                    "BAD_MANIFEST",
+                    f"{mpath}: {exc}",
+                    f"repair {mpath.name} or restore it from git before re-ingesting",
+                ) from exc
             if isinstance(old, dict) and all(old.get(k) == manifest[k] for k in ("kind", "files", "copies", "private_files")):
                 stats["unchanged"] += 1
                 continue
@@ -557,12 +734,13 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
             # The run's previous small files and private entries give way to the new ones; git keeps the old. Blobs are
             # content-addressed and shared, so they're never removed here.
             keep = {c["location"] for c in copies if c["store"] == "rnd-data"}
+            staged_tmps = {tmp.resolve() for tmp, _ in group_replacements}
             files_dir = public / "runs" / rid / "files"
             if files_dir.is_dir():
                 for p in sorted(files_dir.rglob("*"), reverse=True):
                     if p.is_file():
                         rel_loc = p.relative_to(public).as_posix()
-                        if rel_loc not in keep and not p.name.endswith(".tmp"):
+                        if rel_loc not in keep and p.resolve() not in staged_tmps:
                             _unlink_force(p)
             run_priv_res = (private / "runs" / rid).resolve()
             prefix_ = f"runs/{rid}/"
@@ -624,35 +802,55 @@ def ingest_private(source: Path, private: Path, name: str, classify, *, pinned_t
         raise RawError("NO_SOURCE", f"{source} is not an existing directory",
                        "pass an existing source directory of private files to ingest")
     if not (private / "README.md").is_file():
-        raise RawError("NOT_A_STORE", f"{private} is not an rnd-data-private checkout (no README.md)")
+        raise RawError(
+            "NOT_A_STORE",
+            f"{private} is not an rnd-data-private checkout (no README.md)",
+            "pass --private <path> or set $RND_DATA_PRIVATE to an rnd-data-private checkout containing README.md",
+        )
     pm = _load_private(private)
     known = {f["path"] for f in pm["files"] if isinstance(f, dict) and isinstance(f.get("path"), str)}
     private_res = private.resolve()
     stats = {"private": 0, "public_skipped": 0, "tagged": 0, "pinned_untagged": 0, "data_untagged": 0, "excluded": 0}
+    source_files, excluded_count = _iter_source_files(source, exclude)
+    stats["excluded"] = excluded_count
     staged_writes = []
-    for src in sorted(p for p in source.rglob("*") if p.is_file()):
-        rel = src.relative_to(source).as_posix()
-        if any(rel == x or rel.startswith(x.rstrip("/") + "/") for x in exclude):
-            stats["excluded"] += 1
-            continue
+    for src, rel in source_files:
         reason = classify(rel)
         if reason is None:
             stats["public_skipped"] += 1
             continue
         if reason not in REASONS:
-            raise RawError("BAD_REASON", f"{rel}: {reason!r} is not one of {', '.join(REASONS)}")
+            raise RawError("BAD_REASON", f"{rel}: {reason!r} is not one of {', '.join(REASONS)}",
+                           f"use one of the allowed reasons: {', '.join(REASONS)}")
         if not _is_safe_relpath(rel):
-            raise RawError("BAD_PATH", f"{rel}: unsafe relative path")
+            raise RawError("BAD_PATH", f"{rel}: unsafe relative path",
+                           "rename the file to a clean relative path without drive prefixes or traversal")
         path = f"private/{name}/{rel}"
         if not (private / path).resolve().is_relative_to(private_res):
-            raise RawError("BAD_PATH", f"{path} escapes private store")
+            raise RawError("BAD_PATH", f"{path} escapes private store",
+                           "ensure destination paths stay inside the private store directory")
         if path in known:
-            raise RawError("PRIVATE_EXISTS", f"{path} is already in the store", "nothing more was written")
-        raw = src.read_bytes()
+            raise RawError(
+                "PRIVATE_EXISTS",
+                f"{path} is already in the store",
+                "nothing more was written; pass a distinct --as name or skip existing paths with --exclude",
+            )
+        try:
+            raw = src.read_bytes()
+        except OSError as exc:
+            raise RawError(
+                "UNREADABLE_FILE",
+                f"{rel}: cannot read source file ({exc})",
+                "check file permissions or unlock the file before ingesting",
+            ) from exc
         sha = hashlib.sha256(raw).hexdigest()
         form = TAG_COMMENTS.get(src.suffix.lower())
         entry = {"path": path, "sha256": sha, "bytes": len(raw), "reason": reason}
-        if form and sha[:8] not in pinned_text and layout.PRIVATE_TAG.encode() not in raw:
+        if layout.PRIVATE_TAG.encode() in raw:
+            stored = raw
+            entry["tagged"] = True
+            stats["tagged"] += 1
+        elif form and sha[:8] not in pinned_text:
             stored = (form.format(tag=layout.PRIVATE_TAG) + "\n").encode() + raw
             entry.update(sha256=hashlib.sha256(stored).hexdigest(), bytes=len(stored), source_sha256=sha, tagged=True)
             stats["tagged"] += 1
@@ -703,7 +901,7 @@ DOC_SUFFIXES = (".md", ".mdx", ".txt", ".yml", ".yaml", ".toml", ".ts", ".mjs", 
                 ".py")
 
 
-def _lines_matching(path: Path, pattern) -> list[int]:
+def _lines_matching(path: Path, pattern, *, raise_on_error: bool = False) -> list[int]:
     """Line numbers where `pattern` matches. Only the numbers are reported, never the text: it may be the leak."""
     hits = []
     try:
@@ -712,6 +910,8 @@ def _lines_matching(path: Path, pattern) -> list[int]:
                 if pattern.search(line.rstrip("\r\n")):
                     hits.append(i)
     except OSError:
+        if raise_on_error:
+            raise
         return []
     return hits
 
@@ -738,6 +938,7 @@ def _public_tree_problems(public: Path, manifests: list[dict]) -> list[str]:
     for rel in layout.library_files(public):
         p = public / rel
         in_runs = rel.startswith("runs/")
+        unreadable_reported = False
         if in_runs and rel not in named:
             problems.append(Problem("UNNAMED_FILE", rel, f"{rel}: under runs/ but named by no manifest"))
         if in_runs and not rel.endswith("/manifest.json"):
@@ -747,21 +948,27 @@ def _public_tree_problems(public: Path, manifests: list[dict]) -> list[str]:
                                             f"{rel}: over {SMALL_LIMIT // 1024} KB in git; a larger file belongs in the blob store"))
             except OSError as exc:
                 problems.append(Problem("UNREADABLE_FILE", rel, f"{rel}: cannot stat file ({exc})"))
+                unreadable_reported = True
         if layout.private_name(rel):
             problems.append(Problem("PRIVATE_NAME", rel,
                                     f"{rel}: the name looks private (blind, sealed, gold key, item text, review items)"))
-        if rel not in TAG_DOCS and _has_marker(p, tag):
-            problems.append(Problem("PRIVATE_TAG", rel, f"{rel}: carries the private tag"))
-        if in_runs:
-            for mk, name in zip(markers, layout.CONTENT_MARKERS):
-                if _has_marker(p, mk):
-                    problems.append(Problem("CONTENT_MARKER", rel, f"{rel}: carries a content marker ({name})"))
-        for n in _lines_matching(p, layout.HOME_PATH_RE):
-            problems.append(Problem("HOME_PATH", f"{rel}:{n}", f"{rel}:{n}: a home-directory path"))
-        raw_run_file = in_runs and not rel.endswith("/manifest.json")
-        if not raw_run_file and (rel == "store.json" or rel.endswith("/manifest.json") or rel.endswith(DOC_SUFFIXES)):
-            for n in _lines_matching(p, layout.MACHINE_PATH_RE):
-                problems.append(Problem("MACHINE_PATH", f"{rel}:{n}", f"{rel}:{n}: a drive or machine path"))
+        if unreadable_reported:
+            continue
+        try:
+            if rel not in TAG_DOCS and _has_marker(p, tag, raise_on_error=True):
+                problems.append(Problem("PRIVATE_TAG", rel, f"{rel}: carries the private tag"))
+            if in_runs:
+                for mk, name in zip(markers, layout.CONTENT_MARKERS):
+                    if _has_marker(p, mk, raise_on_error=True):
+                        problems.append(Problem("CONTENT_MARKER", rel, f"{rel}: carries a content marker ({name})"))
+            for n in _lines_matching(p, layout.HOME_PATH_RE, raise_on_error=True):
+                problems.append(Problem("HOME_PATH", f"{rel}:{n}", f"{rel}:{n}: a home-directory path"))
+            raw_run_file = in_runs and not rel.endswith("/manifest.json")
+            if not raw_run_file and (rel == "store.json" or rel.endswith("/manifest.json") or rel.endswith(DOC_SUFFIXES)):
+                for n in _lines_matching(p, layout.MACHINE_PATH_RE, raise_on_error=True):
+                    problems.append(Problem("MACHINE_PATH", f"{rel}:{n}", f"{rel}:{n}: a drive or machine path"))
+        except OSError as exc:
+            problems.append(Problem("UNREADABLE_FILE", rel, f"{rel}: cannot read file ({exc})"))
     return problems
 
 
@@ -805,7 +1012,7 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
     With `report`, the dict is filled with what was checked: counts (manifests, public git files, declared blobs
     checked) and the sorted list of public git files re-hashed. That, with the problems' rule codes, is `--json`'s
     shape, shared with rnd-data's own verifier so the two can be compared file for file."""
-    problems, roots = [], {}
+    problems, roots, missing_stores = [], {}, set()
     report = {} if report is None else report
     checked, blobs_checked, n_manifests = set(), 0, 0
     skipped = {} if skipped is None else skipped
@@ -820,6 +1027,7 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
     if run:
         manifests = [m for m in manifests if m.parent.name == run]
         if not manifests:
+            report.update(_report(n_manifests, checked, blobs_checked))
             return [Problem("NO_RUN", run, f"no run {run!r} in this store")]
     targets += [(m, public) for m in manifests]
     if public_only:
@@ -885,14 +1093,14 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                 problems.append(Problem("BAD_PATH", f"{mid}/copies[{i}]", f"{mid}: invalid store {store_name!r}"))
                 continue
             where = f"{mid}: {loc}"
-            if public_only and store_name != "rnd-data":
-                skipped[store_name] = skipped.get(store_name, 0) + 1
-                continue
             if not _is_safe_relpath(loc):
                 problems.append(Problem("BAD_PATH", f"{mid}/copies[{i}]", f"{mid}: invalid copy location"))
                 continue
             if not isinstance(c_sha, str) or not c_sha:
                 problems.append(Problem("BAD_MANIFEST", f"{mid}/copies[{i}]", f"{mid}: copies[{i}] missing sha256"))
+                continue
+            if public_only and store_name != "rnd-data":
+                skipped[store_name] = skipped.get(store_name, 0) + 1
                 continue
             if store_name in ("rnd-data", "rnd-data-private"):
                 target_base = public if store_name == "rnd-data" else (private or base)
@@ -919,12 +1127,16 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                         if actual_sha != c_sha:
                             problems.append(Problem("HASH_DIFFERS", loc, f"{where}: hash differs"))
                 continue
-            try:
-                roots.setdefault(store_name, store_root(public, store_name))
-            except RawError as exc:
-                report.update(_report(n_manifests, checked, blobs_checked))
-                msg = f"{exc} (hint: {exc.hint})" if exc.hint else str(exc)
-                return problems + [Problem(exc.code, store_name, msg)]
+            if store_name in missing_stores:
+                continue
+            if store_name not in roots:
+                try:
+                    roots[store_name] = store_root(public, store_name)
+                except RawError as exc:
+                    missing_stores.add(store_name)
+                    msg = f"{exc} (hint: {exc.hint})" if exc.hint else str(exc)
+                    problems.append(Problem(exc.code, store_name, msg))
+                    continue
             target_base = roots[store_name]
             p = target_base / loc
             try:
@@ -945,7 +1157,11 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
             except OSError as exc:
                 problems.append(Problem("BLOB_MISSING", loc, f"{where}: {exc}"))
                 continue
-            if st_size != sizes.get(c_sha, st_size):
+            expected_size = sizes.get(c_sha)
+            if expected_size is None:
+                problems.append(Problem("BAD_MANIFEST", f"{mid}/copies[{i}]", f"{where}: no declared byte size for sha256 in files[]"))
+                continue
+            if st_size != expected_size:
                 problems.append(Problem("SIZE_DIFFERS", loc, f"{where}: size differs"))
             elif deep:
                 try:
@@ -981,32 +1197,34 @@ def relicense(public: Path, rules: dict, prefix: str, *, dry_run: bool = False) 
     _validate_name(prefix, "prefix")
     _, licence_for = rules_classifier(rules, Path("."), {})
     stats = {"manifests": 0, "changed_manifests": 0, "files_changed": 0, "files_public": 0}
+    planned_writes: list[tuple[Path, dict]] = []
     for mpath in sorted((public / "runs").glob("*/manifest.json")) if (public / "runs").is_dir() else []:
+        manifest_hint = f"run `rnd raw verify` and repair or restore {mpath.name} from git before relicensing"
         try:
             m = json.loads(mpath.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise RawError("BAD_MANIFEST", f"{mpath}: {exc}") from exc
+            raise RawError("BAD_MANIFEST", f"{mpath}: {exc}", manifest_hint) from exc
         if not isinstance(m, dict):
-            raise RawError("BAD_MANIFEST", f"{mpath}: manifest must be a JSON object")
+            raise RawError("BAD_MANIFEST", f"{mpath}: manifest must be a JSON object", manifest_hint)
         source = m.get("source", "")
         if not isinstance(source, str):
-            raise RawError("BAD_MANIFEST", f"{mpath}: 'source' must be a string")
+            raise RawError("BAD_MANIFEST", f"{mpath}: 'source' must be a string", manifest_hint)
         if source != prefix and not source.startswith(prefix + "/"):
             continue
         stats["manifests"] += 1
         base = source[len(prefix) + 1:]
         files = m.get("files", [])
         if not isinstance(files, list):
-            raise RawError("BAD_MANIFEST", f"{mpath}: 'files' must be a list")
+            raise RawError("BAD_MANIFEST", f"{mpath}: 'files' must be a list", manifest_hint)
         changed = 0
         for i, e in enumerate(files):
             if not isinstance(e, dict):
-                raise RawError("BAD_MANIFEST", f"{mpath}: files[{i}] must be an object")
+                raise RawError("BAD_MANIFEST", f"{mpath}: files[{i}] must be an object", manifest_hint)
             if e.get("visibility") != "public":
                 continue
             epath = e.get("path")
             if not isinstance(epath, str) or not epath:
-                raise RawError("BAD_MANIFEST", f"{mpath}: files[{i}].path must be a non-empty string")
+                raise RawError("BAD_MANIFEST", f"{mpath}: files[{i}].path must be a non-empty string", manifest_hint)
             stats["files_public"] += 1
             new = licence_for(f"{base}/{epath}" if base else epath)
             if new != e.get("licence"):
@@ -1015,9 +1233,11 @@ def relicense(public: Path, rules: dict, prefix: str, *, dry_run: bool = False) 
         if changed:
             stats["changed_manifests"] += 1
             stats["files_changed"] += changed
-            if not dry_run:
-                _write_json_atomic(mpath, m)
+            planned_writes.append((mpath, m))
     if not stats["manifests"]:
         raise RawError("NO_RUNS", f"no manifest in {public / 'runs'} came from {prefix!r}",
                        "the prefix is the first part of a manifest's source, e.g. receipts or rnd-watch")
+    if not dry_run:
+        for mpath, m in planned_writes:
+            _write_json_atomic(mpath, m)
     return stats

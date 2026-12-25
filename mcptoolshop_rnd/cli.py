@@ -5,12 +5,17 @@ Exit codes: 0 ok · 1 invalid library files · 2 usage or not found ·
 """
 
 import argparse
+from collections import Counter
 import contextlib
+import difflib
 import importlib
+import inspect
 import json
 import os
+import platform
 import re
 import sqlite3
+import subprocess
 import sys
 import traceback
 from datetime import date
@@ -77,6 +82,82 @@ def _in_instruments(path):
     return Path(path).resolve().is_relative_to((ROOT / "instruments").resolve())
 
 
+def _escape_like(value):
+    return str(value).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _unique_sql_cols(cols):
+    out = []
+    used = set()
+    remaining = Counter(cols)
+    for col in cols:
+        remaining[col] -= 1
+        if col not in used:
+            name = col
+        else:
+            n = 2
+            while f"{col}_{n}" in used or remaining.get(f"{col}_{n}", 0) > 0:
+                n += 1
+            name = f"{col}_{n}"
+        used.add(name)
+        out.append(name)
+    return out
+
+
+def _validate_datapack_dir(target):
+    if not isinstance(target, str) or not layout.NAME_RE.match(target):
+        return None, fail(
+            "BAD_NAME",
+            f"data pack name {target!r} is not valid",
+            "use lower-case letters, digits, '.', '_' and '-' (no path separators or '..')",
+        )
+    packs_root = (ROOT / datapack.DIR).resolve()
+    pack_dir = (packs_root / target).resolve()
+    if pack_dir.parent != packs_root:
+        return None, fail(
+            "BAD_NAME",
+            f"data pack name {target!r} escapes {datapack.DIR}/",
+            f"pass a pack folder name under {datapack.DIR}/",
+        )
+    return pack_dir, 0
+
+
+def _is_db_corruption_error(exc):
+    if not isinstance(exc, sqlite3.DatabaseError):
+        return False
+    msg = str(exc).lower()
+    return (
+        "malformed" in msg
+        or "corrupt" in msg
+        or "not a database" in msg
+        or "no such table" in msg
+        or "no such module" in msg
+    )
+
+
+def _fail_db_error(target, exc, *, write=False):
+    if store.is_locked_error(exc):
+        return fail(
+            "DB_LOCKED",
+            f"index {target} is locked or busy: {exc}",
+            "wait for the other process to finish or close it, or pass a different path with --db / $RND_DB",
+            3,
+        )
+    if _is_db_corruption_error(exc):
+        return fail(
+            "INDEX_INVALID",
+            f"index {target} is corrupt or unreadable: {exc}",
+            "run `rnd build` to rebuild the index",
+            1,
+        )
+    verb = "cannot write index" if write else "cannot open or read index"
+    if isinstance(exc, OSError):
+        hint = "pass a writable file path to --db or $RND_DB (not a directory)"
+    else:
+        hint = "check file permissions and disk health, or run `rnd build` (or pass --db / $RND_DB)"
+    return fail("DB_ERROR", f"{verb} {target}: {exc}", hint, 2)
+
+
 @contextlib.contextmanager
 def open_db(args):
     target = args.db or store.default_db(ROOT)
@@ -86,8 +167,7 @@ def open_db(args):
     try:
         con, problems = store.connect(ROOT, args.db)
     except (sqlite3.Error, OSError) as exc:
-        sys.exit(fail("DB_ERROR", f"cannot open or write index {target}: {exc}",
-                      "pass a writable file path to --db or $RND_DB (not a directory)", 2))
+        sys.exit(_fail_db_error(target, exc))
     report(problems, quiet_warnings=True)
     if con is None:
         sys.exit(fail("INDEX_INVALID", "the index could not be built", "run `rnd check` to see every problem", 1))
@@ -95,12 +175,18 @@ def open_db(args):
         print("warning: files have errors; showing the last good index (run `rnd check`)", file=sys.stderr)
     try:
         yield con
+    except sqlite3.Error as exc:
+        sys.exit(_fail_db_error(target, exc))
     finally:
         con.close()
 
 
+def _wants_json(args):
+    return bool(getattr(args, "json", False) or getattr(args, "top_json", False))
+
+
 def emit(args, data, text_fn):
-    if getattr(args, "json", False):
+    if _wants_json(args):
         print(json.dumps(data, indent=1, ensure_ascii=False, default=str))
     else:
         text_fn(data)
@@ -152,6 +238,173 @@ def _format_fits(fits):
 
 # ---------------------------------------------------------------- commands
 
+_ENV_KEYS = (
+    "RND_ROOT",
+    "RND_DB",
+    "RND_NO_USAGE",
+    "RND_DATA",
+    "RND_DATA_PRIVATE",
+    "RND_READOUTS",
+    "RND_WATCH_STATE",
+)
+
+
+def _probe_git():
+    try:
+        proc = subprocess.run(
+            ["git", "--version"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False, None
+    out = (proc.stdout or "").strip()
+    if proc.returncode == 0 and out:
+        return True, out
+    return False, None
+
+
+def self_check_report(library_override=None, db_override=None, cwd=None):
+    """Read-only environment, library, and SQLite/FTS5 index health probe (never writes to disk)."""
+    py_ver = platform.python_version()
+    py_ok = sys.version_info >= (3, 10)
+    fts5_ok = store.probe_fts5()
+    git_ok, git_ver = _probe_git()
+
+    if library_override:
+        explicit_source = "--library"
+        lib_root = find_root(library_override)
+    elif os.environ.get("RND_ROOT"):
+        explicit_source = "$RND_ROOT"
+        lib_root = Path(os.environ["RND_ROOT"]).resolve()
+    else:
+        explicit_source = None
+        lib_root = find_root(cwd=cwd) if cwd is not None else ROOT
+
+    lib_valid = lib_root is not None and is_library(lib_root)
+    library_info = {
+        "path": str(lib_root) if lib_root is not None else None,
+        "valid": lib_valid,
+        "source": explicit_source or ("auto" if lib_root is not None else None),
+    }
+
+    explicit_db = db_override or os.environ.get("RND_DB")
+    if explicit_db:
+        index_info = store.inspect_db(lib_root if lib_valid else None, explicit_db)
+    elif lib_valid:
+        index_info = store.inspect_db(lib_root)
+    else:
+        index_info = store.inspect_db(None, None)
+
+    rnd_data_path = (
+        runs.rnd_data_root(lib_root)
+        if lib_valid
+        else (Path(os.environ["RND_DATA"]) if os.environ.get("RND_DATA") else None)
+    )
+    rnd_private_path = (
+        layout.private_root(lib_root)
+        if lib_valid
+        else (Path(os.environ["RND_DATA_PRIVATE"]) if os.environ.get("RND_DATA_PRIVATE") else None)
+    )
+    readouts_path = readouts.root_dir()
+    watch_state_path = Path(os.environ.get("RND_WATCH_STATE") or Path.home() / ".rnd" / "watch-state.json")
+
+    siblings = {
+        "rnd_data": {
+            "path": str(rnd_data_path) if rnd_data_path is not None else None,
+            "exists": rnd_data_path.is_dir() if rnd_data_path is not None else False,
+        },
+        "rnd_data_private": {
+            "path": str(rnd_private_path) if rnd_private_path is not None else None,
+            "exists": rnd_private_path.is_dir() if rnd_private_path is not None else False,
+        },
+        "readouts": {
+            "path": str(readouts_path),
+            "exists": readouts_path.is_dir(),
+        },
+        "watch_state": {
+            "path": str(watch_state_path),
+            "exists": watch_state_path.is_file(),
+        },
+    }
+    env = {k: os.environ.get(k) for k in _ENV_KEYS}
+
+    issues = []
+    if not py_ok:
+        issues.append(f"Python >= 3.10 required (found {py_ver})")
+    if not fts5_ok:
+        issues.append("SQLite FTS5 extension is unavailable")
+    if explicit_source is not None and not lib_valid:
+        issues.append(f"invalid library path from {explicit_source}: {lib_root}")
+    if index_info["locked"]:
+        issues.append(f"index is locked or busy: {index_info['path']}")
+    elif index_info["exists"] and not index_info["valid"]:
+        issues.append(f"index is corrupt or invalid: {index_info['path']}")
+
+    return {
+        "tool": "rnd",
+        "version": __version__,
+        "python_version": py_ver,
+        "sqlite_version": sqlite3.sqlite_version,
+        "fts5_available": fts5_ok,
+        "git_available": git_ok,
+        "git_version": git_ver,
+        "library": library_info,
+        "index": index_info,
+        "siblings": siblings,
+        "env": env,
+        "issues": issues,
+        "ok": not issues,
+    }
+
+
+def cmd_self_check(args):
+    rep = self_check_report(library_override=args.library, db_override=args.db)
+
+    def text(d):
+        status = "OK" if d["ok"] else "FAIL"
+        print(f"{d['tool']} {d['version']} self-check: {status}")
+        print(f"  python:   {d['python_version']}")
+        fts_txt = "fts5 ok" if d["fts5_available"] else "fts5 MISSING"
+        print(f"  sqlite:   {d['sqlite_version']} ({fts_txt})")
+        git_txt = d["git_version"] if d["git_available"] else "not found"
+        print(f"  git:      {git_txt}")
+        lib = d["library"]
+        if lib["path"]:
+            lib_state = "valid" if lib["valid"] else "INVALID"
+            print(f"  library:  {lib['path']} ({lib_state}, {lib['source']})")
+        else:
+            print("  library:  none (outside library)")
+        idx = d["index"]
+        if idx["path"]:
+            if idx["locked"]:
+                idx_state = "LOCKED"
+            elif not idx["exists"]:
+                idx_state = "missing (not built yet)"
+            elif not idx["valid"]:
+                idx_state = "CORRUPT"
+            elif idx.get("schema_outdated"):
+                idx_state = "stale (schema outdated; run `rnd build`)"
+            elif idx["fresh"] is True:
+                idx_state = "valid, fresh"
+            elif idx["fresh"] is False:
+                idx_state = "valid, stale"
+            else:
+                idx_state = "valid"
+            print(f"  index:    {idx['path']} ({idx_state})")
+        else:
+            print("  index:    none")
+        for name, info in d["siblings"].items():
+            mark = "present" if info["exists"] else "absent"
+            print(f"  sibling:  {name:<16} {info['path'] or '-'} ({mark})")
+        for issue in d["issues"]:
+            print(f"  issue:    {issue}")
+
+    emit(args, rep, text)
+    return 0 if rep["ok"] else 1
+
+
 def _build_index(args):
     target = args.db or store.default_db(ROOT)
     if _in_instruments(target):
@@ -160,8 +413,7 @@ def _build_index(args):
     try:
         counts, problems = store.build(ROOT, args.db)
     except (sqlite3.Error, OSError) as exc:
-        return None, fail("DB_ERROR", f"cannot write index {target}: {exc}",
-                          "pass a writable file path to --db or $RND_DB (not a directory)", 2)
+        return None, _fail_db_error(target, exc, write=True)
     report(problems)
     if counts is None:
         return None, fail("INDEX_INVALID", "build halted on errors; the previous index was kept",
@@ -229,25 +481,66 @@ def cmd_search(args):
     if args.entries_only and args.catalog_only:
         return fail("USAGE", "--entries-only and --catalog-only cannot be used together",
                     "pass at most one of --entries-only or --catalog-only")
-    if args.catalog_only and (args.kind or args.field):
-        return fail("USAGE", "--catalog-only cannot be combined with --kind or --field",
-                    "drop --catalog-only, or use `rnd catalog list` with --family/--fit/--lane")
+    if args.catalog_only and (
+        args.kind or args.field or args.relevance or args.tag or args.since or args.until
+    ):
+        return fail(
+            "USAGE",
+            "--catalog-only cannot be combined with --kind, --field, --relevance, --tag, --since, or --until",
+            "drop --catalog-only, or use `rnd catalog list` with --family/--fit/--lane",
+        )
+    if args.raw and args.exact:
+        return fail("USAGE", "--exact and --raw cannot be used together",
+                    "drop --raw for exact case-sensitive whole-word matching, or drop --exact for raw FTS5 syntax")
+    since, until, _, rc = _parse_query_filters(args)
+    if rc:
+        return rc
     query_str = " ".join(args.query)
-    include_questions = not args.catalog_only and args.kind in (None, "question")
+    include_questions = not args.catalog_only and not args.relevance and args.kind in (None, "question")
     with open_db(args) as con:
         try:
-            ents, items = store.search(con, query_str, limit=args.limit, raw=args.raw,
-                                       kind=args.kind, field=args.field,
-                                       catalogs=not args.entries_only, entries=not args.catalog_only,
-                                       exact=args.exact)
-            qs = (store.search_questions(con, query_str, limit=args.limit, raw=args.raw,
-                                         field=args.field, exact=args.exact)
-                  if include_questions else [])
+            ents, items = store.search(
+                con,
+                query_str,
+                limit=args.limit,
+                raw=args.raw,
+                kind=args.kind,
+                field=args.field,
+                catalogs=not args.entries_only,
+                entries=not args.catalog_only,
+                exact=args.exact,
+                relevance=args.relevance,
+                tag=args.tag,
+                since=since,
+                until=until,
+            )
+            qs = (
+                store.search_questions(
+                    con,
+                    query_str,
+                    limit=args.limit,
+                    raw=args.raw,
+                    field=args.field,
+                    exact=args.exact,
+                    tag=args.tag,
+                    since=since,
+                    until=until,
+                )
+                if include_questions
+                else []
+            )
         except sqlite3.OperationalError as exc:
             msg = str(exc).lower()
-            if not args.raw or "malformed" in msg or "corrupt" in msg or "no such" in msg:
+            if store.is_locked_error(exc) or "disk i/o" in msg:
+                raise
+            if (not args.raw or "malformed" in msg or "corrupt" in msg
+                    or "not a database" in msg or "no such table" in msg or "no such module" in msg):
                 return fail("INDEX_INVALID", str(exc), "run `rnd build` to rebuild the index", 1)
-            return fail("QUERY_INVALID", str(exc), "drop --raw to search plain words")
+            return fail(
+                "QUERY_INVALID",
+                str(exc),
+                'quote terms with hyphens or colons (e.g. "cuda-graphs"), or drop --raw to search plain words',
+            )
         except sqlite3.DatabaseError as exc:
             return fail("INDEX_INVALID", str(exc), "run `rnd build` to rebuild the index", 1)
 
@@ -341,9 +634,45 @@ def cmd_show(args):
                     print(_read_markdown_body(ROOT / d["path"], d.get("body", "")))
                 emit(args, qdata, qtext)
                 return 0
+            esc_id = _escape_like(args.id)
+            if ":" in args.id:
+                cat, name = args.id.split(":", 1)
+                esc_name = _escape_like(name)
+                hits = [r[0] for r in con.execute(
+                    "SELECT catalog || ':' || name FROM catalog_items "
+                    "WHERE (catalog || ':' || name) LIKE ? ESCAPE '\\' "
+                    "ORDER BY catalog, name LIMIT 5",
+                    (f"%{esc_id}%",))]
+                if len(hits) < 5 and name:
+                    for r in con.execute(
+                        "SELECT catalog || ':' || name FROM catalog_items "
+                        "WHERE catalog = ? AND name LIKE ? ESCAPE '\\' "
+                        "ORDER BY name LIMIT 5",
+                        (cat, f"%{esc_name}%"),
+                    ):
+                        if r[0] not in hits:
+                            hits.append(r[0])
+                        if len(hits) >= 5:
+                            break
+                if not hits:
+                    cat_candidates = [r[0] for r in con.execute(
+                        "SELECT catalog || ':' || name FROM catalog_items ORDER BY catalog, name")]
+                    hits = difflib.get_close_matches(args.id, cat_candidates, n=5, cutoff=0.6)
+                fallback = f"try `rnd catalog list {cat}` or `rnd search <words>`" if cat else "try `rnd search <words>`"
+                return fail("NOT_FOUND", f"no catalogue item {args.id!r}",
+                            f"did you mean: {', '.join(hits)}" if hits else fallback)
             hits = [r[0] for r in con.execute(
-                "SELECT id FROM entries WHERE id LIKE ? UNION SELECT id FROM questions WHERE id LIKE ? LIMIT 5",
-                (f"%{args.id}%", f"%{args.id}%"))]
+                "SELECT id FROM entries WHERE id LIKE ? ESCAPE '\\' "
+                "UNION SELECT id FROM questions WHERE id LIKE ? ESCAPE '\\' "
+                "UNION SELECT catalog || ':' || name FROM catalog_items "
+                "WHERE (catalog || ':' || name) LIKE ? ESCAPE '\\' LIMIT 5",
+                (f"%{esc_id}%", f"%{esc_id}%", f"%{esc_id}%"))]
+            if not hits:
+                candidates = [r[0] for r in con.execute(
+                    "SELECT id FROM entries "
+                    "UNION SELECT id FROM questions "
+                    "UNION SELECT catalog || ':' || name FROM catalog_items")]
+                hits = difflib.get_close_matches(args.id, candidates, n=5, cutoff=0.6)
             return fail("NOT_FOUND", f"no entry {args.id!r}",
                         f"did you mean: {', '.join(hits)}" if hits else "try `rnd search <words>`")
         data = dict(row)
@@ -463,7 +792,7 @@ def cmd_list(args):
         rows = [dict(r) for r in con.execute(sql, params)]
 
     def text(rs):
-        id_w = _col_width(rs, "id", default=44, ceiling=72)
+        id_w = max((len(str(r.get("id") or "")) for r in rs), default=44)
         for r in rs:
             print(f"{r['date']}  {r['id']:<{id_w}} [{r['kind']}/{r['relevance']}] {r['title']}")
         print(f"{len(rs)} entries")
@@ -601,14 +930,27 @@ def cmd_layout(args):
     except layout.LayoutError as exc:
         return fail("GIT_FAILED", str(exc), "fix the git repository state before updating the layout baseline", 3)
     for path in new["private_allow"]:
-        new["private_allow"][path] = old["private_allow"].get(path, "")
+        old_why = old["private_allow"].get(path, "")
+        new["private_allow"][path] = old_why if isinstance(old_why, str) else ""
     # Entries added by hand (a page that documents the tag) stay while their file exists.
     for path, why in old["private_allow"].items():
-        if path not in new["private_allow"] and (ROOT / path).is_file():
+        if path not in new["private_allow"] and isinstance(why, str) and (ROOT / path).is_file():
             new["private_allow"][path] = why
     new["private_allow"] = dict(sorted(new["private_allow"].items()))
-    grew = [p for p, n in new["files"].items() if p not in old["files"] or n > old["files"][p]]
-    grew += [e for e, n in new["experiments"].items() if e not in old["experiments"] or n > old["experiments"][e]]
+    grew = [
+        p for p, n in new["files"].items()
+        if p not in old["files"]
+        or not isinstance(old["files"][p], int)
+        or isinstance(old["files"][p], bool)
+        or n > old["files"][p]
+    ]
+    grew += [
+        e for e, n in new["experiments"].items()
+        if e not in old["experiments"]
+        or not isinstance(old["experiments"][e], int)
+        or isinstance(old["experiments"][e], bool)
+        or n > old["experiments"][e]
+    ]
     if old["files"] or old["experiments"]:
         if grew and not args.allow_growth:
             return fail("BASELINE_GROWS", f"the baseline would grow: {', '.join(grew[:5])}{' ...' if len(grew) > 5 else ''}",
@@ -625,9 +967,26 @@ def cmd_layout(args):
 
 def cmd_catalog(args):
     if args.action == "sync":
-        log_fn = (lambda msg: print(msg, file=sys.stderr)) if getattr(args, "json", False) else print
+        log_fn = (lambda msg: print(msg, file=sys.stderr)) if _wants_json(args) else print
+        old_snap = None
+        review_doc = None
+        if hasattr(catalog, "diff_snapshots"):
+            cat_dir = ROOT / "catalogs" / args.name
+            for fname, target_name in (("catalog.json", "snap"), ("review.json", "review")):
+                fpath = cat_dir / fname
+                if fpath.is_file():
+                    with contextlib.suppress(OSError, UnicodeDecodeError, json.JSONDecodeError):
+                        loaded = json.loads(fpath.read_text(encoding="utf-8"))
+                        if isinstance(loaded, dict):
+                            if target_name == "snap":
+                                old_snap = loaded
+                            else:
+                                review_doc = loaded
+        sync_kwargs = {"log": log_fn}
+        if getattr(args, "force", False) and "force" in inspect.signature(catalog.sync).parameters:
+            sync_kwargs["force"] = True
         try:
-            snap = catalog.sync(ROOT, args.name, log=log_fn)
+            snap = catalog.sync(ROOT, args.name, **sync_kwargs)
         except catalog.CatalogError as exc:
             return fail(exc.code, str(exc), exc.hint, 3)
         res, code = _build_index(args)
@@ -642,7 +1001,41 @@ def cmd_catalog(args):
             "counts": counts,
             "warnings": warnings,
         }
-        emit(args, payload, lambda _: print(_build_summary(counts, warnings)))
+        diff_info = snap.get("diff") if isinstance(snap.get("diff"), dict) else None
+        if diff_info is None:
+            direct_diff = {
+                k: snap[k]
+                for k in ("old_ref", "new_ref", "unchanged", "added", "removed", "changed",
+                          "stale_reviews", "unreviewed_added")
+                if k in snap
+            }
+            if direct_diff:
+                diff_info = direct_diff
+            elif hasattr(catalog, "diff_snapshots"):
+                try:
+                    diff_info = catalog.diff_snapshots(old_snap, snap, review_doc)
+                except TypeError:
+                    diff_info = catalog.diff_snapshots(old_snap, snap)
+        if diff_info is not None:
+            payload["diff"] = diff_info
+
+        def sync_text(d):
+            diff = d.get("diff")
+            if isinstance(diff, dict):
+                if diff.get("unchanged"):
+                    print(f"catalog {d['catalog']}: unchanged @ {d['ref'][:12]}")
+                elif any(k in diff for k in ("added", "removed", "changed")):
+                    a = len(diff.get("added") or ())
+                    r = len(diff.get("removed") or ())
+                    c = len(diff.get("changed") or ())
+                    line = f"catalog {d['catalog']} diff: +{a} / -{r} / ~{c}"
+                    stale = diff.get("stale_reviews") or ()
+                    if stale:
+                        line += f" (stale reviews: {', '.join(str(x) for x in stale)})"
+                    print(line)
+            print(_build_summary(counts, warnings))
+
+        emit(args, payload, sync_text)
         return 0
     with open_db(args) as con:
         if not con.execute("SELECT 1 FROM catalogs WHERE name = ?", (args.name,)).fetchone():
@@ -654,9 +1047,11 @@ def cmd_catalog(args):
             row = con.execute("SELECT lanes FROM catalogs WHERE name=?", (args.name,)).fetchone()
             lanes = json.loads(row[0]) if row and row[0] else []
             for lane in lanes:
+                esc_lane = _escape_like(lane["title"])
                 lane["fits"] = dict(con.execute(
                     "SELECT coalesce(nullif(fit,''),'-'), count(*) FROM catalog_items WHERE catalog=? "
-                    "AND (' | ' || lanes || ' | ') LIKE ? GROUP BY 1", (args.name, f"% | {lane['title']} | %")).fetchall())
+                    "AND (' | ' || lanes || ' | ') LIKE ? ESCAPE '\\' GROUP BY 1",
+                    (args.name, f"% | {esc_lane} | %")).fetchall())
 
             def lanes_text(ls):
                 title_w = _col_width(ls, "title", ceiling=40)
@@ -685,8 +1080,8 @@ def cmd_catalog(args):
             sql += " AND family=?"
             params.append(args.family)
         if args.lane:
-            sql += " AND (' | ' || lanes || ' | ') LIKE ?"
-            params.append(f"% | {args.lane} | %")
+            sql += " AND (' | ' || lanes || ' | ') LIKE ? ESCAPE '\\'"
+            params.append(f"% | {_escape_like(args.lane)} | %")
         rows = [dict(r) for r in con.execute(sql + " ORDER BY family, name", params)]
 
     def text(rs):
@@ -702,6 +1097,46 @@ def cmd_catalog(args):
 
 def cmd_readouts(args):
     root = readouts.root_dir(args.root)
+    show_spec = getattr(args, "show", None)
+    if show_spec is not None:
+        if args.list or args.query:
+            return fail(
+                "USAGE",
+                "--show cannot be combined with --list or search query terms",
+                "run `rnd readouts --show <kb>:<slug>` on its own",
+            )
+        kb_name, sep, slug = show_spec.partition(":")
+        kb_name, slug = kb_name.strip(), slug.strip()
+        if not sep or not kb_name or not slug:
+            return fail(
+                "USAGE",
+                f"--show {show_spec!r} must be in KB:SLUG format",
+                "for example: rnd readouts --show vocology-knowledge:mushra",
+            )
+        if not hasattr(readouts, "show"):
+            return fail("UNSUPPORTED", "--show is not supported by this readouts module", "update readouts.py")
+        try:
+            item = readouts.show(root, kb_name, slug)
+        except readouts.ReadoutsError as exc:
+            return fail(exc.code, str(exc), exc.hint)
+
+        def show_text(d):
+            title = d.get("name") or d.get("slug") or slug
+            noun = f" ({d['noun']})" if d.get("noun") else ""
+            print(title)
+            print(f"{d.get('kb', kb_name)}:{d.get('slug', slug)}{noun}")
+            fields = d.get("fields") or {}
+            pairs = [
+                (k, str(v))
+                for k, v in fields.items()
+                if k not in ("slug", "name") and v is not None and str(v) != ""
+            ]
+            key_w = max((len(k) for k, _ in pairs), default=0)
+            for k, v in pairs:
+                print(f"{k:>{key_w}}: {v}")
+
+        emit(args, item, show_text)
+        return 0
     try:
         if args.list or not args.query:
             kbs = readouts.knowledge_bases(root)
@@ -813,6 +1248,26 @@ def cmd_sync(args):
 def cmd_claims(args):
     entry_opt = getattr(args, "entry_filter", None)
     if args.action == "assign":
+        list_only = [
+            flag
+            for flag, present in (
+                ("--state", getattr(args, "state", None) is not None),
+                ("--field", getattr(args, "field", None) is not None),
+                ("--unlinked", bool(getattr(args, "unlinked", False))),
+                ("--since", getattr(args, "since", None) is not None),
+                ("--until", getattr(args, "until", None) is not None),
+                ("--limit", getattr(args, "limit", None) is not None),
+            )
+            if present
+        ]
+        if list_only:
+            flags_txt = ", ".join(list_only)
+            verb = "applies" if len(list_only) == 1 else "apply"
+            return fail(
+                "USAGE",
+                f"{flags_txt} cannot be used with `rnd claims assign`",
+                f"{flags_txt} only {verb} to `rnd claims list`; `assign` always assigns IDs to all unassigned claims in the entry",
+            )
         if args.entry and entry_opt and args.entry != entry_opt:
             return fail("USAGE", "pass the entry once (either positionally or with --entry)", "rnd claims assign <entry>")
         target = args.entry or entry_opt
@@ -869,11 +1324,13 @@ def cmd_claims(args):
             rows.append(d)
 
     def text(rs):
+        state_w = max((len(f"[{r['state']}]") for r in rs), default=0)
         for r in rs:
             rel_parts = [f"{k}: {', '.join(v)}" for k, v in r["relations"].items() if v]
             rel_txt = f" ({'; '.join(rel_parts)})" if rel_parts else ""
             claim_text = model.strip_binding_comments(r["text"])
-            print(f"  {r['id'] or '-':<12} [{r['state']}] {r['entry_id']} — {claim_text}{rel_txt}")
+            state_tok = f"[{r['state']}]"
+            print(f"  {r['id'] or '-':<12} {state_tok:<{state_w}} {r['entry_id']} — {claim_text}{rel_txt}")
         print(f"{len(rs)} claims")
     emit(args, rows, text)
     return 0
@@ -957,6 +1414,10 @@ def cmd_questions(args):
     if args.field:
         sql += " AND id IN (SELECT question_id FROM question_fields WHERE field = ?)"
         params.append(args.field)
+    tag_filter = getattr(args, "tag", None)
+    if tag_filter:
+        sql += " AND id IN (SELECT question_id FROM question_tags WHERE tag = ?)"
+        params.append(tag_filter)
     if since is not None:
         sql += " AND date >= ?"
         params.append(since)
@@ -964,7 +1425,9 @@ def cmd_questions(args):
         sql += " AND date <= ?"
         params.append(until)
     sql += " ORDER BY date DESC, id"
-    tag_filter = getattr(args, "tag", None)
+    if limit is not None:
+        sql += " LIMIT ?"
+        params.append(limit)
     rows = []
     with open_db(args) as con:
         for r in con.execute(sql, params):
@@ -972,14 +1435,10 @@ def cmd_questions(args):
             d["fields"] = json.loads(d["fields"] or "[]")
             d["tags"] = json.loads(d["tags"] or "[]")
             d["answered_by"] = json.loads(d["answered_by"] or "[]")
-            if tag_filter and tag_filter not in d["tags"]:
-                continue
             rows.append(d)
-            if limit is not None and len(rows) >= limit:
-                break
 
     def text(rs):
-        id_w = _col_width(rs, "id", default=44, ceiling=72)
+        id_w = max((len(str(r.get("id") or "")) for r in rs), default=44)
         for r in rs:
             ans = f" -> {', '.join(r['answered_by'])}" if r["answered_by"] else ""
             print(f"{r['date']}  {r['id']:<{id_w}} [{r['status']}] {r['title']}{ans}")
@@ -1001,18 +1460,22 @@ def cmd_sql(args):
             cols = [c[0] for c in cur.description or []]
             fetched = cur.fetchmany(limit + 1)
         except sqlite3.Error as exc:
+            if store.is_locked_error(exc):
+                raise
             return fail("SQL_ERROR", str(exc), "the index is read-only; list its tables with: rnd sql \"SELECT name FROM sqlite_master WHERE type='table'\"")
         truncated = len(fetched) > limit
-        rows = [dict(zip(cols, r)) for r in fetched[:limit]]
+        raw_rows = [tuple(r) for r in fetched[:limit]]
+        json_cols = _unique_sql_cols(cols)
+        rows = [dict(zip(json_cols, r)) for r in raw_rows]
     if truncated:
         print(f"warning: result truncated at {limit} row(s); add LIMIT or --limit (max {SQL_MAX_LIMIT})", file=sys.stderr)
 
-    def text(rs):
+    def text(_):
         if cols and getattr(args, "header", False):
             print(" | ".join(cols))
-        for r in rs:
-            print(" | ".join(str(v) for v in r.values()))
-        if not rs:
+        for r in raw_rows:
+            print(" | ".join(str(v) for v in r))
+        if not raw_rows:
             print("0 rows", file=sys.stderr)
     emit(args, rows, text)
     return 0
@@ -1028,6 +1491,12 @@ def _pin_matches(actual, expected):
 
 def cmd_runs(args):
     if args.action == "record":
+        if args.outcome is not None:
+            return fail(
+                "RUNS_USAGE",
+                "--outcome cannot be used with `rnd runs record`",
+                "drop --outcome (the outcome comes from outcome.json), or use `rnd runs list --outcome ...` to filter",
+            )
         if not args.experiment or not args.source:
             return fail("RUNS_USAGE", "record needs --experiment and --from", "rnd runs record --experiment NAME --from outcome.json")
         try:
@@ -1057,6 +1526,26 @@ def cmd_runs(args):
             f"{d['action']} run {d['run']['id']} in {d['path']} "
             f"({d['run']['outcome']}, {d['run']['cost']} {d['run']['cost_unit']})"))
         return 0
+    record_only = [
+        flag
+        for flag, present in (
+            ("--from", args.source is not None),
+            ("--date", args.date is not None),
+            ("--id", args.id is not None),
+            ("--projected-cost", args.projected_cost is not None),
+            ("--raw-manifest", args.raw_manifest is not None),
+            ("--replace", bool(args.replace)),
+        )
+        if present
+    ]
+    if record_only:
+        flags_txt = ", ".join(record_only)
+        verb = "is" if len(record_only) == 1 else "are"
+        if args.source is not None:
+            hint = "did you mean `rnd runs record ...`? List filters are --experiment, --venue, --cost-unit, --outcome, and --pin"
+        else:
+            hint = f"{flags_txt} {verb} only for `rnd runs record`; list filters are --experiment, --venue, --cost-unit, --outcome, and --pin"
+        return fail("RUNS_USAGE", f"{flags_txt} cannot be used with `rnd runs list`", hint)
     sql, params = "SELECT * FROM runs WHERE 1=1", []
     for col, val in (("experiment", args.experiment), ("venue", args.venue), ("outcome", args.outcome),
                      ("cost_unit", args.cost_unit)):
@@ -1071,7 +1560,7 @@ def cmd_runs(args):
                 return fail("RUNS_USAGE", f"--pin {spec!r} is not KEY=VALUE", "for example --pin role-set=47a5882")
             pin_kv.append((key, value))
         else:
-            escaped = spec.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            escaped = _escape_like(spec)
             sql += " AND pins LIKE ? ESCAPE '\\'"
             params.append(f"%{escaped}%")
     with open_db(args) as con:
@@ -1104,7 +1593,13 @@ def cmd_runs(args):
 def cmd_ledger(args):
     with open_db(args) as con:
         if not con.execute("SELECT 1 FROM experiments WHERE name = ?", (args.experiment,)).fetchone():
-            return fail("NO_EXPERIMENT", f"no experiment record named {args.experiment!r}", "list them: rnd sql \"SELECT name FROM experiments\"")
+            avail = [r[0] for r in con.execute("SELECT name FROM experiments ORDER BY name")]
+            if not avail:
+                hint = "no experiments recorded yet; run `rnd new-experiment <name>`"
+            else:
+                close = difflib.get_close_matches(args.experiment, avail, n=5, cutoff=0.6)
+                hint = f"did you mean: {', '.join(close)}" if close else f"available experiments: {', '.join(avail)}"
+            return fail("NO_EXPERIMENT", f"no experiment record named {args.experiment!r}", hint)
         budgets = {r["cost_unit"]: dict(r) for r in con.execute("SELECT * FROM budgets WHERE experiment = ?", (args.experiment,))}
         excluded = {unit: set(json.loads(b["excludes"] or "[]")) for unit, b in budgets.items()}
         groups = {unit: json.loads(b["reconciled"] or "[]") for unit, b in budgets.items()}
@@ -1244,7 +1739,7 @@ def cmd_raw(args):
             problems = rawdata.verify(public, None if args.public_only or not private.is_dir() else private,
                                       deep=args.deep, run=args.run, public_only=args.public_only, skipped=skipped,
                                       report=report)
-            if args.json:
+            if _wants_json(args):
                 print(json.dumps(rawdata.as_json(problems, report, skipped, public_only=args.public_only), indent=1))
                 return 1 if problems else 0
             for line in problems:
@@ -1305,7 +1800,7 @@ def cmd_where(args):
         if len(key) >= 8 and all(c in "0123456789abcdef" for c in key.lower()):
             shas = [r[0] for r in con.execute("SELECT sha256 FROM files WHERE sha256 LIKE ?", (key.lower() + "%",))]
         else:
-            escaped_key = key.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            escaped_key = _escape_like(key)
             shas = [r[0] for r in con.execute(
                 "SELECT DISTINCT sha256 FROM manifest_files WHERE path = ? OR path LIKE ? ESCAPE '\\'",
                 (key, f"%/{escaped_key}"),
@@ -1389,9 +1884,16 @@ def cmd_watch(args):
             return fail("WATCH_UNKNOWN_SOURCE", f"not in the watchlist: {', '.join(unknown_ids)}",
                         "the ids are in docs/watchlist.json")
         state = watch.load_state(state_path)
+        check_kwargs = {"only": set(args.only or ())}
+        since_val = getattr(args, "since", None)
+        if since_val is not None:
+            if "since" in inspect.signature(watch.check).parameters:
+                check_kwargs["since"] = since_val
+            else:
+                return fail("UNSUPPORTED", "--since is not supported by this watch module", "update watch.py")
+        rep, new_state = watch.check(sources, state, **check_kwargs)
     except watch.WatchError as exc:
         return fail(exc.code, str(exc), exc.hint)
-    rep, new_state = watch.check(sources, state, only=set(args.only or ()))
     if not args.no_save:
         watch.save_state(state_path, new_state)
     rep["state"] = "not saved (--no-save)" if args.no_save else "saved"
@@ -1483,7 +1985,10 @@ def cmd_datapack(args):
             if not args.target or not args.source:
                 return fail("USAGE", "build needs a pack name and --source DIR",
                             "rnd datapack build <name> --source experiments/<x>  (reads datapacks/<name>/spec.json)")
-            spec_path = ROOT / datapack.DIR / args.target / "spec.json"
+            pack_dir, rc = _validate_datapack_dir(args.target)
+            if rc:
+                return rc
+            spec_path = pack_dir / "spec.json"
             spec = datapack.load(spec_path)
             source = (ROOT / args.source).resolve()
             try:
@@ -1497,8 +2002,8 @@ def cmd_datapack(args):
                                exclude=spec.get("exclude", []), licences=spec.get("licences", []),
                                generators=spec.get("generators", []), host=spec.get("host", {}),
                                origin=origin, version=str(spec.get("version", "1")))
-            path = datapack.write(m, ROOT / datapack.DIR / args.target)
-            rel_out = path.relative_to(ROOT).as_posix()
+            path = datapack.write(m, pack_dir)
+            rel_out = path.relative_to(ROOT.resolve()).as_posix()
             payload = {
                 "name": m["name"],
                 "version": m["version"],
@@ -1515,7 +2020,10 @@ def cmd_datapack(args):
             if not args.target or not args.copy:
                 return fail("USAGE", "verify needs a pack name and --copy DIR",
                             "rnd datapack verify <name> --copy <downloaded folder>")
-            m = datapack.load(ROOT / datapack.DIR / args.target / datapack.MANIFEST)
+            pack_dir, rc = _validate_datapack_dir(args.target)
+            if rc:
+                return rc
+            m = datapack.load(pack_dir / datapack.MANIFEST)
             rep = datapack.verify(m, Path(args.copy))
 
             def text(r):
@@ -1592,9 +2100,13 @@ def build_parser():
     p.add_argument("--library", metavar="DIR",
                    help="the library checkout (default: $RND_ROOT, else the nearest folder with entries/ and instruments/)")
     p.add_argument("--db", help="index path (default: rnd.db in the library, or $RND_DB)")
+    p.add_argument("--self-check", action="store_true",
+                   help="verify Python, SQLite/FTS5, git, library paths, and read-only index health without writing")
+    p.add_argument("--json", dest="top_json", action="store_true",
+                   help="machine-readable output (for top-level flags such as --self-check)")
     p.add_argument("--debug", action="store_true", help="show the full traceback on an unexpected error")
     p.add_argument("--version", action="version", version=f"rnd {__version__}")
-    sub = p.add_subparsers(dest="cmd", required=True, title="commands", metavar="COMMAND")
+    sub = p.add_subparsers(dest="cmd", required=False, title="commands", metavar="COMMAND")
 
     def add(name, fn, help_text, json_flag=True):
         sp = sub.add_parser(name, help=help_text, description=help_text)
@@ -1611,13 +2123,20 @@ def build_parser():
     s.add_argument("query", nargs="+", help="search terms (quoted unless --raw is set)")
     s.add_argument("--limit", type=int, default=10, help="maximum matches per section (default: 10)")
     s.add_argument("--kind", choices=model.KINDS, help="filter entries by kind")
+    s.add_argument("--relevance", choices=model.RELEVANCE,
+                   help="filter entries by studio relevance (skips questions and catalogues)")
     s.add_argument("--field", help="filter entries and questions by research field")
+    s.add_argument("--tag", help="filter entries and questions by topic tag")
+    s.add_argument("--since", metavar="YYYY-MM-DD",
+                   help="filter entries and questions dated on or after YYYY-MM-DD")
+    s.add_argument("--until", metavar="YYYY-MM-DD",
+                   help="filter entries and questions dated on or before YYYY-MM-DD")
     scope = s.add_mutually_exclusive_group()
     scope.add_argument("--entries-only", action="store_true", help="search entries and questions only, skip catalogues")
     scope.add_argument("--catalog-only", action="store_true", help="search external catalogues only, skip entries and questions")
     s.add_argument("--raw", action="store_true", help="pass the query to FTS5 unquoted (AND/OR/NEAR, prefix*)")
     s.add_argument("--exact", action="store_true",
-                   help="whole words in the same case, no stemming: `PAIR` finds the product, not 'pairs'")
+                   help="whole words in the same case, no stemming: `PAIR` finds the product, not 'pairs' (incompatible with --raw)")
 
     s = add("show", cmd_show, "show one entry, question or <catalog>:<item>")
     s.add_argument("id", help="entry id, question id, or <catalog>:<item>")
@@ -1729,6 +2248,8 @@ def build_parser():
     s.add_argument("--fit", choices=catalog.FITS, help="list: filter by studio fit")
     s.add_argument("--family", help="list: filter by item family")
     s.add_argument("--lane", help="e.g. 'GPU Development' (see `rnd catalog lanes`)")
+    s.add_argument("--force", action="store_true",
+                   help="sync: re-fetch upstream snapshot even when the commit SHA is unchanged")
 
     s = add("readouts", cmd_readouts,
             "search the readouts knowledge bases (read-only; pass --root or set $RND_READOUTS)")
@@ -1737,6 +2258,7 @@ def build_parser():
     s.add_argument("--limit", type=int, default=5, help="results per knowledge base")
     s.add_argument("--any", action="store_true", help="match any word instead of all of them")
     s.add_argument("--list", action="store_true", help="list the knowledge bases")
+    s.add_argument("--show", metavar="KB:SLUG", help="show one full entry by <kb>:<slug> (read-only)")
     s.add_argument("--root", help="readouts checkout (overrides $RND_READOUTS)")
 
     s = add("change", cmd_change, "record a changelog fragment under changes/ without touching the version or CHANGELOG.md",
@@ -1776,6 +2298,8 @@ def build_parser():
     s.add_argument("--list", help="the watchlist (default: docs/watchlist.json in the library)")
     s.add_argument("--state", help="the state file (default: $RND_WATCH_STATE, else ~/.rnd/watch-state.json)")
     s.add_argument("--only", action="append", metavar="ID", help="check one source (repeatable)")
+    s.add_argument("--since", metavar="YYYY-MM-DD",
+                   help="include items published on or after YYYY-MM-DD (or ISO timestamp), even on first run")
     s.add_argument("--no-save", action="store_true", help="report without recording what was seen")
 
     s = add("abmine", cmd_abmine,
@@ -1850,7 +2374,22 @@ def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.self_check:
+        if args.cmd is not None:
+            return fail("USAGE", "--self-check cannot be combined with a subcommand", "run `rnd --self-check [--json]`")
+        try:
+            return cmd_self_check(args) or 0
+        except KeyboardInterrupt:
+            return fail("INTERRUPTED", "stopped by the user", exit_code=3)
+        except Exception as exc:
+            if args.debug:
+                traceback.print_exc()
+            return fail("INTERNAL", f"{type(exc).__name__}: {exc}",
+                        "rerun with --debug for the traceback, and report it if it persists", 3)
+    if not args.cmd:
+        parser.error("the following arguments are required: COMMAND")
     global ROOT
     if args.library:
         ROOT = find_root(args.library)

@@ -1,17 +1,53 @@
 {
   "version": 1,
   "pins": {
+    "0232db0b09785797:hi": {
+      "lang": "hi",
+      "source": "When a question's `status` is `answered`, its frontmatter `answered_by` list\nmust name at least one existing claim id; `rnd check` treats an `answered`\nquestion without an existing claim id as an error. Questions are indexed in\n`rnd.db` and returned by `rnd search` and `rnd show`.",
+      "translation": "जब किसी प्रश्न का `status` `answered` होता है, तो उसके फ्रंटमैटर `answered_by` सूची में कम से कम एक मौजूदा दावे की आईडी का उल्लेख होना चाहिए; `rnd check`, किसी मौजूदा दावे की आईडी के बिना पूछे गए `answered` प्रश्न को त्रुटि के रूप में मानता है। प्रश्नों को `rnd.db` में अनुक्रमित किया जाता है और `rnd search` और `rnd show` द्वारा वापस किया जाता है।",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
     "0232db0b09785797:it": {
       "lang": "it",
       "source": "When a question's `status` is `answered`, its frontmatter `answered_by` list\nmust name at least one existing claim id; `rnd check` treats an `answered`\nquestion without an existing claim id as an error. Questions are indexed in\n`rnd.db` and returned by `rnd search` and `rnd show`.",
       "translation": "Quando il campo `status` di una domanda è `answered`, la lista `answered_by` nel suo frontmatter\ndeve indicare almeno un ID di affermazione esistente; `rnd check` tratta una domanda `answered`\nsenza un ID di affermazione esistente come un errore. Le domande sono indicizzate in\n`rnd.db` e restituite da `rnd search` e `rnd show`.",
       "pinnedAt": "2026-11-20T10:44:57.667Z"
     },
+    "0232db0b09785797:ja": {
+      "lang": "ja",
+      "source": "When a question's `status` is `answered`, its frontmatter `answered_by` list\nmust name at least one existing claim id; `rnd check` treats an `answered`\nquestion without an existing claim id as an error. Questions are indexed in\n`rnd.db` and returned by `rnd search` and `rnd show`.",
+      "translation": "質問の `status` が `answered` の場合、そのフロントマター `answered_by` リストには、少なくとも 1 つの既存の主張 ID が含まれている必要があります。\n`rnd check` は、既存の主張 ID がない `answered` の質問をエラーとして扱います。\n質問は `rnd.db` にインデックスが付けられ、`rnd search` と `rnd show` によって返されます。",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
     "0232db0b09785797:zh": {
       "lang": "zh",
       "source": "When a question's `status` is `answered`, its frontmatter `answered_by` list\nmust name at least one existing claim id; `rnd check` treats an `answered`\nquestion without an existing claim id as an error. Questions are indexed in\n`rnd.db` and returned by `rnd search` and `rnd show`.",
       "translation": "当问题的 `status` 为 `answered` 时，其前置元数据（frontmatter）中的 `answered_by` 列表必须包含至少一个现有的声明 ID；`rnd check` 会将没有现有声明 ID 的 `answered` 问题视为错误。问题在 `rnd.db` 中被索引，并由 `rnd search` 和 `rnd show` 返回。",
       "pinnedAt": "2026-11-20T10:44:29.848Z"
+    },
+    "056e8694087f4b27:hi": {
+      "lang": "hi",
+      "source": "people and agents",
+      "translation": "लोग और एजेंट",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "056e8694087f4b27:ja": {
+      "lang": "ja",
+      "source": "people and agents",
+      "translation": "人およびエージェント",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
+    },
+    "089a16e50e99ca39:hi": {
+      "lang": "hi",
+      "source": "Where a catalogue comes from",
+      "translation": "कैटलॉग कहाँ से आता है",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "089a16e50e99ca39:ja": {
+      "lang": "ja",
+      "source": "Where a catalogue comes from",
+      "translation": "カタログの入手元",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
     },
     "0945485502252141:es": {
       "lang": "es",
@@ -55,6 +91,42 @@
       "translation": "它会报告添加的条目、添加的声明、删除的声明、声明状态更改（`old_state -> new_state` 以及替换或反驳它们的项），以及打开、回答（带有回答声明 ID）和搁置的问题，以及计数。 `YYYY-MM-DD` 日期会解析为当前分支（`HEAD`）的第一个父系行中，提交者日期在该日期或之前，最新的提交。当双方都有 `id` 时，声明通过 `id` 匹配，否则通过 `(entry, exact text)` 匹配；因此，没有 ID 的声明在改写后会显示为删除一条声明并新增一条声明，绝不会显示为状态更改。",
       "pinnedAt": "2026-11-20T11:01:34.008Z"
     },
+    "0d520abca5047e50:hi": {
+      "lang": "hi",
+      "source": "Data packs",
+      "translation": "डेटा पैक",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "0d520abca5047e50:ja": {
+      "lang": "ja",
+      "source": "Data packs",
+      "translation": "データパック",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
+    "0e9b175b2858743d:hi": {
+      "lang": "hi",
+      "source": "That installs the `rnd` command, not the library: the entries live in this\nrepository. The command finds a library in this order: `--library DIR`, then\n`$RND_ROOT`, then the nearest folder at or above the current one that holds\n`entries/` and `instruments/`. Outside a library it stops with `NO_LIBRARY`;\nonly `rnd --self-check`, `rnd readouts`, `rnd abmine`, and `rnd raw` (when `--public` or `$RND_DATA` is set) work without one.",
+      "translation": "यह `rnd` कमांड स्थापित करता है, लाइब्रेरी नहीं: प्रविष्टियाँ इस\nभंडार में मौजूद हैं। कमांड इस क्रम में एक लाइब्रेरी ढूंढता है: `--library DIR`, फिर\n`$RND_ROOT`, फिर वर्तमान निर्देशिका या उसके ऊपर की निकटतम फ़ोल्डर जिसमें\n`entries/` और `instruments/` शामिल हैं। लाइब्रेरी के बाहर, यह `NO_LIBRARY` के साथ समाप्त हो जाता है;\nकेवल `rnd --self-check`, `rnd readouts`, `rnd abmine` और `rnd raw` (जब `--public` या `$RND_DATA` सेट किया गया हो) बिना किसी लाइब्रेरी के काम करते हैं।",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "0e9b175b2858743d:ja": {
+      "lang": "ja",
+      "source": "That installs the `rnd` command, not the library: the entries live in this\nrepository. The command finds a library in this order: `--library DIR`, then\n`$RND_ROOT`, then the nearest folder at or above the current one that holds\n`entries/` and `instruments/`. Outside a library it stops with `NO_LIBRARY`;\nonly `rnd --self-check`, `rnd readouts`, `rnd abmine`, and `rnd raw` (when `--public` or `$RND_DATA` is set) work without one.",
+      "translation": "これにより、ライブラリではなく、`rnd`コマンドがインストールされます。エントリーは、このリポジトリに保存されます。コマンドは、次の順序でライブラリを検索します。`--library DIR`、次に`$RND_ROOT`、次に現在のディレクトリまたはそれより上位のディレクトリにある、`entries/`と`instruments/`を含む最も近いフォルダーです。ライブラリの外では、`NO_LIBRARY`で停止します。`rnd --self-check`、`rnd readouts`、`rnd abmine`、および`rnd raw`（`--public`または`$RND_DATA`が設定されている場合）のみ、ライブラリなしで機能します。",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
+    },
+    "10a880335fa87e0f:hi": {
+      "lang": "hi",
+      "source": "Local zero-hit search log beside `rnd.db` (`RND_NO_USAGE=1` disables)",
+      "translation": "`rnd.db` के बगल में स्थानीय शून्य-हिट खोज लॉग (`RND_NO_USAGE=1` अक्षम करता है)",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "10a880335fa87e0f:ja": {
+      "lang": "ja",
+      "source": "Local zero-hit search log beside `rnd.db` (`RND_NO_USAGE=1` disables)",
+      "translation": "`rnd.db`の隣にあるローカルのゼロヒット検索ログ（`RND_NO_USAGE=1`で無効化）",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
     "11a4229861424598:es": {
       "lang": "es",
       "source": "- Raw Markdown, `grep` and the SQLite index keep the plain literal (`84.2%`);\n  GitHub and Starlight render `84.2%` with no visible marker or link.\n- `rnd sync [paths…]` rewrites bound literals from `results.json` using the\n  Python format spec; `rnd sync --check` exits `1` without writing if any\n  literal differs.\n- `rnd check` treats any out-of-sync bound literal, missing file or missing key\n  as an error, and warns on `[verified]` claims whose `(via: …)` names a repo\n  experiment while still holding unbound numbers—ignoring plain integers (with\n  no decimal point, percent sign, thousands separator or trailing unit) that\n  pair with the preceding word in the entry's own title or tags or follow\n  `RTX` or `GTX` (3–4 digits) or `CUDA`, `PTX`, `Gemma`, `Llama`, `Qwen`,\n  `Claude`, `GPT` or `Phi` (1–2 digits).",
@@ -97,11 +169,113 @@
       "translation": "- 原始 Markdown、`grep` 和 SQLite 索引保留纯文本（`84.2%`）；\nGitHub 和 Starlight 渲染 `84.2%`，不显示任何可见标记或链接。\n- `rnd sync [paths…]` 使用 Python 格式规范重写来自 `results.json` 的绑定文本；如果任何文本不同，则 `rnd sync --check` 会退出 `1`，而不进行写入。\n- `rnd check` 将任何不同步的绑定字面量、缺失的文件或缺失的键视为错误，并对 `(via: …)` 指向仓库内实验但仍包含未绑定数字的 `[verified]` 声明发出警告——但会忽略满足以下命名规则的纯整数（不含小数点、百分号、千位分隔符或尾随单位）：在条目自身的标题或标签中与前一个词配对出现的整数，或紧跟在 `RTX`、`GTX` 后的 3–4 位数字，或紧跟在 `CUDA`、`PTX`、`Gemma`、`Llama`、`Qwen`、`Claude`、`GPT`、`Phi` 后的 1–2 位数字。",
       "pinnedAt": "2026-11-20T10:44:29.848Z"
     },
+    "134bcf36173cccf2:hi": {
+      "lang": "hi",
+      "source": "Two stores hold the studio's knowledge, and they do different jobs.",
+      "translation": "दो भंडार स्टूडियो के ज्ञान को संग्रहीत करते हैं, और वे अलग-अलग कार्य करते हैं।",
+      "pinnedAt": "2026-12-25T12:01:43.036Z"
+    },
+    "134bcf36173cccf2:ja": {
+      "lang": "ja",
+      "source": "Two stores hold the studio's knowledge, and they do different jobs.",
+      "translation": "スタジオの知識を保存する2つのストレージがあり、それぞれ異なる役割を担っています。",
+      "pinnedAt": "2026-12-25T12:01:42.930Z"
+    },
+    "14736a2eb9f4159f:hi": {
+      "lang": "hi",
+      "source": "Role",
+      "translation": "भूमिका",
+      "pinnedAt": "2026-12-25T12:01:43.036Z"
+    },
+    "14736a2eb9f4159f:ja": {
+      "lang": "ja",
+      "source": "Role",
+      "translation": "役割",
+      "pinnedAt": "2026-12-25T12:01:42.930Z"
+    },
+    "191aa4198b46b52d:hi": {
+      "lang": "hi",
+      "source": "SQLite FTS5 index, rebuilt automatically when files change",
+      "translation": "SQLite FTS5 इंडेक्स, जब फ़ाइलें बदलती हैं तो स्वचालित रूप से पुनर्निर्मित",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "191aa4198b46b52d:ja": {
+      "lang": "ja",
+      "source": "SQLite FTS5 index, rebuilt automatically when files change",
+      "translation": "SQLite FTS5インデックス。ファイルが変更されると自動的に再構築されます。",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
+    "1a3f57b77816bfd9:hi": {
+      "lang": "hi",
+      "source": "- **Source tiers:** `primary` (vendor docs, papers, repos), `secondary`\n  (reputable write-ups), `aggregator` (summary sites, AI search output),\n  `user` (supplied by a person: slides, notes), `rig` (measured on our machines).\n- **Claim confidence:** `unverified`, `verified`, `disputed`, `wrong`,\n  `superseded`. A `verified` or `wrong` claim must say what checked it with\n  `(via: …)`.\n- `[[entry-id]]` links entries; `rnd show` lists backlinks.",
+      "translation": "- **स्रोत स्तर:** `primary` (विक्रेता दस्तावेज़, लेख, भंडार), `secondary`\n(विश्वसनीय लेख), `aggregator` (सारांश साइटें, एआई खोज आउटपुट),\n`user` (किसी व्यक्ति द्वारा प्रदान किया गया: स्लाइड, नोट्स), `rig` (हमारे मशीनों पर मापा गया)।\n- **दावे का आत्मविश्वास:** `unverified`, `verified`, `disputed`, `wrong`,\n`superseded`। `verified` या `wrong` दावे में यह बताना चाहिए कि `(via: …)` के साथ इसकी जांच किसने की।\n- `[[entry-id]]` प्रविष्टियों को जोड़ता है; `rnd show` बैकलिंक सूचीबद्ध करता है।",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "1a3f57b77816bfd9:ja": {
+      "lang": "ja",
+      "source": "- **Source tiers:** `primary` (vendor docs, papers, repos), `secondary`\n  (reputable write-ups), `aggregator` (summary sites, AI search output),\n  `user` (supplied by a person: slides, notes), `rig` (measured on our machines).\n- **Claim confidence:** `unverified`, `verified`, `disputed`, `wrong`,\n  `superseded`. A `verified` or `wrong` claim must say what checked it with\n  `(via: …)`.\n- `[[entry-id]]` links entries; `rnd show` lists backlinks.",
+      "translation": "- **情報源の階層:** `primary`（ベンダーのドキュメント、論文、リポジトリ）、`secondary`（信頼できる解説）、`aggregator`（概要サイト、AI検索出力）、`user`（個人が提供：スライド、メモ）、`rig`（当社のマシンで測定）。\n- **主張の信頼度:** `unverified`、`verified`、`disputed`、`wrong`、`superseded`。`verified`または`wrong`の主張は、`(via: …)`を使用して何を検証したかを明記する必要があります。\n- `[[entry-id]]`はエントリーをリンクし、`rnd show`はバックリンクをリストします。",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
     "1a3f57b77816bfd9:zh": {
       "lang": "zh",
       "source": "- **Source tiers:** `primary` (vendor docs, papers, repos), `secondary`\n  (reputable write-ups), `aggregator` (summary sites, AI search output),\n  `user` (supplied by a person: slides, notes), `rig` (measured on our machines).\n- **Claim confidence:** `unverified`, `verified`, `disputed`, `wrong`,\n  `superseded`. A `verified` or `wrong` claim must say what checked it with\n  `(via: …)`.\n- `[[entry-id]]` links entries; `rnd show` lists backlinks.",
       "translation": "- **来源层级：** `primary`（供应商文档、论文、仓库）、`secondary`（信誉良好的文章）、`aggregator`（摘要网站、AI 搜索输出）、`user`（由人提供：幻灯片、笔记）、`rig`（在我们的机器上测量）。\n- **声明置信度：** `unverified`、`verified`、`disputed`、`wrong`、`superseded`。`verified` 或 `wrong` 声明必须通过 `(via: …)` 注明是什么验证了该声明。\n- `[[entry-id]]` 链接条目；`rnd show` 列出反向链接。",
       "pinnedAt": "2026-11-20T10:44:29.848Z"
+    },
+    "1eec720f43cbf2e1:hi": {
+      "lang": "hi",
+      "source": "Processed data too big or too bulky for the clone is offered as a **data pack**: the bytes live\non a Hugging Face dataset repo (private until published), and the library keeps only a small\nmanifest. The integrity model comes from\n[research-packs](https://github.com/mcp-tool-shop-org/research-packs): a manifest, a SHA-256 for\nevery file, a one-command verify, and a listing.",
+      "translation": "संसाधित डेटा बहुत बड़ा या बहुत अधिक है, इसलिए इसे क्लोन के लिए डेटा पैक के रूप में प्रस्तुत किया जाता है: डेटा बाइट्स हगिंग फेस डेटासेट रिपॉजिटरी (प्रकाशित होने तक निजी) पर संग्रहीत होते हैं, और लाइब्रेरी केवल एक छोटी मैनिफ़ेस्ट फ़ाइल रखती है। इंटीग्रिटी मॉडल [रिसर्च-पैक्स](https://github.com/mcp-tool-shop-org/research-packs) से आता है: इसमें एक मैनिफ़ेस्ट, प्रत्येक फ़ाइल के लिए एक SHA-256, एक कमांड से सत्यापन और एक सूची शामिल होती है।",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "1eec720f43cbf2e1:ja": {
+      "lang": "ja",
+      "source": "Processed data too big or too bulky for the clone is offered as a **data pack**: the bytes live\non a Hugging Face dataset repo (private until published), and the library keeps only a small\nmanifest. The integrity model comes from\n[research-packs](https://github.com/mcp-tool-shop-org/research-packs): a manifest, a SHA-256 for\nevery file, a one-command verify, and a listing.",
+      "translation": "クローンするには大きすぎる、またはかさばりすぎる処理済みデータは、**データパック**として提供されます。\nデータは、Hugging Face のデータセットリポジトリ (公開されるまで非公開) に存在し、ライブラリには小さなマニフェストのみが保持されます。\n整合性モデルは、[research-packs](https://github.com/mcp-tool-shop-org/research-packs) から取得されます。\nこれには、マニフェスト、すべてのファイルに対する SHA-256、1 つのコマンドによる検証、およびリストが含まれます。",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
+    "21d93383abfb7d7c:hi": {
+      "lang": "hi",
+      "source": "Knowledge moves one way:",
+      "translation": "ज्ञान एक दिशा में प्रवाहित होता है:",
+      "pinnedAt": "2026-12-25T12:01:43.037Z"
+    },
+    "21d93383abfb7d7c:ja": {
+      "lang": "ja",
+      "source": "Knowledge moves one way:",
+      "translation": "知識の流れは一方通行です。",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
+    },
+    "2b809b748e2a5838:hi": {
+      "lang": "hi",
+      "source": "To use the tool from other projects, install it from PyPI:",
+      "translation": "अन्य परियोजनाओं से उपकरण का उपयोग करने के लिए, इसे PyPI से स्थापित करें:",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "2b809b748e2a5838:ja": {
+      "lang": "ja",
+      "source": "To use the tool from other projects, install it from PyPI:",
+      "translation": "他のプロジェクトからこのツールを使用するには、PyPIからインストールします。",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
+    },
+    "2bf3d40eab0bae62:hi": {
+      "lang": "hi",
+      "source": "Exit codes: `0` ok · `1` invalid library files · `2` usage error or not found ·\n`3` runtime failure (an external tool, or an unexpected error). Errors print a\ncode, a message and a hint; `--debug` adds the traceback.",
+      "translation": "निकास कोड: `0` ठीक · `1` अमान्य लाइब्रेरी फ़ाइलें · `2` उपयोग त्रुटि या नहीं मिला ·\n`3` रनटाइम विफलता (एक बाहरी उपकरण, या अप्रत्याशित त्रुटि)। त्रुटियाँ एक\nकोड, एक संदेश और एक संकेत प्रिंट करती हैं; `--debug` ट्रेसबैक जोड़ता है।",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "2bf3d40eab0bae62:ja": {
+      "lang": "ja",
+      "source": "Exit codes: `0` ok · `1` invalid library files · `2` usage error or not found ·\n`3` runtime failure (an external tool, or an unexpected error). Errors print a\ncode, a message and a hint; `--debug` adds the traceback.",
+      "translation": "終了コード：`0`（正常）、`1`（無効なライブラリファイル）、`2`（使用方法エラーまたは見つからない）、`3`（実行時のエラー（外部ツール、または予期しないエラー））。エラーが発生した場合、コード、メッセージ、およびヒントが出力されます。`--debug`は、トレースバックを追加します。",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
+    },
+    "2ffc07fa66f94133:hi": {
+      "lang": "hi",
+      "source": "Markdown entries, one topic each",
+      "translation": "मार्कडाउन प्रविष्टियाँ, प्रत्येक में एक विषय",
+      "pinnedAt": "2026-12-25T12:01:43.037Z"
     },
     "2ffc07fa66f94133:ja": {
       "lang": "ja",
@@ -109,11 +283,95 @@
       "translation": "Markdown形式のエントリー、各エントリーはひとつのトピック",
       "pinnedAt": "2026-10-23T04:42:25.554Z"
     },
+    "300fc496822d26ff:hi": {
+      "lang": "hi",
+      "source": "`rnd digest --since <git ref or YYYY-MM-DD> [--until <git ref or YYYY-MM-DD>] [--field …] [--kind …] [--json]`\ncompares the library at an earlier commit (parsed from git objects in memory\nwithout touching the working tree, git index, `rnd.db` or temp files) against\nthe current tree or an optional `--until` commit:",
+      "translation": "`rnd digest --since <git ref or YYYY-MM-DD> [--until <git ref or YYYY-MM-DD>] [--field …] [--kind …] [--json]` किसी पुराने कमिट में मौजूद लाइब्रेरी की तुलना वर्तमान लाइब्रेरी से करता है (यह तुलना मेमोरी में मौजूद गिट ऑब्जेक्ट्स से की जाती है, और इस प्रक्रिया में वर्किंग ट्री, गिट इंडेक्स, `rnd.db` या अस्थायी फ़ाइलों में कोई बदलाव नहीं किया जाता)। यह तुलना वैकल्पिक `--until` कमिट से भी की जा सकती है:",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "300fc496822d26ff:ja": {
+      "lang": "ja",
+      "source": "`rnd digest --since <git ref or YYYY-MM-DD> [--until <git ref or YYYY-MM-DD>] [--field …] [--kind …] [--json]`\ncompares the library at an earlier commit (parsed from git objects in memory\nwithout touching the working tree, git index, `rnd.db` or temp files) against\nthe current tree or an optional `--until` commit:",
+      "translation": "`rnd digest --since <git ref or YYYY-MM-DD> [--until <git ref or YYYY-MM-DD>] [--field …] [--kind …] [--json]` は、以前のコミット (メモリ内の git オブジェクトから解析され、ワーキングツリー、git インデックス、`rnd.db`、または一時ファイルには影響を与えません) でのライブラリと、現在のツリーまたはオプションの `--until` コミットを比較します。",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
+    "346cb676f4d7db0b:hi": {
+      "lang": "hi",
+      "source": "generated; not in git",
+      "translation": "उत्पन्न; गिट में नहीं",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "346cb676f4d7db0b:ja": {
+      "lang": "ja",
+      "source": "generated; not in git",
+      "translation": "生成; gitには含まれません",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
+    "3ba8a37c3eeed3b4:hi": {
+      "lang": "hi",
+      "source": "Research here is not limited to the studio's own fields. Each entry records two\nthings separately: what the knowledge is, and what it means for the studio\n(`relevance: act | watch | reference`). `reference` is a fine verdict.",
+      "translation": "यहाँ किया गया अनुसंधान स्टूडियो के अपने क्षेत्रों तक सीमित नहीं है। प्रत्येक प्रविष्टि दो\nचीजों को अलग-अलग रिकॉर्ड करती है: ज्ञान क्या है, और यह स्टूडियो के लिए क्या मायने रखता है\n(`relevance: act | watch | reference`)। `reference` एक अच्छा निष्कर्ष है।",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
     "3ba8a37c3eeed3b4:ja": {
       "lang": "ja",
       "source": "Research here is not limited to the studio's own fields. Each entry records two\nthings separately: what the knowledge is, and what it means for the studio\n(`relevance: act | watch | reference`). `reference` is a fine verdict.",
       "translation": "ここでの研究は、スタジオ自身の分野に限定されません。各エントリーは、知識そのものと、それがスタジオにとって何を意味するかという2つのことを別々に記録します（`relevance: act | watch | reference`）。`reference`という判定でもまったく問題ありません。",
       "pinnedAt": "2026-11-20T11:01:33.863Z"
+    },
+    "3c5bd6002bce0ab7:hi": {
+      "lang": "hi",
+      "source": "`rnd probe <url> …` answers the first questions about a tool or model from each source's own API,\nnot from a summary of a web page:",
+      "translation": "प्रत्येक स्रोत के अपने एपीआई से, किसी उपकरण या मॉडल के बारे में पहले प्रश्नों का उत्तर `rnd probe <url> …` देता है, न कि किसी वेब पेज के सारांश से:",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "3c5bd6002bce0ab7:ja": {
+      "lang": "ja",
+      "source": "`rnd probe <url> …` answers the first questions about a tool or model from each source's own API,\nnot from a summary of a web page:",
+      "translation": "`rnd probe <url> …` は、各ソースの独自の API から、ツールまたはモデルに関する最初の質問に答えます。\nこれは、Web ページの概要からではなく、直接回答します。",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
+    "42217e01babfd481:hi": {
+      "lang": "hi",
+      "source": "R&D seat (reviewed diff)",
+      "translation": "अनुसंधान और विकास सीट (समीक्षित अंतर)",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "42217e01babfd481:ja": {
+      "lang": "ja",
+      "source": "R&D seat (reviewed diff)",
+      "translation": "R&D席（レビューされた差分）",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
+    },
+    "425ca54f1a6d6242:hi": {
+      "lang": "hi",
+      "source": "Open and answered research questions",
+      "translation": "खुले और उत्तरित अनुसंधान प्रश्न",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "425ca54f1a6d6242:ja": {
+      "lang": "ja",
+      "source": "Open and answered research questions",
+      "translation": "未解決および解決済みの研究課題",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
+    },
+    "476d7d49756ecdae:hi": {
+      "lang": "hi",
+      "source": "See `python -m rnd tools` for the full instrument registry, and\n[docs/standards.md](docs/standards.md) for how the workflow scores against the\nstudio's workflow standards.",
+      "translation": "पूर्ण उपकरण रजिस्ट्री के लिए `python -m rnd tools` देखें, और स्टूडियो के वर्कफ़्लो मानकों के अनुसार वर्कफ़्लो स्कोर कैसे निर्धारित किया जाता है, इसके लिए [docs/standards.md](docs/standards.md) देखें।",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "476d7d49756ecdae:ja": {
+      "lang": "ja",
+      "source": "See `python -m rnd tools` for the full instrument registry, and\n[docs/standards.md](docs/standards.md) for how the workflow scores against the\nstudio's workflow standards.",
+      "translation": "完全なインストルメントレジストリについては、`python -m rnd tools` を参照し、ワークフローがスタジオのワークフロー標準にどのように適合するかについては、[docs/standards.md](docs/standards.md) を参照してください。",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
+    "496920c0f96adaf1:hi": {
+      "lang": "hi",
+      "source": "not messy at all: every row is sourced and verified",
+      "translation": "बिल्कुल भी अव्यवस्थित नहीं: प्रत्येक पंक्ति का स्रोत और सत्यापन किया गया है",
+      "pinnedAt": "2026-12-25T12:01:43.037Z"
     },
     "496920c0f96adaf1:ja": {
       "lang": "ja",
@@ -121,17 +379,113 @@
       "translation": "まったく雑然としていない：すべての行に情報源が明記され、検証されています。",
       "pinnedAt": "2026-11-20T10:44:29.474Z"
     },
+    "51068956cdbbdba6:hi": {
+      "lang": "hi",
+      "source": "Studio tools and protocols the seat can call (`kind: instrument`)",
+      "translation": "स्टूडियो उपकरण और प्रोटोकॉल जिनका उपयोग सीट कर सकती है (`kind: instrument`)",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "51068956cdbbdba6:ja": {
+      "lang": "ja",
+      "source": "Studio tools and protocols the seat can call (`kind: instrument`)",
+      "translation": "スタジオツールとプロトコル（席からアクセス可能）（`kind: instrument`）",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
+    },
+    "5228b77280732281:hi": {
+      "lang": "hi",
+      "source": "An experiment can keep public-safe summary numbers in\n`experiments/<id>/results.json` and bind numbers in entries, briefs or\nexperiment notes directly after the literal:",
+      "translation": "एक प्रयोग सार्वजनिक रूप से सुरक्षित सारांश संख्याएँ `experiments/<id>/results.json` में रख सकता है और प्रविष्टियों, संक्षिप्त विवरण या\nप्रयोग नोट्स में शाब्दिक के ठीक बाद संख्याओं को बांध सकता है:",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "5228b77280732281:ja": {
+      "lang": "ja",
+      "source": "An experiment can keep public-safe summary numbers in\n`experiments/<id>/results.json` and bind numbers in entries, briefs or\nexperiment notes directly after the literal:",
+      "translation": "実験では、安全な範囲内の要約値を`experiments/<id>/results.json`に保存し、エントリー、概要、または実験ノート内の値を直接リテラルの後にバインドできます。",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
+    "5379bbb6fa3a9517:hi": {
+      "lang": "hi",
+      "source": "R&D seat only (reviewed diff)",
+      "translation": "केवल अनुसंधान और विकास सीट (समीक्षित अंतर)",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "5379bbb6fa3a9517:ja": {
+      "lang": "ja",
+      "source": "R&D seat only (reviewed diff)",
+      "translation": "R&D席のみ（レビューされた差分）",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
+    },
     "5548e2f3a944aa16:fr": {
       "lang": "fr",
       "source": "What a data pack holds: include globs, licences, generators, host",
       "translation": "Ce que contient un pack de données : motifs glob d'inclusion, licences, générateurs, hôte",
       "pinnedAt": "2026-11-20T11:01:33.427Z"
     },
+    "5548e2f3a944aa16:hi": {
+      "lang": "hi",
+      "source": "What a data pack holds: include globs, licences, generators, host",
+      "translation": "एक डेटा पैक में क्या है: शामिल ग्लोब, लाइसेंस, जनरेटर, होस्ट",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "5548e2f3a944aa16:ja": {
+      "lang": "ja",
+      "source": "What a data pack holds: include globs, licences, generators, host",
+      "translation": "データパックに含まれるもの：グロブ、ライセンス、ジェネレーター、ホスト",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
+    },
     "5548e2f3a944aa16:pt": {
       "lang": "pt",
       "source": "What a data pack holds: include globs, licences, generators, host",
       "translation": "O que um pacote de dados contém: padrões glob de inclusão, licenças, geradores, host",
       "pinnedAt": "2026-11-20T10:45:11.415Z"
+    },
+    "5694d08a2e53ffca:hi": {
+      "lang": "hi",
+      "source": "code",
+      "translation": "कोड",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "5694d08a2e53ffca:ja": {
+      "lang": "ja",
+      "source": "code",
+      "translation": "コード",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
+    },
+    "56ba5f64f1ed61e3:hi": {
+      "lang": "hi",
+      "source": "- Raw Markdown, `grep` and the SQLite index keep the plain literal (`84.2%`);\n  GitHub and Starlight render `84.2%` with no visible marker or link.\n- `rnd sync [paths…]` rewrites bound literals from `results.json` using the\n  Python format spec; `rnd sync --check` exits `1` without writing if any\n  literal differs.\n- `rnd check` treats any out-of-sync bound literal, missing file or missing key\n  as an error, and warns on `[verified]` claims whose `(via: …)` names a repo\n  experiment while still holding unbound numbers—ignoring plain integers (with\n  no decimal point, percent sign, thousands separator or trailing unit) that\n  pair with the preceding word in the entry's own title or tags or follow\n  `RTX` or `GTX` (3–4 digits), `CUDA` or `PTX` (1–2 digits), or `Gemma`,\n  `Llama`, `Qwen`, `Claude`, `GPT` or `Phi` (1 digit).",
+      "translation": "- रॉ मार्कडाउन, `grep` और SQLite इंडेक्स, सादे शाब्दिक पाठ (`84.2%`) को बनाए रखते हैं;\nGitHub और स्टार्लाइट, `84.2%` को बिना किसी दृश्यमान चिह्न या लिंक के प्रस्तुत करते हैं।\n- `rnd sync [paths…]`, `results.json` से बंधे शाब्दिक पाठों को पायथन प्रारूप विनिर्देश का उपयोग करके पुनः लिखता है; `rnd sync --check`, यदि कोई भी शाब्दिक पाठ भिन्न है, तो `1` से बाहर निकल जाता है।\n- `rnd check`, किसी भी असंगत बंधे शाब्दिक पाठ, गुम फ़ाइल या गुम कुंजी को त्रुटि के रूप में मानता है, और `[verified]` पर चेतावनी देता है, जिसमें `(via: …)` नाम एक रिपॉजिटरी प्रयोग को दर्शाता है, जबकि अभी भी अबाधित संख्याएँ मौजूद हैं—सादे पूर्णांकों (बिना दशमलव बिंदु, प्रतिशत चिह्न, हज़ार विभाजक या अंतिम इकाई के) को अनदेखा करता है जो प्रविष्टि के अपने शीर्षक या टैग में पहले शब्द के साथ जोड़े जाते हैं या `RTX` या `GTX` (3-4 अंक), `CUDA` या `PTX` (1-2 अंक), या `Gemma`, `Llama`, `Qwen`, `Claude`, `GPT` या `Phi` (1 अंक) का अनुसरण करते हैं।",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "56ba5f64f1ed61e3:ja": {
+      "lang": "ja",
+      "source": "- Raw Markdown, `grep` and the SQLite index keep the plain literal (`84.2%`);\n  GitHub and Starlight render `84.2%` with no visible marker or link.\n- `rnd sync [paths…]` rewrites bound literals from `results.json` using the\n  Python format spec; `rnd sync --check` exits `1` without writing if any\n  literal differs.\n- `rnd check` treats any out-of-sync bound literal, missing file or missing key\n  as an error, and warns on `[verified]` claims whose `(via: …)` names a repo\n  experiment while still holding unbound numbers—ignoring plain integers (with\n  no decimal point, percent sign, thousands separator or trailing unit) that\n  pair with the preceding word in the entry's own title or tags or follow\n  `RTX` or `GTX` (3–4 digits), `CUDA` or `PTX` (1–2 digits), or `Gemma`,\n  `Llama`, `Qwen`, `Claude`, `GPT` or `Phi` (1 digit).",
+      "translation": "- 生の Markdown、`grep`、および SQLite インデックスは、プレーンなリテラル (`84.2%`) を保持します。\nGitHub と Starlight は、目に見えるマーカーやリンクなしで `84.2%` をレンダリングします。\n- `rnd sync [paths…]` は、Python のフォーマット指定を使用して、`results.json` からバインドされたリテラルを書き換えます。\n`rnd sync --check` は、いずれかのリテラルが異なる場合、書き込みを行わずに `1` を終了します。\n- `rnd check` は、同期が取れていないバインドされたリテラル、ファイルが見つからない、またはキーが見つからない場合、エラーとして扱い、`[verified]` の主張について警告します。その `(via: …)` が、バインドされていない数値がまだ保持されている状態で、リポジトリの実験を指している場合、プレーンな整数 (小数点、パーセント記号、千の区切り文字、または末尾の単位がないもの) は無視されます。これらの整数は、エントリ自体のタイトルまたはタグにある先行する単語とペアになっているか、または `RTX` または `GTX` (3 ～ 4 桁)、`CUDA` または `PTX` (1 ～ 2 桁)、または `Gemma`、`Llama`、`Qwen`、`Claude`、`GPT`、または `Phi` (1 桁) に続きます。",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
+    "57a64561af089bd8:hi": {
+      "lang": "hi",
+      "source": "Use it",
+      "translation": "इसका उपयोग करें",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "57a64561af089bd8:ja": {
+      "lang": "ja",
+      "source": "Use it",
+      "translation": "使用方法",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
+    },
+    "5afb21d26685b659:hi": {
+      "lang": "hi",
+      "source": "Where it sits: the bench before readouts",
+      "translation": "यह कहाँ स्थित है: readouts के सामने की बेंच",
+      "pinnedAt": "2026-12-25T12:01:43.036Z"
+    },
+    "5afb21d26685b659:ja": {
+      "lang": "ja",
+      "source": "Where it sits: the bench before readouts",
+      "translation": "配置場所：readoutsの前のベンチ",
+      "pinnedAt": "2026-12-25T12:01:42.930Z"
     },
     "5ccaf2799781d6d2:es": {
       "lang": "es",
@@ -175,6 +529,30 @@
       "translation": "它所看到的内容将保存在仓库外部的状态文件中（`--state`，否则 `$RND_WATCH_STATE`，否则 `Path.home() / \".rnd\" / \"watch-state.json\"`，`~/.rnd/watch-state.json`），除非传递了 `--no-save`。\n源的首次检查是基准：它会记录当前的项目，并且不报告任何新项目。预发布版本绝不会作为源的最新版本报告；如果有更新的预发布版本，会在最新版本旁边一并显示。GitHub 发布说明和提交消息将保存在 JSON 输出中，因此读者不必逐个获取每个页面。无法访问的源将被报告为未知，并且其状态保持不变，因此不会静默地跳过任何内容。",
       "pinnedAt": "2026-11-20T10:44:29.849Z"
     },
+    "5d879f5114098261:hi": {
+      "lang": "hi",
+      "source": "`rnd similar [<entry> | --text \"…\"]` runs a read-only SQLite FTS5 BM25 query\nover `claims_fts` for each claim of `<entry>` (or one `--claim`, or a candidate\nsentence passed via `--text` before an entry file exists) against other entries\n(`--limit` defaults to 5, filterable by repeatable `--state` and `--field`),\nflags `superseded` or `disputed` hits with what replaced or contradicted them,\nprints the exact `(supersedes: id)` / `(contradicts: id)` / `(supports: id)`\nclauses and `rnd reconcile <entry>` command, and never writes `rnd.db` or any\nentry. `rnd reconcile <entry>` writes only the id (if missing), updated state and\ninverse relation (`superseded-by`, `contradicted-by`, `supported-by`) on the\nolder claim's line in its own file without touching its sentence or any other\nline (leaving a `[wrong]` claim `[wrong]` when contradicted). Both\n`rnd claims assign` and `rnd reconcile` refuse (`MULTIPLE_CLAIMS_HEADINGS`)\nwithout writing if an entry holds more than one real `## Claims` heading.\n`rnd check` errors on broken target ids, one-sided links (hinting to run\n`rnd reconcile`, or remove the clause and reset a `superseded` or `disputed`\nstate) or an unclosed code fence,\nand warns on a `[superseded]` claim with no `(superseded-by: …)` link.\n`rnd search` and `rnd show` mark `superseded` and `disputed` claims and name the\nclaim that replaced or contradicted them.",
+      "translation": "`rnd similar [<entry> | --text \"…\"]` एक केवल-पढ़ने योग्य SQLite FTS5 BM25 क्वेरी चलाता है\nप्रत्येक `<entry>` दावे के लिए `claims_fts` पर (या एक `--claim`, या एक उम्मीदवार\nवाक्य जो `--text` के माध्यम से पारित किया जाता है, इससे पहले कि कोई प्रविष्टि फ़ाइल मौजूद हो) अन्य प्रविष्टियों के विरुद्ध।\n(`--limit` का डिफ़ॉल्ट मान 5 है, जिसे दोहराए जाने वाले `--state` और `--field` द्वारा फ़िल्टर किया जा सकता है),\nयह `superseded` या `disputed` हिट को चिह्नित करता है, जिसमें यह दर्शाया जाता है कि उन्हें किस चीज़ से बदला या खंडित किया गया,\nयह सटीक `(supersedes: id)` / `(contradicts: id)` / `(supports: id)` खंडों और `rnd reconcile <entry>` कमांड को प्रिंट करता है, और कभी भी `rnd.db` या किसी भी\nप्रविष्टि को नहीं लिखता। `rnd reconcile <entry>` केवल आईडी (यदि गायब है), अद्यतित स्थिति और\nउलटा संबंध (`superseded-by`, `contradicted-by`, `supported-by`) को पुरानी दावे की पंक्ति में उसकी अपनी फ़ाइल में लिखता है, बिना उसके वाक्य या किसी अन्य\nपंक्ति को बदले (जब खंडन किया जाता है, तो एक `[wrong]` दावा `[wrong]` छोड़ देता है)। दोनों\n`rnd claims assign` और `rnd reconcile` अस्वीकार करते हैं (`MULTIPLE_CLAIMS_HEADINGS`)\nबिना लिखे, यदि किसी प्रविष्टि में एक से अधिक वास्तविक `## Claims` शीर्षक हैं।\n`rnd check` टूटे हुए लक्ष्य आईडी, एकतरफ़ा लिंक (यह संकेत देते हुए कि `rnd reconcile` चलाएं, या खंड को हटा दें और `superseded` या `disputed` स्थिति को रीसेट करें) या एक अधूरे कोड फ़ेंस पर त्रुटि देता है,\nऔर एक `[superseded]` दावे पर चेतावनी देता है जिसमें कोई `(superseded-by: …)` लिंक नहीं है।\n`rnd search` और `rnd show` `superseded` और `disputed` दावों को चिह्नित करते हैं और उस दावे का नाम बताते हैं जिसने उन्हें बदला या खंडित किया।",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "5d879f5114098261:ja": {
+      "lang": "ja",
+      "source": "`rnd similar [<entry> | --text \"…\"]` runs a read-only SQLite FTS5 BM25 query\nover `claims_fts` for each claim of `<entry>` (or one `--claim`, or a candidate\nsentence passed via `--text` before an entry file exists) against other entries\n(`--limit` defaults to 5, filterable by repeatable `--state` and `--field`),\nflags `superseded` or `disputed` hits with what replaced or contradicted them,\nprints the exact `(supersedes: id)` / `(contradicts: id)` / `(supports: id)`\nclauses and `rnd reconcile <entry>` command, and never writes `rnd.db` or any\nentry. `rnd reconcile <entry>` writes only the id (if missing), updated state and\ninverse relation (`superseded-by`, `contradicted-by`, `supported-by`) on the\nolder claim's line in its own file without touching its sentence or any other\nline (leaving a `[wrong]` claim `[wrong]` when contradicted). Both\n`rnd claims assign` and `rnd reconcile` refuse (`MULTIPLE_CLAIMS_HEADINGS`)\nwithout writing if an entry holds more than one real `## Claims` heading.\n`rnd check` errors on broken target ids, one-sided links (hinting to run\n`rnd reconcile`, or remove the clause and reset a `superseded` or `disputed`\nstate) or an unclosed code fence,\nand warns on a `[superseded]` claim with no `(superseded-by: …)` link.\n`rnd search` and `rnd show` mark `superseded` and `disputed` claims and name the\nclaim that replaced or contradicted them.",
+      "translation": "`rnd similar [<entry> | --text \"…\"]`は、各々の`<entry>`の主張（または1つの`--claim`、あるいは、エントリファイルが存在する前に`--text`を介して渡された候補文）に対して、他のエントリに対して読み取り専用のSQLite FTS5 BM25クエリを`claims_fts`上で実行します（`--limit`はデフォルトで5であり、繰り返し可能な`--state`と`--field`によってフィルタリングできます）。一致した`superseded`または`disputed`を、それらを置き換えたものまたは矛盾するものとともにマークし、正確な`(supersedes: id)`／`(contradicts: id)`／`(supports: id)`の句と`rnd reconcile <entry>`コマンドを出力し、決して`rnd.db`やその他のエントリを書き込みません。`rnd reconcile <entry>`は、ID（存在しない場合）、更新された状態、および逆の関係（`superseded-by`、`contradicted-by`、`supported-by`）のみを、そのエントリの文やその他の行に触れずに、古い主張の行に自身のファイルに書き込みます（矛盾した場合は、`[wrong]`の主張を`[wrong]`として残します）。`rnd claims assign`と`rnd reconcile`は、エントリに1つ以上の実際の`## Claims`の見出しが含まれている場合、書き込みを行わずに拒否します（`MULTIPLE_CLAIMS_HEADINGS`）。`rnd check`は、壊れたターゲットID、一方通行のリンク（`rnd reconcile`を実行するか、句を削除して`superseded`または`disputed`の状態をリセットするように促します）、または閉じられていないコードフェンスでエラーが発生し、`(superseded-by: …)`のリンクがない`[superseded]`の主張に対して警告を表示します。`rnd search`と`rnd show`は、`superseded`と`disputed`の主張をマークし、それらを置き換えたものまたは矛盾させたものの主張名を記録します。",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
+    "5e0a96ef86c219c3:hi": {
+      "lang": "hi",
+      "source": "Open questions",
+      "translation": "खुले प्रश्न",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "5e0a96ef86c219c3:ja": {
+      "lang": "ja",
+      "source": "Open questions",
+      "translation": "未解決の質問",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
     "5f5280daeb906e50:hi": {
       "lang": "hi",
       "source": "With no files under `changes/`, `rnd bump [nano|micro|…] [--note …]` keeps its\ngit-diff behaviour. Both `__init__.py` and `CHANGELOG.md` are staged through\ntemp files and swapped with `os.replace`, rolling back `__init__.py` if the\nCHANGELOG swap fails. If a crash leaves `__init__.py` ahead of `CHANGELOG.md`,\nre-running at the matching level completes the bump and any other level\nrefuses with `BAD_CHANGELOG`. One gap remains: a crash after both files are\nswapped but before the fragments under `changes/` are deleted leaves them in\nplace, and a re-run would bump a second time, so delete those fragments by\nhand first. `rnd check` reports any\nmalformed fragment as an error.",
@@ -192,6 +570,78 @@
       "source": "With no files under `changes/`, `rnd bump [nano|micro|…] [--note …]` keeps its\ngit-diff behaviour. Both `__init__.py` and `CHANGELOG.md` are staged through\ntemp files and swapped with `os.replace`, rolling back `__init__.py` if the\nCHANGELOG swap fails. If a crash leaves `__init__.py` ahead of `CHANGELOG.md`,\nre-running at the matching level completes the bump and any other level\nrefuses with `BAD_CHANGELOG`. One gap remains: a crash after both files are\nswapped but before the fragments under `changes/` are deleted leaves them in\nplace, and a re-run would bump a second time, so delete those fragments by\nhand first. `rnd check` reports any\nmalformed fragment as an error.",
       "translation": "如果 `changes/` 下没有文件，则 `rnd bump [nano|micro|…] [--note …]` 将保留其\ngit-diff 行为。 `__init__.py` 和 `CHANGELOG.md` 均通过临时文件暂存并通过 `os.replace` 原子替换；如果\nCHANGELOG 替换失败，则会回滚 `__init__.py`。如果崩溃导致 `__init__.py` 的版本超前于 `CHANGELOG.md`，\n以匹配的级别重新运行即可完成版本提升，而其他任何级别都会拒绝执行并返回 `BAD_CHANGELOG`。仍然存在一个差距：在两个文件都交换后，但在删除 `changes/` 下的片段之前发生崩溃，这会导致这些片段保留在原位，并且重新运行会导致第二次更新，因此首先手动删除这些片段。 `rnd check` 会将任何\n格式不正确的片段报告为错误。",
       "pinnedAt": "2026-11-20T10:44:29.848Z"
+    },
+    "616051a8eb411b07:hi": {
+      "lang": "hi",
+      "source": "after an upload",
+      "translation": "अपलोड के बाद",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "616051a8eb411b07:ja": {
+      "lang": "ja",
+      "source": "after an upload",
+      "translation": "アップロード後",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
+    },
+    "624bd86dc486f9d9:hi": {
+      "lang": "hi",
+      "source": "In Python, import `mcptoolshop_rnd`: that name always works. `rnd` is kept as a\ncompatibility alias, but an unrelated PyPI package is also called `rnd`, and if\nboth are installed it can replace the alias. The `rnd` command and\n`python -m mcptoolshop_rnd` keep working either way.",
+      "translation": "पायथन में, `mcptoolshop_rnd` आयात करें: यह नाम हमेशा काम करता है। `rnd` को\nसंगतता उपनाम के रूप में रखा गया है, लेकिन एक असंबंधित PyPI पैकेज को भी `rnd` कहा जाता है, और यदि\nदोनों स्थापित हैं, तो यह उपनाम को बदल सकता है। `rnd` कमांड और\n`python -m mcptoolshop_rnd` किसी भी तरह से काम करते रहते हैं।",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "624bd86dc486f9d9:ja": {
+      "lang": "ja",
+      "source": "In Python, import `mcptoolshop_rnd`: that name always works. `rnd` is kept as a\ncompatibility alias, but an unrelated PyPI package is also called `rnd`, and if\nboth are installed it can replace the alias. The `rnd` command and\n`python -m mcptoolshop_rnd` keep working either way.",
+      "translation": "Pythonでは、`mcptoolshop_rnd`をインポートします。この名前は常に機能します。`rnd`は互換性のためのエイリアスとして保持されますが、関連性のないPyPIパッケージも`rnd`と呼ばれており、両方がインストールされている場合、エイリアスを置き換える可能性があります。`rnd`コマンドと`python -m mcptoolshop_rnd`は、どちらの場合でも引き続き機能します。",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
+    },
+    "62fa5a5b0d3c3188:hi": {
+      "lang": "hi",
+      "source": "Path",
+      "translation": "पथ",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "62fa5a5b0d3c3188:ja": {
+      "lang": "ja",
+      "source": "Path",
+      "translation": "パス",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
+    },
+    "638564e57b0d2776:hi": {
+      "lang": "hi",
+      "source": "Bound numbers",
+      "translation": "बाउंड संख्याएँ",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "638564e57b0d2776:ja": {
+      "lang": "ja",
+      "source": "Bound numbers",
+      "translation": "境界値",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
+    "63d61a75badf4a3b:hi": {
+      "lang": "hi",
+      "source": "Entry format",
+      "translation": "प्रविष्टि प्रारूप",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "63d61a75badf4a3b:ja": {
+      "lang": "ja",
+      "source": "Entry format",
+      "translation": "エントリー形式",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
+    "64dea892dcefcf95:hi": {
+      "lang": "hi",
+      "source": "Who edits",
+      "translation": "कौन संपादित करता है",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "64dea892dcefcf95:ja": {
+      "lang": "ja",
+      "source": "Who edits",
+      "translation": "編集者",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
     },
     "657e627b6fe26085:fr": {
       "lang": "fr",
@@ -217,17 +667,185 @@
       "translation": "- **`experiments/<name>/collect.json`** 指的是仓库，以及从中读取数据的克隆仓库（`--clone` 可以覆盖）。它还包括每个源：其路径、提交记录、字节的 SHA-256 值、输出以及实验中的 `extract.py` 中的修剪函数。\n- **固定的源永远不会更改。** 如果字节不再与固定的值匹配，则会拒绝该字节。\n- **每个记录都包含来源信息：** 仓库、源路径以及修剪后的字节的 SHA-256 值。\n- **在写入之前，每个输出都必须是安全的。** 不会保留任何机器路径、主目录或环境变量。实验的模块可以添加更严格的保护措施。一旦发生任何拒绝，将不会写入任何内容。",
       "pinnedAt": "2026-11-20T10:44:29.849Z"
     },
+    "65b99cf5228629f7:hi": {
+      "lang": "hi",
+      "source": "The library changes daily, so versions have five segments,\n`MAJOR.MINOR.PATCH.MICRO.NANO`. The first three version the `rnd` tool; MICRO marks a\nstructural library change and NANO an ordinary update. Ordinary updates add a\nchangelog fragment under `changes/` via `rnd change`; at release time, `rnd bump`\nconsumes all fragments, moves the version once by the highest fragment level,\nand writes one CHANGELOG section.",
+      "translation": "लाइब्रेरी प्रतिदिन बदलती है, इसलिए संस्करणों में पाँच खंड होते हैं,\n`MAJOR.MINOR.PATCH.MICRO.NANO`। पहले तीन खंड `rnd` उपकरण का संस्करण निर्धारित करते हैं; MICRO एक\nसंरचनात्मक लाइब्रेरी परिवर्तन को दर्शाता है और NANO एक सामान्य अद्यतन को। सामान्य अद्यतन `rnd change` के माध्यम से `changes/` के अंतर्गत एक\nचेंजलॉग खंड जोड़ते हैं; रिलीज़ के समय, `rnd bump`\nसभी खंडों को एकत्रित करता है, उच्चतम खंड स्तर द्वारा संस्करण को एक बार आगे बढ़ाता है,\nऔर एक CHANGELOG अनुभाग लिखता है।",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "65b99cf5228629f7:ja": {
+      "lang": "ja",
+      "source": "The library changes daily, so versions have five segments,\n`MAJOR.MINOR.PATCH.MICRO.NANO`. The first three version the `rnd` tool; MICRO marks a\nstructural library change and NANO an ordinary update. Ordinary updates add a\nchangelog fragment under `changes/` via `rnd change`; at release time, `rnd bump`\nconsumes all fragments, moves the version once by the highest fragment level,\nand writes one CHANGELOG section.",
+      "translation": "ライブラリは毎日変更されるため、バージョンは5つのセグメントを持ちます。`MAJOR.MINOR.PATCH.MICRO.NANO`。最初の3つのセグメントは、`rnd`ツールをバージョン管理します。MICROは、ライブラリの構造的な変更を示し、NANOは通常の更新を示します。通常の更新では、変更ログのフラグメントが`rnd change`を介して`changes/`の下に追加されます。リリース時に、`rnd bump`はすべてのフラグメントを消費し、最も高いフラグメントレベルでバージョンを1つ進め、1つのCHANGELOGセクションを書き込みます。",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
+    },
     "65b99cf5228629f7:zh": {
       "lang": "zh",
       "source": "The library changes daily, so versions have five segments,\n`MAJOR.MINOR.PATCH.MICRO.NANO`. The first three version the `rnd` tool; MICRO marks a\nstructural library change and NANO an ordinary update. Ordinary updates add a\nchangelog fragment under `changes/` via `rnd change`; at release time, `rnd bump`\nconsumes all fragments, moves the version once by the highest fragment level,\nand writes one CHANGELOG section.",
       "translation": "该库每天都会发生变化，因此版本有五个部分，格式为 `MAJOR.MINOR.PATCH.MICRO.NANO`。前三段用于标识 `rnd` 工具的版本；MICRO 表示库的结构性更改，而 NANO 表示普通更新。普通更新会在 `changes/` 下添加一个变更日志片段，通过 `rnd change`；在发布时，`rnd bump` 会使用所有片段，通过最高的片段级别将版本提升一次，并编写一个 CHANGELOG 部分。",
       "pinnedAt": "2026-11-20T11:20:37.642Z"
     },
+    "65c543b743b23407:hi": {
+      "lang": "hi",
+      "source": "Harnesses, pinned inputs, `results.json`, and result receipts",
+      "translation": "हार्नेस, पिन किए गए इनपुट, `results.json` और परिणाम रसीदें",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "65c543b743b23407:ja": {
+      "lang": "ja",
+      "source": "Harnesses, pinned inputs, `results.json`, and result receipts",
+      "translation": "ハーネス、固定された入力、`results.json`、および結果レシート",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
+    },
+    "6bfc3384921c53db:hi": {
+      "lang": "hi",
+      "source": "The CLI",
+      "translation": "सीएलआई",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "6bfc3384921c53db:ja": {
+      "lang": "ja",
+      "source": "The CLI",
+      "translation": "CLI",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
+    },
+    "6d037d204287e089:hi": {
+      "lang": "hi",
+      "source": "Changelog fragments",
+      "translation": "चेंजलॉग खंड",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "6d037d204287e089:ja": {
+      "lang": "ja",
+      "source": "Changelog fragments",
+      "translation": "変更ログフラグメント",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
+    "6e8263b949d9c995:hi": {
+      "lang": "hi",
+      "source": "Watching sources",
+      "translation": "स्रोत पर नज़र रखना।",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "6e8263b949d9c995:ja": {
+      "lang": "ja",
+      "source": "Watching sources",
+      "translation": "ソースの監視",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
+    "7114476f394c9b60:hi": {
+      "lang": "hi",
+      "source": "an entry in minutes, claims start `unverified`",
+      "translation": "एक प्रविष्टि कुछ मिनटों में, दावे `unverified` से शुरू होते हैं",
+      "pinnedAt": "2026-12-25T12:01:43.036Z"
+    },
+    "7114476f394c9b60:ja": {
+      "lang": "ja",
+      "source": "an entry in minutes, claims start `unverified`",
+      "translation": "エントリーは数分で作成され、主張は`unverified`から開始されます。",
+      "pinnedAt": "2026-12-25T12:01:42.931Z"
+    },
+    "71b6c377d78d730d:hi": {
+      "lang": "hi",
+      "source": "`rnd watch` checks the sources in [docs/watchlist.json](docs/watchlist.json) and reports what's new since\nthe last check:",
+      "translation": "`rnd watch`, [docs/watchlist.json](docs/watchlist.json) में मौजूद स्रोतों की जाँच करता है और पिछली जाँच के बाद से जो कुछ भी नया है, उसकी जानकारी देता है:",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "71b6c377d78d730d:ja": {
+      "lang": "ja",
+      "source": "`rnd watch` checks the sources in [docs/watchlist.json](docs/watchlist.json) and reports what's new since\nthe last check:",
+      "translation": "`rnd watch` は、[docs/watchlist.json](docs/watchlist.json) のソースをチェックし、最後のチェック以降の変更点を報告します。",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
+    "77efc47cbc3252ea:hi": {
+      "lang": "hi",
+      "source": "What changed (digest)",
+      "translation": "क्या बदला (पाचन)",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "77efc47cbc3252ea:ja": {
+      "lang": "ja",
+      "source": "What changed (digest)",
+      "translation": "変更点 (ダイジェスト)",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
+    "7905be4926e4a88b:hi": {
+      "lang": "hi",
+      "source": "Updates do not edit `mcptoolshop_rnd/__init__.py` or `CHANGELOG.md` directly, so\nparallel branches never collide on the version line:",
+      "translation": "अद्यतन `mcptoolshop_rnd/__init__.py` या `CHANGELOG.md` को सीधे संपादित नहीं करते हैं, इसलिए\nसमानांतर शाखाएँ संस्करण पंक्ति पर कभी भी टकराती नहीं हैं:",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "7905be4926e4a88b:ja": {
+      "lang": "ja",
+      "source": "Updates do not edit `mcptoolshop_rnd/__init__.py` or `CHANGELOG.md` directly, so\nparallel branches never collide on the version line:",
+      "translation": "更新では、`mcptoolshop_rnd/__init__.py`または`CHANGELOG.md`を直接編集しないため、並行ブランチはバージョンラインで衝突することはありません。",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
+    "7ab90b056069adec:hi": {
+      "lang": "hi",
+      "source": "How messy",
+      "translation": "कितना अव्यवस्थित",
+      "pinnedAt": "2026-12-25T12:01:43.037Z"
+    },
     "7ab90b056069adec:ja": {
       "lang": "ja",
       "source": "How messy",
       "translation": "どの程度雑然としているか",
       "pinnedAt": "2026-11-20T10:44:29.473Z"
+    },
+    "7aea17a202d99526:hi": {
+      "lang": "hi",
+      "source": "Report vulnerabilities as described in [SECURITY.md](SECURITY.md).",
+      "translation": "[SECURITY.md](SECURITY.md) में वर्णित अनुसार कमजोरियों की रिपोर्ट करें।",
+      "pinnedAt": "2026-12-25T12:01:43.041Z"
+    },
+    "7aea17a202d99526:ja": {
+      "lang": "ja",
+      "source": "Report vulnerabilities as described in [SECURITY.md](SECURITY.md).",
+      "translation": "[SECURITY.md](SECURITY.md) に記載されている手順に従って、脆弱性を報告してください。",
+      "pinnedAt": "2026-12-25T12:01:42.937Z"
+    },
+    "7c91464d9cc353f2:hi": {
+      "lang": "hi",
+      "source": "built and checked by study swarms",
+      "translation": "अध्ययन समूहों द्वारा निर्मित और जांचा गया",
+      "pinnedAt": "2026-12-25T12:01:43.036Z"
+    },
+    "7c91464d9cc353f2:ja": {
+      "lang": "ja",
+      "source": "built and checked by study swarms",
+      "translation": "研究チームによって作成および検証されます。",
+      "pinnedAt": "2026-12-25T12:01:42.931Z"
+    },
+    "801a85eae0c3b19c:hi": {
+      "lang": "hi",
+      "source": "Compatibility alias for `mcptoolshop_rnd`",
+      "translation": "`mcptoolshop_rnd` के लिए संगतता उपनाम",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "801a85eae0c3b19c:ja": {
+      "lang": "ja",
+      "source": "Compatibility alias for `mcptoolshop_rnd`",
+      "translation": "`mcptoolshop_rnd`の互換性エイリアス",
+      "pinnedAt": "2026-12-25T12:01:42.934Z"
+    },
+    "80a9103414ef2e89:hi": {
+      "lang": "hi",
+      "source": "Open questions live as individual Markdown files under `questions/` with status\n`open`, `investigating`, `answered` or `parked`:",
+      "translation": "खुले प्रश्न अलग-अलग मार्कडाउन फ़ाइलों के रूप में `questions/` के अंतर्गत इस स्थिति के साथ मौजूद होते हैं: `open`, `investigating`, `answered` या `parked`:",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "80a9103414ef2e89:ja": {
+      "lang": "ja",
+      "source": "Open questions live as individual Markdown files under `questions/` with status\n`open`, `investigating`, `answered` or `parked`:",
+      "translation": "未解決の質問は、ステータス `open`、`investigating`、`answered`、または `parked` を持つ、`questions/` の下の個別の Markdown ファイルとして存在します。",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
+    "8214ad06d3b15c73:hi": {
+      "lang": "hi",
+      "source": "messy on purpose: disputed claims, dead ends and interim results stay visible",
+      "translation": "जानबूझकर अव्यवस्थित: विवादित दावे, अधूरे निष्कर्ष और अस्थायी परिणाम दृश्यमान रहते हैं",
+      "pinnedAt": "2026-12-25T12:01:43.037Z"
     },
     "8214ad06d3b15c73:ja": {
       "lang": "ja",
@@ -277,11 +895,119 @@
       "translation": "- **写入的数据**（按落盘位置划分）：\n  - **在此仓库内**（即库：`--library`，否则为 `$RND_ROOT`，否则为工作目录或其上级目录中包含 `entries/` 和 `instruments/` 的最近文件夹，否则为运行该软件包所在的检出仓库）：`rnd new`（在 `entries/` 或 `instruments/` 下创建一个新文件，绝不覆盖现有文件）、`rnd new-question`（`questions/`）、`rnd new-experiment`、`rnd runs record` 和 `rnd collect <name>`（`experiments/<name>/`）、`rnd claims assign`、`rnd reconcile` 和 `rnd sync`（现有 Markdown 文件中的声明行和绑定数字）、`rnd change`（`changes/`）、`rnd bump`（通过各自旁边的临时文件写入 `mcptoolshop_rnd/__init__.py` 和 `CHANGELOG.md`，并删除其使用过的 `changes/` 片段）、`rnd catalog sync`（`catalogs/<name>/catalog.json`）、`rnd datapack build`（`datapacks/<name>/datapack.json`）以及 `rnd layout`（`docs/layout.json`）。\n- **索引：** `rnd.db`，或由 `--db` 或 `$RND_DB` 指定的路径；构建期间其旁边会有一个临时的 `.db.tmp` 文件。`rnd build` 会写入该索引，且所有读取索引的命令（`search`、`show`、`list`、`tools`、`stats`、`catalog`、`claims`、`questions`、`sql`、`runs`、`ledger`、`where`、`probe`）在源文件发生更改时都会先重建索引。未命中搜索日志 `rnd.misses.jsonl` 位于其旁边（见下文）。\n- **您的主文件夹：** `rnd watch` 将其“已查看项目”文件写入 `--state`，否则写入 `$RND_WATCH_STATE`，否则写入 `~/.rnd/watch-state.json`（代码中构造为 `Path.home() / \".rnd\" / \"watch-state.json\"`），并在多次运行之间保留。该文件通过其旁边的 `.tmp` 临时文件写入。`--no-save` 会跳过写入操作。\n- **此仓库之外的原始数据存储：** `rnd raw ingest`、`rnd raw private` 和 `rnd raw relicense` 会写入公共存储（`--public`，否则为 `$RND_DATA`，否则为 `../rnd-data`）和私有存储（`--private`，否则为 `$RND_DATA_PRIVATE`，否则为库旁边的 `../rnd-data-private`；当在库外部运行 `rnd raw` 时，为公共存储旁边的 `rnd-data-private`）。`rnd raw ingest` 还会将每个超过 256 KB 的文件放入 Blob 存储，位于由 `$RND_DATA_STORE_D` 或公共存储的 `store.local.json` 中 `\"d\"` 条目所指定文件夹下的 `blobs/` 中（无默认值；若未指定，摄取操作会拒绝执行）。Blob 通过其旁边的 `.tmp` 文件写入并标记为只读。使用 `--link` 时，新创建的 Blob 是指向源文件的硬链接，因此**该源文件也会变为只读**（存储中已存在的 Blob 保持不变，其源文件也保持不变）；不使用 `--link` 时，源文件不会被更改。`rnd raw ingest --update` 在写入新文件之前，会先删除这两个存储中某次运行先前的较小文件。`--dry-run` 不写入任何内容。\n- **只读，绝不写入：** `rnd readouts`（SQLite 只读模式）、`rnd collect` 的源克隆仓库（`git show`）、`rnd raw verify`、`rnd datapack verify --copy`、`rnd runs record --from`、`rnd abmine`，以及在内存中运行且不在任何地方写入任何内容的 `rnd similar` 和 `rnd digest`：不创建临时文件，也不更改工作树、Git 索引或 `rnd.db`。\n- **其运行的代码：** `rnd collect <name>`（无论是否带有 `--check`）都会从库中加载并运行 `experiments/<name>/extract.py`（或该文件夹的 `collect.json` 所指定的模块）（`mcptoolshop_rnd/collect.py:142-149`）。Python 可能会将该模块的字节码缓存在 `experiments/<name>/__pycache__/` 中。`rnd` 将其自身写入的内容限制在 `experiments/<name>/` 内；但它不限制该模块自身代码的行为，因此请仅在您信任的库上运行它。\n- **在 `rnd` 命令之外：** 该软件包还附带了 `mcptoolshop_rnd.localbuilders`，即 local-builders 实验的测试框架。没有任何 `rnd` 命令会运行它。如果直接运行（例如 `python -m mcptoolshop_rnd.localbuilders.runner`），在为其编写的目标租用机器上并以部分 root 权限运行时，它会在调用方传入的路径（工作目录、主目录、历史记录、虚拟环境、收据、日志、报告、机密目录和隔离探测路径）下创建、删除文件并修改文件的所有者和权限；其评分器会在操作系统的临时文件夹中使用一个临时文件夹，并在结束时将其删除。\n- **未触及的数据：** 没有任何 `rnd` 命令会在其他任何地方写入、删除或修改文件。它不存储任何凭据，也不读取任何凭据。\n- **网络：** 无，但 `rnd catalog sync`、`rnd probe` 和 `rnd watch` 除外；它们在您运行时会读取公开元数据，或通过您自己的 `gh` CLI 登录会话调用 GitHub API。\n- **权限：** 普通文件访问权限。无需提升权限即可执行任何 `rnd` 命令，并且没有后台服务。\n- **仅限本地的使用日志：** 不会收集任何数据，也不会发送到任何地方。当 `rnd search` 没有返回匹配项时，它会向 `rnd.db` 旁边的 `rnd.misses.jsonl` 追加一行（UTC 时间和查询内容）（在仓库中被 Git 忽略；使用 `--db foo.db` 时，会在其旁边写入 `foo.misses.jsonl` 而不是 `foo.db.misses.jsonl`，`$RND_DB` 同理）。设置 `RND_NO_USAGE=1` 可将其关闭，且随时删除 `.misses.jsonl` 文件即可清空记录。不记录任何其他使用数据。\n- **公共仓库卫生检查：** 每次推送（push）之前，都会扫描目录树以检查是否存在主目录路径和操作员身份信息。",
       "pinnedAt": "2026-11-20T10:44:29.850Z"
     },
+    "8a0b2c5dcd5d57e5:hi": {
+      "lang": "hi",
+      "source": "A tool repository commits its own pre-registered specs and run records (interlock's receipts),\nthe way every repository commits its Atlas map. The library publishes only a trimmed copy of the\nnumbers, made by `rnd collect` from the tool repository at pinned commits:",
+      "translation": "एक उपकरण भंडार अपनी पूर्व-पंजीकृत विशिष्टताओं और निष्पादन रिकॉर्ड (interlock की रसीदें) को जमा करता है, ठीक उसी तरह जैसे प्रत्येक भंडार अपने एटलस मानचित्र को जमा करता है। लाइब्रेरी केवल संख्याओं की एक संक्षिप्त प्रति प्रकाशित करती है, जिसे `rnd collect` द्वारा उपकरण भंडार में निश्चित प्रतिबद्धताओं पर बनाया जाता है:",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "8a0b2c5dcd5d57e5:ja": {
+      "lang": "ja",
+      "source": "A tool repository commits its own pre-registered specs and run records (interlock's receipts),\nthe way every repository commits its Atlas map. The library publishes only a trimmed copy of the\nnumbers, made by `rnd collect` from the tool repository at pinned commits:",
+      "translation": "ツールリポジトリは、事前に登録された仕様と実行記録（interlockのレシート）をコミットします。これは、各リポジトリがアトラスマップをコミットする方法と同じです。ライブラリは、固定されたコミットでツールリポジトリから`rnd collect`によって作成された、数値の簡略化されたコピーのみを公開します。",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
+    "8d91ba447c2fd6af:hi": {
+      "lang": "hi",
+      "source": "Relation to other studio tools",
+      "translation": "अन्य स्टूडियो उपकरणों से संबंध",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "8d91ba447c2fd6af:ja": {
+      "lang": "ja",
+      "source": "Relation to other studio tools",
+      "translation": "他のスタジオツールとの関係",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
+    "9037d5d1c2ae36d9:hi": {
+      "lang": "hi",
+      "source": "Local search-miss log",
+      "translation": "स्थानीय खोज-त्रुटि लॉग",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "9037d5d1c2ae36d9:ja": {
+      "lang": "ja",
+      "source": "Local search-miss log",
+      "translation": "ローカル検索ミスログ",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
+    "9582b504fec0a9c1:hi": {
+      "lang": "hi",
+      "source": "Pace",
+      "translation": "गति",
+      "pinnedAt": "2026-12-25T12:01:43.036Z"
+    },
+    "9582b504fec0a9c1:ja": {
+      "lang": "ja",
+      "source": "Pace",
+      "translation": "ペース",
+      "pinnedAt": "2026-12-25T12:01:42.931Z"
+    },
+    "95bea3337416e946:hi": {
+      "lang": "hi",
+      "source": "The command is the deterministic half of a weekly ritual (Director, 2026-10-13). A scout reads the new items,\nprobes any candidate tool with `rnd probe`, checks the library with `rnd search --exact`, and writes a short\nranked report: what to file, what to try, and what to skip. Add a source by pull request, and say why it\nmatters.",
+      "translation": "यह आदेश एक साप्ताहिक अनुष्ठान का निश्चित भाग है (निदेशक, 2026-10-13)। एक अन्वेषक नए आइटम पढ़ता है, किसी भी संभावित उपकरण का `rnd probe` के साथ परीक्षण करता है, `rnd search --exact` के साथ लाइब्रेरी की जाँच करता है, और एक संक्षिप्त, क्रमबद्ध रिपोर्ट लिखता है: किस आइटम को संग्रहीत करना है, किस आइटम को आज़माना है और किस आइटम को छोड़ना है। पुल अनुरोध के माध्यम से एक स्रोत जोड़ें, और बताएं कि यह क्यों महत्वपूर्ण है।",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "95bea3337416e946:ja": {
+      "lang": "ja",
+      "source": "The command is the deterministic half of a weekly ritual (Director, 2026-10-13). A scout reads the new items,\nprobes any candidate tool with `rnd probe`, checks the library with `rnd search --exact`, and writes a short\nranked report: what to file, what to try, and what to skip. Add a source by pull request, and say why it\nmatters.",
+      "translation": "このコマンドは、週ごとの儀式の決定的な部分です (Director, 2026-10-13)。\nスカウトは、新しい項目を読み、候補となるツールを `rnd probe` でテストし、ライブラリを `rnd search --exact` でチェックし、短いランク付けされたレポートを作成します。\nレポートには、ファイルに保存するもの、試すもの、スキップするものを記述します。\nプルリクエストでソースを追加し、その理由を説明します。",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
+    "9c6fefcfdcc74dfe:hi": {
+      "lang": "hi",
+      "source": "Collected experiment records",
+      "translation": "एकत्रित किए गए प्रयोग के अभिलेख।",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "9c6fefcfdcc74dfe:ja": {
+      "lang": "ja",
+      "source": "Collected experiment records",
+      "translation": "収集された実験記録",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
     "9df1d26372f7ed90:hi": {
       "lang": "hi",
       "source": "- NVIDIA's technical blog;\n- the CUDA toolkit version;\n- NVIDIA's new Hugging Face models;\n- the NVIDIA skills catalogue;\n- the releases of the engines and tools the studio runs, such as Ollama, OpenVINO, PyTorch, ComfyUI and Claude Code.",
       "translation": "- NVIDIA का तकनीकी ब्लॉग;\n- CUDA टूलकिट संस्करण;\n- NVIDIA के नए हगिंग फेस मॉडल;\n- NVIDIA का कौशल कैटलॉग;\n- स्टूडियो द्वारा चलाए जा रहे इंजनों और उपकरणों की रिलीज़, जैसे Ollama, OpenVINO, PyTorch, ComfyUI और Claude Code।",
       "pinnedAt": "2026-11-20T10:44:29.211Z"
+    },
+    "9df1d26372f7ed90:ja": {
+      "lang": "ja",
+      "source": "- NVIDIA's technical blog;\n- the CUDA toolkit version;\n- NVIDIA's new Hugging Face models;\n- the NVIDIA skills catalogue;\n- the releases of the engines and tools the studio runs, such as Ollama, OpenVINO, PyTorch, ComfyUI and Claude Code.",
+      "translation": "- NVIDIA の技術ブログ。\n- CUDA ツールキットのバージョン。\n- NVIDIA の新しい Hugging Face モデル。\n- NVIDIA のスキルカタログ。\n- Ollama、OpenVINO、PyTorch、ComfyUI、および Claude Code などの、スタジオが使用するエンジンとツールのリリース。",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
+    "9fda9aed78aa414c:hi": {
+      "lang": "hi",
+      "source": "the bench: intake, experiments, open questions",
+      "translation": "बेंच: जानकारी प्राप्त करना, प्रयोग, खुले प्रश्न",
+      "pinnedAt": "2026-12-25T12:01:43.036Z"
+    },
+    "9fda9aed78aa414c:ja": {
+      "lang": "ja",
+      "source": "the bench: intake, experiments, open questions",
+      "translation": "ベンチ：情報の収集、実験、未解決の質問",
+      "pinnedAt": "2026-12-25T12:01:42.930Z"
+    },
+    "a235a1e5f2854a09:hi": {
+      "lang": "hi",
+      "source": "generated; never hand-edit",
+      "translation": "उत्पन्न; कभी भी हाथ से संपादित नहीं किया जाता",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "a235a1e5f2854a09:ja": {
+      "lang": "ja",
+      "source": "generated; never hand-edit",
+      "translation": "生成; 手動で編集することはできません",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
+    },
+    "a2c7d9c3976b8773:hi": {
+      "lang": "hi",
+      "source": "- **Instrument files (`instruments/*.md`):** edited only by the R&D seat in a\n  reviewed diff whose description lists each instrument file changed, never by a\n  step or command that summarises outside content (`rnd watch`, `rnd probe`,\n  `rnd collect`, `rnd catalog sync`).\n- **Core dependencies and extras:** `rnd`'s core stays Python standard library\n  only. Any optional extra lives in an opt-in group and is imported lazily; a\n  command that needs a missing extra fails with `MISSING_EXTRA` and an install\n  hint.",
+      "translation": "- **उपकरण फ़ाइलें (`instruments/*.md`):** इन्हें केवल अनुसंधान एवं विकास विभाग द्वारा संपादित किया जाता है, और यह एक समीक्षा किए गए अंतर (डिफ) में होता है, जिसके विवरण में प्रत्येक संशोधित उपकरण फ़ाइल की सूची होती है। इसे कभी भी किसी ऐसे चरण या कमांड द्वारा संपादित नहीं किया जाता है जो बाहरी सामग्री को संक्षेप में प्रस्तुत करता है (`rnd watch`, `rnd probe`, `rnd collect`, `rnd catalog sync`)।\n- **मुख्य निर्भरताएँ और अतिरिक्त सुविधाएँ:** `rnd` की मुख्य सुविधाएँ केवल पायथन मानक लाइब्रेरी में ही रहती हैं। कोई भी वैकल्पिक अतिरिक्त सुविधा एक वैकल्पिक समूह में होती है और इसे आलसी रूप से आयात किया जाता है; यदि किसी आवश्यक अतिरिक्त सुविधा की कमी होती है, तो एक कमांड `MISSING_EXTRA` के साथ विफल हो जाता है और एक इंस्टॉलेशन संकेत प्रदान करता है।",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
     },
     "a2c7d9c3976b8773:ja": {
       "lang": "ja",
@@ -289,11 +1015,137 @@
       "translation": "- **計測ファイル（`instruments/*.md`）：** 変更された各計測ファイルが説明に明記されたレビュー済みの差分において、R&Dシートによってのみ編集され、外部コンテンツを要約するステップやコマンド（`rnd watch`、`rnd probe`、`rnd collect`、`rnd catalog sync`）によって編集されることは決してありません。\n- **コア依存関係と追加機能：** `rnd`のコアは、Python標準ライブラリのみです。オプションの追加機能はすべて、オプトイングループに存在し、遅延ロードでインポートされます。必要な追加機能がないコマンドは、`MISSING_EXTRA`とインストールヒントで失敗します。",
       "pinnedAt": "2026-11-20T10:44:29.476Z"
     },
+    "a511909161e1b84f:hi": {
+      "lang": "hi",
+      "source": "Layout",
+      "translation": "लेआउट",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "a511909161e1b84f:ja": {
+      "lang": "ja",
+      "source": "Layout",
+      "translation": "レイアウト",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
+    },
+    "a6fe23f65e1aa5fa:hi": {
+      "lang": "hi",
+      "source": "Pinned snapshot from `rnd catalog sync`",
+      "translation": "`rnd catalog sync` से पिन किया गया स्नैपशॉट",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "a6fe23f65e1aa5fa:ja": {
+      "lang": "ja",
+      "source": "Pinned snapshot from `rnd catalog sync`",
+      "translation": "`rnd catalog sync`からの固定スナップショット",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
+    },
+    "a9514ad65cf09dbf:hi": {
+      "lang": "hi",
+      "source": "The studio's research bench. Findings from any field come in fast as short\nMarkdown entries, with every source tagged and every claim marked as checked or\nnot. Experiments sit next to the entries they test. External catalogues are\nmirrored and rated, and a registry lists the studio tools research can call on.\nOne command searches all of it.",
+      "translation": "स्टूडियो की अनुसंधान बेंच। किसी भी क्षेत्र से प्राप्त निष्कर्षों को संक्षिप्त\nमार्कडाउन प्रविष्टियों के रूप में जल्दी से दर्ज किया जाता है, जिसमें प्रत्येक स्रोत को टैग किया जाता है और प्रत्येक दावे को जांचा गया या\nनहीं के रूप में चिह्नित किया जाता है। प्रयोग उन प्रविष्टियों के बगल में रखे जाते हैं जिनका वे परीक्षण करते हैं। बाहरी कैटलॉग को\nदर्शाया और मूल्यांकित किया जाता है, और एक रजिस्ट्री में स्टूडियो के उन उपकरणों की सूची होती है जिनका उपयोग अनुसंधान के लिए किया जा सकता है।\nएक कमांड से यह सब खोजा जा सकता है।",
+      "pinnedAt": "2026-12-25T12:01:43.035Z"
+    },
+    "a9514ad65cf09dbf:ja": {
+      "lang": "ja",
+      "source": "The studio's research bench. Findings from any field come in fast as short\nMarkdown entries, with every source tagged and every claim marked as checked or\nnot. Experiments sit next to the entries they test. External catalogues are\nmirrored and rated, and a registry lists the studio tools research can call on.\nOne command searches all of it.",
+      "translation": "スタジオの研究用ベンチ。あらゆる分野からの発見が、短いMarkdown形式のエントリーとして迅速に記録され、すべての情報源がタグ付けされ、すべての主張が検証済みまたは未検証としてマークされます。実験は、それらが検証するエントリーの隣に配置されます。外部カタログはミラーリングされ、評価され、スタジオが研究に使用できるツールが登録されたリストに記載されます。1つのコマンドで、これらすべてを検索できます。",
+      "pinnedAt": "2026-12-25T12:01:42.930Z"
+    },
+    "aa248ce8b2a552c3:hi": {
+      "lang": "hi",
+      "source": "`rnd readouts` searches every readouts knowledge base from here, so one seat\nreaches both stores. Search the bench first, the shelf second, then research the gap.",
+      "translation": "`rnd readouts` यहाँ से प्रत्येक readouts ज्ञान आधार को खोजता है, इसलिए एक सीट\nदोनों भंडारों तक पहुँचती है। पहले बेंच को खोजें, फिर शेल्फ को, और फिर अंतर का अनुसंधान करें।",
+      "pinnedAt": "2026-12-25T12:01:43.037Z"
+    },
+    "aa248ce8b2a552c3:ja": {
+      "lang": "ja",
+      "source": "`rnd readouts` searches every readouts knowledge base from here, so one seat\nreaches both stores. Search the bench first, the shelf second, then research the gap.",
+      "translation": "`rnd readouts`は、ここにあるすべてのreadouts知識ベースを検索するため、1つの席から両方のストレージにアクセスできます。まずベンチを検索し、次に棚を検索し、最後にギャップを調査します。",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
+    },
+    "b70f171c86644f1d:hi": {
+      "lang": "hi",
+      "source": "one SQLite knowledge base per domain",
+      "translation": "प्रत्येक डोमेन के लिए एक SQLite ज्ञान आधार",
+      "pinnedAt": "2026-12-25T12:01:43.037Z"
+    },
     "b70f171c86644f1d:ja": {
       "lang": "ja",
       "source": "one SQLite knowledge base per domain",
       "translation": "ドメインごとにひとつのSQLite知識ベース",
       "pinnedAt": "2026-10-23T04:42:25.558Z"
+    },
+    "bba7861406440abb:hi": {
+      "lang": "hi",
+      "source": "Security and trust",
+      "translation": "सुरक्षा और विश्वास।",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "bba7861406440abb:ja": {
+      "lang": "ja",
+      "source": "Security and trust",
+      "translation": "セキュリティと信頼",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
+    "bc1521e5bbe1c6b7:hi": {
+      "lang": "hi",
+      "source": "the shelf: verified knowledge bases",
+      "translation": "शेल्फ: सत्यापित ज्ञान आधार",
+      "pinnedAt": "2026-12-25T12:01:43.036Z"
+    },
+    "bc1521e5bbe1c6b7:ja": {
+      "lang": "ja",
+      "source": "the shelf: verified knowledge bases",
+      "translation": "棚：検証済みの知識ベース",
+      "pinnedAt": "2026-12-25T12:01:42.930Z"
+    },
+    "bc2bd6074db3f02a:hi": {
+      "lang": "hi",
+      "source": "Probing a tool before a trial",
+      "translation": "परीक्षण से पहले किसी उपकरण की जांच करना।",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "bc2bd6074db3f02a:ja": {
+      "lang": "ja",
+      "source": "Probing a tool before a trial",
+      "translation": "試行前にツールをテストする",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
+    "bee4f95a96fa96f5:hi": {
+      "lang": "hi",
+      "source": "Requires Python 3.10 or later and nothing else (standard library only). Runs on\nWindows, macOS and Linux. From the repo root:",
+      "translation": "इसके लिए पायथन 3.10 या उसके बाद का संस्करण और कुछ भी नहीं (केवल मानक लाइब्रेरी) आवश्यक है। यह\nविंडोज, macOS और लिनक्स पर चलता है। भंडार की रूट निर्देशिका से:",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "bee4f95a96fa96f5:ja": {
+      "lang": "ja",
+      "source": "Requires Python 3.10 or later and nothing else (standard library only). Runs on\nWindows, macOS and Linux. From the repo root:",
+      "translation": "Python 3.10以降が必要です。その他の依存関係はありません（標準ライブラリのみ）。Windows、macOS、およびLinuxで実行できます。リポジトリのルートから：",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
+    },
+    "c05d74256970a02a:hi": {
+      "lang": "hi",
+      "source": "Status and licence",
+      "translation": "स्थिति और लाइसेंस",
+      "pinnedAt": "2026-12-25T12:01:43.041Z"
+    },
+    "c05d74256970a02a:ja": {
+      "lang": "ja",
+      "source": "Status and licence",
+      "translation": "状況とライセンス",
+      "pinnedAt": "2026-12-25T12:01:42.937Z"
+    },
+    "c231dba62dbdc63b:hi": {
+      "lang": "hi",
+      "source": "Research entries: the source of truth",
+      "translation": "अनुसंधान प्रविष्टियाँ: सत्य का स्रोत",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "c231dba62dbdc63b:ja": {
+      "lang": "ja",
+      "source": "Research entries: the source of truth",
+      "translation": "研究エントリー：信頼できる情報源",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
     },
     "c315e2f1966d7dc4:hi": {
       "lang": "hi",
@@ -307,11 +1159,83 @@
       "translation": "- **すべてのファイルには、仕様にライセンスが必要です。** モデルの出力には、そのモデルの利用条件が伴います（例：Llama 3.1の出力に対する「Built with Llama」）。`rnd datapack build`は、ファイルがカバーされていないデータパックを拒否します。\n- **生成するすべてのモデルは、ピン留めされます**（Ollamaダイジェスト、HFリビジョン、またはAPIモデルID）、およびその役割。\n- **`rnd check`は、すべてのマニフェストを検証し、手動で編集されたマニフェストで失敗します。**\n- アップロードには、ファイルとともに`datapack.json`が含まれているため、誰でもこのリポジトリなしで検証できます：`pip install mcptoolshop-rnd`。",
       "pinnedAt": "2026-11-20T11:01:33.865Z"
     },
+    "c38604a219d7848f:hi": {
+      "lang": "hi",
+      "source": "Research and Development (this repo)",
+      "translation": "अनुसंधान और विकास (यह भंडार)",
+      "pinnedAt": "2026-12-25T12:01:43.036Z"
+    },
+    "c38604a219d7848f:ja": {
+      "lang": "ja",
+      "source": "Research and Development (this repo)",
+      "translation": "研究開発（このリポジトリ）",
+      "pinnedAt": "2026-12-25T12:01:42.930Z"
+    },
+    "c49c5be54cfadb2b:hi": {
+      "lang": "hi",
+      "source": "A source that can't be reached is reported as unknown, with the reason.",
+      "translation": "जिस स्रोत तक पहुँचा नहीं जा सकता, उसे अज्ञात के रूप में दर्शाया जाता है, और इसका कारण भी बताया जाता है।",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "c49c5be54cfadb2b:ja": {
+      "lang": "ja",
+      "source": "A source that can't be reached is reported as unknown, with the reason.",
+      "translation": "到達できないソースは、理由とともに不明として報告されます。",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
+    "c76ee3ea255ad61f:hi": {
+      "lang": "hi",
+      "source": "Claims can carry stable deterministic `c-<hex>` ids and explicit relations\n(`supersedes`, `contradicts`, `supports`) to older claims by id:",
+      "translation": "दावों में स्थिर, निश्चित `c-<hex>` आईडी और स्पष्ट संबंध हो सकते हैं\n(`supersedes`, `contradicts`, `supports`) जो आईडी के माध्यम से पुराने दावों से जुड़े हों:",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "c76ee3ea255ad61f:ja": {
+      "lang": "ja",
+      "source": "Claims can carry stable deterministic `c-<hex>` ids and explicit relations\n(`supersedes`, `contradicts`, `supports`) to older claims by id:",
+      "translation": "主張は、安定した決定的な `c-<hex>` ID と、ID による古い主張への明示的な関係 (`supersedes`、`contradicts`、`supports`) を持つことができます。",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
+    "c9022680f888674e:hi": {
+      "lang": "hi",
+      "source": "people",
+      "translation": "लोग",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "c9022680f888674e:ja": {
+      "lang": "ja",
+      "source": "people",
+      "translation": "人",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
+    },
     "cbc04802a853de35:es": {
       "lang": "es",
       "source": "Manifest from `rnd datapack build`: every file's SHA-256, licences, pins",
       "translation": "Manifiesto de `rnd datapack build`: SHA-256 de cada archivo, licencias, fijaciones de modelos",
       "pinnedAt": "2026-11-20T10:44:28.927Z"
+    },
+    "cbc04802a853de35:hi": {
+      "lang": "hi",
+      "source": "Manifest from `rnd datapack build`: every file's SHA-256, licences, pins",
+      "translation": "`rnd datapack build` से मैनिफ़ेस्ट: प्रत्येक फ़ाइल का SHA-256, लाइसेंस, पिन",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "cbc04802a853de35:ja": {
+      "lang": "ja",
+      "source": "Manifest from `rnd datapack build`: every file's SHA-256, licences, pins",
+      "translation": "`rnd datapack build`からのマニフェスト：すべてのファイルのSHA-256、ライセンス、ピン",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
+    },
+    "cc843e4982ae2776:hi": {
+      "lang": "hi",
+      "source": "Where the upload landed (repo revision)",
+      "translation": "अपलोड कहाँ हुआ (भंडार संशोधन)",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "cc843e4982ae2776:ja": {
+      "lang": "ja",
+      "source": "Where the upload landed (repo revision)",
+      "translation": "アップロードの場所（リポジトリの改訂版）",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
     },
     "ce148c1d512c5333:hi": {
       "lang": "hi",
@@ -330,6 +1254,30 @@
       "source": "1. **Bench.** A finding lands here as an entry. Its claims start `[unverified]`,\n   and are marked `[verified]` only with a note of what checked them.\n   Measurements made on our own machines go in as `rig` sources, with their\n   harness under `experiments/`.\n2. **Internal shelf.** Once a topic's load-bearing claims hold up, it is built\n   into a knowledge base in readouts' private working repo, or added to one.\n   **Promotion is part of closing an experiment** (the Director, 2026-10-09). When\n   an experiment's result is committed here, its readouts-internal update follows\n   in the same session or the next one, with its charts. Nothing sits on the bench\n   for more than about a week. Regular small updates beat one big one. An\n   experiment's README records its promotion as a line under its result:\n   \"Promoted: readouts-internal `<kb>` wave `<n>`, `<date>`\", or why not yet.\n3. **Public shelf.** A knowledge base is published to the public readouts repo\n   when it is added to the export allow-list.",
       "translation": "1. **ベンチ。** 発見はエントリーとしてここに記録されます。その主張は`[unverified]`から始まり、何を根拠に検証されたかを示すメモがある場合にのみ`[verified]`とマークされます。自社で作成したマシンで測定されたデータは、そのハーネスが`experiments/`の下に配置された状態で、`rig`の情報源として記録されます。\n2. **内部の棚。** あるトピックの重要な主張が裏付けられた場合、それはreadoutsのプライベートな作業リポジトリに構築された知識ベースに追加されるか、既存の知識ベースに追加されます。**実験の完了の一部として、情報の整理が行われます**（ディレクター、2026年10月9日）。実験の結果がここにコミットされると、そのチャートとともに、同じセッションまたは次のセッションでそのreadouts-internalの更新が行われます。ベンチにエントリーが残るのは約1週間までです。定期的な小さな更新は、大きな更新よりも効果的です。実験のREADMEには、その結果の下に、その整理がどのように行われたかが1行で記録されます。「整理済み：readouts-internal `<kb>` ウェーブ `<n>`、`<date>`」、またはまだ整理されていない理由。\n3. **公開の棚。** 知識ベースは、エクスポート許可リストに追加されると、公開リポジトリreadoutsに公開されます。",
       "pinnedAt": "2026-11-20T10:44:29.474Z"
+    },
+    "d487810e03cf5b52:hi": {
+      "lang": "hi",
+      "source": "Claim ids and links",
+      "translation": "दावों की पहचान संख्याएँ और लिंक।",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "d487810e03cf5b52:ja": {
+      "lang": "ja",
+      "source": "Claim ids and links",
+      "translation": "主張 ID とリンク",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
+    "d51fc0a8ac290514:hi": {
+      "lang": "hi",
+      "source": "When `rnd search` returns no matches, it appends one JSON line (`time` and\n`query`) to a local `.misses.jsonl` file beside `rnd.db` (`rnd.misses.jsonl` in\nthe repo root, git-ignored; or `<stem>.misses.jsonl` beside `--db` / `RND_DB`,\nso `--db foo.db` writes `foo.misses.jsonl` beside it, not `foo.db.misses.jsonl`).\nNothing else is recorded, nothing is ever sent over the network, `RND_NO_USAGE=1`\nswitches logging off, and deleting the file removes it completely.\n`rnd stats --usage` prints the total miss count and the most frequent missed\nqueries.",
+      "translation": "जब `rnd search` कोई मिलान नहीं लौटाता, तो यह एक JSON पंक्ति (`time` और `query`) को स्थानीय `.misses.jsonl` फ़ाइल में `rnd.db` के बगल में जोड़ता है (`rnd.misses.jsonl` रिपॉजिटरी की जड़ में, जिसे गिट द्वारा अनदेखा किया जाता है; या `<stem>.misses.jsonl` को `--db` / `RND_DB` के बगल में, ताकि `--db foo.db` इसके बगल में `foo.misses.jsonl` लिखे, न कि `foo.db.misses.jsonl`)।\nइसके अलावा कुछ भी रिकॉर्ड नहीं किया जाता, नेटवर्क पर कुछ भी नहीं भेजा जाता, `RND_NO_USAGE=1` लॉगिंग बंद कर देता है, और फ़ाइल को हटाने से वह पूरी तरह से हट जाती है।\n`rnd stats --usage` कुल छूटे हुए मिलानों की संख्या और सबसे अधिक बार छूटे हुए प्रश्नों को प्रिंट करता है।",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "d51fc0a8ac290514:ja": {
+      "lang": "ja",
+      "source": "When `rnd search` returns no matches, it appends one JSON line (`time` and\n`query`) to a local `.misses.jsonl` file beside `rnd.db` (`rnd.misses.jsonl` in\nthe repo root, git-ignored; or `<stem>.misses.jsonl` beside `--db` / `RND_DB`,\nso `--db foo.db` writes `foo.misses.jsonl` beside it, not `foo.db.misses.jsonl`).\nNothing else is recorded, nothing is ever sent over the network, `RND_NO_USAGE=1`\nswitches logging off, and deleting the file removes it completely.\n`rnd stats --usage` prints the total miss count and the most frequent missed\nqueries.",
+      "translation": "`rnd search` が一致するものを見つけられない場合、1 つの JSON 行 (`time` と `query`) を、`rnd.db` の隣にあるローカルの `.misses.jsonl` ファイルに追加します (`rnd.misses.jsonl` はリポジトリのルートにあり、git で無視されます。または、`<stem>.misses.jsonl` は `--db` / `RND_DB` の隣にあり、そのため `--db foo.db` はその隣に `foo.misses.jsonl` を書き込み、`foo.db.misses.jsonl` には書き込みません)。\nそれ以外は何も記録されず、ネットワーク経由で何も送信されません。\n`RND_NO_USAGE=1` はロギングをオフにし、ファイルを削除すると完全に削除されます。\n`rnd stats --usage` は、合計ミス数と最も頻繁にミスしたクエリを出力します。",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
     },
     "d5c2ca5873a54142:hi": {
       "lang": "hi",
@@ -355,6 +1303,30 @@
       "translation": "每个列表命令都支持供代理（agent）使用的 `--json` 参数。`rnd.cmd`（Windows）和 `rnd.sh`（POSIX shell）是简单的包装器，因此该命令可以从任何目录运行。",
       "pinnedAt": "2026-11-20T10:44:29.846Z"
     },
+    "d7685f1d9341558e:hi": {
+      "lang": "hi",
+      "source": "With no files under `changes/`, `rnd bump [nano|micro|…] [--note …]` keeps its\ngit-diff behaviour. Both `__init__.py` and `CHANGELOG.md` are staged through\ntemp files and swapped with `os.replace`, rolling back `__init__.py` if the\nCHANGELOG swap fails. If a crash leaves `__init__.py` ahead of `CHANGELOG.md`,\nre-running at the matching level completes the bump and any other level\nrefuses with `BAD_CHANGELOG`. If a crash leaves fragments under `changes/`\nafter both files are swapped, re-running `rnd bump` sees that the top\n`CHANGELOG.md` section already matches `__version__` and holds every fragment\nbullet, and deletes the leftover fragments without creating a second bump.\n`rnd check` reports any malformed fragment as an error.",
+      "translation": "`changes/` के अंतर्गत कोई फ़ाइलें नहीं होने पर, `rnd bump [nano|micro|…] [--note …]` अपना\nगिट-डिफ़ व्यवहार बनाए रखता है। `__init__.py` और `CHANGELOG.md` दोनों अस्थायी फ़ाइलों के माध्यम से स्टेज किए जाते हैं\nऔर `os.replace` के साथ स्वैप किए जाते हैं, यदि `__init__.py` विफल हो जाता है तो वापस रोल किया जाता है। यदि किसी क्रैश के कारण `__init__.py`, `CHANGELOG.md` से आगे हो जाता है,\nतो मिलान स्तर पर फिर से चलाने से बम्प पूरा हो जाता है और किसी भी अन्य स्तर पर\n`BAD_CHANGELOG` के साथ इनकार कर दिया जाता है। यदि किसी क्रैश के कारण दोनों फ़ाइलों को स्वैप करने के बाद `changes/` के अंतर्गत खंड रह जाते हैं,\nतो `rnd bump` को फिर से चलाने पर पता चलता है कि शीर्ष `CHANGELOG.md` अनुभाग पहले से ही `__version__` से मेल खाता है और प्रत्येक खंड\nबुलेट रखता है, और बचे हुए खंडों को हटा देता है बिना दूसरे बम्प के।\n`rnd check` किसी भी गलत खंड को त्रुटि के रूप में रिपोर्ट करता है।",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "d7685f1d9341558e:ja": {
+      "lang": "ja",
+      "source": "With no files under `changes/`, `rnd bump [nano|micro|…] [--note …]` keeps its\ngit-diff behaviour. Both `__init__.py` and `CHANGELOG.md` are staged through\ntemp files and swapped with `os.replace`, rolling back `__init__.py` if the\nCHANGELOG swap fails. If a crash leaves `__init__.py` ahead of `CHANGELOG.md`,\nre-running at the matching level completes the bump and any other level\nrefuses with `BAD_CHANGELOG`. If a crash leaves fragments under `changes/`\nafter both files are swapped, re-running `rnd bump` sees that the top\n`CHANGELOG.md` section already matches `__version__` and holds every fragment\nbullet, and deletes the leftover fragments without creating a second bump.\n`rnd check` reports any malformed fragment as an error.",
+      "translation": "`changes/`の下にファイルがない場合、`rnd bump [nano|micro|…] [--note …]`はgit-diffの動作を維持します。`__init__.py`と`CHANGELOG.md`の両方が、一時ファイルを通じてステージングされ、`os.replace`と交換されます。CHANGELOGの交換が失敗した場合、`__init__.py`がロールバックされます。クラッシュにより`__init__.py`が`CHANGELOG.md`よりも進んでいる場合、同じレベルで再実行すると、バンプが完了し、他のレベルは`BAD_CHANGELOG`で拒否されます。クラッシュにより、両方のファイルが交換された後、`changes/`の下にフラグメントが残っている場合、`rnd bump`を再実行すると、最上位の`CHANGELOG.md`セクションがすでに`__version__`と一致し、すべてのフラグメントの箇条書きが含まれていることが確認され、残りのフラグメントが削除され、2回目のバンプは作成されません。`rnd check`は、形式が正しくないフラグメントをエラーとして報告します。",
+      "pinnedAt": "2026-12-25T12:01:42.935Z"
+    },
+    "d79cc19d49ea0a15:hi": {
+      "lang": "hi",
+      "source": "- **Data written**, by where it lands:\n  - **Inside this repo** (the library: `--library`, else `$RND_ROOT`, else the nearest folder at or above\n    the working directory that holds `entries/` and `instruments/`, else the checkout the\n    package runs from): `rnd new` (one new file under `entries/` or `instruments/`, never\n    overwriting), `rnd new-question` (`questions/`), `rnd new-experiment`,\n    `rnd runs record` and `rnd collect <name>` (`experiments/<name>/`),\n    `rnd claims assign`, `rnd reconcile` and `rnd sync` (claim lines and bound\n    numbers in existing Markdown files), `rnd change` (`changes/`), `rnd bump`\n    (`mcptoolshop_rnd/__init__.py` and `CHANGELOG.md`, through temporary files\n    beside each, and it deletes the `changes/` fragments it used),\n    `rnd catalog sync` (`catalogs/<name>/catalog.json`), `rnd datapack build`\n    (`datapacks/<name>/datapack.json`) and `rnd layout` (`docs/layout.json`).\n  - **The index:** `rnd.db`, or the path given by `--db` or `$RND_DB`, with a\n    temporary `.db.tmp` file beside it while it is built. `rnd build` writes it,\n    and every command that reads the index (`search`, `show`, `list`, `tools`,\n    `stats`, `catalog`, `claims`, `questions`, `sql`, `runs`, `ledger`, `where`,\n    `probe`) rebuilds it first when a source file has changed. The miss log\n    `rnd.misses.jsonl` sits beside it (see below).\n  - **Your home folder:** `rnd watch` writes its seen-items file to `--state`, else\n    `$RND_WATCH_STATE`, else `~/.rnd/watch-state.json` (built in code as\n    `Path.home() / \".rnd\" / \"watch-state.json\"`), where it stays across runs. It is written through a `.tmp` file beside it.\n    `--no-save` skips the write.\n  - **The raw-data stores, outside this repo:** `rnd raw ingest`, `rnd raw private` and\n    `rnd raw relicense` write to the public store (`--public`, else `$RND_DATA`,\n    else `../rnd-data`) and the private store (`--private`, else `$RND_DATA_PRIVATE`, else `../rnd-data-private`\n    beside the library; when `rnd raw` is run outside a library, `rnd-data-private`\n    beside the public store). `rnd raw ingest` also puts\n    every file over 256 KB into the blob store, under `blobs/` in the folder\n    named by `$RND_DATA_STORE_D` or by the `\"d\"` entry of the public store's\n    `store.local.json` (there is no default; without one, ingest refuses). Blobs are written through a `.tmp` file beside them and marked read-only. With `--link` a new blob is\n    a hard link to the source file, so **that source file becomes read-only too** (a blob\n    already in the store is left alone, and so is its source); without `--link` the\n    source is not changed. `rnd raw ingest --update` deletes a run's earlier small files in\n    the two stores before writing the new ones. `--dry-run` writes nothing.\n- **Read, never written:** `rnd --self-check`, `rnd readouts` (SQLite read-only mode), `rnd collect` source\n  clones (`git show`), `rnd raw verify`, `rnd datapack verify --copy`,\n  `rnd runs record --from`, `rnd abmine`, and `rnd similar` and `rnd digest`,\n  which work in memory and write nothing anywhere: no temporary file, no\n  working-tree, git index or `rnd.db` change.\n- **Code it runs:** `rnd collect <name>`, with or without `--check`, loads and runs\n  `experiments/<name>/extract.py` (or the module that folder's `collect.json`\n  names) from the library (`mcptoolshop_rnd/collect.py:142-149`). Python may\n  cache that module's bytecode in `experiments/<name>/__pycache__/`. `rnd` limits\n  what it writes itself to `experiments/<name>/`; it does not limit what that\n  module's own code does, so run it only on a library you trust.\n- **Outside the `rnd` command:** the package also ships\n  `mcptoolshop_rnd.localbuilders`, the harness of the local-builders\n  experiment. No `rnd` command runs it. Run directly (for example\n  `python -m mcptoolshop_rnd.localbuilders.runner`), on the rented machine it\n  was written for and partly as root, it creates, deletes and changes the owner and permissions of files under the paths\n  its caller passes (work, home, history, virtual-environment, receipt, log,\n  report, secret-directory and containment-probe paths), and its scorer uses a temporary folder in the operating\n  system's temp folder, removed when it finishes.\n- **Data not touched:** no `rnd` command writes, deletes or changes a file\n  anywhere else. It stores no credentials and reads none.\n- **Network:** none, except `rnd catalog sync`, `rnd probe` and `rnd watch`,\n  which read public metadata or call the GitHub API through your own `gh` CLI\n  login when you run them.\n- **Permissions:** ordinary file access. No `rnd` command needs elevated rights, and there is no background service.\n- **Local-only usage log:** nothing is collected or sent anywhere. When `rnd search`\n  returns no matches, it appends one line (UTC time and query) to `rnd.misses.jsonl`\n  beside `rnd.db` (git-ignored in the repo; with `--db foo.db`, `foo.misses.jsonl`\n  beside it, not `foo.db.misses.jsonl`, and likewise for `$RND_DB`). Set\n  `RND_NO_USAGE=1` to turn it off, and delete the `.misses.jsonl` file at any\n  time to clear it. No other usage data is recorded.\n- **Public repo hygiene:** before every push, the tree is scanned for\n  home-directory paths and operator identity.",
+      "translation": "- **डेटा लिखा जाता है**, यह इस बात पर निर्भर करता है कि यह कहाँ संग्रहीत होता है:\n- **इस रिपॉजिटरी के अंदर:** (लाइब्रेरी: `--library`, अन्यथा `$RND_ROOT`, अन्यथा `entries/` और `instruments/` युक्त कार्यशील निर्देशिका में या उसके ऊपर की निकटतम फ़ोल्डर, अन्यथा पैकेज जिस निर्देशिका से चलता है): `rnd new` (`entries/` या `instruments/` के अंतर्गत एक नई फ़ाइल, कभी भी मौजूदा फ़ाइल को अधिलेखित नहीं किया जाता), `rnd new-question` (`questions/`), `rnd new-experiment`, `rnd runs record` और `rnd collect <name>` (`experiments/<name>/`), `rnd claims assign`, `rnd reconcile` और `rnd sync` (मौजूदा मार्कडाउन फ़ाइलों में लाइनें और संख्याएँ जोड़ें), `rnd change` (`changes/`), `rnd bump` (`mcptoolshop_rnd/__init__.py` और `CHANGELOG.md`, प्रत्येक के बगल में अस्थायी फ़ाइलों के माध्यम से, और यह `changes/` के उन अंशों को हटा देता है जिनका उसने उपयोग किया था), `rnd catalog sync` (`catalogs/<name>/catalog.json`), `rnd datapack build` (`datapacks/<name>/datapack.json`) और `rnd layout` (`docs/layout.json`)।\n- **इंडेक्स:** `rnd.db`, या `--db` या `$RND_DB` द्वारा दिया गया पथ, इसके साथ एक अस्थायी `.db.tmp` फ़ाइल बनाई जाती है। `rnd build` इसे लिखता है, और प्रत्येक कमांड जो इंडेक्स को पढ़ता है (`search`, `show`, `list`, `tools`, `stats`, `catalog`, `claims`, `questions`, `sql`, `runs`, `ledger`, `where`, `probe`) पहले इसे फिर से बनाता है जब कोई स्रोत फ़ाइल बदल जाती है। मिस लॉग `rnd.misses.jsonl` इसके बगल में होता है (नीचे देखें)।\n- **आपका होम फ़ोल्डर:** `rnd watch` अपनी देखी गई वस्तुओं की फ़ाइल को `--state` पर लिखता है, अन्यथा `$RND_WATCH_STATE`, अन्यथा `~/.rnd/watch-state.json` (कोड में `Path.home() / \".rnd\" / \"watch-state.json\"` के रूप में निर्मित), जहाँ यह प्रत्येक रन में रहता है। यह इसके बगल में एक `.tmp` फ़ाइल के माध्यम से लिखा जाता है। `--no-save` लेखन को छोड़ देता है।\n- **इस रिपॉजिटरी के बाहर कच्चे डेटा स्टोर:** `rnd raw ingest`, `rnd raw private` और `rnd raw relicense` सार्वजनिक स्टोर (`--public`, अन्यथा `$RND_DATA`, अन्यथा `../rnd-data`) और निजी स्टोर (`--private`, अन्यथा `$RND_DATA_PRIVATE`, अन्यथा `../rnd-data-private`, लाइब्रेरी के बगल में) में लिखते हैं; जब `rnd raw` को लाइब्रेरी के बाहर चलाया जाता है, तो `rnd-data-private` सार्वजनिक स्टोर के बगल में। `rnd raw ingest` प्रत्येक 256 KB से बड़ी फ़ाइल को `blobs/` के अंतर्गत, `$RND_DATA_STORE_D` या सार्वजनिक स्टोर के `store.local.json` के `\"d\"` प्रविष्टि द्वारा नामित फ़ोल्डर में भी डालता है (कोई डिफ़ॉल्ट नहीं है; इसके बिना, इनजेस्ट अस्वीकार कर देता है)। ब्लॉब्स को उनके बगल में एक `.tmp` फ़ाइल के माध्यम से लिखा जाता है और उन्हें केवल-पढ़ने के रूप में चिह्नित किया जाता है। `--link` के साथ, एक नया ब्लॉक स्रोत फ़ाइल का एक हार्ड लिंक है, इसलिए **वह स्रोत फ़ाइल भी केवल-पढ़ने के लिए हो जाती है** (स्टोर में पहले से मौजूद एक ब्लॉक को अकेला छोड़ दिया जाता है, और इसी तरह उसका स्रोत भी); `--link` के बिना, स्रोत को नहीं बदला जाता है। `rnd raw ingest --update` नए लिखने से पहले दोनों स्टोर में पिछले रन की छोटी फ़ाइलों को हटा देता है। `--dry-run` कुछ भी नहीं लिखता है।\n- **पढ़ता है, कभी नहीं लिखता:** `rnd --self-check`, `rnd readouts` (SQLite केवल-पढ़ने का मोड), `rnd collect` स्रोत क्लोन (`git show`), `rnd raw verify`, `rnd datapack verify --copy`, `rnd runs record --from`, `rnd abmine`, और `rnd similar` और `rnd digest`, जो मेमोरी में काम करते हैं और कहीं भी कुछ भी नहीं लिखते हैं: कोई अस्थायी फ़ाइल नहीं, कोई वर्किंग-ट्री नहीं, गिट इंडेक्स या `rnd.db` परिवर्तन नहीं।\n- **यह जो कोड चलाता है:** `rnd collect <name>`, `--check` के साथ या उसके बिना, लाइब्रेरी (`mcptoolshop_rnd/collect.py:142-149`) से `experiments/<name>/extract.py` (या उस फ़ोल्डर का `collect.json` जो मॉड्यूल को इंगित करता है) लोड और चलाता है। पायथन उस मॉड्यूल के बाइटकोड को `experiments/<name>/__pycache__/` में कैश कर सकता है। `rnd` यह सीमित करता है कि यह स्वयं `experiments/<name>/` में क्या लिखता है; यह उस मॉड्यूल के अपने कोड द्वारा किए जाने वाले कार्यों को सीमित नहीं करता है, इसलिए इसे केवल उस लाइब्रेरी पर चलाएं जिस पर आप भरोसा करते हैं।\n- **`rnd` कमांड के बाहर:** पैकेज `mcptoolshop_rnd.localbuilders` को भी शिप करता है, जो स्थानीय-बिल्डरों प्रयोग का ढांचा है। कोई `rnd` कमांड इसे नहीं चलाता है। सीधे चलाएं (उदाहरण के लिए `python -m mcptoolshop_rnd.localbuilders.runner`), उस किराए पर ली गई मशीन पर जिस पर इसे लिखा गया था और आंशिक रूप से रूट के रूप में, यह उन पथों के अंतर्गत फ़ाइलों के मालिक और अनुमतियों को बनाता, हटाता और बदलता है जिन्हें इसका कॉलर पास करता है (कार्य, होम, इतिहास, वर्चुअल-पर्यावरण, रसीद, लॉग, रिपोर्ट, गुप्त-निर्देशिका और रोकथाम-जांच पथ), और इसका स्कोरर ऑपरेटिंग सिस्टम के अस्थायी फ़ोल्डर में एक अस्थायी फ़ोल्डर का उपयोग करता है, जिसे यह समाप्त होने पर हटा देता है।\n- **डेटा को नहीं बदला जाता:** कोई भी `rnd` कमांड कहीं भी किसी फ़ाइल को नहीं लिखता, नहीं हटाता या नहीं बदलता। यह कोई भी क्रेडेंशियल संग्रहीत नहीं करता है और न ही पढ़ता है।\n- **नेटवर्क:** कोई नहीं, सिवाय `rnd catalog sync`, `rnd probe` और `rnd watch` के, जो सार्वजनिक मेटाडेटा पढ़ते हैं या आपके अपने `gh` CLI लॉगिन के माध्यम से GitHub API को कॉल करते हैं जब आप उन्हें चलाते हैं।\n- **अनुमतियाँ:** सामान्य फ़ाइल एक्सेस। किसी भी `rnd` कमांड को उन्नत अधिकारों की आवश्यकता नहीं है, और कोई पृष्ठभूमि सेवा नहीं है।\n- **स्थानीय-केवल उपयोग लॉग:** कुछ भी एकत्र या कहीं भी नहीं भेजा जाता है। जब `rnd search` कोई मिलान नहीं लौटाता है, तो यह `rnd.db` के बगल में `rnd.misses.jsonl` में एक पंक्ति (UTC समय और क्वेरी) जोड़ता है (रिपॉजिटरी में गिट-अस्वीकृत; `--db foo.db` के साथ, इसके बगल में `foo.misses.jsonl`, `foo.db.misses.jsonl` नहीं, और इसी तरह `$RND_DB` के लिए)। इसे बंद करने के लिए `RND_NO_USAGE=1` सेट करें, और किसी भी समय `.misses.jsonl` फ़ाइल को हटाकर इसे साफ़ करें। अन्य किसी भी उपयोग डेटा को रिकॉर्ड नहीं किया जाता है।\n- **सार्वजनिक रिपॉजिटरी स्वच्छता:** प्रत्येक पुश से पहले, होम-डायरेक्टरी पथ और ऑपरेटर पहचान के लिए ट्री को स्कैन किया जाता है।",
+      "pinnedAt": "2026-12-25T12:01:43.041Z"
+    },
+    "d79cc19d49ea0a15:ja": {
+      "lang": "ja",
+      "source": "- **Data written**, by where it lands:\n  - **Inside this repo** (the library: `--library`, else `$RND_ROOT`, else the nearest folder at or above\n    the working directory that holds `entries/` and `instruments/`, else the checkout the\n    package runs from): `rnd new` (one new file under `entries/` or `instruments/`, never\n    overwriting), `rnd new-question` (`questions/`), `rnd new-experiment`,\n    `rnd runs record` and `rnd collect <name>` (`experiments/<name>/`),\n    `rnd claims assign`, `rnd reconcile` and `rnd sync` (claim lines and bound\n    numbers in existing Markdown files), `rnd change` (`changes/`), `rnd bump`\n    (`mcptoolshop_rnd/__init__.py` and `CHANGELOG.md`, through temporary files\n    beside each, and it deletes the `changes/` fragments it used),\n    `rnd catalog sync` (`catalogs/<name>/catalog.json`), `rnd datapack build`\n    (`datapacks/<name>/datapack.json`) and `rnd layout` (`docs/layout.json`).\n  - **The index:** `rnd.db`, or the path given by `--db` or `$RND_DB`, with a\n    temporary `.db.tmp` file beside it while it is built. `rnd build` writes it,\n    and every command that reads the index (`search`, `show`, `list`, `tools`,\n    `stats`, `catalog`, `claims`, `questions`, `sql`, `runs`, `ledger`, `where`,\n    `probe`) rebuilds it first when a source file has changed. The miss log\n    `rnd.misses.jsonl` sits beside it (see below).\n  - **Your home folder:** `rnd watch` writes its seen-items file to `--state`, else\n    `$RND_WATCH_STATE`, else `~/.rnd/watch-state.json` (built in code as\n    `Path.home() / \".rnd\" / \"watch-state.json\"`), where it stays across runs. It is written through a `.tmp` file beside it.\n    `--no-save` skips the write.\n  - **The raw-data stores, outside this repo:** `rnd raw ingest`, `rnd raw private` and\n    `rnd raw relicense` write to the public store (`--public`, else `$RND_DATA`,\n    else `../rnd-data`) and the private store (`--private`, else `$RND_DATA_PRIVATE`, else `../rnd-data-private`\n    beside the library; when `rnd raw` is run outside a library, `rnd-data-private`\n    beside the public store). `rnd raw ingest` also puts\n    every file over 256 KB into the blob store, under `blobs/` in the folder\n    named by `$RND_DATA_STORE_D` or by the `\"d\"` entry of the public store's\n    `store.local.json` (there is no default; without one, ingest refuses). Blobs are written through a `.tmp` file beside them and marked read-only. With `--link` a new blob is\n    a hard link to the source file, so **that source file becomes read-only too** (a blob\n    already in the store is left alone, and so is its source); without `--link` the\n    source is not changed. `rnd raw ingest --update` deletes a run's earlier small files in\n    the two stores before writing the new ones. `--dry-run` writes nothing.\n- **Read, never written:** `rnd --self-check`, `rnd readouts` (SQLite read-only mode), `rnd collect` source\n  clones (`git show`), `rnd raw verify`, `rnd datapack verify --copy`,\n  `rnd runs record --from`, `rnd abmine`, and `rnd similar` and `rnd digest`,\n  which work in memory and write nothing anywhere: no temporary file, no\n  working-tree, git index or `rnd.db` change.\n- **Code it runs:** `rnd collect <name>`, with or without `--check`, loads and runs\n  `experiments/<name>/extract.py` (or the module that folder's `collect.json`\n  names) from the library (`mcptoolshop_rnd/collect.py:142-149`). Python may\n  cache that module's bytecode in `experiments/<name>/__pycache__/`. `rnd` limits\n  what it writes itself to `experiments/<name>/`; it does not limit what that\n  module's own code does, so run it only on a library you trust.\n- **Outside the `rnd` command:** the package also ships\n  `mcptoolshop_rnd.localbuilders`, the harness of the local-builders\n  experiment. No `rnd` command runs it. Run directly (for example\n  `python -m mcptoolshop_rnd.localbuilders.runner`), on the rented machine it\n  was written for and partly as root, it creates, deletes and changes the owner and permissions of files under the paths\n  its caller passes (work, home, history, virtual-environment, receipt, log,\n  report, secret-directory and containment-probe paths), and its scorer uses a temporary folder in the operating\n  system's temp folder, removed when it finishes.\n- **Data not touched:** no `rnd` command writes, deletes or changes a file\n  anywhere else. It stores no credentials and reads none.\n- **Network:** none, except `rnd catalog sync`, `rnd probe` and `rnd watch`,\n  which read public metadata or call the GitHub API through your own `gh` CLI\n  login when you run them.\n- **Permissions:** ordinary file access. No `rnd` command needs elevated rights, and there is no background service.\n- **Local-only usage log:** nothing is collected or sent anywhere. When `rnd search`\n  returns no matches, it appends one line (UTC time and query) to `rnd.misses.jsonl`\n  beside `rnd.db` (git-ignored in the repo; with `--db foo.db`, `foo.misses.jsonl`\n  beside it, not `foo.db.misses.jsonl`, and likewise for `$RND_DB`). Set\n  `RND_NO_USAGE=1` to turn it off, and delete the `.misses.jsonl` file at any\n  time to clear it. No other usage data is recorded.\n- **Public repo hygiene:** before every push, the tree is scanned for\n  home-directory paths and operator identity.",
+      "translation": "- **書き込まれるデータ**（書き込み先ごと）：\n  - **このリポジトリの内部**（ライブラリ：`--library`、なければ `$RND_ROOT`、なければ作業ディレクトリまたは\n    その上位で `entries/` と `instruments/` を持つ最も近いフォルダー、なければパッケージが実行されている\n    チェックアウト）：`rnd new`（`entries/` または `instruments/` の下に新しいファイルを1つ作成し、上書きは\n    決してしません）、`rnd new-question`（`questions/`）、`rnd new-experiment`、\n    `rnd runs record` と `rnd collect <name>`（`experiments/<name>/`）、\n    `rnd claims assign`、`rnd reconcile` と `rnd sync`（既存の Markdown ファイル内の主張の行とバインドされた\n    数値）、`rnd change`（`changes/`）、`rnd bump`\n    （`mcptoolshop_rnd/__init__.py` と `CHANGELOG.md`。それぞれの隣の一時ファイルを経由して書き込み、\n    使用した `changes/` のフラグメントを削除します）、\n    `rnd catalog sync`（`catalogs/<name>/catalog.json`）、`rnd datapack build`\n    （`datapacks/<name>/datapack.json`）、`rnd layout`（`docs/layout.json`）。\n  - **インデックス：** `rnd.db`、または `--db` か `$RND_DB` で指定されたパス。構築中は、その隣に一時的な\n    `.db.tmp` ファイルが置かれます。`rnd build` がこれを書き込み、\n    インデックスを読み取るすべてのコマンド（`search`、`show`、`list`、`tools`、\n    `stats`、`catalog`、`claims`、`questions`、`sql`、`runs`、`ledger`、`where`、\n    `probe`）は、ソースファイルが変更されている場合、まずインデックスを再構築します。ミスログ\n    `rnd.misses.jsonl` はその隣に置かれます（下記参照）。\n  - **ホームフォルダー：** `rnd watch` は、確認済み項目のファイルを `--state`、なければ\n    `$RND_WATCH_STATE`、なければ `~/.rnd/watch-state.json`（コード上は\n    `Path.home() / \".rnd\" / \"watch-state.json\"`）に書き込み、このファイルは実行をまたいで残ります。書き込みは隣の `.tmp` ファイルを経由します。\n    `--no-save` を指定すると書き込みを行いません。\n  - **このリポジトリの外部にある生データストア：** `rnd raw ingest`、`rnd raw private`、\n    `rnd raw relicense` は、公開ストア（`--public`、なければ `$RND_DATA`、\n    なければ `../rnd-data`）と非公開ストア（`--private`、なければ `$RND_DATA_PRIVATE`、なければライブラリの隣の\n    `../rnd-data-private`。`rnd raw` をライブラリの外で実行した場合は、公開ストアの隣の\n    `rnd-data-private`）に書き込みます。`rnd raw ingest` はさらに、\n    256 KB を超えるすべてのファイルを blob ストアに入れます。場所は、\n    `$RND_DATA_STORE_D`、または公開ストアの `store.local.json` の `\"d\"` エントリで指定された\n    フォルダーの `blobs/` の下です（既定値はありません。指定がなければ ingest は拒否します）。blob は隣の `.tmp` ファイルを経由して書き込まれ、読み取り専用に設定されます。`--link` を指定すると、新しい blob は\n    ソースファイルへのハードリンクになるため、**そのソースファイルも読み取り専用になります**（すでに\n    ストアにある blob はそのまま残り、そのソースも変更されません）。`--link` を指定しなければ、\n    ソースは変更されません。`rnd raw ingest --update` は、新しいファイルを書き込む前に、2つのストアにある\n    その実行の以前の小さなファイルを削除します。`--dry-run` は何も書き込みません。\n- **読み取るだけで、決して書き込まないもの：** `rnd --self-check`、`rnd readouts`（SQLite の読み取り専用モード）、`rnd collect` のソース\n  クローン（`git show`）、`rnd raw verify`、`rnd datapack verify --copy`、\n  `rnd runs record --from`、`rnd abmine`、そして `rnd similar` と `rnd digest`。\n  後の2つはメモリ内で動作し、どこにも何も書き込みません。一時ファイルも作らず、\n  作業ツリー、git インデックス、`rnd.db` も変更しません。\n- **実行するコード：** `rnd collect <name>` は、`--check` の有無にかかわらず、ライブラリにある\n  `experiments/<name>/extract.py`（またはそのフォルダーの `collect.json` が\n  指定するモジュール）を読み込んで実行します（`mcptoolshop_rnd/collect.py:142-149`）。Python は\n  そのモジュールのバイトコードを `experiments/<name>/__pycache__/` にキャッシュすることがあります。`rnd` は\n  自身が書き込む範囲を `experiments/<name>/` に限定しますが、その\n  モジュール自体のコードが行うことは制限しません。信頼できるライブラリでのみ実行してください。\n- **`rnd` コマンドの外部：** このパッケージには\n  `mcptoolshop_rnd.localbuilders`（local-builders 実験のハーネス）も\n  含まれています。これを実行する `rnd` コマンドはありません。直接実行した場合（たとえば\n  `python -m mcptoolshop_rnd.localbuilders.runner`）、このハーネスは、想定されたレンタルマシン上で\n  一部を root として動作し、呼び出し元が渡すパス（作業、ホーム、履歴、仮想環境、レシート、ログ、\n  レポート、シークレットディレクトリ、封じ込めプローブの各パス）の下でファイルを作成、削除し、\n  その所有者と権限を変更します。また、スコアラーはオペレーティング\n  システムの一時フォルダーに一時フォルダーを作成し、終了時に削除します。\n- **触れないデータ：** これら以外の場所では、どの `rnd` コマンドもファイルの書き込み、削除、変更を\n  行いません。認証情報を保存することも、読み取ることもありません。\n- **ネットワーク：** なし。例外は `rnd catalog sync`、`rnd probe`、`rnd watch` で、\n  これらは実行したときに、公開メタデータを読み取るか、利用者自身の `gh` CLI の\n  ログインを通じて GitHub API を呼び出します。\n- **権限：** 通常のファイルアクセスのみ。昇格した権限を必要とする `rnd` コマンドはなく、バックグラウンドサービスもありません。\n- **ローカルのみの使用ログ：** 何も収集されず、どこにも送信されません。`rnd search` で\n  一致するものがなかった場合、`rnd.db` の隣の `rnd.misses.jsonl` に1行（UTC 時刻とクエリ）を\n  追記します（リポジトリでは git の無視対象。`--db foo.db` の場合はその隣の `foo.misses.jsonl` で、\n  `foo.db.misses.jsonl` ではありません。`$RND_DB` の場合も同様です）。\n  `RND_NO_USAGE=1` を設定すると無効になり、`.misses.jsonl` ファイルはいつでも削除して\n  消去できます。それ以外の使用データは記録されません。\n- **公開リポジトリの衛生管理：** プッシュのたびに、その前にツリーをスキャンして、\n  ホームディレクトリのパスと運用者の身元情報がないか確認します。",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
     "d8d0d7ab420aab13:hi": {
       "lang": "hi",
       "source": "`rnd similar <entry>` runs a read-only SQLite FTS5 BM25 query over `claims_fts`\nfor each claim of `<entry>` against other entries (`--limit` defaults to 5),\nflags `superseded` or `disputed` hits with what replaced or contradicted them,\nprints the exact `(supersedes: id)` / `(contradicts: id)` / `(supports: id)`\nclauses and `rnd reconcile <entry>` command, and never writes `rnd.db` or any\nentry. `rnd reconcile <entry>` writes only the id (if missing), updated state and\ninverse relation (`superseded-by`, `contradicted-by`, `supported-by`) on the\nolder claim's line in its own file without touching its sentence or any other\nline (leaving a `[wrong]` claim `[wrong]` when contradicted). Both\n`rnd claims assign` and `rnd reconcile` refuse (`MULTIPLE_CLAIMS_HEADINGS`)\nwithout writing if an entry holds more than one real `## Claims` heading.\n`rnd check` errors on broken target ids, one-sided links (hinting to run\n`rnd reconcile`, or remove the clause and reset a `superseded` or `disputed`\nstate) or an unclosed code fence,\nand warns on a `[superseded]` claim with no `(superseded-by: …)` link.\n`rnd search` and `rnd show` mark `superseded` and `disputed` claims and name the\nclaim that replaced or contradicted them.",
@@ -373,17 +1345,149 @@
       "translation": "`rnd similar <entry>` 会将 `<entry>` 中的每条声明与其他条目进行比对，在 `claims_fts` 上执行只读的 SQLite FTS5 BM25 查询（`--limit` 默认为 5），标记 `superseded` 或 `disputed` 匹配项并注明替换或反驳它们的声明，打印确切的 `(supersedes: id)` / `(contradicts: id)` / `(supports: id)` 子句和 `rnd reconcile <entry>` 命令，并且绝不会写入 `rnd.db` 或任何条目。`rnd reconcile <entry>` 仅在旧声明所在文件的对应行上写入 ID（如果缺失）、更新后的状态和反向关系（`superseded-by`、`contradicted-by`、`supported-by`），而不会触及该行的正文句子或其他任何行（当 `[wrong]` 声明被反驳时，仍保持其 `[wrong]` 状态不变）。\n如果某个条目包含多个实际的 `## Claims` 标题，`rnd claims assign` 和 `rnd reconcile` 都会拒绝执行（`MULTIPLE_CLAIMS_HEADINGS`）且不进行任何写入。\n`rnd check` 会在目标 ID 损坏、单向链接（提示运行 `rnd reconcile`，或删除该子句并重置 `superseded` 或 `disputed` 状态）或未关闭的代码块时报错，\n并在没有 `(superseded-by: …)` 链接的 `[superseded]` 声明时发出警告。\n`rnd search` 和 `rnd show` 会标记 `superseded` 和 `disputed` 声明，并命名替换或否定它们的声明。",
       "pinnedAt": "2026-11-20T11:20:37.644Z"
     },
+    "e0e492707f85ff1f:hi": {
+      "lang": "hi",
+      "source": "Shape",
+      "translation": "आकार",
+      "pinnedAt": "2026-12-25T12:01:43.036Z"
+    },
+    "e0e492707f85ff1f:ja": {
+      "lang": "ja",
+      "source": "Shape",
+      "translation": "構造",
+      "pinnedAt": "2026-12-25T12:01:42.931Z"
+    },
+    "e5c9d7030bada2fe:hi": {
+      "lang": "hi",
+      "source": "Tests",
+      "translation": "परीक्षण",
+      "pinnedAt": "2026-12-25T12:01:43.041Z"
+    },
+    "e5c9d7030bada2fe:ja": {
+      "lang": "ja",
+      "source": "Tests",
+      "translation": "テスト",
+      "pinnedAt": "2026-12-25T12:01:42.937Z"
+    },
+    "e668447864f90d1a:hi": {
+      "lang": "hi",
+      "source": "Maintained by the studio and in daily use. Code: [MIT](LICENSE). Entries: CC BY\n4.0. The NVIDIA skills mirror in `catalogs/nvidia-skills/catalog.json`\nreproduces skill names and descriptions from\n[NVIDIA/skills](https://github.com/NVIDIA/skills) under that project's licences\n(Apache-2.0 for code, CC-BY-4.0 for skill text).",
+      "translation": "स्टूडियो द्वारा बनाए रखा गया और दैनिक उपयोग में। कोड: [MIT](LICENSE)। प्रविष्टियाँ: CC BY 4.0। `catalogs/nvidia-skills/catalog.json` में NVIDIA कौशल दर्पण उस परियोजना के लाइसेंसों के तहत [NVIDIA/skills](https://github.com/NVIDIA/skills) से कौशल नामों और विवरणों को पुन: प्रस्तुत करता है (कोड के लिए Apache-2.0, कौशल पाठ के लिए CC-BY-4.0)।",
+      "pinnedAt": "2026-12-25T12:01:43.041Z"
+    },
+    "e668447864f90d1a:ja": {
+      "lang": "ja",
+      "source": "Maintained by the studio and in daily use. Code: [MIT](LICENSE). Entries: CC BY\n4.0. The NVIDIA skills mirror in `catalogs/nvidia-skills/catalog.json`\nreproduces skill names and descriptions from\n[NVIDIA/skills](https://github.com/NVIDIA/skills) under that project's licences\n(Apache-2.0 for code, CC-BY-4.0 for skill text).",
+      "translation": "スタジオによって管理され、日常的に使用されています。コード：[MIT](LICENSE)。ライセンス：CC BY 4.0。`catalogs/nvidia-skills/catalog.json`にあるNVIDIAのスキルミラーは、そのプロジェクトのライセンス（コードの場合はApache-2.0、スキルテキストの場合はCC-BY-4.0）に基づいて、[NVIDIA/skills](https://github.com/NVIDIA/skills)からスキル名と説明を再現します。",
+      "pinnedAt": "2026-12-25T12:01:42.937Z"
+    },
+    "e954827ed5092846:hi": {
+      "lang": "hi",
+      "source": "Source-audited model, dataset, and dependency licences (checked by `licences/snapshot.py`)",
+      "translation": "स्रोत-सत्यापित मॉडल, डेटासेट और निर्भरता लाइसेंस (`licences/snapshot.py` द्वारा जांचा गया)",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "e954827ed5092846:ja": {
+      "lang": "ja",
+      "source": "Source-audited model, dataset, and dependency licences (checked by `licences/snapshot.py`)",
+      "translation": "ソースで監査されたモデル、データセット、および依存関係のライセンス（`licences/snapshot.py`によって検証）",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
+    },
+    "ebd358104921a3bc:hi": {
+      "lang": "hi",
+      "source": "Instrument files and optional extras",
+      "translation": "उपकरण फ़ाइलें और वैकल्पिक अतिरिक्त सुविधाएँ",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "ebd358104921a3bc:ja": {
+      "lang": "ja",
+      "source": "Instrument files and optional extras",
+      "translation": "インストルメントファイルとオプションの追加機能",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
+    "ecbb4b5973341115:hi": {
+      "lang": "hi",
+      "source": "Records collected from a tool repository at pinned commits (`rnd collect`)",
+      "translation": "एक उपकरण भंडार से पिन किए गए कमिट पर एकत्र किए गए रिकॉर्ड (`rnd collect`)",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "ecbb4b5973341115:ja": {
+      "lang": "ja",
+      "source": "Records collected from a tool repository at pinned commits (`rnd collect`)",
+      "translation": "ツールリポジトリの固定されたコミットから収集されたレコード（`rnd collect`）",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
+    },
+    "ed2e1f894d88e5e8:hi": {
+      "lang": "hi",
+      "source": "people and agents (`rnd bump` consumes)",
+      "translation": "लोग और एजेंट (`rnd bump` एकत्रित करते हैं)",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "ed2e1f894d88e5e8:ja": {
+      "lang": "ja",
+      "source": "people and agents (`rnd bump` consumes)",
+      "translation": "人およびエージェント（`rnd bump`が消費）",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
+    },
     "ee1adeca2569ca57:fr": {
       "lang": "fr",
       "source": "- **GitHub** (through `gh api`, so it uses your GitHub CLI login): the licence, whether it's archived, the\n  last push, the latest release, and a code search for \"telemetry\". A hit is a lead to read, never proof;\n  zero hits isn't proof either.\n- **Hugging Face:** the licence tag, or for \"other\" the card's licence name and link; gating; the last change.\n- **PyPI and npm:** the licence, the latest version and when it was published.\n- **rnd itself:** an exact-word search for the name, so you know whether the library already holds it.",
       "translation": "- **GitHub** (via `gh api`, ce qui utilise votre identifiant GitHub CLI) : la licence, si le dépôt est archivé, le dernier push, la dernière version et une recherche de code pour « télémétrie ». Une correspondance est une piste à explorer, et non une preuve ;\nl’absence de correspondance n’est pas non plus une preuve.\n- **Hugging Face :** la balise de licence, ou pour « autre », le nom et le lien de la licence de la fiche ; contrôle d’accès ; la dernière modification.\n- **PyPI et npm :** la licence, la dernière version et la date de publication.\n- **rnd lui-même :** une recherche de mot exact pour le nom, afin de savoir si la bibliothèque le contient déjà.",
       "pinnedAt": "2026-11-20T11:01:33.429Z"
     },
+    "ee1adeca2569ca57:hi": {
+      "lang": "hi",
+      "source": "- **GitHub** (through `gh api`, so it uses your GitHub CLI login): the licence, whether it's archived, the\n  last push, the latest release, and a code search for \"telemetry\". A hit is a lead to read, never proof;\n  zero hits isn't proof either.\n- **Hugging Face:** the licence tag, or for \"other\" the card's licence name and link; gating; the last change.\n- **PyPI and npm:** the licence, the latest version and when it was published.\n- **rnd itself:** an exact-word search for the name, so you know whether the library already holds it.",
+      "translation": "- **GitHub** (`gh api` के माध्यम से, इसलिए यह आपके GitHub CLI लॉगिन का उपयोग करता है): लाइसेंस, चाहे वह संग्रहीत हो, अंतिम अपडेट, नवीनतम संस्करण और \"टेलीमेट्री\" के लिए कोड खोज। एक हिट पढ़ने के लिए एक सुराग है, कभी भी प्रमाण नहीं; शून्य हिट भी प्रमाण नहीं है।\n- **हगिंग फेस:** लाइसेंस टैग, या \"अन्य\" के लिए कार्ड का लाइसेंस नाम और लिंक; प्रतिबंध; अंतिम परिवर्तन।\n- **PyPI और npm:** लाइसेंस, नवीनतम संस्करण और यह कब प्रकाशित किया गया था।\n- **rnd स्वयं:** नाम के लिए सटीक शब्द खोज, ताकि आपको पता चले कि लाइब्रेरी में यह पहले से मौजूद है या नहीं।",
+      "pinnedAt": "2026-12-25T12:01:43.040Z"
+    },
+    "ee1adeca2569ca57:ja": {
+      "lang": "ja",
+      "source": "- **GitHub** (through `gh api`, so it uses your GitHub CLI login): the licence, whether it's archived, the\n  last push, the latest release, and a code search for \"telemetry\". A hit is a lead to read, never proof;\n  zero hits isn't proof either.\n- **Hugging Face:** the licence tag, or for \"other\" the card's licence name and link; gating; the last change.\n- **PyPI and npm:** the licence, the latest version and when it was published.\n- **rnd itself:** an exact-word search for the name, so you know whether the library already holds it.",
+      "translation": "- **GitHub** (`gh api` を介して、そのため、ユーザーの GitHub CLI ログインを使用します): ライセンス、アーカイブされているかどうか、最後のプッシュ、最新のリリース、および \"テレメトリ\" のコード検索。\nヒットは、読むべきリードであり、決して証明ではありません。\nヒットがゼロであることも、証明ではありません。\n- **Hugging Face:** ライセンスタグ、または \"その他\" の場合は、カードのライセンス名とリンク。\nゲートキーピング。\n最後の変更。\n- **PyPI と npm:** ライセンス、最新バージョン、および公開された日時。\n- **rnd 自体:** 名前に対する完全一致検索。\nこれにより、ライブラリがすでにそれを持っているかどうかを確認できます。",
+      "pinnedAt": "2026-12-25T12:01:42.936Z"
+    },
     "f22efb59903f1dce:zh": {
       "lang": "zh",
       "source": "`rnd digest --since <git ref or YYYY-MM-DD> [--json]` compares the library at an\nearlier commit (parsed from git objects in memory without touching the working\ntree, git index, `rnd.db` or temp files) against the current tree:",
       "translation": "`rnd digest --since <git ref or YYYY-MM-DD> [--json]` 将早期提交时的库状态（从内存中的 git 对象解析，不触及工作树、git 索引、`rnd.db` 或临时文件）与当前目录树进行比较：",
       "pinnedAt": "2026-11-20T11:01:34.007Z"
+    },
+    "f7e551fc7d3bf2e1:hi": {
+      "lang": "hi",
+      "source": "Unreleased changelog fragments (`rnd change`)",
+      "translation": "अप्रकाशित चेंजलॉग खंड (`rnd change`)",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "f7e551fc7d3bf2e1:ja": {
+      "lang": "ja",
+      "source": "Unreleased changelog fragments (`rnd change`)",
+      "translation": "未リリース時の変更ログフラグメント（`rnd change`）",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
+    },
+    "f8cf83a76a98df2d:hi": {
+      "lang": "hi",
+      "source": "What",
+      "translation": "क्या",
+      "pinnedAt": "2026-12-25T12:01:43.038Z"
+    },
+    "f8cf83a76a98df2d:ja": {
+      "lang": "ja",
+      "source": "What",
+      "translation": "内容",
+      "pinnedAt": "2026-12-25T12:01:42.932Z"
+    },
+    "f8ea61f9d86e68fc:hi": {
+      "lang": "hi",
+      "source": "Studio fit and notes per family and item",
+      "translation": "स्टूडियो फिट और परिवार और आइटम के अनुसार नोट्स",
+      "pinnedAt": "2026-12-25T12:01:43.039Z"
+    },
+    "f8ea61f9d86e68fc:ja": {
+      "lang": "ja",
+      "source": "Studio fit and notes per family and item",
+      "translation": "スタジオの適合性と、ファミリーおよびアイテムごとの注記",
+      "pinnedAt": "2026-12-25T12:01:42.933Z"
     },
     "fbe0f4634056a2c3:es": {
       "lang": "es",

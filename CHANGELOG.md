@@ -11,6 +11,12 @@ NANO an ordinary library update (entries filed or revised, results added).
 
 ## [Unreleased]
 
+## [1.5.0.0.0] - 2026-12-25
+
+- Add read-only `rnd --self-check [--json]`, `rnd search --since/--until/--tag/--relevance` with `question_tags` indexing, warm-DB `rnd similar` fast path + SQLite secondary indexes, stateless `rnd watch --since`, `rnd readouts --show <kb>:<slug>`, `rnd catalog sync --force` + snapshot diffs, top-level `--json` parity, and `weekly_watch_scout.py` / `collect_windows.py` CLI flags
+- Harden site, CI, and packaging across 19-wave dogfood swarm (158 findings fixed, 776 tests, 95% coverage): add `site/scripts/verify-site.mjs` + `highlight.test.mjs` + `BriefDirectory` sort/shelf/URL state + Briefs RSS links, path-filtered `pages.yml` PR gate, SHA-256 hash-pinned `requirements-py310.txt` + locked `pip-audit`, `datapack` fuzzing & UTF-8 surrogate guard, and `localbuilders` containment/diagnostic hardening
+- Added `2026-12-25-mediapipe-478-point-face-mesh-v2-contracts-and-facet-seam`: MediaPipe Face Landmarker V2 (478-Point Face Mesh): Canonical Topology, Three Upstream C++/Python Traps, and Apache-2.0 Facet hero_face_hands Seam
+
 ## [1.4.0.0.3] - 2026-12-24
 
 - Added `2026-12-18-wave19-vibrato-mastery-pattern-db-and-ear-flywheel`: Vibrato mastery, Zero-IMD mixing, Zero-Mud Duo, SQLite FTS5 Pattern Knowledge DB, and Matched Blind-AI + Director Ear Forensics (Vocology Wave 19)

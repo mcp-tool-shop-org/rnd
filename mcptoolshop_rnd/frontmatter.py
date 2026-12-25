@@ -82,6 +82,8 @@ def _parse_map(lines, i, indent):
         if not m:
             raise FrontmatterError(f"line {i + 1}: expected 'key: value', got {line.strip()!r}")
         key, rest = m.group(1), (m.group(2) or "").strip()
+        if rest.startswith("#"):
+            rest = ""
         header_line = i + 1
         i += 1
         if rest[:1] in ("|", ">"):
@@ -129,20 +131,28 @@ def _find_closing_quote(text, start=0):
 def _find_closing_bracket(text, start=0):
     depth = 0
     idx = start
+    at_item_start = False
     while idx < len(text):
         ch = text[idx]
-        if ch in ("'", '"'):
+        if at_item_start and ch in ("'", '"'):
             end_q = _find_closing_quote(text, idx)
             if end_q == -1:
                 return -1
             idx = end_q + 1
+            at_item_start = False
             continue
         if ch == "[":
             depth += 1
+            at_item_start = True
         elif ch == "]":
             depth -= 1
             if depth == 0:
                 return idx
+            at_item_start = False
+        elif ch == ",":
+            at_item_start = True
+        elif not ch.isspace():
+            at_item_start = False
         idx += 1
     return -1
 
@@ -165,7 +175,10 @@ def _parse_list(lines, i, indent):
         line = lines[i]
         if _indent(line, i + 1) != indent or not line.lstrip().startswith("-"):
             return out, i
-        content = line.lstrip()[1:].strip()
+        after_dash = line.lstrip()[1:]
+        content = after_dash.strip()
+        if after_dash[:1].isspace() and content.startswith("#"):
+            content = ""
         if KEY_RE.match(content):
             # "- key: value" starts a map whose keys align after the dash.
             lines[i] = " " * (indent + 2) + content
@@ -284,19 +297,24 @@ def _split_commas(text, line_no=None):
     parts = []
     start = 0
     idx = 0
+    at_item_start = True
     while idx < len(text):
         ch = text[idx]
-        if ch in ("'", '"'):
+        if at_item_start and ch in ("'", '"'):
             end_q = _find_closing_quote(text, idx)
             if end_q == -1:
                 raise FrontmatterError(f"{_line_prefix(line_no)}unclosed quote in inline list: {text!r}")
             idx = end_q + 1
+            at_item_start = False
             continue
         if ch == ",":
             part = text[start:idx]
             if part.strip():
                 parts.append(part)
             start = idx + 1
+            at_item_start = True
+        elif not ch.isspace():
+            at_item_start = False
         idx += 1
     tail = text[start:]
     if tail.strip():

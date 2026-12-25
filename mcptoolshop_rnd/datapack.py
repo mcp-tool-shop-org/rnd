@@ -110,14 +110,25 @@ def build(source: Path, *, name: str, title: str, description: str, include: lis
           host: dict, origin: dict, version: str = "1", today: str | None = None) -> dict:
     """A manifest for the matching files under `source`. Raises DatapackError on bad input."""
     if not isinstance(name, str) or not NAME_RE.match(name):
-        raise DatapackError("BAD_NAME", f"pack name {name!r} must be lowercase letters, digits and hyphens",
-                            "e.g. natural-errors")
+        raise DatapackError(
+            "BAD_NAME",
+            f"pack name {name!r} must be 2-63 lowercase ASCII letters, digits, or hyphens, starting with a letter or digit",
+            "e.g. natural-errors",
+        )
     if not source.is_dir():
         raise DatapackError("NO_SOURCE", f"{source} is not a directory",
                             "pass an existing source directory containing the pack files")
-    files = collect(source, include, exclude)
+    inc = _normalize_globs(include, "include", allow_none=False)
+    exc = _normalize_globs(exclude, "exclude", allow_none=True)
+    files = collect(source, inc, exc)
     if not files:
-        raise DatapackError("NO_FILES", f"no files under {source} match {include}", "check the --include globs")
+        if exc:
+            raise DatapackError(
+                "NO_FILES",
+                f"no files under {source} match include={inc} after exclude={exc}",
+                "check the --include and --exclude globs",
+            )
+        raise DatapackError("NO_FILES", f"no files under {source} match {inc}", "check the --include globs")
     try:
         entries = [{"path": p.relative_to(source).as_posix(), "bytes": p.stat().st_size, "sha256": sha256_file(p)}
                    for p in files]
@@ -166,7 +177,7 @@ def validate(m: dict, hashed: bool = True) -> list[str]:
     if m.get("schema") != SCHEMA:
         out.append(f"schema must be {SCHEMA}")
     if not isinstance(m.get("name"), str) or not NAME_RE.match(m["name"]):
-        out.append("name must be lowercase letters, digits and hyphens")
+        out.append("name must be 2-63 lowercase ASCII letters, digits, or hyphens, starting with a letter or digit")
     for key in ("title", "description", "version", "created"):
         if not isinstance(m.get(key), str) or not m[key].strip():
             out.append(f"{key} is required")
@@ -199,7 +210,8 @@ def validate(m: dict, hashed: bool = True) -> list[str]:
         valid_files = []
         for i, f in enumerate(files):
             if not isinstance(f, dict) or not isinstance(f.get("path"), str) \
-                    or not re.fullmatch(r"[0-9a-f]{64}", str(f.get("sha256", ""))) \
+                    or not isinstance(f.get("sha256"), str) \
+                    or not re.fullmatch(r"[0-9a-f]{64}", f["sha256"]) \
                     or not _is_nonneg_int(f.get("bytes")):
                 out.append(f"files[{i}] needs path, bytes and a sha256")
                 continue
@@ -229,8 +241,12 @@ def validate(m: dict, hashed: bool = True) -> list[str]:
             if not _is_nonneg_int(tf) or not _is_nonneg_int(tb) \
                     or tf != len(files) or tb != sum(f["bytes"] for f in valid_files):
                 out.append("totals do not match the file list")
-    if hashed:
-        if m.get("manifest_sha256") != manifest_hash(m):
+    try:
+        expected_sha = manifest_hash(m)
+    except UnicodeEncodeError:
+        out.append("manifest contains unpaired UTF-16 surrogates (invalid UTF-8)")
+    else:
+        if hashed and m.get("manifest_sha256") != expected_sha:
             out.append("manifest_sha256 does not match the manifest (edited after build?)")
     return out
 
@@ -284,15 +300,23 @@ def load(path: Path) -> dict:
 
 def write(manifest: dict, out_dir: Path) -> Path:
     """Atomically write `manifest` as `datapack.json` inside `out_dir`."""
-    out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / MANIFEST
     tmp = path.with_name(path.name + ".tmp")
     try:
+        out_dir.mkdir(parents=True, exist_ok=True)
         tmp.write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
         tmp.replace(path)
+    except OSError as exc:
+        raise DatapackError(
+            "WRITE_FAILED",
+            f"cannot write {path}: {exc}",
+            "check directory permissions and free disk space",
+        ) from exc
     finally:
-        if tmp.exists():
+        try:
             tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
     return path
 
 
@@ -325,6 +349,13 @@ def check_all(root: Path) -> list[tuple[str, str]]:
             if not isinstance(h, dict):
                 out.append((path.parent.name, "hosted.json must be a JSON object"))
                 continue
-            if h.get("manifest_sha256") != m.get("manifest_sha256"):
+            rev = h.get("revision")
+            if not isinstance(rev, str) or not rev.strip():
+                out.append((path.parent.name, "hosted.json needs a non-empty string revision"))
+            h_sha = h.get("manifest_sha256")
+            m_sha = m.get("manifest_sha256")
+            if not isinstance(h_sha, str) or not h_sha.strip():
+                out.append((path.parent.name, "hosted.json needs a non-empty string manifest_sha256"))
+            elif h_sha != m_sha:
                 out.append((path.parent.name, "hosted.json records a different manifest: rebuild and re-upload, or update it"))
     return out

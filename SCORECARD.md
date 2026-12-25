@@ -38,9 +38,8 @@
 | A. Security | 6/10 | 10/10 |
 | B. Error Handling | 7/10 | 10/10 |
 | C. Operator Docs | 7/10 | 10/10 |
-| D. Shipping Hygiene | 3/10 | 9/10 |
+| D. Shipping Hygiene | 3/10 | 10/10 |
 | E. Identity (soft) | 1/10 | 10/10 |
-| **Overall** | 24/50 | 49/50 |
+| **Overall** | 24/50 | 50/50 |
 
-D stays at 9 because there is no dependency scanner in CI: there are no runtime
-dependencies to scan. The site's npm tree is covered by `shipcheck deps`.
+Updated 2026-12-25 (`v1.5.0.0.0`): CI now runs `pip-audit --strict -s osv` across locked `uv.lock`, hash-pinned `.github/requirements-py310.txt`, and `.`, alongside `npm audit --audit-level=high` and `site/scripts/verify-site.mjs` in `pages.yml` on both `pull_request` and `push`.

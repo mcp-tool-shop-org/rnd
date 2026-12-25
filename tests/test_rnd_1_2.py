@@ -3,10 +3,11 @@
 import datetime as dt
 import json
 import os
+from pathlib import Path
 import shutil
 from unittest import mock
 
-from mcptoolshop_rnd import catalog, cli, collect, layout, model, numbers, probe, questions, release, store, watch
+from mcptoolshop_rnd import catalog, cli, collect, frontmatter, layout, model, numbers, probe, questions, release, store, watch
 
 from .test_cli import CliBase
 from .test_rnd import ENTRY, write
@@ -1095,6 +1096,58 @@ class QuestionTests(CliBase):
         self.assertEqual(code, 1)
         self.assertIn("duplicate id 'q-ok'", err)
 
+    def test_yaml_inline_scalar_quotes_interior_quotes_and_roundtrips(self):
+        # F-b96a1a9e: interior apostrophe/double-quote must be quoted by _yaml_inline_scalar
+        self.assertEqual(questions._yaml_inline_scalar("saint's-mile"), '"saint\'s-mile"')
+        self.assertEqual(questions._yaml_inline_scalar('say"hi'), "'say\"hi'")
+        self.assertEqual(questions._yaml_inline_scalar('a"b\'c'), "'a\"b''c'")
+
+        items = ["saint's-mile", 'say"hi', 'a"b\'c', "plain"]
+        rendered = ", ".join(questions._yaml_inline_scalar(x) for x in items)
+        self.assertEqual(frontmatter.parse(f"tags: [{rendered}]")["tags"], items)
+
+        qrel = questions.new_question(
+            self.root,
+            "Interior quote tags?",
+            fields=["saint's-field"],
+            tags=["saint's-mile", 'say"hi'],
+            qid="q-interior-quotes",
+            today="2026-11-20",
+        )
+        q_raw = (self.root / qrel).read_text(encoding="utf-8")
+        self.assertIn('fields: ["saint\'s-field"]', q_raw)
+        self.assertIn('tags: ["saint\'s-mile", \'say"hi\']', q_raw)
+        q_loaded, q_probs = questions.load(self.root / qrel, self.root)
+        self.assertEqual(q_probs, [])
+        self.assertEqual(q_loaded.fields, ["saint's-field"])
+        self.assertEqual(q_loaded.tags, ["saint's-mile", 'say"hi'])
+
+        code, out, err = self.run_cli(
+            "new",
+            "Entry with interior quote tags",
+            "--date",
+            "2026-11-20",
+            "--id",
+            "2026-11-20-interior-quotes",
+            "--field",
+            "saint's-field",
+            "--tag",
+            "saint's-mile",
+            "--tag",
+            'say"hi',
+        )
+        self.assertEqual(code, 0, err)
+        erel = out.strip()
+        e_raw = (self.root / erel).read_text(encoding="utf-8")
+        self.assertIn('fields: ["saint\'s-field"]', e_raw)
+        self.assertIn('tags: ["saint\'s-mile", \'say"hi\']', e_raw)
+        ent, e_probs = model.load(self.root / erel, self.root)
+        self.assertEqual([p for p in e_probs if p.level == "error"], [])
+        self.assertEqual(ent.fields, ["saint's-field"])
+        self.assertEqual(ent.tags, ["saint's-mile", 'say"hi'])
+        self.assertEqual(self.run_cli("check")[0], 0)
+        self.assertEqual(self.run_cli("build")[0], 0)
+
 
 class UsageMissTests(CliBase):
     def test_search_miss_log_no_usage_env_and_stats_usage(self):
@@ -1288,6 +1341,80 @@ class InstrumentsAndExtrasTests(CliBase):
         code, show_json, err = self.run_cli("show", "2026-01-15-bound-claims", "--json")
         self.assertEqual(code, 0, err)
         self.assertIn("<!-- rnd:experiments/demo/results.json#accuracy:.1% -->", json.loads(show_json)["claims"][0]["text"])
+
+    def test_wave2_core_regressions(self):
+        # F-5b484a44: duplicate entry id colliding with instruments/ refuses reconcile & leaves instrument intact.
+        inst_path = self.root / "instruments/tool-x.md"
+        inst_before = inst_path.read_bytes()
+        colliding = write(
+            self.root,
+            "entries/2026/tool-x.md",
+            "---\nid: tool-x\ntitle: Colliding entry\ndate: 2026-01-20\nkind: finding\nrelevance: act\n"
+            "fields: [gpu-computing]\n---\n\n## Claims\n\n"
+            "- [verified] Collides with instrument. (via: bench, 2026-01-20) "
+            f"(supersedes: {model.make_claim_id('2026-01-02-sample', 'Graphs replay with one call.')})\n",
+        )
+        code, _, err = self.run_cli("reconcile", "entries/2026/tool-x.md")
+        self.assertEqual(code, 1)
+        self.assertIn("DUPLICATE_ENTRY_ID", err)
+        self.assertEqual(inst_path.read_bytes(), inst_before)
+        colliding.unlink()
+
+        # F-986a6de2: _resolve_sync_paths resolves relative paths against --library before cwd,
+        # and skips symlinked .md files whose resolved target escapes root.
+        import tempfile
+        other_cwd = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, other_cwd, True)
+        write(other_cwd, "entries/2026/2026-01-02-sample.md", "other cwd file\n")
+        prev_cwd = Path.cwd()
+        try:
+            os.chdir(other_cwd)
+            resolved = numbers._resolve_sync_paths(self.root, ["entries/2026/2026-01-02-sample.md"])
+        finally:
+            os.chdir(prev_cwd)
+        self.assertEqual(resolved, [(self.root / "entries/2026/2026-01-02-sample.md").resolve()])
+
+        outside_md = other_cwd / "secret.md"
+        outside_md.write_text("secret\n", encoding="utf-8")
+        escaped_path = self.root / "entries/2026/escaped-link.md"
+        escaped_path.write_text("placeholder\n", encoding="utf-8")
+        orig_resolve = Path.resolve
+
+        def fake_resolve(p_self, *args, **kwargs):
+            if p_self.name == "escaped-link.md":
+                return orig_resolve(outside_md, *args, **kwargs)
+            return orig_resolve(p_self, *args, **kwargs)
+
+        with mock.patch.object(Path, "resolve", fake_resolve):
+            self.assertNotIn(escaped_path, numbers.default_bindable_paths(self.root))
+            self.assertNotIn(escaped_path, numbers._resolve_sync_paths(self.root, ["entries"]))
+        escaped_path.unlink()
+
+        # F-f1620ea9: numbers.check_all reports non-UTF-8 files under briefs/ and experiments/**/*.md.
+        bad_brief = self.root / "site/src/content/docs/briefs/corrupt.md"
+        bad_brief.parent.mkdir(parents=True, exist_ok=True)
+        bad_brief.write_bytes(b"\xff\xfe")
+        bad_exp_note = self.root / "experiments/demo-utf8/notes.md"
+        bad_exp_note.parent.mkdir(parents=True, exist_ok=True)
+        bad_exp_note.write_bytes(b"\xff\xfe")
+        probs = numbers.check_all(self.root)
+        err_paths = {p.path for p in probs if p.level == "error" and "unreadable:" in p.message}
+        self.assertIn("site/src/content/docs/briefs/corrupt.md", err_paths)
+        self.assertIn("experiments/demo-utf8/notes.md", err_paths)
+        bad_brief.unlink()
+        bad_exp_note.unlink()
+
+        # F-d0227167: new-question round-trips titles with trailing and doubled backslashes.
+        for qid, title in (
+            ("q-bs-1", "Path: ends with \\"),
+            ("q-bs-2", "Win: C:\\\\a\\\\b?"),
+            ("q-bs-3", "Mix: 's' and \"d\" \\"),
+        ):
+            code, out, err = self.run_cli("new-question", title, "--id", qid, "--field", "gpu-computing", "--date", "2026-11-20")
+            self.assertEqual(code, 0, (qid, err))
+            q_loaded, q_probs = questions.load(self.root / out.strip(), self.root)
+            self.assertEqual(q_probs, [], qid)
+            self.assertEqual(q_loaded.title, title)
 
 
 if __name__ == "__main__":

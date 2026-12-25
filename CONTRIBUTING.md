@@ -46,8 +46,9 @@ uv run ruff check .
 ## Fuzzing
 
 `rnd` includes an [Atheris](https://github.com/google/atheris) fuzzing harness at
-`fuzz/fuzz_rnd.py` covering frontmatter parsing, bound-number parsing, probe URL
-and payload parsers, FTS5 query builders, feed parsers, and version utilities.
+`fuzz/fuzz_rnd.py` covering frontmatter parsing, bound-number parsing, data-pack
+manifest and path validation, probe URL and payload parsers, FTS5 query builders,
+feed parsers, and version utilities.
 
 - **Cross-platform deterministic corpus (`pytest`):**
 
@@ -67,15 +68,15 @@ If your change adds, removes, or moves tracked files, update `atlas/boundaries.y
 if needed, stage the new files, and regenerate the repository map:
 
 ```bash
-npx --yes @dogfood-lab/atlas@1.28.0 map
-npx --yes @dogfood-lab/atlas@1.28.0 check
+npx --yes @dogfood-lab/atlas@1.29.0 map
+npx --yes @dogfood-lab/atlas@1.29.0 check
 ```
 
 ## Pull Request Workflow
 
 1. Create a focused branch from `main`.
 2. Record user-visible or library changes with `python -m mcptoolshop_rnd change "what changed"` when appropriate.
-3. Ensure `uv run ruff check .`, `uv run pytest -W error`, `bash verify.sh`, and `npx --yes @dogfood-lab/atlas@1.28.0 check` pass.
+3. Ensure `uv run ruff check .`, `uv run pytest -W error`, `bash verify.sh`, and `npx --yes @dogfood-lab/atlas@1.29.0 check` pass (plus `npm --prefix site run check && npm --prefix site test && npm --prefix site run build && npm --prefix site run verify` when touching `site/`).
 4. If dev dependencies changed, regenerate and commit `uv.lock` via `uv lock`.
 5. Open a pull request against `main`.
 

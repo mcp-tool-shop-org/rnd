@@ -52,7 +52,7 @@ def claim_fts_query(text: str) -> str:
     return " OR ".join(terms)
 
 
-def _resolve_readable_entry(root: Path, target: str) -> model.Entry:
+def _resolve_readable_entry(root: Path, target: str, con: sqlite3.Connection | None = None) -> model.Entry:
     root_res = Path(root).resolve()
     target_path = Path(target)
     if not target_path.is_absolute():
@@ -63,15 +63,70 @@ def _resolve_readable_entry(root: Path, target: str) -> model.Entry:
         candidate = target_path.resolve()
 
     target_posix = Path(target).as_posix()
-    for path in model.entry_paths(root_res):
-        res = path.resolve()
+    looks_like_path = (
+        target_path.is_absolute()
+        or "/" in target
+        or "\\" in target
+        or candidate.suffix.lower() == ".md"
+    )
+    if candidate.is_file() and looks_like_path:
+        load_root = root_res if candidate.is_relative_to(root_res) else candidate.parent
+        entry, probs = model.load(candidate, load_root)
+        if entry is None:
+            rel = candidate.relative_to(root_res).as_posix() if candidate.is_relative_to(root_res) else candidate.name
+            msg = probs[0].message if probs else f"{rel}: unreadable entry"
+            raise SimilarError("UNREADABLE", msg, "fix the entry's encoding or frontmatter", exit_code=1)
+        return entry
+
+    checked: set[Path] = set()
+    if con is not None:
+        try:
+            row = con.execute(
+                "SELECT path FROM entries WHERE id = ? OR path = ?",
+                (target, target_posix),
+            ).fetchone()
+        except sqlite3.DatabaseError:
+            row = None
+        if row is not None and row["path"]:
+            db_path = (root_res / row["path"]).resolve()
+            if db_path.is_file():
+                checked.add(db_path)
+                entry, probs = model.load(db_path, root_res)
+                if entry is None:
+                    msg = probs[0].message if probs else f"{row['path']}: unreadable entry"
+                    raise SimilarError("UNREADABLE", msg, "fix the entry's encoding or frontmatter", exit_code=1)
+                if entry.id == target or row["path"] == target_posix or db_path == candidate:
+                    return entry
+
+    all_paths = [p.resolve() for p in model.entry_paths(root_res)]
+    unreadable_by_stem = None
+    for res in all_paths:
+        if res in checked:
+            continue
+        rel = res.relative_to(root_res).as_posix()
+        if res == candidate or rel == target_posix or res.stem == target:
+            checked.add(res)
+            entry, probs = model.load(res, root_res)
+            if res == candidate or rel == target_posix or (entry is not None and entry.id == target):
+                if entry is None:
+                    msg = probs[0].message if probs else f"{rel}: unreadable entry"
+                    raise SimilarError("UNREADABLE", msg, "fix the entry's encoding or frontmatter", exit_code=1)
+                return entry
+            if entry is None and res.stem == target and unreadable_by_stem is None:
+                unreadable_by_stem = (rel, probs)
+
+    for res in all_paths:
+        if res in checked:
+            continue
         rel = res.relative_to(root_res).as_posix()
         entry, probs = model.load(res, root_res)
-        if res == candidate or rel == target_posix or (entry is not None and entry.id == target):
-            if entry is None:
-                msg = probs[0].message if probs else f"{rel}: unreadable entry"
-                raise SimilarError("UNREADABLE", msg, "fix the entry's encoding or frontmatter", exit_code=1)
+        if entry is not None and entry.id == target:
             return entry
+
+    if unreadable_by_stem is not None:
+        rel, probs = unreadable_by_stem
+        msg = probs[0].message if probs else f"{rel}: unreadable entry"
+        raise SimilarError("UNREADABLE", msg, "fix the entry's encoding or frontmatter", exit_code=1)
 
     if candidate.is_file():
         load_root = root_res if candidate.is_relative_to(root_res) else candidate.parent
@@ -96,6 +151,52 @@ def _compute_provisional_ids(entries: list[model.Entry]) -> dict[tuple[str, int]
                 taken.add(pid)
                 provisional[(e.id, ord_idx)] = pid
     return provisional
+
+
+def _compute_provisional_ids_from_db(con: sqlite3.Connection) -> dict[tuple[str, int], str]:
+    rows = con.execute(
+        "SELECT e.id AS entry_id, e.path AS path, c.ord AS ord, c.id AS cid, c.text AS text "
+        "FROM claims c JOIN entries e ON e.id = c.entry_id "
+        "ORDER BY e.path, c.ord"
+    ).fetchall()
+    taken = {r["cid"] for r in rows if r["cid"]}
+    provisional: dict[tuple[str, int], str] = {}
+    for r in rows:
+        if (r["path"] or "").startswith("instruments/"):
+            continue
+        if not r["cid"]:
+            pid = model.make_claim_id(r["entry_id"], r["text"], taken)
+            taken.add(pid)
+            provisional[(r["entry_id"], r["ord"])] = pid
+    return provisional
+
+
+def _try_open_warm_db(root: Path, db_path=None) -> sqlite3.Connection | None:
+    """Open rnd.db read-only if intact and matching the current library fingerprint, else None."""
+    cand_db = Path(db_path or store.default_db(root))
+    if not cand_db.is_file():
+        return None
+    con = None
+    try:
+        con = sqlite3.connect(f"{cand_db.resolve().as_uri()}?mode=ro", uri=True)
+        con.row_factory = sqlite3.Row
+        qc = con.execute("PRAGMA quick_check(1)").fetchone()
+        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        has_tables = {"entries", "entry_fields", "claims", "claims_fts", "meta"} <= tables
+        if qc and qc[0] == "ok" and has_tables:
+            for tbl in ("claims_fts", "claims", "entries", "entry_fields"):
+                con.execute(f"SELECT 1 FROM {tbl} LIMIT 1").fetchone()
+            fp = con.execute("SELECT value FROM meta WHERE key='fingerprint'").fetchone()
+            if fp and fp[0] == store.fingerprint(root):
+                ret = con
+                con = None
+                return ret
+    except sqlite3.DatabaseError:
+        pass
+    finally:
+        if con is not None:
+            con.close()
+    return None
 
 
 def _load_entries(root: Path) -> list[model.Entry]:
@@ -137,7 +238,7 @@ def _open_memory_claims_fts(entries: list[model.Entry]) -> sqlite3.Connection:
                 )
                 con.executemany(
                     "INSERT INTO claims_fts VALUES (?,?,?)",
-                    [(e.id, n, c["text"]) for n, c in enumerate(e.claims)],
+                    [(e.id, n, model.strip_binding_comments(c["text"])) for n, c in enumerate(e.claims)],
                 )
         return con
     except BaseException:
@@ -147,34 +248,18 @@ def _open_memory_claims_fts(entries: list[model.Entry]) -> sqlite3.Connection:
 
 def _open_claims_fts_with_entries(
     root: Path, db_path=None
-) -> tuple[sqlite3.Connection, dict[tuple[str, int], str], list[model.Entry], bool]:
+) -> tuple[sqlite3.Connection, dict[tuple[str, int], str], list[model.Entry] | None, bool]:
     """Open claims_fts read-only from rnd.db when intact and fresh, else build an in-memory FTS5 index."""
+    warm_con = _try_open_warm_db(root, db_path=db_path)
+    if warm_con is not None:
+        try:
+            provisional = _compute_provisional_ids_from_db(warm_con)
+            return warm_con, provisional, None, True
+        except sqlite3.DatabaseError:
+            warm_con.close()
+
     entries = _load_entries(root)
     provisional = _compute_provisional_ids(entries)
-
-    cand_db = Path(db_path or store.default_db(root))
-    if cand_db.is_file():
-        con = None
-        try:
-            con = sqlite3.connect(f"{cand_db.resolve().as_uri()}?mode=ro", uri=True)
-            con.row_factory = sqlite3.Row
-            qc = con.execute("PRAGMA quick_check(1)").fetchone()
-            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            has_tables = {"entries", "entry_fields", "claims", "claims_fts", "meta"} <= tables
-            if qc and qc[0] == "ok" and has_tables:
-                for tbl in ("claims_fts", "claims", "entries", "entry_fields"):
-                    con.execute(f"SELECT 1 FROM {tbl} LIMIT 1").fetchone()
-                fp = con.execute("SELECT value FROM meta WHERE key='fingerprint'").fetchone()
-                if fp and fp[0] == store.fingerprint(root):
-                    ret = con
-                    con = None
-                    return ret, provisional, entries, True
-        except sqlite3.DatabaseError:
-            pass
-        finally:
-            if con is not None:
-                con.close()
-
     return _open_memory_claims_fts(entries), provisional, entries, False
 
 
@@ -421,25 +506,30 @@ def find_similar(
     field_list = _normalize_list(fields)
 
     root_path = Path(root)
-    entry = _resolve_readable_entry(root_path, target) if target is not None else None
-    con, provisional, entries, from_disk = _open_claims_fts_with_entries(root_path, db_path=db_path)
+    warm_con = _try_open_warm_db(root_path, db_path=db_path)
     try:
-        return _query_similar(
-            con,
-            entry,
-            provisional,
-            limit,
-            text=text,
-            claim=claim,
-            states=state_list,
-            fields=field_list,
-        )
+        entry = _resolve_readable_entry(root_path, target, con=warm_con) if target is not None else None
+        if warm_con is not None:
+            provisional = _compute_provisional_ids_from_db(warm_con)
+            return _query_similar(
+                warm_con,
+                entry,
+                provisional,
+                limit,
+                text=text,
+                claim=claim,
+                states=state_list,
+                fields=field_list,
+            )
     except sqlite3.DatabaseError:
-        if not from_disk:
+        if warm_con is None:
             raise
     finally:
-        con.close()
+        if warm_con is not None:
+            warm_con.close()
 
+    entries = _load_entries(root_path)
+    provisional = _compute_provisional_ids(entries)
     mem_con = _open_memory_claims_fts(entries)
     try:
         return _query_similar(

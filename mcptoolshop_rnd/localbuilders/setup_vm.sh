@@ -9,6 +9,11 @@ BANK_DIR="${BANK_DIR:-/root/j2/bank}"
 TWINS_DIR="${TWINS_DIR:-/root/j2/twins}"
 RECEIPTS_DIR="${RECEIPTS_DIR:-/root/j2/receipts}"
 
+if [ "$PROXY_PORT" = "$LLAMA_PORT" ]; then
+  echo "FATAL: PROXY_PORT and LLAMA_PORT must differ (both are $PROXY_PORT)." >&2
+  exit 1
+fi
+
 # 1. Refuse if Google Drive is mounted on the VM.
 if grep -qiE '/content/drive|/content/gdrive|fuse\.drive' /proc/mounts 2>/dev/null; then
   echo "FATAL: Google Drive is mounted on this VM; refusing to proceed." >&2

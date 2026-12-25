@@ -178,6 +178,50 @@ class FrontmatterTests(unittest.TestCase):
                 frontmatter.read(doc)
             self.assertIn(needle, str(ctx.exception), doc)
 
+    def test_inline_comment_immediately_after_colon_parses_none_list_and_map(self):
+        # F-a25191e5
+        raw = (
+            "---\n"
+            "empty_tag: # none yet\n"
+            "tags: # list below\n"
+            "  - cuda\n"
+            "  - graphs\n"
+            "nested: # map below\n"
+            "  key: val\n"
+            'quoted_hash: "# literal"\n'
+            "---\n"
+            "body\n"
+        )
+        meta, _ = frontmatter.read(raw)
+        self.assertIsNone(meta["empty_tag"])
+        self.assertEqual(meta["tags"], ["cuda", "graphs"])
+        self.assertEqual(meta["nested"], {"key": "val"})
+        self.assertEqual(meta["quoted_hash"], "# literal")
+
+    def test_inline_list_plain_items_with_interior_quotes(self):
+        # F-f05f487b: plain inline-list items with interior apostrophes or quotes
+        raw = (
+            "---\n"
+            "single_apos: [saint's-mile, gpu]\n"
+            'single_dq: [3.5"-bay, nvme]\n'
+            "multi_apos: [don't, can't]\n"
+            'multi_dq: [a"b, c"d]\n'
+            "mixed: [don't, 'b, c', 3.5\"-bay, \"x]y\", can't]\n"
+            "wrapped: [saint's-mile,\n"
+            "  don't, can't]\n"
+            "---\n"
+            "body\n"
+        )
+        meta, _ = frontmatter.read(raw)
+        self.assertEqual(meta["single_apos"], ["saint's-mile", "gpu"])
+        self.assertEqual(meta["single_dq"], ['3.5"-bay', "nvme"])
+        self.assertEqual(meta["multi_apos"], ["don't", "can't"])
+        self.assertEqual(meta["multi_dq"], ['a"b', 'c"d'])
+        self.assertEqual(meta["mixed"], ["don't", "b, c", '3.5"-bay', "x]y", "can't"])
+        self.assertEqual(meta["wrapped"], ["saint's-mile", "don't", "can't"])
+        with self.assertRaises(frontmatter.FrontmatterError):
+            frontmatter.read("---\nbad: [ok, 'unclosed]\n---\n")
+
 
 class ModelTests(unittest.TestCase):
     def setUp(self):
@@ -366,6 +410,174 @@ class StoreTests(unittest.TestCase):
         self.assertTrue(any("fit must be one of" in p for p in problems))
         self.assertTrue(any("'ghost' is not in the snapshot" in p for p in problems))
 
+    def test_fingerprint_detects_backdated_edit_registry_change_and_handles_missing_stat(self):
+        # F-e93fada7
+        import os
+        from unittest import mock
+
+        p_sample = self.root / "entries/2026/2026-01-02-sample.md"
+        p_newer = write(
+            self.root,
+            "entries/2026/2026-01-05-newer.md",
+            ENTRY.replace("2026-01-02-sample", "2026-01-05-newer").replace("Sample entry", "Newer"),
+        )
+        # Ensure p_newer has a strictly higher mtime than p_sample.
+        st_new = p_newer.stat()
+        os.utime(p_sample, ns=(st_new.st_atime_ns, st_new.st_mtime_ns - 10_000_000_000))
+        fp1 = store.fingerprint(self.root)
+
+        # Backdate p_sample's mtime (older than p_newer's mtime) and change size: fingerprint must change.
+        p_sample.write_text(ENTRY + "\nextra\n", encoding="utf-8")
+        os.utime(p_sample, ns=(st_new.st_atime_ns, st_new.st_mtime_ns - 20_000_000_000))
+        fp2 = store.fingerprint(self.root)
+        self.assertNotEqual(fp1, fp2)
+
+        # Adding/changing licences/registry.json changes fingerprint.
+        reg = write(self.root, "licences/registry.json", json.dumps({"entries": [{"id": "mit"}]}))
+        fp3 = store.fingerprint(self.root)
+        self.assertNotEqual(fp2, fp3)
+        reg.write_text(json.dumps({"entries": [{"id": "mit"}, {"id": "apache-2.0"}]}), encoding="utf-8")
+        fp4 = store.fingerprint(self.root)
+        self.assertNotEqual(fp3, fp4)
+
+        # Vanished path raising OSError during stat does not crash fingerprint.
+        ghost = self.root / "entries/2026/vanished.md"
+        with mock.patch.object(model, "entry_paths", return_value=[p_sample, ghost]):
+            fp5 = store.fingerprint(self.root)
+        self.assertTrue(fp5.startswith(store.SCHEMA_ID + ":"))
+
+    def test_probe_db_reraises_locked_or_busy_without_clobbering_db(self):
+        # F-c92222e8: locked/busy OperationalError must propagate instead of triggering store.build().
+        from unittest import mock
+
+        store.build(self.root, self.db)
+        for msg in ("database is locked", "database is busy"):
+            with mock.patch.object(store.sqlite3, "connect", side_effect=sqlite3.OperationalError(msg)), \
+                    mock.patch.object(store, "build") as mock_build:
+                with self.assertRaises(sqlite3.OperationalError):
+                    store.connect(self.root, self.db, rebuild=True)
+                mock_build.assert_not_called()
+
+    def test_probe_fts5_and_inspect_db_readonly(self):
+        from unittest import mock
+
+        self.assertTrue(store.probe_fts5())
+        with mock.patch.object(store.sqlite3, "connect", side_effect=sqlite3.OperationalError("no such module: fts5")):
+            self.assertFalse(store.probe_fts5())
+
+        # Missing DB does not create any file.
+        info = store.inspect_db(self.root, self.db)
+        self.assertEqual(info["exists"], False)
+        self.assertEqual(info["valid"], False)
+        self.assertEqual(info["fresh"], False)
+        self.assertEqual(info["locked"], False)
+        self.assertFalse(self.db.exists())
+
+        # Valid + fresh DB.
+        store.build(self.root, self.db)
+        info = store.inspect_db(self.root, self.db)
+        self.assertEqual((info["exists"], info["valid"], info["fresh"], info["locked"]), (True, True, True, False))
+
+        # Stale DB.
+        p = self.root / "entries/2026/2026-01-02-sample.md"
+        p.write_text(p.read_text(encoding="utf-8") + "\nChanged.\n", encoding="utf-8")
+        info = store.inspect_db(self.root, self.db)
+        self.assertEqual((info["exists"], info["valid"], info["fresh"], info["locked"]), (True, True, False, False))
+
+        # Corrupt DB.
+        self.db.write_bytes(b"not-a-db")
+        info = store.inspect_db(self.root, self.db)
+        self.assertEqual((info["exists"], info["valid"], info["fresh"], info["locked"]), (True, False, False, False))
+
+        # Locked DB.
+        with mock.patch.object(store, "_probe_db", side_effect=sqlite3.OperationalError("database is locked")):
+            info = store.inspect_db(self.root, self.db)
+        self.assertEqual((info["exists"], info["valid"], info["locked"]), (True, False, True))
+
+        # Directory path at db_path.
+        dir_db = self.root / "db-is-dir"
+        dir_db.mkdir()
+        info = store.inspect_db(self.root, dir_db)
+        self.assertEqual((info["exists"], info["valid"], info["locked"]), (True, False, False))
+
+    def test_wave16_secondary_indexes_question_tags_and_batched_flagged_claims(self):
+        # Seed questions with tags and multiple entries with superseded/disputed claims.
+        write(
+            self.root,
+            "questions/2026-01-02-q1.md",
+            "---\nid: 2026-01-02-q1\ntitle: CUDA tag question?\ndate: 2026-01-02\n"
+            "status: open\nfields: [gpu-computing]\ntags: [cuda, qtag]\n---\n\nCUDA graph question.\n",
+        )
+        write(
+            self.root,
+            "entries/2026/2026-01-03-flagged-a.md",
+            "---\nid: 2026-01-03-flagged-a\ntitle: Flagged A\ndate: 2026-01-03\nkind: finding\n"
+            "relevance: act\nfields: [gpu-computing]\ntags: [cuda, alpha]\n---\n\n"
+            "## Summary\n\nCUDA graphs benchmark alpha.\n\n"
+            "## Claims\n\n"
+            "- [superseded] [c-old00001] Old CUDA graph claim. (superseded-by: c-new00001)\n",
+        )
+        write(
+            self.root,
+            "entries/2026/2026-01-04-flagged-b.md",
+            "---\nid: 2026-01-04-flagged-b\ntitle: Flagged B\ndate: 2026-01-04\nkind: finding\n"
+            "relevance: reference\nfields: [gpu-computing]\ntags: [cuda, beta]\n---\n\n"
+            "## Summary\n\nCUDA graphs benchmark beta.\n\n"
+            "## Claims\n\n"
+            "- [verified] [c-new00001] Newer CUDA graph claim. (via: bench, 2026-01-04) "
+            "(supersedes: c-old00001) (contradicts: c-dis00001)\n"
+            "- [disputed] [c-dis00001] Disputed CUDA graph claim. (contradicted-by: c-new00001)\n",
+        )
+
+        con, probs = store.connect(self.root, self.db)
+        self.assertEqual([p for p in probs if p.level == "error"], [])
+        self.assertIsNotNone(con)
+        self.addCleanup(con.close)
+
+        # Verify all 6 new indexes exist and SQLite query plans use them.
+        indexes = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+        for idx in (
+            "idx_question_tags",
+            "idx_claims_entry_ord",
+            "idx_sources_entry_ord",
+            "idx_links_dst",
+            "idx_claim_rel_src",
+            "idx_claim_rel_dst",
+        ):
+            self.assertIn(idx, indexes)
+
+        for sql, params, expected_idx in (
+            ("SELECT question_id FROM question_tags WHERE tag = ?", ("qtag",), "idx_question_tags"),
+            ("SELECT id FROM claims WHERE entry_id = ? ORDER BY ord", ("2026-01-02-sample",), "idx_claims_entry_ord"),
+            ("SELECT url FROM sources WHERE entry_id = ? ORDER BY ord", ("2026-01-02-sample",), "idx_sources_entry_ord"),
+            ("SELECT src FROM links WHERE dst = ?", ("2026-01-02-sample",), "idx_links_dst"),
+            ("SELECT dst_id FROM claim_relations WHERE src_id = ?", ("c-new00001",), "idx_claim_rel_src"),
+            ("SELECT src_id FROM claim_relations WHERE dst_id = ?", ("c-old00001",), "idx_claim_rel_dst"),
+        ):
+            plan = " ".join(str(r[-1]) for r in con.execute(f"EXPLAIN QUERY PLAN {sql}", params))
+            self.assertIn(expected_idx, plan, (sql, plan))
+
+        # Verify store.search filter parity and batched flagged_claims equality with entry_flagged_claims.
+        ents, _ = store.search(con, "cuda", limit=10)
+        self.assertGreaterEqual(len(ents), 3)
+        for e in ents:
+            self.assertEqual(e["flagged_claims"], store.entry_flagged_claims(con, e["id"]))
+
+        ents_act, items_act = store.search(con, "cuda", relevance="act")
+        self.assertEqual([e["id"] for e in ents_act], ["2026-01-03-flagged-a"])
+        self.assertEqual(items_act, [])
+
+        ents_tag, _ = store.search(con, "cuda", tag="beta")
+        self.assertEqual([e["id"] for e in ents_tag], ["2026-01-04-flagged-b"])
+
+        ents_range, _ = store.search(con, "cuda", since="2026-01-03", until="2026-01-03")
+        self.assertEqual([e["id"] for e in ents_range], ["2026-01-03-flagged-a"])
+
+        qs = store.search_questions(con, "cuda", tag="qtag", since="2026-01-01", until="2026-01-02")
+        self.assertEqual([q["id"] for q in qs], ["2026-01-02-q1"])
+        self.assertEqual(store.search_questions(con, "cuda", tag="missing"), [])
+        self.assertEqual(store.search_questions(con, "cuda", since="2026-01-03"), [])
+
 
 class ReadoutsTests(unittest.TestCase):
     def setUp(self):
@@ -523,6 +735,37 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(release.ReleaseError) as ctx:
             release.read_version(root)
         self.assertTrue(ctx.exception.hint)
+
+    def test_questions_in_changelog_and_bad_changelog_encoding(self):
+        # F-4b58af86
+        from mcptoolshop_rnd import release
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        self.assertIn("questions", release.LIBRARY_DIRS)
+        write(
+            root,
+            "questions/2026-01-10-q1.md",
+            "---\nid: 2026-01-10-q1\ntitle: Does FP8 hold?\ndate: 2026-01-10\nstatus: open\nfields: [gpu-computing]\n---\n",
+        )
+        section = release.changelog_section(
+            root,
+            "1.0.0.0.1",
+            [("A", "questions/2026-01-10-q1.md"), ("D", "questions/2026-01-01-old-q.md")],
+            today="2026-01-10",
+        )
+        self.assertIn("- Added `2026-01-10-q1`: Does FP8 hold?", section)
+        self.assertIn("- Removed `2026-01-01-old-q`", section)
+        self.assertNotIn("version bump only", section)
+
+        (root / "CHANGELOG.md").write_bytes(b"\xff\xfe")
+        for fn in (
+            lambda: release._updated_changelog_text(root, section),
+            lambda: release._top_released_section(root),
+        ):
+            with self.assertRaises(release.ReleaseError) as ctx:
+                fn()
+            self.assertEqual(ctx.exception.code, "BAD_CHANGELOG")
+            self.assertTrue(ctx.exception.hint)
 
 
 class ShimAndMainTests(unittest.TestCase):

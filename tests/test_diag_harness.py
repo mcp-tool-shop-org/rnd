@@ -8,13 +8,13 @@ import os
 import sys
 import unittest
 
+import mcptoolshop_rnd.abmine  # ensure this checkout's package is loaded before diag_test mutates sys.path  # noqa: F401
+
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIAG = os.path.join(REPO, "experiments", "ollama-cuda-backend", "diag")
 
 
-def load_tests(loader, tests, pattern):
-    import mcptoolshop_rnd.abmine  # ensure this checkout's package is loaded before diag_test mutates sys.path  # noqa: F401
-
+def _load_diag_test_module():
     saved_path = list(sys.path)
     try:
         if DIAG not in sys.path:
@@ -22,9 +22,23 @@ def load_tests(loader, tests, pattern):
         import test_diag_test
     finally:
         sys.path[:] = saved_path
+    return test_diag_test
 
-    tests.addTests(loader.loadTestsFromModule(test_diag_test))
-    return tests
+
+def _export_test_cases(mod, namespace):
+    for name, obj in vars(mod).items():
+        if (
+            isinstance(obj, type)
+            and issubclass(obj, unittest.TestCase)
+            and obj.__module__ == mod.__name__
+            and any(attr.startswith("test") for attr in dir(obj))
+        ):
+            namespace[name] = obj
+
+
+_DIAG_MOD = _load_diag_test_module()
+# Re-export TestCase subclasses at module scope so both pytest and unittest discover and run them.
+_export_test_cases(_DIAG_MOD, globals())
 
 
 if __name__ == "__main__":

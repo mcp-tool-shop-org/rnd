@@ -38,7 +38,7 @@ re-exports them.
 | `mcptoolshop_rnd/numbers.py` | `rnd sync` bound-number markers (`<!-- rnd:experiments/<id>/results.json#key:fmt -->`) and unbound-number warnings |
 | `mcptoolshop_rnd/store.py` | SQLite FTS5 schema (`entries`, `claims`, `claims_fts`, `sources`, `questions`, `catalogs`), automatic rebuild detection, search, and local miss logging (`rnd.misses.jsonl`) |
 | `mcptoolshop_rnd/similar.py` | read-only BM25 similarity search over `claims_fts` to spot overlapping, contradicted, or superseded claims before reconciling |
-| `mcptoolshop_rnd/digest.py` | in-memory git-object diff (`rnd digest --since <ref|date>`) summarizing added entries, claim state changes, and question transitions without touching the working tree |
+| `mcptoolshop_rnd/digest.py` | in-memory git-object diff (`rnd digest --since <ref\|date>`) summarizing added entries, claim state changes, and question transitions without touching the working tree |
 | `mcptoolshop_rnd/release.py` | `changes/*.md` changelog fragments (`rnd change`) and atomic five-segment version bumps (`rnd bump`) |
 | `mcptoolshop_rnd/catalog.py` | external catalogue sync via `gh` GraphQL, lane/family summaries, and studio fit review validation |
 | `mcptoolshop_rnd/readouts.py` | federated, read-only search over each readouts knowledge base's FTS table |

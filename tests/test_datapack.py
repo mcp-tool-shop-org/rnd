@@ -172,6 +172,35 @@ class DatapackUnitTests(unittest.TestCase):
         problems = datapack.check_all(self.tmp)
         self.assertTrue(any("hosted.json must be a JSON object" in msg for _, msg in problems))
 
+    def test_validate_rejects_integer_sha256_and_check_all_validates_hosted_fields(self):
+        # F-eee6a4b1: 64-digit int sha256 must not pass validate() via str() coercion
+        m = self.build()
+        m["files"][0]["sha256"] = int("1" * 64)
+        problems = " | ".join(datapack.validate(m, hashed=False))
+        self.assertIn("files[0] needs path, bytes and a sha256", problems)
+
+        # F-eee6a4b1: check_all rejects missing/non-string hosted.json revision and manifest_sha256 (even if both omit it)
+        pack_dir = self.tmp / "datapacks" / "demo"
+        pack_dir.mkdir(parents=True)
+        m_valid = self.build()
+        datapack.write(m_valid, pack_dir)
+
+        (pack_dir / "hosted.json").write_text(json.dumps({"manifest_sha256": m_valid["manifest_sha256"]}), encoding="utf-8")
+        probs_no_rev = [msg for _, msg in datapack.check_all(self.tmp)]
+        self.assertTrue(any("revision" in msg for msg in probs_no_rev))
+
+        (pack_dir / "hosted.json").write_text(json.dumps({"revision": "   ", "manifest_sha256": m_valid["manifest_sha256"]}), encoding="utf-8")
+        probs_blank_rev = [msg for _, msg in datapack.check_all(self.tmp)]
+        self.assertTrue(any("revision" in msg for msg in probs_blank_rev))
+
+        # Both manifest and hosted.json omitting manifest_sha256 must still flag hosted.json
+        m_no_hash = dict(m_valid)
+        m_no_hash.pop("manifest_sha256")
+        datapack.write(m_no_hash, pack_dir)
+        (pack_dir / "hosted.json").write_text(json.dumps({"revision": "abc123"}), encoding="utf-8")
+        probs_no_sha = [msg for _, msg in datapack.check_all(self.tmp)]
+        self.assertTrue(any("hosted.json needs a non-empty string manifest_sha256" in msg for msg in probs_no_sha))
+
     def test_case_sensitive_globs_non_string_name_and_symlinks(self):
         import os
 
@@ -265,6 +294,63 @@ class DatapackUnitTests(unittest.TestCase):
         for obj in (datapack.DatapackError, datapack.canonical, datapack.sha256_file,
                     datapack.manifest_hash, datapack.load, datapack.write, datapack.manifests):
             self.assertTrue(bool(obj.__doc__), obj)
+
+    def test_stage_c_name_constraint_exclude_hint_and_write_error_wrapping(self):
+        from unittest import mock
+
+        # F-dff71098: BAD_NAME and validate() state NAME_RE's full constraint (2-63 chars, leading alnum)
+        want_rule = "2-63 lowercase ASCII letters, digits, or hyphens, starting with a letter or digit"
+        for bad_name in ("a", "-demo", "a" * 64):
+            with self.assertRaises(datapack.DatapackError) as ctx:
+                self.build(name=bad_name)
+            self.assertEqual(ctx.exception.code, "BAD_NAME")
+            self.assertIn(want_rule, str(ctx.exception))
+        m = self.build()
+        m["name"] = "-demo"
+        self.assertIn(f"name must be {want_rule}", datapack.validate(m, hashed=False))
+
+        # F-dff71098: NO_FILES includes exclude globs in message and hint when exclude is non-empty
+        with self.assertRaises(datapack.DatapackError) as ctx:
+            self.build(include=["data/*.json"], exclude=["data/*.json"])
+        self.assertEqual(ctx.exception.code, "NO_FILES")
+        self.assertIn("exclude=['data/*.json']", str(ctx.exception))
+        self.assertIn("--exclude", ctx.exception.hint)
+
+        with self.assertRaises(datapack.DatapackError) as ctx:
+            self.build(include=["*.csv"], exclude=None)
+        self.assertEqual(ctx.exception.code, "NO_FILES")
+        self.assertNotIn("exclude", str(ctx.exception))
+        self.assertNotIn("--exclude", ctx.exception.hint)
+
+        # F-dff71098: write() wraps OSError as WRITE_FAILED and suppresses cleanup OSError
+        out_dir = self.tmp / "out"
+        with mock.patch.object(Path, "mkdir", side_effect=PermissionError("denied")):
+            with self.assertRaises(datapack.DatapackError) as ctx:
+                datapack.write(self.build(), out_dir)
+            self.assertEqual(ctx.exception.code, "WRITE_FAILED")
+            self.assertIn("permissions", ctx.exception.hint)
+
+        with mock.patch.object(Path, "replace", side_effect=OSError("disk full")), \
+                mock.patch.object(Path, "unlink", side_effect=OSError("busy")):
+            with self.assertRaises(datapack.DatapackError) as ctx:
+                datapack.write(self.build(), out_dir)
+            self.assertEqual(ctx.exception.code, "WRITE_FAILED")
+            self.assertIn("disk full", str(ctx.exception))
+            self.assertIn("free disk space", ctx.exception.hint)
+
+    def test_unpaired_utf16_surrogates_are_rejected_in_validate_and_build(self):
+        # F-44118963 / F-d7a4e109: surrogate check must run unconditionally in validate()
+        want_msg = "manifest contains unpaired UTF-16 surrogates (invalid UTF-8)"
+        m = self.build()
+        m["title"] = "bad\ud800title"
+
+        self.assertEqual(datapack.validate(m, hashed=True), [want_msg])
+        self.assertEqual(datapack.validate(m, hashed=False), [want_msg])
+
+        with self.assertRaises(datapack.DatapackError) as ctx:
+            self.build(title="bad\ud800title")
+        self.assertEqual(ctx.exception.code, "INVALID")
+        self.assertIn(want_msg, str(ctx.exception))
 
 
 class DatapackCliTests(CliBase):

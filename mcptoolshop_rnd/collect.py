@@ -44,6 +44,8 @@ PRIVATE = (
     (re.compile(r"(?<![A-Za-z0-9+.-])[A-Za-z]:[\\/]"), "a drive path"),
     (re.compile(r"\\\\"), "a backslash path"),
     (layout.HOME_PATH_RE, "a home directory"),
+    (layout.MACHINE_PATH_RE, "a machine path"),
+    (re.compile(r"(?i)(?<![A-Za-z0-9_.-])/mnt/[a-z]/"), "a WSL mount path"),
     (re.compile(r"(?i)appdata|localappdata"), "an AppData path"),
     (re.compile(r'(?i)"(argv|environment|env|server_config_line)"\s*:'), "an environment field"),
 )
@@ -82,14 +84,32 @@ def _is_safe_relpath(val) -> bool:
 
 def git_show(clone: Path, commit: str, path: str) -> bytes:
     if not isinstance(commit, str) or not commit or commit.startswith("-") or "\x00" in commit or any(c.isspace() for c in commit):
-        raise CollectError("COLLECT_BAD_SPEC", f"invalid git commit {commit!r}")
+        raise CollectError("COLLECT_BAD_SPEC", f"invalid git commit {commit!r}",
+                           "use a full 40-character hexadecimal git commit SHA")
     if not isinstance(path, str) or not path or "\x00" in path:
-        raise CollectError("COLLECT_BAD_SPEC", f"invalid git path {path!r}")
+        raise CollectError("COLLECT_BAD_SPEC", f"invalid git path {path!r}",
+                           "use a non-empty repository-relative path without NUL bytes")
     try:
         got = subprocess.run(["git", "-C", str(clone), "show", "--end-of-options", f"{commit}:{path}"],
-                             capture_output=True, timeout=60)
+                             stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+    except FileNotFoundError as exc:
+        raise CollectError(
+            "COLLECT_SOURCE_UNREADABLE",
+            f"git is not on PATH while reading {commit[:7]}:{path}",
+            "install git and ensure it is available on PATH",
+        ) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise CollectError(
+            "COLLECT_SOURCE_UNREADABLE",
+            f"git show {commit[:7]}:{path} timed out after 60s",
+            "verify the clone repository is responsive and not locked by another git process, then retry",
+        ) from exc
     except (OSError, subprocess.SubprocessError) as exc:
-        raise CollectError("COLLECT_SOURCE_UNREADABLE", f"{commit[:7]}:{path} could not be read from the clone ({exc})") from exc
+        raise CollectError(
+            "COLLECT_SOURCE_UNREADABLE",
+            f"{commit[:7]}:{path} could not be read from the clone ({exc})",
+            "check that the clone path is readable and git can run in it, or pass --clone",
+        ) from exc
     if got.returncode != 0:
         detail = got.stderr.decode("utf-8", "replace").strip().splitlines()
         raise CollectError("COLLECT_SOURCE_UNREADABLE",
@@ -121,8 +141,8 @@ def load_spec(exp_dir: Path) -> dict:
                            f"fix the JSON syntax in {path.as_posix()}") from exc
     problems = spec_problems(spec)
     if problems:
-        raise CollectError("COLLECT_BAD_SPEC", f"{exp_dir.name}/{SPEC}: {problems[0]}",
-                           "; ".join(problems[1:]) if len(problems) > 1 else "")
+        hint = "; ".join(problems[1:]) if len(problems) > 1 else f"fix the spec field in {path.as_posix()} (see `rnd collect --help`)"
+        raise CollectError("COLLECT_BAD_SPEC", f"{exp_dir.name}/{SPEC}: {problems[0]}", hint)
     return spec
 
 
@@ -183,12 +203,24 @@ def load_module(exp_dir: Path, spec: dict):
     path = exp_dir / mod_name
     path_res = path.resolve()
     if not path_res.is_relative_to(exp_resolved):
-        raise CollectError("COLLECT_BAD_SPEC", f"{mod_name} escapes experiments/{exp_dir.name}/")
+        raise CollectError(
+            "COLLECT_BAD_SPEC",
+            f"{mod_name} escapes experiments/{exp_dir.name}/",
+            f"set 'module' in {SPEC} to a .py file inside experiments/{exp_dir.name}/",
+        )
     if not path.is_file():
-        raise CollectError("COLLECT_NO_MODULE", f"{path.as_posix()} does not exist")
+        raise CollectError(
+            "COLLECT_NO_MODULE",
+            f"{path.as_posix()} does not exist",
+            f"create {mod_name} inside experiments/{exp_dir.name}/ or update 'module' in {SPEC}",
+        )
     module_spec = importlib.util.spec_from_file_location(f"rnd_collect_{exp_dir.name.replace('-', '_')}", path)
     if module_spec is None or module_spec.loader is None:
-        raise CollectError("COLLECT_NO_MODULE", f"{path.as_posix()} cannot be loaded as a Python module")
+        raise CollectError(
+            "COLLECT_NO_MODULE",
+            f"{path.as_posix()} cannot be loaded as a Python module",
+            f"ensure {mod_name} is a valid readable .py file inside experiments/{exp_dir.name}/",
+        )
     module = importlib.util.module_from_spec(module_spec)
     try:
         module_spec.loader.exec_module(module)
@@ -215,7 +247,11 @@ def guard_public(text: str, name: str, module=None, *, exp_name: str | None = No
         try:
             extra(text, name)
         except SystemExit as exc:
-            raise CollectError("COLLECT_NOT_PUBLIC", str(exc)) from None
+            raise CollectError(
+                "COLLECT_NOT_PUBLIC",
+                str(exc),
+                "trim the forbidden detail in the experiment's module; the library is public",
+            ) from None
         except CollectError:
             raise
         except Exception as exc:
@@ -227,7 +263,7 @@ def guard_public(text: str, name: str, module=None, *, exp_name: str | None = No
 
 
 def render(record: dict) -> str:
-    return json.dumps(record, indent=2) + "\n"
+    return json.dumps(record, indent=2, allow_nan=False) + "\n"
 
 
 def collect_one(exp_dir: Path, spec: dict, source: dict, clone: Path, module) -> tuple[str, str]:
@@ -243,7 +279,11 @@ def collect_one(exp_dir: Path, spec: dict, source: dict, clone: Path, module) ->
     mod_name = spec.get("module", "extract.py")
     fn = getattr(module, source["fn"], None)
     if not callable(fn):
-        raise CollectError("COLLECT_NO_FUNCTION", f"{source['fn']} is not defined in {mod_name}")
+        raise CollectError(
+            "COLLECT_NO_FUNCTION",
+            f"{source['fn']} is not defined in {mod_name}",
+            f"define {source['fn']}(raw, ctx) in experiments/{exp_dir.name}/{mod_name} or update 'fn' in {SPEC}",
+        )
     ctx = Context(repo=spec["repo"], clone=clone, source=source["path"], commit=source["commit"])
     try:
         record = fn(raw, ctx)
@@ -251,6 +291,7 @@ def collect_one(exp_dir: Path, spec: dict, source: dict, clone: Path, module) ->
         raise CollectError(
             "COLLECT_TRIM_REFUSED",
             f"experiments/{exp_dir.name}: {mod_name}:{source['fn']} refused {source['path']}: {exc}",
+            f"inspect {source['path']} and {mod_name}:{source['fn']} to see why the record was refused",
         ) from None
     except CollectError:
         raise
@@ -261,14 +302,36 @@ def collect_one(exp_dir: Path, spec: dict, source: dict, clone: Path, module) ->
             f"check {mod_name}:{source['fn']} against {source['path']} at {source['commit'][:7]}",
         ) from exc
     if not isinstance(record, dict):
-        raise CollectError("COLLECT_TRIM_REFUSED", f"{source['fn']} did not return a JSON object")
+        raise CollectError(
+            "COLLECT_TRIM_REFUSED",
+            f"{source['fn']} did not return a JSON object",
+            f"return a dict carrying a 'provenance' object from {mod_name}:{source['fn']}",
+        )
     prov = record.get("provenance")
-    if not isinstance(prov, dict) or prov.get("sha256") != digest or prov.get("repo") != spec["repo"] \
-            or prov.get("source") != source["path"]:
-        raise CollectError("COLLECT_NO_PROVENANCE",
-                           f"{source['fn']}'s record must carry provenance with repo {spec['repo']}, "
-                           f"source {source['path']} and the sha256 of the bytes it read")
-    text = render(record)
+    prov_issues = []
+    if not isinstance(prov, dict):
+        prov_issues.append("missing 'provenance' dict" if prov is None else f"'provenance' must be a dict, got {type(prov).__name__}")
+    else:
+        if prov.get("repo") != spec["repo"]:
+            prov_issues.append(f"repo {prov.get('repo')!r} != {spec['repo']!r}")
+        if prov.get("source") != source["path"]:
+            prov_issues.append(f"source {prov.get('source')!r} != {source['path']!r}")
+        if prov.get("sha256") != digest:
+            prov_issues.append(f"sha256 {prov.get('sha256')!r} != {digest[:12]}…")
+    if prov_issues:
+        raise CollectError(
+            "COLLECT_NO_PROVENANCE",
+            f"{source['fn']}'s record failed provenance check: {'; '.join(prov_issues)}",
+            "set record['provenance'] with required keys 'repo', 'source', and 'sha256' matching the pinned source",
+        )
+    try:
+        text = render(record)
+    except (TypeError, ValueError) as exc:
+        raise CollectError(
+            "COLLECT_TRIM_FAILED",
+            f"experiments/{exp_dir.name}: {mod_name}:{source['fn']} produced non-JSON-serializable output ({type(exc).__name__}: {exc})",
+            f"ensure {mod_name}:{source['fn']} returns finite JSON-serializable values",
+        ) from exc
     guard_public(text, source["out"], module, exp_name=exp_dir.name)
     return source["out"], text
 
@@ -277,16 +340,31 @@ def run(root: Path, name: str, clone: Path | None = None, check: bool = False) -
     """Collect (or, with check, verify) every source of one experiment. Nothing is written on a refusal."""
 
     if not NAME_RE.match(name or ""):
-        raise CollectError("COLLECT_BAD_NAME", f"{name!r} is not an experiment folder name")
+        raise CollectError(
+            "COLLECT_BAD_NAME",
+            f"{name!r} is not an experiment folder name",
+            "use 1-63 lower-case letters, digits, and hyphens starting with a letter or digit",
+        )
+    experiments_root = (root / "experiments").resolve()
     exp_dir = root / "experiments" / name
-    spec = load_spec(exp_dir)
     exp_resolved = exp_dir.resolve()
+    if exp_resolved == experiments_root or not exp_resolved.is_relative_to(experiments_root):
+        raise CollectError(
+            "COLLECT_BAD_SPEC",
+            f"experiments/{name} escapes experiments/",
+            "use an experiment directory located directly inside experiments/ without escaping symlinks",
+        )
+    spec = load_spec(exp_dir)
     inst_resolved = (root / "instruments").resolve()
     for source in spec["sources"]:
         out = source["out"]
         target_res = (exp_dir / out).resolve()
         if not target_res.is_relative_to(exp_resolved) or target_res.is_relative_to(inst_resolved):
-            raise CollectError("COLLECT_BAD_SPEC", f"{out} escapes experiments/{name}/")
+            raise CollectError(
+                "COLLECT_BAD_SPEC",
+                f"{out} escapes experiments/{name}/",
+                f"set 'out' in {SPEC} to a relative .json path inside experiments/{name}/",
+            )
     clone = clone or (root.parent / spec["sibling"])
     if not (clone / ".git").exists():
         raise CollectError("COLLECT_NO_CLONE", f"no git clone of {spec['repo']} at {clone.as_posix()}",
@@ -298,23 +376,43 @@ def run(root: Path, name: str, clone: Path | None = None, check: bool = False) -
         target = exp_dir / out
         target_res = target.resolve()
         if not target_res.is_relative_to(exp_resolved) or target_res.is_relative_to(inst_resolved):
-            raise CollectError("COLLECT_BAD_SPEC", f"{out} escapes experiments/{name}/")
+            raise CollectError(
+                "COLLECT_BAD_SPEC",
+                f"{out} escapes experiments/{name}/",
+                f"set 'out' in {SPEC} to a relative .json path inside experiments/{name}/",
+            )
         planned.append((out, target, text))
     report = {"experiment": name, "repo": spec["repo"], "files": [], "drift": []}
     for out, target, text in planned:
         if check:
-            current = target.read_bytes() if target.is_file() else None
+            try:
+                current = target.read_bytes() if target.is_file() else None
+            except OSError as exc:
+                raise CollectError(
+                    "COLLECT_IO_ERROR",
+                    f"cannot read {target.as_posix()} for drift check: {exc}",
+                    "check file permissions or unlock the file and retry",
+                ) from exc
             if current != text.encode("utf-8"):
                 report["drift"].append(out)
         else:
-            target.parent.mkdir(parents=True, exist_ok=True)
             tmp = target.with_name(target.name + ".tmp")
             try:
+                target.parent.mkdir(parents=True, exist_ok=True)
                 tmp.write_text(text, encoding="utf-8", newline="\n")
                 tmp.replace(target)
+            except OSError as exc:
+                raise CollectError(
+                    "COLLECT_IO_ERROR",
+                    f"cannot write {target.as_posix()}: {exc}",
+                    "check directory permissions and available disk space, then retry",
+                ) from exc
             finally:
                 if tmp.exists():
-                    tmp.unlink(missing_ok=True)
+                    try:
+                        tmp.unlink(missing_ok=True)
+                    except OSError:
+                        pass
         report["files"].append(out)
     report["ok"] = not report["drift"]
     return report

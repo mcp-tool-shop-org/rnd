@@ -1,6 +1,7 @@
 """Atheris fuzzing harness for rnd CPU-only parsers, validators, and query builders.
 
 Exercises (CPU-only, zero network, zero disk writes):
+- datapack: `_is_safe_relpath`, `validate`
 - frontmatter: `split`, `parse`, `read`
 - model: `load_text`, `sections`, `parse_sources`, `parse_claims`, `strip_binding_comments`, `truncate_text`
 - numbers: `parse_spec`, `_non_code_ranges`, `_plain_code_spans`
@@ -16,6 +17,7 @@ import json
 import sqlite3
 import sys
 import xml.etree.ElementTree as ET
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -30,9 +32,9 @@ except ImportError:  # pragma: no cover - native atheris wheel runs on Linux fuz
 
 if atheris is not None:  # pragma: no cover
     with atheris.instrument_imports():
-        from mcptoolshop_rnd import frontmatter, model, numbers, probe, release, store, watch
+        from mcptoolshop_rnd import datapack, frontmatter, model, numbers, probe, release, store, watch
 else:
-    from mcptoolshop_rnd import frontmatter, model, numbers, probe, release, store, watch
+    from mcptoolshop_rnd import datapack, frontmatter, model, numbers, probe, release, store, watch
 
 _MAX_INPUT_BYTES = 65_536
 
@@ -81,14 +83,20 @@ def _exercise_markdown_and_numbers(raw_text: str) -> None:
     numbers._non_code_ranges(raw_text)
 
 
-def _exercise_probe_and_release(raw_text: str, decoded: Any) -> None:
+def _exercise_probe_and_release(
+    raw_text: str,
+    decoded: Any,
+    *,
+    allow_http: bool = True,
+    bump_level: str = "nano",
+) -> None:
     try:
         probe.kind_of(raw_text)
     except probe.ProbeError:
         pass
 
     try:
-        probe.validate_url(raw_text, allow_http=True, resolve_dns=False)
+        probe.validate_url(raw_text, allow_http=allow_http, resolve_dns=False)
     except ValueError:
         pass
 
@@ -99,17 +107,24 @@ def _exercise_probe_and_release(raw_text: str, decoded: Any) -> None:
 
     try:
         release.parse(raw_text)
-        release.bump(raw_text, level="nano")
+        release.bump(raw_text, level=bump_level)
     except release.ReleaseError:
         pass
 
 
-def _exercise_search_and_watch(raw_text: str, decoded: Any) -> None:
-    store.fts_query(raw_text, raw=False)
+def _exercise_search_and_watch(
+    raw_text: str,
+    decoded: Any,
+    *,
+    raw_fts: bool = False,
+    limit: int = 5,
+    exact: bool = False,
+) -> None:
+    store.fts_query(raw_text, raw=raw_fts)
     words = store.exact_words(raw_text)
     store.exact_match(words, raw_text)
     store.exact_snippet(words, raw_text)
-    store.search(_FTS_CON, raw_text, limit=5, exact=bool(len(raw_text) % 2))
+    store.search(_FTS_CON, raw_text, limit=limit, exact=exact)
 
     try:
         watch.from_feed(raw_text)
@@ -132,11 +147,33 @@ def _exercise_search_and_watch(raw_text: str, decoded: Any) -> None:
         pass
 
 
+def _exercise_datapack(raw_text: str, decoded: Any, *, hashed: bool = True) -> None:
+    datapack._is_safe_relpath(raw_text)
+    try:
+        datapack.validate(decoded, hashed=hashed)
+    except UnicodeEncodeError:
+        # json.loads can yield lone surrogates; datapack.canonical encodes UTF-8.
+        pass
+
+
+_BUMP_LEVELS = ("major", "minor", "patch", "micro", "nano")
+
+
 def TestOneInput(data: bytes) -> None:
     if len(data) > _MAX_INPUT_BYTES:
         return
 
-    raw_text = data.decode("utf-8", errors="ignore")
+    sel = zlib.crc32(data) & 0xFF
+
+    errors_mode = "replace" if (sel & 0x01) else "ignore"
+    allow_http = bool(sel & 0x02)
+    raw_fts = bool(sel & 0x04)
+    exact = bool(sel & 0x08)
+    hashed = bool(sel & 0x10)
+    limit = ((sel >> 4) % 8) + 1
+    bump_level = _BUMP_LEVELS[(sel >> 1) % len(_BUMP_LEVELS)]
+
+    raw_text = data.decode("utf-8", errors=errors_mode)
 
     try:
         decoded = json.loads(raw_text)
@@ -144,8 +181,9 @@ def TestOneInput(data: bytes) -> None:
         decoded = None
 
     _exercise_markdown_and_numbers(raw_text)
-    _exercise_probe_and_release(raw_text, decoded)
-    _exercise_search_and_watch(raw_text, decoded)
+    _exercise_probe_and_release(raw_text, decoded, allow_http=allow_http, bump_level=bump_level)
+    _exercise_search_and_watch(raw_text, decoded, raw_fts=raw_fts, limit=limit, exact=exact)
+    _exercise_datapack(raw_text, decoded, hashed=hashed)
 
 
 def main() -> int:  # pragma: no cover

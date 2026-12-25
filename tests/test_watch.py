@@ -397,7 +397,7 @@ class CheckTests(unittest.TestCase):
         rep, state2 = watch.check(SOURCES, state, github=self.github, fetch=self.fetch, now="t2")
         self.assertTrue(closed)
         self.assertIn("HTTPError:", rep["sources"][1]["unknown"])
-        self.assertIn("retry after 60", rep["sources"][1]["unknown"].lower())
+        self.assertIn("retry after 60s", rep["sources"][1]["unknown"].lower())
         self.assertEqual(state2["blog"], state["blog"])
 
         self.feed = socket.gaierror(11001, "getaddrinfo failed")

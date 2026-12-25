@@ -927,6 +927,10 @@
           "path": "entries/2026/2026-12-25-sprint91-collision-aware-glb-and-s88-s91-zero-clip-lock.md"
         },
         {
+          "hash": "d9ebf5cc3499e5ffb01ba2630ee959e5f754abe658654ccbd6481b017c23286c",
+          "path": "entries/2026/2026-12-25-world-forge-fleet-audit-and-charter-worlds-v100-rc2.md"
+        },
+        {
           "hash": "284503f06d3f2f6017174af3540a70e10b7b1326bdda33eb283fe1b5c2b7804d",
           "path": "entries/2026/embeddinggemma-2.md"
         },
@@ -17253,10 +17257,10 @@
       "to": "scripts"
     }
   ],
-  "engine": "1.29.0",
+  "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "e8ceb2a6afb1f03b8dba95f2568b38e37454d4cf",
-    "tracked": 1306
+    "commit": "e0b89b27eacace73f1145b28e592849aa9ca0e0c",
+    "tracked": 1307
   },
   "landings": [
     {

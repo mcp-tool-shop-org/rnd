@@ -96,26 +96,78 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 1,
+      "added": 2,
       "assigned": 0,
-      "changed": 20,
+      "changed": 26,
       "moved": 0,
-      "parts": 5,
+      "parts": 6,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
+        "kind": "door",
+        "sentence": "CI now also checks site/scripts/render_chart_pngs.py.",
+        "subjects": [
+          ".github/workflows/ci.yml",
+          "site/scripts/render_chart_pngs.py"
+        ]
+      },
+      {
+        "kind": "door",
+        "sentence": "CI no longer checks site/scripts/.",
+        "subjects": [
+          ".github/workflows/ci.yml",
+          "site/scripts/"
+        ]
+      },
+      {
+        "kind": "door",
+        "sentence": "Deploy site to GitHub Pages now also starts on a pull request to main touching 2 paths.",
+        "subjects": [
+          ".github/workflows/pages.yml"
+        ]
+      },
+      {
+        "kind": "door",
+        "sentence": "And 1 more change to a door.",
+        "subjects": []
+      },
+      {
+        "kind": "landing",
+        "sentence": "docs/watchlist.json is now also read by tests/test_cli.py.",
+        "subjects": [
+          "docs/watchlist.json",
+          "tests/test_cli.py"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "site/package.json is now read by .github/workflows/pages.yml.",
+        "subjects": [
+          "site/package.json",
+          ".github/workflows/pages.yml"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "site/public/charts/ is now also read by site/scripts/verify-site.mjs.",
+        "subjects": [
+          "site/public/charts/",
+          "site/scripts/verify-site.mjs"
+        ]
+      },
+      {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-12-25; 1 file added and 20 changed content.",
+        "sentence": "2 files added and 26 changed content, across 6 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "0f0dd544679a1a0d746639042edf21cb79979a0a",
-      "generatedAt": "2026-12-25T10:40:51.786Z"
+      "commit": "2177e5aaa604a5f3eada53bfcf914f45d0767b48",
+      "generatedAt": "2026-12-25T10:57:18.279Z"
     },
-    "unchanged": true
+    "unchanged": false
   },
   "changesTogether": [
     {
@@ -166,7 +218,7 @@
     {
       "a": "mcptoolshop_rnd/localbuilders/contain.py",
       "b": "tests/test_localbuilders.py",
-      "either": 10,
+      "either": 11,
       "partLabels": [
         "mcptoolshop_rnd",
         "tests"
@@ -181,7 +233,7 @@
     {
       "a": "mcptoolshop_rnd/localbuilders/runner.py",
       "b": "tests/test_localbuilders.py",
-      "either": 10,
+      "either": 11,
       "partLabels": [
         "mcptoolshop_rnd",
         "tests"
@@ -195,14 +247,14 @@
     }
   ],
   "changesTogetherNote": [
-    "4 files changed together with their own tests, as expected.",
+    "5 files changed together with their own tests, as expected.",
     "Confidence is low: fewer than 25 source files reach 10 revisions in the window.",
     "Window: 180 days; a pair counts from 3 shared commits, since 7 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
-  "changesTogetherWithTests": 4,
-  "commit": "2177e5aaa604a5f3eada53bfcf914f45d0767b48",
+  "changesTogetherWithTests": 5,
+  "commit": "1dad8322e427b609b58c18f35ef4a1907ee6006d",
   "defaultBranch": "main",
-  "derived": "18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
+  "derived": "18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), JavaScript (4), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
     {
       "checks": [
@@ -212,7 +264,7 @@
         "licences/",
         "rnd/",
         "scripts/",
-        "site/scripts/"
+        "site/scripts/render_chart_pngs.py"
       ],
       "checksCount": 7,
       "checksMore": 7,
@@ -376,20 +428,23 @@
         {
           "boundary": "site",
           "depth": 0,
-          "files": 14
+          "files": 16
         }
       ],
       "runs": [
+        "site/scripts/highlight.test.mjs",
+        "site/scripts/verify-site.mjs",
         "site/astro.config.mjs",
         "site/src/"
       ],
-      "runsCount": 2,
-      "runsMore": 0,
+      "runsCount": 4,
+      "runsMore": 8,
       "sends": [
-        "deploys the site"
+        "deploys the site on a push to main or by hand"
       ],
       "stages": [],
       "triggers": [
+        "on a pull request to main touching 2 paths",
         "on a push to main touching 2 paths",
         "or by hand"
       ]
@@ -611,12 +666,12 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-25T10:57:18.279Z",
+  "generatedAt": "2026-12-25T11:20:49.904Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
-    "31 writes and 41 reads use paths built at run time and are not named here.",
+    "32 writes and 42 reads use paths built at run time and are not named here.",
     "7 writes go to places this repository does not track, so they are not listed as generated.",
-    "39 writes and 143 reads go to a path their caller passes, not to this repository.",
+    "39 writes and 166 reads go to a path their caller passes, not to this repository.",
     "22 reads go to the directory the command is run in, not to this repository.",
     "3 reads go to the directory the command is run in or a path their caller passes, not to this repository.",
     "2 reads go to the home directory (.claude/), not to this repository.",
@@ -648,6 +703,12 @@
     {
       "readers": [],
       "target": "experiments/charts/"
+    },
+    {
+      "readers": [
+        "site/scripts/verify-site.mjs"
+      ],
+      "target": "site/public/charts/"
     }
   ],
   "repo": "mcp-tool-shop-org/rnd",
@@ -656,13 +717,11 @@
   "startHere": [
     ".github/workflows/ci.yml",
     "mcptoolshop_rnd/__main__.py",
-    "mcptoolshop_rnd/cli.py",
-    "mcptoolshop_rnd/catalog.py",
-    "mcptoolshop_rnd/frontmatter.py"
+    "mcptoolshop_rnd/cli.py"
   ],
   "summary": "The studio research bench: Markdown entries with tiered sources and checked claims, rig experiments, an instrument registry and rated catalogues, indexed and searched by the rnd CLI (Python, standard library only).",
   "summaryFrom": "person",
-  "testFiles": 66,
+  "testFiles": 67,
   "testedBy": {
     "experiments": 7,
     "mcptoolshop_rnd": 25,
@@ -670,7 +729,7 @@
     "scripts": 3
   },
   "testedCodeParts": 4,
-  "unnamedWrites": 31,
+  "unnamedWrites": 32,
   "unread": [
     {
       "into": true,

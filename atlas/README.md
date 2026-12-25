@@ -1,23 +1,30 @@
 # rnd: how it works
 
-Mapped at 2026-12-25 from commit 2177e5a by Atlas 1.29.0.
+Mapped at 2026-12-25 from commit 1dad832 by Atlas 1.29.0.
 
 ## What this is
 
 The studio research bench: Markdown entries with tiered sources and checked claims, rig experiments, an instrument registry and rated catalogues, indexed and searched by the rnd CLI (Python, standard library only). (written by a person)
 
-18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
+18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), JavaScript (4), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-25 (0f0dd54)
+## What changed since 2026-12-25 (2177e5a)
 
-Nothing structural changed since 2026-12-25; 1 file added and 20 changed content.
+- CI now also checks site/scripts/render_chart_pngs.py.
+- CI no longer checks site/scripts/.
+- Deploy site to GitHub Pages now also starts on a pull request to main touching 2 paths.
+- And 1 more change to a door.
+- docs/watchlist.json is now also read by tests/test_cli.py.
+- site/package.json is now read by .github/workflows/pages.yml.
+- site/public/charts/ is now also read by site/scripts/verify-site.mjs.
+- 2 files added and 26 changed content, across 6 parts.
 
 ## What comes in
 
 1. **CI.** On a pull request to main touching 23 paths; on a push to main touching 23 paths; or by hand. Runs mcptoolshop_rnd/__main__.py, verify.sh and tests/; checks mcptoolshop_rnd/, experiments/, fuzz/ and 7 more.
 2. **Release.** When a tag matching `v*` is pushed; or by hand. Runs mcptoolshop_rnd/__init__.py and verify.sh; checks mcptoolshop_rnd/.
 3. **Weekly Watch Scout.** On a schedule (`0 6 * * 1`), Monday at 06:00 UTC; or by hand. Runs scripts/weekly_watch_scout.py.
-4. **Deploy site to GitHub Pages.** On a push to main touching 2 paths; or by hand. Runs site/astro.config.mjs and site/src/.
+4. **Deploy site to GitHub Pages.** On a pull request to main touching 2 paths; on a push to main touching 2 paths; or by hand. Runs site/scripts/highlight.test.mjs, site/scripts/verify-site.mjs, site/astro.config.mjs and 8 more.
 5. **OpenSSF Scorecard.** On a `branch_protection_rule` event; on a schedule (`41 15 * * 5`), Friday at 15:41 UTC; or by hand. Runs no file this map can see.
 6. **rnd** (a command people run). Runs mcptoolshop_rnd/cli.py.
 
@@ -30,6 +37,7 @@ Nothing structural changed since 2026-12-25; 1 file added and 20 changed content
 ## Who reads the results
 
 - **experiments/charts/** has no reader in this repository.
+- **site/public/charts/** is read by site/scripts/verify-site.mjs.
 
 ## The other doors
 
@@ -37,7 +45,7 @@ Nothing structural changed since 2026-12-25; 1 file added and 20 changed content
 
 **Weekly Watch Scout** runs scripts/weekly_watch_scout.py, reaches mcptoolshop_rnd, and opens an issue.
 
-**Deploy site to GitHub Pages** runs site/astro.config.mjs and site/src/, and deploys the site.
+**Deploy site to GitHub Pages** runs site/scripts/highlight.test.mjs, site/scripts/verify-site.mjs, site/astro.config.mjs and 8 more, and deploys the site on a push to main or by hand.
 
 **OpenSSF Scorecard** runs no file this map can see and uploads a SARIF report to code scanning.
 
@@ -61,10 +69,10 @@ the repository root holds only shell files, which this map does not read, so wha
 - **experiments/atlas-mcp-utility/run.py** and **tests/test_atlas_mcp_utility_run.py** changed together in 15 of 15 commits.
 - **mcptoolshop_rnd/localbuilders/contain.py** and **mcptoolshop_rnd/localbuilders/runner.py** changed together in 6 of 8 commits, inside the mcptoolshop_rnd part.
 - **mcptoolshop_rnd/localbuilders/contain.py** and **mcptoolshop_rnd/localbuilders/score.py** changed together in 5 of 7 commits, inside the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/localbuilders/contain.py** and **tests/test_localbuilders.py** changed together in 7 of 10 commits, and the tests part imports the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/localbuilders/runner.py** and **tests/test_localbuilders.py** changed together in 7 of 10 commits, and the tests part imports the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/localbuilders/contain.py** and **tests/test_localbuilders.py** changed together in 7 of 11 commits, and the tests part imports the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/localbuilders/runner.py** and **tests/test_localbuilders.py** changed together in 7 of 11 commits, and the tests part imports the mcptoolshop_rnd part.
 
-4 files changed together with their own tests, as expected.
+5 files changed together with their own tests, as expected.
 
 Confidence is low: fewer than 25 source files reach 10 revisions in the window.
 
@@ -115,20 +123,20 @@ These are candidates from names and call order, not a judgement.
 
 ## Hand-authored
 
-People write .claude/, .github/, changes/, docs/, entries/, instruments/ and questions/. The data in catalogs/ and datapacks/ is written by no code this map names; 31 writes with paths built at run time may land here.
+People write .claude/, .github/, changes/, docs/, entries/, instruments/ and questions/. The data in catalogs/ and datapacks/ is written by no code this map names; 32 writes with paths built at run time may land here.
 
 ## Where to start
 
-.github/workflows/ci.yml → mcptoolshop_rnd/__main__.py → mcptoolshop_rnd/cli.py → mcptoolshop_rnd/catalog.py → mcptoolshop_rnd/frontmatter.py
+.github/workflows/ci.yml → mcptoolshop_rnd/__main__.py → mcptoolshop_rnd/cli.py
 
 Read those in order to follow one pull request end to end.
 
 ## What this map cannot see
 
 - 13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.
-- 31 writes and 41 reads use paths built at run time and are not named here.
+- 32 writes and 42 reads use paths built at run time and are not named here.
 - 7 writes go to places this repository does not track, so they are not listed as generated.
-- 39 writes and 143 reads go to a path their caller passes, not to this repository.
+- 39 writes and 166 reads go to a path their caller passes, not to this repository.
 - 22 reads go to the directory the command is run in, not to this repository.
 - 3 reads go to the directory the command is run in or a path their caller passes, not to this repository.
 - 2 reads go to the home directory (.claude/), not to this repository.

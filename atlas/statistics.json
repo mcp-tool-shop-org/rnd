@@ -149,7 +149,7 @@
       "confidence": "low",
       "highWater": null,
       "name": "fuzz",
-      "qualifyingSourceCommits": 3,
+      "qualifyingSourceCommits": 4,
       "rebaseline": null
     },
     {
@@ -201,12 +201,12 @@
           "scripts"
         ]
       },
-      "cohesion": 0.283329,
+      "cohesion": 0.301496,
       "cohesionDropped": false,
       "confidence": "full",
       "highWater": null,
       "name": "mcptoolshop_rnd",
-      "qualifyingSourceCommits": 620,
+      "qualifyingSourceCommits": 623,
       "rebaseline": null
     },
     {
@@ -264,17 +264,17 @@
         "coChangesOnly": [],
         "collapsed": false,
         "confidence": "low",
-        "importsAndCoChanges": [],
-        "importsOnly": [
+        "importsAndCoChanges": [
           "tests"
-        ]
+        ],
+        "importsOnly": []
       },
-      "cohesion": null,
+      "cohesion": 0,
       "cohesionDropped": false,
       "confidence": "low",
       "highWater": null,
       "name": "scripts",
-      "qualifyingSourceCommits": 7,
+      "qualifyingSourceCommits": 8,
       "rebaseline": null
     },
     {
@@ -290,25 +290,26 @@
       "confidence": "low",
       "highWater": null,
       "name": "site",
-      "qualifyingSourceCommits": 13,
+      "qualifyingSourceCommits": 14,
       "rebaseline": null
     },
     {
       "breakage": {
         "coChangesOnly": [
-          "mcptoolshop_rnd"
+          "mcptoolshop_rnd",
+          "scripts"
         ],
         "collapsed": false,
         "confidence": "low",
         "importsAndCoChanges": [],
         "importsOnly": []
       },
-      "cohesion": 0.074257,
+      "cohesion": 0.076472,
       "cohesionDropped": false,
       "confidence": "full",
       "highWater": null,
       "name": "tests",
-      "qualifyingSourceCommits": 68,
+      "qualifyingSourceCommits": 72,
       "rebaseline": null
     }
   ],
@@ -351,8 +352,8 @@
         "path": ".github/workflows/newsletter-publish.yml"
       },
       {
-        "commits": 8,
-        "lines": 161,
+        "commits": 10,
+        "lines": 237,
         "path": ".github/workflows/pages.yml"
       },
       {
@@ -541,8 +542,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 72,
-        "lines": 1518,
+        "commits": 73,
+        "lines": 1533,
         "path": "atlas/README.md"
       },
       {
@@ -551,18 +552,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 72,
-        "lines": 5327,
+        "commits": 73,
+        "lines": 5407,
         "path": "atlas/page.json"
       },
       {
-        "commits": 72,
-        "lines": 19772,
+        "commits": 73,
+        "lines": 19966,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 72,
-        "lines": 46593,
+        "commits": 73,
+        "lines": 46819,
         "path": "atlas/structure.json"
       },
       {
@@ -5641,8 +5642,8 @@
         "path": "fuzz/__init__.py"
       },
       {
-        "commits": 5,
-        "lines": 280,
+        "commits": 7,
+        "lines": 312,
         "path": "fuzz/fuzz_rnd.py"
       },
       {
@@ -5806,13 +5807,13 @@
         "path": "mcptoolshop_rnd/abmine.py"
       },
       {
-        "commits": 6,
-        "lines": 472,
+        "commits": 8,
+        "lines": 676,
         "path": "mcptoolshop_rnd/catalog.py"
       },
       {
-        "commits": 27,
-        "lines": 2742,
+        "commits": 29,
+        "lines": 3490,
         "path": "mcptoolshop_rnd/cli.py"
       },
       {
@@ -5821,8 +5822,8 @@
         "path": "mcptoolshop_rnd/collect.py"
       },
       {
-        "commits": 6,
-        "lines": 470,
+        "commits": 7,
+        "lines": 479,
         "path": "mcptoolshop_rnd/datapack.py"
       },
       {
@@ -5916,8 +5917,8 @@
         "path": "mcptoolshop_rnd/rawdata.py"
       },
       {
-        "commits": 5,
-        "lines": 189,
+        "commits": 7,
+        "lines": 523,
         "path": "mcptoolshop_rnd/readouts.py"
       },
       {
@@ -5936,18 +5937,18 @@
         "path": "mcptoolshop_rnd/runs.py"
       },
       {
-        "commits": 4,
-        "lines": 749,
+        "commits": 6,
+        "lines": 1101,
         "path": "mcptoolshop_rnd/similar.py"
       },
       {
-        "commits": 11,
-        "lines": 549,
+        "commits": 13,
+        "lines": 801,
         "path": "mcptoolshop_rnd/store.py"
       },
       {
-        "commits": 8,
-        "lines": 804,
+        "commits": 10,
+        "lines": 1004,
         "path": "mcptoolshop_rnd/watch.py"
       },
       {
@@ -6061,8 +6062,8 @@
         "path": "rnd/store.py"
       },
       {
-        "commits": 11,
-        "lines": 1314,
+        "commits": 13,
+        "lines": 1404,
         "path": "scripts/colab/collect_windows.py"
       },
       {
@@ -6081,8 +6082,8 @@
         "path": "scripts/hooks/pre-push"
       },
       {
-        "commits": 7,
-        "lines": 813,
+        "commits": 9,
+        "lines": 899,
         "path": "scripts/weekly_watch_scout.py"
       },
       {
@@ -6096,8 +6097,8 @@
         "path": "site/package-lock.json"
       },
       {
-        "commits": 8,
-        "lines": 51,
+        "commits": 9,
+        "lines": 55,
         "path": "site/package.json"
       },
       {
@@ -6761,6 +6762,11 @@
         "path": "site/scripts/check_feed.py"
       },
       {
+        "commits": 1,
+        "lines": 168,
+        "path": "site/scripts/highlight.test.mjs"
+      },
+      {
         "commits": 4,
         "lines": 1246,
         "path": "site/scripts/newsletter_publish.py"
@@ -6771,13 +6777,18 @@
         "path": "site/scripts/render_chart_pngs.py"
       },
       {
+        "commits": 1,
+        "lines": 849,
+        "path": "site/scripts/verify-site.mjs"
+      },
+      {
         "commits": 3,
         "lines": 0,
         "path": "site/src/assets/logo.png"
       },
       {
-        "commits": 6,
-        "lines": 816,
+        "commits": 7,
+        "lines": 964,
         "path": "site/src/components/BriefDirectory.astro"
       },
       {
@@ -6864,6 +6875,11 @@
         "commits": 2,
         "lines": 33,
         "path": "site/src/content/docs/briefs/index.md"
+      },
+      {
+        "commits": 1,
+        "lines": 2,
+        "path": "site/src/content/docs/briefs/index.mdx"
       },
       {
         "commits": 2,
@@ -7016,8 +7032,8 @@
         "path": "site/src/content/docs/handbook/filing-research.md"
       },
       {
-        "commits": 6,
-        "lines": 130,
+        "commits": 7,
+        "lines": 132,
         "path": "site/src/content/docs/handbook/getting-started.md"
       },
       {
@@ -7046,8 +7062,8 @@
         "path": "site/src/content/docs/handbook/outside-model-briefs.md"
       },
       {
-        "commits": 10,
-        "lines": 546,
+        "commits": 11,
+        "lines": 567,
         "path": "site/src/content/docs/handbook/reference.md"
       },
       {
@@ -7346,8 +7362,8 @@
         "path": "site/src/pages/feed.json.ts"
       },
       {
-        "commits": 12,
-        "lines": 360,
+        "commits": 13,
+        "lines": 383,
         "path": "site/src/pages/index.astro"
       },
       {
@@ -7591,8 +7607,8 @@
         "path": "tests/test_check_feed_drafts.py"
       },
       {
-        "commits": 12,
-        "lines": 1640,
+        "commits": 14,
+        "lines": 2226,
         "path": "tests/test_cli.py"
       },
       {
@@ -7626,8 +7642,8 @@
         "path": "tests/test_e4b_charts.py"
       },
       {
-        "commits": 5,
-        "lines": 191,
+        "commits": 7,
+        "lines": 275,
         "path": "tests/test_fuzz_corpus.py"
       },
       {
@@ -7646,8 +7662,8 @@
         "path": "tests/test_licence_snapshot_manual.py"
       },
       {
-        "commits": 19,
-        "lines": 11149,
+        "commits": 21,
+        "lines": 11527,
         "path": "tests/test_localbuilders.py"
       },
       {
@@ -7666,13 +7682,13 @@
         "path": "tests/test_packaging.py"
       },
       {
-        "commits": 14,
-        "lines": 842,
+        "commits": 16,
+        "lines": 880,
         "path": "tests/test_packaging_wheel.py"
       },
       {
-        "commits": 12,
-        "lines": 1789,
+        "commits": 14,
+        "lines": 2373,
         "path": "tests/test_probe.py"
       },
       {
@@ -7681,8 +7697,8 @@
         "path": "tests/test_rawdata.py"
       },
       {
-        "commits": 15,
-        "lines": 855,
+        "commits": 17,
+        "lines": 1095,
         "path": "tests/test_rnd.py"
       },
       {
@@ -7701,8 +7717,8 @@
         "path": "tests/test_runs.py"
       },
       {
-        "commits": 4,
-        "lines": 1199,
+        "commits": 6,
+        "lines": 1273,
         "path": "tests/test_similar_digest.py"
       },
       {
@@ -7711,13 +7727,13 @@
         "path": "tests/test_thinking_count.py"
       },
       {
-        "commits": 9,
-        "lines": 851,
+        "commits": 11,
+        "lines": 1157,
         "path": "tests/test_watch.py"
       },
       {
-        "commits": 7,
-        "lines": 746,
+        "commits": 9,
+        "lines": 1034,
         "path": "tests/test_weekly_watch_scout.py"
       },
       {
@@ -7736,9 +7752,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-25T10:57:18.279Z",
+  "generatedAt": "2026-12-25T11:20:49.904Z",
   "generatedFrom": {
-    "commit": "2177e5aaa604a5f3eada53bfcf914f45d0767b48"
+    "commit": "1dad8322e427b609b58c18f35ef4a1907ee6006d"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7913,43 +7929,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 65,
-      "shared": 65,
+      "either": 66,
+      "shared": 66,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 65,
-      "shared": 65,
+      "either": 66,
+      "shared": 66,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 65,
-      "shared": 65,
+      "either": 66,
+      "shared": 66,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 65,
-      "shared": 65,
+      "either": 66,
+      "shared": 66,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 65,
-      "shared": 65,
+      "either": 66,
+      "shared": 66,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 65,
-      "shared": 65,
+      "either": 66,
+      "shared": 66,
       "strength": 1
     },
     {
@@ -8011,9 +8027,9 @@
     {
       "a": "mcptoolshop_rnd/localbuilders/contain.py",
       "b": "tests/test_localbuilders.py",
-      "either": 10,
+      "either": 11,
       "shared": 7,
-      "strength": 0.7
+      "strength": 0.636364
     },
     {
       "a": "mcptoolshop_rnd/localbuilders/proxy.py",
@@ -8032,16 +8048,9 @@
     {
       "a": "mcptoolshop_rnd/localbuilders/runner.py",
       "b": "tests/test_localbuilders.py",
-      "either": 10,
+      "either": 11,
       "shared": 7,
-      "strength": 0.7
-    },
-    {
-      "a": "mcptoolshop_rnd/localbuilders/score.py",
-      "b": "tests/test_localbuilders.py",
-      "either": 10,
-      "shared": 5,
-      "strength": 0.5
+      "strength": 0.636364
     },
     {
       "a": "mcptoolshop_rnd/rawdata.py",
@@ -8067,37 +8076,44 @@
     {
       "a": "mcptoolshop_rnd/watch.py",
       "b": "tests/test_probe.py",
-      "either": 8,
-      "shared": 4,
-      "strength": 0.5
+      "either": 9,
+      "shared": 5,
+      "strength": 0.555556
     },
     {
       "a": "mcptoolshop_rnd/watch.py",
       "b": "tests/test_watch.py",
-      "either": 6,
-      "shared": 4,
-      "strength": 0.666667
+      "either": 7,
+      "shared": 5,
+      "strength": 0.714286
+    },
+    {
+      "a": "scripts/weekly_watch_scout.py",
+      "b": "tests/test_weekly_watch_scout.py",
+      "either": 5,
+      "shared": 5,
+      "strength": 1
     },
     {
       "a": "site/astro.config.mjs",
       "b": "site/src/pages/index.astro",
-      "either": 11,
+      "either": 12,
       "shared": 6,
-      "strength": 0.545455
+      "strength": 0.5
     },
     {
       "a": "site/package-lock.json",
       "b": "site/package.json",
-      "either": 9,
+      "either": 10,
       "shared": 7,
-      "strength": 0.777778
+      "strength": 0.7
     },
     {
       "a": "tests/test_probe.py",
       "b": "tests/test_watch.py",
-      "either": 8,
-      "shared": 4,
-      "strength": 0.5
+      "either": 9,
+      "shared": 5,
+      "strength": 0.555556
     }
   ],
   "parameters": {
@@ -8110,16 +8126,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-25T05:57:04-05:00",
-    "inScopeFiles": 1302,
+    "headDate": "2026-12-25T06:20:35-05:00",
+    "inScopeFiles": 1304,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 786,
+    "qualifyingCommits": 793,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-28T10:57:04.000Z",
+    "since": "2026-06-28T11:20:35.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

@@ -57,10 +57,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           DATE_STR="$(date -u +%Y-%m-%d)"
           TITLE="Weekly Watch Scout — ${DATE_STR}"
-          gh label create "weekly-watch" --color "f59e0b" --description "Automated weekly R&D Watch scout dossier" --force || true
-          EXISTING="$(gh issue list --state open --label weekly-watch --search "\"${TITLE}\" in:title" --json number --jq '.[0].number // empty')"
+          set +e
+          label_err="$(gh label create "weekly-watch" --color "f59e0b" --description "Automated weekly R&D Watch scout dossier" --force 2>&1)"
+          label_rc=$?
+          set -e
+          if [ "$label_rc" -ne 0 ] && ! printf '%s' "$label_err" | grep -qiE 'already exists'; then
+            echo "::error::Failed to ensure label 'weekly-watch': ${label_err}"
+            exit "$label_rc"
+          fi
+          EXISTING="$(gh issue list --state open --label weekly-watch --limit 50 --json number,title | jq -r --arg title "${TITLE}" 'map(select(.title == $title)) | .[0].number // empty')"
           if [ -n "${EXISTING}" ]; then
             gh issue edit "${EXISTING}" --body-file watch-scout/scout.md
           else

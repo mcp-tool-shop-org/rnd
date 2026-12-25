@@ -81,14 +81,20 @@ def _exercise_markdown_and_numbers(raw_text: str) -> None:
     numbers._non_code_ranges(raw_text)
 
 
-def _exercise_probe_and_release(raw_text: str, decoded: Any) -> None:
+def _exercise_probe_and_release(
+    raw_text: str,
+    decoded: Any,
+    *,
+    allow_http: bool = True,
+    bump_level: str = "nano",
+) -> None:
     try:
         probe.kind_of(raw_text)
     except probe.ProbeError:
         pass
 
     try:
-        probe.validate_url(raw_text, allow_http=True, resolve_dns=False)
+        probe.validate_url(raw_text, allow_http=allow_http, resolve_dns=False)
     except ValueError:
         pass
 
@@ -99,17 +105,24 @@ def _exercise_probe_and_release(raw_text: str, decoded: Any) -> None:
 
     try:
         release.parse(raw_text)
-        release.bump(raw_text, level="nano")
+        release.bump(raw_text, level=bump_level)
     except release.ReleaseError:
         pass
 
 
-def _exercise_search_and_watch(raw_text: str, decoded: Any) -> None:
-    store.fts_query(raw_text, raw=False)
+def _exercise_search_and_watch(
+    raw_text: str,
+    decoded: Any,
+    *,
+    raw_fts: bool = False,
+    limit: int = 5,
+    exact: bool = False,
+) -> None:
+    store.fts_query(raw_text, raw=raw_fts)
     words = store.exact_words(raw_text)
     store.exact_match(words, raw_text)
     store.exact_snippet(words, raw_text)
-    store.search(_FTS_CON, raw_text, limit=5, exact=bool(len(raw_text) % 2))
+    store.search(_FTS_CON, raw_text, limit=limit, exact=exact)
 
     try:
         watch.from_feed(raw_text)
@@ -132,11 +145,28 @@ def _exercise_search_and_watch(raw_text: str, decoded: Any) -> None:
         pass
 
 
+_BUMP_LEVELS = ("major", "minor", "patch", "micro", "nano")
+
+
 def TestOneInput(data: bytes) -> None:
     if len(data) > _MAX_INPUT_BYTES:
         return
 
-    raw_text = data.decode("utf-8", errors="ignore")
+    if data:
+        sel = data[0]
+        body = data[1:]
+    else:
+        sel = 0
+        body = b""
+
+    errors_mode = "replace" if (sel & 0x01) else "ignore"
+    allow_http = bool(sel & 0x02)
+    raw_fts = bool(sel & 0x04)
+    exact = bool(sel & 0x08)
+    limit = ((sel >> 4) % 8) + 1
+    bump_level = _BUMP_LEVELS[(sel >> 1) % len(_BUMP_LEVELS)]
+
+    raw_text = body.decode("utf-8", errors=errors_mode)
 
     try:
         decoded = json.loads(raw_text)
@@ -144,8 +174,8 @@ def TestOneInput(data: bytes) -> None:
         decoded = None
 
     _exercise_markdown_and_numbers(raw_text)
-    _exercise_probe_and_release(raw_text, decoded)
-    _exercise_search_and_watch(raw_text, decoded)
+    _exercise_probe_and_release(raw_text, decoded, allow_http=allow_http, bump_level=bump_level)
+    _exercise_search_and_watch(raw_text, decoded, raw_fts=raw_fts, limit=limit, exact=exact)
 
 
 def main() -> int:  # pragma: no cover

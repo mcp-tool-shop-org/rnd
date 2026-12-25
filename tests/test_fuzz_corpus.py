@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import random
 import unittest
+from unittest import mock
 
+import fuzz.fuzz_rnd as fuzz_rnd
 from fuzz.fuzz_rnd import TestOneInput
 
 _CORPUS: tuple[bytes, ...] = (
@@ -57,7 +59,15 @@ class FuzzCorpusTests(unittest.TestCase):
             TestOneInput(payload)
 
     def test_oversized_payload_returns_cleanly(self):
-        TestOneInput(b"a" * 70_000)
+        with (
+            mock.patch.object(fuzz_rnd, "_exercise_markdown_and_numbers") as md,
+            mock.patch.object(fuzz_rnd, "_exercise_probe_and_release") as pr,
+            mock.patch.object(fuzz_rnd, "_exercise_search_and_watch") as sw,
+        ):
+            TestOneInput(b"a" * (fuzz_rnd._MAX_INPUT_BYTES + 1))
+        md.assert_not_called()
+        pr.assert_not_called()
+        sw.assert_not_called()
 
     def test_deterministic_mutated_corpus(self):
         rng = random.Random(20261208)

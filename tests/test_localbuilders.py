@@ -6092,6 +6092,54 @@ class Wave4LocalbuildersFixesTests(unittest.TestCase):
             self.assertIn(expected_key, stdout_buf.getvalue())
             self.assertNotIn("<acct>", stdout_buf.getvalue())
 
+    def test_f04f54248_collect_windows_summary_table_collapses_multiline_why(self):
+        mod_path = REPO_ROOT / "scripts" / "colab" / "collect_windows.py"
+        spec = importlib.util.spec_from_file_location("collect_windows_w13", mod_path)
+        assert spec and spec.loader
+        cw = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cw)
+
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            terms_file = tmp / "terms.json"
+            terms_file.write_text(json.dumps({"SecretAcct": "<acct>"}), encoding="utf-8")
+
+            src = tmp / "src"
+            wdir = src / "window99-demo-20261225"
+            wdir.mkdir(parents=True)
+            (wdir / "pin-result.json").write_text(json.dumps({"ok": True}), encoding="utf-8")
+            (wdir / "outcome.json").write_text(
+                json.dumps({"outcome": "results", "why": "first line\r\nsecond line\n  third\tline"}),
+                encoding="utf-8",
+            )
+            wdir_blank = src / "window98-blank-20261225"
+            wdir_blank.mkdir(parents=True)
+            (wdir_blank / "pin-result.json").write_text(json.dumps({"ok": True}), encoding="utf-8")
+            (wdir_blank / "outcome.json").write_text(
+                json.dumps({"outcome": "results", "why": " \r\n\t "}),
+                encoding="utf-8",
+            )
+            out = tmp / "out"
+            stdout_buf = io.StringIO()
+            with (
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    ["collect_windows.py", "--src", str(src), "--out", str(out), "--terms", str(terms_file)],
+                ),
+                contextlib.redirect_stdout(stdout_buf),
+            ):
+                cw.main()
+
+            out_lines = stdout_buf.getvalue().splitlines()
+            table_lines = out_lines[: out_lines.index("")]
+            self.assertEqual(len(table_lines), 3)
+            self.assertTrue(table_lines[1].startswith("window98-blank-20261225"))
+            self.assertTrue(table_lines[1].rstrip().endswith("  -"))
+            self.assertTrue(table_lines[2].startswith("window99-demo-20261225"))
+            self.assertIn("first line second line third line", table_lines[2])
+            self.assertNotIn("second line\n", stdout_buf.getvalue())
+
 
 class Wave7LocalbuildersFixesTests(unittest.TestCase):
     def _make_min_repo_and_task(self, tmp: Path, task_id: str = "w7-task") -> tuple[Path, workspace.TaskSpec]:

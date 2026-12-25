@@ -259,6 +259,23 @@ def collect_upstream_watchlist(
     return report
 
 
+def _collapse_inline(value: Any) -> str:
+    """Collapse CR/LF and repeated whitespace into a single inline string."""
+    return " ".join(str(value or "").split())
+
+
+def _escape_md_link_text(value: Any) -> str:
+    """Normalize inline link text and escape brackets so Markdown links stay well-formed."""
+    text = _collapse_inline(value)
+    return text.replace("[", r"\[").replace("]", r"\]")
+
+
+def _escape_md_link_url(value: Any) -> str:
+    """Normalize inline link URL and percent-encode spaces/parentheses that break Markdown links."""
+    url = _collapse_inline(value)
+    return url.replace("(", "%28").replace(")", "%29").replace(" ", "%20")
+
+
 def render_dossier_markdown(packet: dict[str, Any]) -> str:
     """Format a scout packet into a readable Markdown dossier + ready-to-edit watch skeleton."""
     today = packet["generated_date"]
@@ -301,12 +318,18 @@ def render_dossier_markdown(packet: dict[str, Any]) -> str:
         for src in moved:
             lines.append(f"### `{src['id']}` ({src['kind']})")
             if src.get("why"):
-                lines.append(f"- *Why we watch it:* {src['why']}")
+                lines.append(f"- *Why we watch it:* {_collapse_inline(src['why'])}")
             for item in src["new"][:5]:
-                title = item.get("title") or item.get("key")
-                url = item.get("url") or src.get("url")
-                date = item.get("date") or ""
-                lines.append(f"- [{title}]({url}) `{date}`")
+                raw_title = item.get("title") or item.get("key") or "untitled"
+                title = _escape_md_link_text(raw_title)
+                raw_url = _collapse_inline(item.get("url") or src.get("url") or "")
+                date = _collapse_inline(item.get("date") or "")
+                date_suffix = f" `{date}`" if date else " `undated`"
+                if raw_url:
+                    url = _escape_md_link_url(raw_url)
+                    lines.append(f"- [{title}]({url}){date_suffix}")
+                else:
+                    lines.append(f"- {title}{date_suffix}")
             lines.append("")
     else:
         lines.append("_No unseen upstream items detected (or baseline/offline run). Latest snapshots:_")
@@ -314,39 +337,72 @@ def render_dossier_markdown(packet: dict[str, Any]) -> str:
         for src in upstream.get("sources", []):
             latest = src.get("latest")
             if latest:
-                lines.append(f"- **`{src['id']}`**: `{latest.get('key')}` — {latest.get('title')} ({latest.get('date') or 'undated'})")
+                key = _collapse_inline(latest.get("key") or "")
+                title = _collapse_inline(latest.get("title") or "")
+                date = _collapse_inline(latest.get("date") or "") or "undated"
+                lines.append(f"- **`{src['id']}`**: `{key}` — {title} ({date})")
         lines.append("")
 
     if upstream.get("unknown"):
         lines.append("### Unreachable sources")
         for sid in upstream["unknown"]:
             match = next((s for s in upstream.get("sources", []) if s["id"] == sid), {})
-            lines.append(f"- `{sid}`: {match.get('unknown', 'error')}")
+            lines.append(f"- `{sid}`: {_collapse_inline(match.get('unknown') or 'error')}")
         lines.append("")
 
     lines.extend([
         "## 2. Shipped on Our Bench (Local `rnd` & Public Releases)",
         "",
     ])
+    if not (local["briefs"] or local["entries"] or releases or rnd_data):
+        lines.append("_No local `rnd` changes, public studio releases, or `rnd-data` commits in this window._")
+        lines.append("")
     if local["briefs"]:
         lines.append("### New research briefs")
         for b in local["briefs"]:
-            lines.append(f"- **[{b['title']}](../../briefs/{b['slug']}/)** (`{b['date']}`) — {b['description']}")
+            title = _escape_md_link_text(b.get("title") or b.get("slug") or "untitled")
+            slug = _escape_md_link_url(b.get("slug") or "")
+            date = _collapse_inline(b.get("date") or "")
+            desc = _collapse_inline(b.get("description") or "")
+            date_part = f" (`{date}`)" if date else ""
+            desc_part = f" — {desc}" if desc else ""
+            lines.append(f"- **[{title}](../../briefs/{slug}/)**{date_part}{desc_part}")
         lines.append("")
     if local["entries"]:
         lines.append("### New `rnd` library entries")
         for e in local["entries"]:
-            lines.append(f"- `{e['date']}` `{e['id']}` (`{e['kind']}`): {e['title']} (`{e['path']}`)")
+            date = _collapse_inline(e.get("date") or "")
+            eid = _collapse_inline(e.get("id") or "")
+            kind = _collapse_inline(e.get("kind") or "")
+            title = _collapse_inline(e.get("title") or "")
+            path = _collapse_inline(e.get("path") or "")
+            prefix = f"`{date}` `{eid}`" if date else f"`{eid}`"
+            kind_part = f" (`{kind}`)" if kind else ""
+            path_part = f" (`{path}`)" if path else ""
+            lines.append(f"- {prefix}{kind_part}: {title}{path_part}")
         lines.append("")
     if releases:
         lines.append("### Public studio releases")
         for r in releases:
-            lines.append(f"- **{r['repo']} `{r['tag']}`** (`{r['published_at'][:10]}`): {r['url']}")
+            repo = _collapse_inline(r.get("repo") or "")
+            tag = _collapse_inline(r.get("tag") or "")
+            pub_date = _collapse_inline(r.get("published_at") or "")[:10]
+            url = _collapse_inline(r.get("url") or "")
+            date_part = f" (`{pub_date}`)" if pub_date else ""
+            url_part = f": {url}" if url else ""
+            lines.append(f"- **{repo} `{tag}`**{date_part}{url_part}")
         lines.append("")
     if rnd_data:
         lines.append("### New `rnd-data` raw telemetry commits")
         for c in rnd_data:
-            lines.append(f"- `{c['sha']}` (`{c['date'][:10]}`): {c['message']} ({c['url']})")
+            sha = _collapse_inline(c.get("sha") or "")
+            c_date = _collapse_inline(c.get("date") or "")[:10]
+            msg = _collapse_inline(c.get("message") or "")
+            url = _collapse_inline(c.get("url") or "")
+            date_part = f" (`{c_date}`)" if c_date else ""
+            msg_part = f": {msg}" if msg else ""
+            url_part = f" ({url})" if url else ""
+            lines.append(f"- `{sha}`{date_part}{msg_part}{url_part}")
         lines.append("")
 
     date_obj = dt.date.fromisoformat(today)

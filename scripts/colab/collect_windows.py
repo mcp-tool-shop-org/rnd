@@ -601,7 +601,8 @@ def main():
 
     table_rows = [("window", "class", "reason")]
     for d, c, why in reasons:
-        table_rows.append((d, c or "(blank)", why or "-"))
+        flat_why = " ".join(why.split())
+        table_rows.append((d, c or "(blank)", flat_why or "-"))
     w_width = max(len(row[0]) for row in table_rows)
     c_width = max(len(row[1]) for row in table_rows)
     for w_col, c_col, r_col in table_rows:

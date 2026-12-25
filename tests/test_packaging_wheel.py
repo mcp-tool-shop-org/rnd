@@ -486,11 +486,28 @@ class PackagingAndCiContracts(unittest.TestCase):
         self.assertNotIn("All Python 3.10 checks passed", ci)
         self.assertNotIn("packaging checks, and (on 3.12)", ci)
 
-        for step_id in ("install", "audit", "build", "verify", "upload", "deployment"):
+        for step_id in ("install", "audit", "check", "build", "test", "verify", "upload", "deployment"):
             self.assertIn(f"id: {step_id}", pages)
             self.assertIn(f"steps.{step_id}.outcome", pages)
         self.assertIn("[${PAGE_URL}](${PAGE_URL})", pages)
         self.assertNotIn("${PAGE_URL:-github-pages}", pages)
+        pr_section = pages.split("  pull_request:\n", 1)[1].split("  workflow_dispatch:", 1)[0]
+        self.assertIn("branches: [main]", pr_section)
+        self.assertIn("'site/**'", pr_section)
+        self.assertIn("'.github/workflows/pages.yml'", pr_section)
+        build_job = pages.split("\n  build:\n", 1)[1].split("\n  deploy:\n", 1)[0]
+        deploy_job = pages.split("\n  deploy:\n", 1)[1]
+        self.assertIn("group: ${{ github.workflow }}-build-${{ github.head_ref || github.ref }}", build_job)
+        self.assertIn("cancel-in-progress: true", build_job)
+        self.assertIn("group: ${{ github.workflow }}-deploy-${{ github.ref }}", deploy_job)
+        self.assertIn("cancel-in-progress: false", deploy_job)
+        self.assertLess(build_job.index("npm run check"), build_job.index("npm run build"))
+        self.assertIn("npm test", build_job)
+        self.assertIn("npm --prefix site run verify", build_job)
+        upload_block = build_job.split("- id: upload\n", 1)[1].split("- name: Write build summary", 1)[0]
+        self.assertIn("if: github.event_name != 'pull_request'", upload_block)
+        deploy_header = deploy_job.split("    steps:\n", 1)[0]
+        self.assertIn("if: github.event_name != 'pull_request'", deploy_header)
 
         for step_id in ("guard", "released", "verify", "version", "build", "checksums", "publish", "seal"):
             self.assertIn(f"id: {step_id}", release)

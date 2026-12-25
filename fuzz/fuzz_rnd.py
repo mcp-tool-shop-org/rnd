@@ -1,6 +1,7 @@
 """Atheris fuzzing harness for rnd CPU-only parsers, validators, and query builders.
 
 Exercises (CPU-only, zero network, zero disk writes):
+- datapack: `_is_safe_relpath`, `validate`
 - frontmatter: `split`, `parse`, `read`
 - model: `load_text`, `sections`, `parse_sources`, `parse_claims`, `strip_binding_comments`, `truncate_text`
 - numbers: `parse_spec`, `_non_code_ranges`, `_plain_code_spans`
@@ -31,9 +32,9 @@ except ImportError:  # pragma: no cover - native atheris wheel runs on Linux fuz
 
 if atheris is not None:  # pragma: no cover
     with atheris.instrument_imports():
-        from mcptoolshop_rnd import frontmatter, model, numbers, probe, release, store, watch
+        from mcptoolshop_rnd import datapack, frontmatter, model, numbers, probe, release, store, watch
 else:
-    from mcptoolshop_rnd import frontmatter, model, numbers, probe, release, store, watch
+    from mcptoolshop_rnd import datapack, frontmatter, model, numbers, probe, release, store, watch
 
 _MAX_INPUT_BYTES = 65_536
 
@@ -146,6 +147,15 @@ def _exercise_search_and_watch(
         pass
 
 
+def _exercise_datapack(raw_text: str, decoded: Any, *, hashed: bool = True) -> None:
+    datapack._is_safe_relpath(raw_text)
+    try:
+        datapack.validate(decoded, hashed=hashed)
+    except UnicodeEncodeError:
+        # json.loads can yield lone surrogates; datapack.canonical encodes UTF-8.
+        pass
+
+
 _BUMP_LEVELS = ("major", "minor", "patch", "micro", "nano")
 
 
@@ -159,6 +169,7 @@ def TestOneInput(data: bytes) -> None:
     allow_http = bool(sel & 0x02)
     raw_fts = bool(sel & 0x04)
     exact = bool(sel & 0x08)
+    hashed = bool(sel & 0x10)
     limit = ((sel >> 4) % 8) + 1
     bump_level = _BUMP_LEVELS[(sel >> 1) % len(_BUMP_LEVELS)]
 
@@ -172,6 +183,7 @@ def TestOneInput(data: bytes) -> None:
     _exercise_markdown_and_numbers(raw_text)
     _exercise_probe_and_release(raw_text, decoded, allow_http=allow_http, bump_level=bump_level)
     _exercise_search_and_watch(raw_text, decoded, raw_fts=raw_fts, limit=limit, exact=exact)
+    _exercise_datapack(raw_text, decoded, hashed=hashed)
 
 
 def main() -> int:  # pragma: no cover

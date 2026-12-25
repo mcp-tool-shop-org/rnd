@@ -11,6 +11,7 @@ interface Props {
 const base = (Astro.props.base ?? import.meta.env.BASE_URL).replace(/\/$/, '');
 const idPrefix = Astro.props.idPrefix ?? 'brief-directory';
 const searchInputId = `${idPrefix}-search`;
+const gridId = `${idPrefix}-grid`;
 
 const briefs = Astro.props.briefs ?? getBriefEntries(await getCollection('docs'));
 
@@ -23,6 +24,26 @@ const STATUS_FILTERS = [
   { key: 'research', label: 'Research' },
   { key: 'provisional', label: 'Provisional' },
 ] as const;
+
+const statusCounts = new Map<string, number>();
+statusCounts.set('all', briefs.length);
+for (const filter of STATUS_FILTERS) {
+  if (filter.key === 'all') continue;
+  statusCounts.set(filter.key, 0);
+}
+for (const b of briefs) {
+  const tokens = new Set(
+    (b.data.status ?? '')
+      .toLowerCase()
+      .split(/[^a-z0-9-]+/)
+      .filter(Boolean),
+  );
+  for (const token of tokens) {
+    if (statusCounts.has(token)) {
+      statusCounts.set(token, (statusCounts.get(token) ?? 0) + 1);
+    }
+  }
+}
 
 type StatusTone = 'confirmed' | 'warn' | 'measured' | 'disproved' | 'neutral';
 
@@ -55,15 +76,25 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
         />
       </div>
 
-      <p
-        class="bd-count"
-        aria-live="polite"
-        aria-atomic="true"
-        data-brief-count
-        data-total={briefs.length}
-      >
-        Showing {briefs.length} of {briefs.length} {totalLabel}
-      </p>
+      <div class="bd-status-bar">
+        <p
+          class="bd-count"
+          aria-live="polite"
+          aria-atomic="true"
+          data-brief-count
+          data-total={briefs.length}
+        >
+          Showing {briefs.length} of {briefs.length} {totalLabel}
+        </p>
+        <button
+          type="button"
+          class="bd-reset-btn"
+          data-brief-reset
+          hidden
+        >
+          Reset Filters
+        </button>
+      </div>
     </div>
 
     <div class="bd-pills" role="group" aria-label="Filter briefs by status">
@@ -72,16 +103,18 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
           type="button"
           class="bd-pill"
           data-status-filter={filter.key}
+          data-status-label={filter.label}
+          aria-controls={gridId}
           aria-pressed={filter.key === 'all' ? 'true' : 'false'}
           data-active={filter.key === 'all' ? '' : undefined}
         >
-          {filter.label}
+          {filter.label} <span class="bd-pill-count">({statusCounts.get(filter.key) ?? 0})</span>
         </button>
       ))}
     </div>
   </div>
 
-  <div class="bd-grid" data-brief-grid>
+  <div id={gridId} class="bd-grid" data-brief-grid>
     {briefs.map((b) => {
       const statusRaw = b.data.status ?? '';
       const shelfRaw = b.data.shelf ?? '';
@@ -129,7 +162,7 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
   </div>
 
   <div class="bd-empty" data-brief-empty hidden>
-    <p class="bd-empty-text">No research briefs match your current filter.</p>
+    <p class="bd-empty-text" data-brief-empty-text>No research briefs match your current filter.</p>
     <button type="button" class="bd-clear-btn" data-brief-clear>
       Clear Filters
     </button>
@@ -147,12 +180,55 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
       const pillButtons = root.querySelectorAll<HTMLButtonElement>('[data-status-filter]');
       const cards = root.querySelectorAll<HTMLElement>('[data-brief-card]');
       const counterEl = root.querySelector<HTMLElement>('[data-brief-count]');
+      const resetBtn = root.querySelector<HTMLButtonElement>('[data-brief-reset]');
       const emptyEl = root.querySelector<HTMLElement>('[data-brief-empty]');
+      const emptyTextEl = root.querySelector<HTMLElement>('[data-brief-empty-text]');
       const clearBtn = root.querySelector<HTMLButtonElement>('[data-brief-clear]');
       const total = cards.length;
       const totalWord = total === 1 ? 'brief' : 'briefs';
 
+      const statusLabels = new Map<string, string>();
+      pillButtons.forEach((btn) => {
+        const key = (btn.dataset.statusFilter ?? 'all').toLowerCase();
+        statusLabels.set(key, btn.dataset.statusLabel ?? key);
+      });
+
       let activeStatus = 'all';
+
+      function readStateFromUrl(): { status: string; q: string } {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const rawStatus = (params.get('status') ?? '').trim().toLowerCase();
+          const status = statusLabels.has(rawStatus) ? rawStatus : 'all';
+          const q = params.get('q') ?? '';
+          return { status, q };
+        } catch {
+          return { status: 'all', q: '' };
+        }
+      }
+
+      function writeStateToUrl(status: string, rawQuery: string): void {
+        try {
+          const url = new URL(window.location.href);
+          if (status !== 'all') {
+            url.searchParams.set('status', status);
+          } else {
+            url.searchParams.delete('status');
+          }
+          if (rawQuery !== '') {
+            url.searchParams.set('q', rawQuery);
+          } else {
+            url.searchParams.delete('q');
+          }
+          const next = `${url.pathname}${url.search}${url.hash}`;
+          const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+          if (next !== current) {
+            window.history.replaceState(null, '', next);
+          }
+        } catch {
+          // Ignore in sandboxed or opaque origins where history mutation is blocked.
+        }
+      }
 
       function syncPills(): void {
         pillButtons.forEach((btn) => {
@@ -166,8 +242,23 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
         });
       }
 
-      function applyFilters(): void {
-        const query = (searchInput?.value ?? '').trim().toLowerCase();
+      function formatEmptyMessage(status: string, rawQuery: string): string {
+        const statusLabel = statusLabels.get(status) ?? status;
+        if (status !== 'all' && rawQuery !== '') {
+          return `No research briefs match status "${statusLabel}" and search "${rawQuery}".`;
+        }
+        if (status !== 'all') {
+          return `No research briefs match status "${statusLabel}".`;
+        }
+        if (rawQuery !== '') {
+          return `No research briefs match search "${rawQuery}".`;
+        }
+        return 'No research briefs match your current filter.';
+      }
+
+      function applyFilters(syncUrl = true): void {
+        const rawQuery = (searchInput?.value ?? '').trim();
+        const query = rawQuery.toLowerCase();
         const terms = query ? query.split(/\s+/).filter(Boolean) : [];
         let visibleCount = 0;
 
@@ -184,16 +275,50 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
           if (visible) visibleCount += 1;
         });
 
+        const hasActiveFilter = activeStatus !== 'all' || query !== '';
+        if (resetBtn) {
+          resetBtn.hidden = !hasActiveFilter;
+        }
         if (counterEl) {
           counterEl.textContent = `Showing ${visibleCount} of ${total} ${totalWord}`;
+        }
+        if (emptyTextEl && visibleCount === 0) {
+          emptyTextEl.textContent = formatEmptyMessage(activeStatus, rawQuery);
         }
         if (emptyEl) {
           emptyEl.hidden = visibleCount > 0;
         }
+        if (syncUrl) {
+          writeStateToUrl(activeStatus, rawQuery);
+        }
       }
 
-      searchInput?.addEventListener('input', applyFilters);
-      searchInput?.addEventListener('search', applyFilters);
+      function hydrateFromUrl(syncUrl: boolean): void {
+        const state = readStateFromUrl();
+        activeStatus = state.status;
+        if (searchInput) searchInput.value = state.q;
+        syncPills();
+        applyFilters(syncUrl);
+      }
+
+      function resetFilters(): void {
+        if (searchInput) searchInput.value = '';
+        activeStatus = 'all';
+        syncPills();
+        applyFilters();
+        searchInput?.focus();
+      }
+
+      const onPopState = (): void => {
+        if (!root.isConnected) {
+          window.removeEventListener('popstate', onPopState);
+          return;
+        }
+        hydrateFromUrl(false);
+      };
+
+      searchInput?.addEventListener('input', () => applyFilters());
+      searchInput?.addEventListener('search', () => applyFilters());
 
       pillButtons.forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -203,13 +328,11 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
         });
       });
 
-      clearBtn?.addEventListener('click', () => {
-        if (searchInput) searchInput.value = '';
-        activeStatus = 'all';
-        syncPills();
-        applyFilters();
-        searchInput?.focus();
-      });
+      resetBtn?.addEventListener('click', resetFilters);
+      clearBtn?.addEventListener('click', resetFilters);
+      window.addEventListener('popstate', onPopState);
+
+      hydrateFromUrl(false);
     });
   }
 
@@ -320,11 +443,37 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
     border-color: var(--bd-accent);
   }
 
+  .bd-status-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+  }
+
   .bd-count {
     margin: 0;
     font-size: 0.8125rem;
     color: var(--bd-dim);
     font-variant-numeric: tabular-nums;
+  }
+
+  .bd-reset-btn {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--bd-edge);
+    border-radius: 9999px;
+    background: transparent;
+    color: var(--bd-muted);
+    padding: 0.2rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.25;
+    cursor: pointer;
+  }
+
+  .bd-reset-btn:hover {
+    border-color: var(--bd-accent);
+    color: var(--bd-heading);
   }
 
   .bd-pills {
@@ -336,6 +485,7 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
   .bd-pill {
     display: inline-flex;
     align-items: center;
+    gap: 0.25rem;
     border: 1px solid var(--bd-edge);
     border-radius: 9999px;
     background: transparent;
@@ -346,6 +496,11 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
     line-height: 1.25;
     cursor: pointer;
     transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+  }
+
+  .bd-pill-count {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
   }
 
   .bd-pill:not([aria-pressed='true']):hover {
@@ -362,6 +517,7 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
   }
 
   .bd-pill:focus-visible,
+  .bd-reset-btn:focus-visible,
   .bd-clear-btn:focus-visible {
     outline: 2px solid var(--bd-accent);
     outline-offset: 2px;
@@ -391,8 +547,16 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
   }
 
   .bd-card[hidden],
-  .bd-empty[hidden] {
+  .bd-empty[hidden],
+  .bd-reset-btn[hidden] {
     display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bd-pill,
+    .bd-card {
+      transition: none;
+    }
   }
 
   .bd-card:hover,

@@ -17,6 +17,7 @@ from pathlib import Path, PureWindowsPath
 from . import frontmatter, probe
 
 FITS = ("direct", "adjacent", "general")
+_DIFF_FIELDS = ("family", "license", "description", "path")
 BATCH = 40
 TIMEOUT = 60
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
@@ -270,7 +271,69 @@ def _gh_json(args, label):
                            "check `gh auth status` and retry the GitHub API request") from exc
 
 
-def sync(root, name, log=print):
+def diff_snapshots(old_snap: dict | None, new_snap: dict, review: dict | None = None) -> dict:
+    """Compare two catalogue snapshots and report added, removed, changed, and stale review items."""
+    old_dict = old_snap if isinstance(old_snap, dict) else {}
+    new_dict = new_snap if isinstance(new_snap, dict) else {}
+    old_ref = old_dict.get("ref") if isinstance(old_dict.get("ref"), str) else ""
+    new_ref = new_dict.get("ref") if isinstance(new_dict.get("ref"), str) else ""
+
+    def _index_items(snap: dict) -> dict[str, dict]:
+        raw = snap.get("items")
+        if not isinstance(raw, list):
+            return {}
+        indexed: dict[str, dict] = {}
+        for it in raw:
+            if isinstance(it, dict) and isinstance(it.get("name"), str) and it["name"]:
+                indexed[it["name"]] = it
+        return indexed
+
+    old_items = _index_items(old_dict)
+    new_items = _index_items(new_dict)
+
+    added = sorted(name for name in new_items if name not in old_items)
+    removed = sorted(name for name in old_items if name not in new_items)
+    changed: list[dict] = []
+    for name in sorted(set(old_items) & set(new_items)):
+        before, after = old_items[name], new_items[name]
+        deltas = {}
+        for field in _DIFF_FIELDS:
+            old_val = before.get(field) or ""
+            new_val = after.get(field) or ""
+            if old_val != new_val:
+                deltas[field] = {"old": old_val, "new": new_val}
+        if deltas:
+            changed.append({"name": name, "fields": deltas})
+
+    rev_dict = review if isinstance(review, dict) else {}
+    rev_items = rev_dict.get("items") if isinstance(rev_dict.get("items"), dict) else {}
+    rev_families = rev_dict.get("families") if isinstance(rev_dict.get("families"), dict) else {}
+
+    stale_reviews = sorted(key for key in rev_items if isinstance(key, str) and key not in new_items)
+    unreviewed_added = sorted(
+        name for name in added
+        if name not in rev_items and (new_items[name].get("family") or "") not in rev_families
+    )
+    unchanged = (
+        bool(old_ref)
+        and old_ref == new_ref
+        and not added
+        and not removed
+        and not changed
+    )
+    return {
+        "old_ref": old_ref,
+        "new_ref": new_ref,
+        "unchanged": unchanged,
+        "added": added,
+        "removed": removed,
+        "changed": changed,
+        "stale_reviews": stale_reviews,
+        "unreviewed_added": unreviewed_added,
+    }
+
+
+def sync(root, name, log=print, *, force: bool = False):
     """Fetch upstream catalogue files via `gh api` and write `catalogs/<name>/catalog.json`."""
     if not isinstance(name, str) or not NAME_RE.match(name) or name in (".", ".."):
         raise CatalogError("CATALOG_UNKNOWN", f"invalid catalogue name {name!r}", "use a folder name under catalogs/")
@@ -301,6 +364,26 @@ def sync(root, name, log=print):
     if not isinstance(preferred, str):
         raise CatalogError("CATALOG_INVALID", f"catalogs/{name}/source.json: 'prefer_prefix' must be a string",
                            "set 'prefer_prefix' to a string path prefix")
+
+    out_path = cat_dir / "catalog.json"
+    old_snap = None
+    if out_path.is_file():
+        try:
+            loaded_snap = _read_json(out_path)
+            if isinstance(loaded_snap, dict):
+                old_snap = loaded_snap
+        except CatalogError:
+            old_snap = None
+    review = None
+    review_path = cat_dir / "review.json"
+    if review_path.is_file():
+        try:
+            loaded_rev = _read_json(review_path)
+            if isinstance(loaded_rev, dict):
+                review = loaded_rev
+        except CatalogError:
+            review = None
+
     info = _gh_json(["api", f"repos/{repo}"], f"repos/{repo}")
     if not isinstance(info, dict):
         raise CatalogError("GH_FAILED", f"unexpected repo metadata response for {repo}",
@@ -316,6 +399,15 @@ def sync(root, name, log=print):
     if any(ch in sha for ch in ("/", "?", "#", "\\", "\x00")):
         raise CatalogError("GH_FAILED", f"unexpected tree sha for {repo}: {sha!r}",
                            "retry the sync or inspect the upstream git tree response")
+
+    if not force and isinstance(old_snap, dict) and old_snap.get("ref") == sha:
+        diff = diff_snapshots(old_snap, old_snap, review=review)
+        item_count = len(old_snap["items"]) if isinstance(old_snap.get("items"), list) else 0
+        log(f"{repo}@{sha[:12]}: already up to date ({item_count} items; pass --force to re-sync)")
+        if diff["stale_reviews"]:
+            log(f"warning: stale review.json item(s) missing from snapshot: {', '.join(diff['stale_reviews'])}")
+        return {**old_snap, "diff": diff}
+
     paths = [
         t["path"] for t in tree["tree"]
         if isinstance(t, dict)
@@ -429,7 +521,6 @@ def sync(root, name, log=print):
         "lanes": lanes,
         "items": sorted(items.values(), key=lambda it: it["name"]),
     }
-    out_path = cat_dir / "catalog.json"
     tmp_path = out_path.with_suffix(".json.tmp")
     try:
         tmp_path.write_text(json.dumps(snapshot, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
@@ -437,5 +528,10 @@ def sync(root, name, log=print):
     finally:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
+    diff = diff_snapshots(old_snap, snapshot, review=review)
     log(f"wrote catalogs/{name}/catalog.json: {len(items)} items, {len(unparsed)} unparsed")
-    return snapshot
+    if old_snap is not None:
+        log(f"delta: +{len(diff['added'])} added / -{len(diff['removed'])} removed / ~{len(diff['changed'])} changed")
+    if diff["stale_reviews"]:
+        log(f"warning: stale review.json item(s) removed upstream: {', '.join(diff['stale_reviews'])}")
+    return {**snapshot, "diff": diff}

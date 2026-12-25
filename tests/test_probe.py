@@ -962,7 +962,7 @@ class CatalogUnitTests(unittest.TestCase):
         self.assertEqual(by_name["my-null"]["family"], "my")
         self.assertEqual(len(snap["unparsed"]), 1)
 
-        with mock.patch.object(catalog, "_gh_json", side_effect=[{}, {"sha": "a" * 40, "tree": []}]), \
+        with mock.patch.object(catalog, "_gh_json", side_effect=[{}, {"sha": "b" * 40, "tree": []}]), \
                 mock.patch.object(Path, "replace", side_effect=OSError("disk full")):
             (self.cat_dir / "source.json").write_text(json.dumps({"repo": "x/y"}), encoding="utf-8")
             with self.assertRaises(OSError):
@@ -1219,8 +1219,8 @@ class ReadoutsUnitTests(unittest.TestCase):
         for obj in (
             probe.ProbeError, probe.fetch_safe_bytes, probe.http_json, probe.from_github,
             probe.from_huggingface, probe.from_pypi, probe.from_npm, probe.probe, probe.probe_many,
-            catalog.CatalogError, catalog.catalog_dirs, catalog.family_of, catalog.sync,
-            readouts.ReadoutsError, readouts.root_dir, readouts.knowledge_bases,
+            catalog.CatalogError, catalog.catalog_dirs, catalog.family_of, catalog.diff_snapshots, catalog.sync,
+            readouts.ReadoutsError, readouts.root_dir, readouts.knowledge_bases, readouts.show,
         ):
             self.assertTrue(bool(obj.__doc__), obj)
         with self.assertRaises(probe.ProbeError) as ctx:
@@ -1260,6 +1260,292 @@ class ReadoutsUnitTests(unittest.TestCase):
         self.assertIn("missing or non-string 'db'", by_kb["no-db"])
         self.assertIn("rebuild the KB database", by_kb["missing-table"])
         self.assertIn("verify file permissions or rebuild the KB database / index.json", by_kb["corrupt-kb"])
+
+    def test_show_returns_full_entry_read_only_and_supports_default_root(self):
+        import os
+
+        root = self.tmp / "ro_show"
+        db_path = root / "kb" / "models.db"
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        con = sqlite3.connect(db_path)
+        con.execute("CREATE VIRTUAL TABLE entries_fts USING fts5(slug, name, claim, source_url, verified)")
+        con.executemany(
+            "INSERT INTO entries_fts VALUES (?,?,?,?,?)",
+            [
+                ("qwen-3-8b", "Qwen 3 8B", "Apache-2.0 dense model", "https://example.test/q3", "2026-10-13"),
+                ("qwen-3-32b", "Qwen 3 32B", "Larger sibling", "https://example.test/q32", "2026-10-13"),
+            ],
+        )
+        con.commit()
+        con.close()
+        (root / "index.json").write_text(json.dumps({"knowledge_bases": [
+            {"name": "models-kb", "noun": "models", "db": "kb/models.db", "fts": "entries_fts"},
+        ]}), encoding="utf-8")
+
+        real_connect = sqlite3.connect
+        seen_uris = []
+
+        def spy_connect(database, *args, **kwargs):
+            seen_uris.append((database, kwargs.get("uri")))
+            return real_connect(database, *args, **kwargs)
+
+        with mock.patch.object(readouts.sqlite3, "connect", side_effect=spy_connect):
+            got = readouts.show(root, "models-kb", "qwen-3-8b")
+        self.assertEqual(len(seen_uris), 1)
+        self.assertTrue(seen_uris[0][0].endswith("?mode=ro"))
+        self.assertTrue(seen_uris[0][1])
+        self.assertEqual(got["kb"], "models-kb")
+        self.assertEqual(got["noun"], "models")
+        self.assertEqual(got["db"], "kb/models.db")
+        self.assertEqual(got["slug"], "qwen-3-8b")
+        self.assertEqual(got["name"], "Qwen 3 8B")
+        self.assertEqual(
+            got["fields"],
+            {
+                "slug": "qwen-3-8b",
+                "name": "Qwen 3 8B",
+                "claim": "Apache-2.0 dense model",
+                "source_url": "https://example.test/q3",
+                "verified": "2026-10-13",
+            },
+        )
+
+        # root=None falls back to RND_READOUTS
+        with mock.patch.dict(os.environ, {"RND_READOUTS": str(root)}):
+            got_env = readouts.show(kb="models-kb", slug="qwen-3-32b")
+        self.assertEqual(got_env["name"], "Qwen 3 32B")
+
+    def test_show_missing_slug_suggestions_and_guard_errors(self):
+        root = self.tmp / "ro_show_err"
+        self._make_db(
+            root / "kb1.db",
+            [
+                ("alpha-one", "Alpha One", "c1"),
+                ("alpha-two", "Alpha Two", "c2"),
+                ("alpha-three", "Alpha Three", "c3"),
+                ("alpha-four", "Alpha Four", "c4"),
+                ("alpha-five", "Alpha Five", "c5"),
+                ("alpha-six", "Alpha Six", "c6"),
+                ("beta-item", "Beta Item", "c7"),
+            ],
+        )
+        outside = self.tmp / "outside_show.db"
+        self._make_db(outside, [("secret", "Secret", "leak")])
+        (root / "bad.db").write_bytes(b"not sqlite")
+        (root / "index.json").write_text(json.dumps({"knowledge_bases": [
+            {"name": "ok-kb", "db": "kb1.db", "fts": "findings_fts"},
+            {"name": "trav-kb", "db": "../outside_show.db", "fts": "findings_fts"},
+            {"name": "bad-fts-kb", "db": "kb1.db", "fts": "bad!ident"},
+            {"name": "missing-db-kb", "db": "nope.db", "fts": "findings_fts"},
+            {"name": "corrupt-kb", "db": "bad.db", "fts": "findings_fts"},
+        ]}), encoding="utf-8")
+
+        # Typo yields close-match suggestions capped at 5
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "ok-kb", "alpha-onx")
+        self.assertEqual(ctx.exception.code, "READOUTS_NOT_FOUND")
+        self.assertIn("alpha-one", ctx.exception.hint)
+
+        # Short prefix falls back to prefix matching (capped at 5)
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "ok-kb", "alp")
+        self.assertEqual(ctx.exception.code, "READOUTS_NOT_FOUND")
+        self.assertIn("did you mean:", ctx.exception.hint)
+        suggested = [s.strip() for s in ctx.exception.hint.split("did you mean:", 1)[1].split(",")]
+        self.assertLessEqual(len(suggested), 5)
+        self.assertTrue(all(s.startswith("alpha-") for s in suggested))
+
+        # Unrelated slug gives search hint; empty slug raises READOUTS_NOT_FOUND
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "ok-kb", "zzzz-nomatch")
+        self.assertEqual(ctx.exception.code, "READOUTS_NOT_FOUND")
+        self.assertIn("rnd readouts --kb ok-kb", ctx.exception.hint)
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "ok-kb", "")
+        self.assertEqual(ctx.exception.code, "READOUTS_NOT_FOUND")
+
+        # Unknown KB lists available KBs
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "unknown-kb", "alpha-one")
+        self.assertEqual(ctx.exception.code, "READOUTS_UNKNOWN_KB")
+        self.assertIn("ok-kb", ctx.exception.hint)
+
+        # Path escape, bad fts identifier, missing DB, and corrupt DB all fail cleanly
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "trav-kb", "secret")
+        self.assertEqual(ctx.exception.code, "READOUTS_INDEX_INVALID")
+        self.assertIn("escapes readouts root", str(ctx.exception))
+
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "bad-fts-kb", "alpha-one")
+        self.assertEqual(ctx.exception.code, "READOUTS_INDEX_INVALID")
+
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "missing-db-kb", "alpha-one")
+        self.assertEqual(ctx.exception.code, "READOUTS_MISSING")
+
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "corrupt-kb", "alpha-one")
+        self.assertEqual(ctx.exception.code, "READOUTS_UNREADABLE")
+        self.assertTrue(ctx.exception.hint)
+        # Ensure handle was closed on Windows after sqlite3.Error
+        (root / "bad.db").unlink()
+
+
+class CatalogDiffAndSyncTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.cat_dir = self.tmp / "catalogs" / "demo"
+        self.cat_dir.mkdir(parents=True)
+
+    def test_diff_snapshots_tracks_added_removed_changed_stale_and_unreviewed(self):
+        old_snap = {
+            "ref": "1" * 40,
+            "items": [
+                {"name": "keep", "family": "core", "license": "MIT", "description": "same", "path": "a/keep/SKILL.md"},
+                {"name": "mod", "family": "core", "license": "MIT", "description": "v1", "path": "a/mod/SKILL.md"},
+                {"name": "gone", "family": "old", "license": "MIT", "description": "bye", "path": "a/gone/SKILL.md"},
+            ],
+        }
+        new_snap = {
+            "ref": "2" * 40,
+            "items": [
+                {"name": "keep", "family": "core", "license": "MIT", "description": "same", "path": "a/keep/SKILL.md"},
+                {"name": "mod", "family": "gpu", "license": "Apache-2.0", "description": "v2", "path": "b/mod/SKILL.md"},
+                {"name": "new-reviewed-fam", "family": "core", "license": "MIT", "description": "hi", "path": "a/nrf/SKILL.md"},
+                {"name": "new-unreviewed", "family": "misc", "license": "MIT", "description": "hi", "path": "a/nu/SKILL.md"},
+            ],
+        }
+        review = {
+            "families": {"core": {"fit": "direct"}},
+            "items": {"gone": {"fit": "adjacent"}, "keep": {"fit": "direct"}},
+        }
+        diff = catalog.diff_snapshots(old_snap, new_snap, review=review)
+        self.assertEqual(diff["old_ref"], "1" * 40)
+        self.assertEqual(diff["new_ref"], "2" * 40)
+        self.assertFalse(diff["unchanged"])
+        self.assertEqual(diff["added"], ["new-reviewed-fam", "new-unreviewed"])
+        self.assertEqual(diff["removed"], ["gone"])
+        self.assertEqual(diff["stale_reviews"], ["gone"])
+        self.assertEqual(diff["unreviewed_added"], ["new-unreviewed"])
+        self.assertEqual(len(diff["changed"]), 1)
+        self.assertEqual(diff["changed"][0]["name"], "mod")
+        self.assertEqual(
+            set(diff["changed"][0]["fields"].keys()),
+            {"family", "license", "description", "path"},
+        )
+
+        # Identical snapshot with same ref reports unchanged=True
+        same = catalog.diff_snapshots(new_snap, new_snap, review=review)
+        self.assertTrue(same["unchanged"])
+        self.assertEqual(same["added"], [])
+        self.assertEqual(same["removed"], [])
+        self.assertEqual(same["changed"], [])
+        self.assertEqual(same["stale_reviews"], ["gone"])
+
+        # First-ever snapshot (old_snap=None)
+        initial = catalog.diff_snapshots(None, new_snap)
+        self.assertFalse(initial["unchanged"])
+        self.assertEqual(initial["old_ref"], "")
+        self.assertEqual(len(initial["added"]), 4)
+
+    def test_sync_short_circuits_unchanged_ref_supports_force_and_logs_delta_and_stale(self):
+        (self.cat_dir / "source.json").write_text(json.dumps({"repo": "x/y"}), encoding="utf-8")
+        (self.cat_dir / "review.json").write_text(
+            json.dumps({"items": {"skill-a": {"fit": "direct"}, "skill-b": {"fit": "adjacent"}}}),
+            encoding="utf-8",
+        )
+        sha1 = "a" * 40
+        sha2 = "b" * 40
+
+        # 1. Initial sync writes catalog.json (without 'diff' key on disk) and returns diff.
+        logs1 = []
+        with mock.patch.object(catalog, "_gh_json", side_effect=[
+            {"license": {"spdx_id": "MIT"}},
+            {"sha": sha1, "tree": [
+                {"path": "skills/skill-a/SKILL.md", "type": "blob"},
+                {"path": "skills/skill-b/SKILL.md", "type": "blob"},
+            ]},
+            {"data": {"repository": {
+                "f0": {"text": "---\nname: skill-a\ndescription: alpha\nlicense: MIT\n---\n", "byteSize": 40},
+                "f1": {"text": "---\nname: skill-b\ndescription: beta\nlicense: MIT\n---\n", "byteSize": 40},
+            }}},
+        ]):
+            snap1 = catalog.sync(self.tmp, "demo", log=logs1.append)
+        disk1 = (self.cat_dir / "catalog.json").read_text(encoding="utf-8")
+        self.assertNotIn("diff", json.loads(disk1))
+        self.assertEqual(snap1["diff"]["added"], ["skill-a", "skill-b"])
+        self.assertFalse(snap1["diff"]["unchanged"])
+        self.assertEqual(snap1["diff"]["stale_reviews"], [])
+
+        # 2. Second sync at same sha short-circuits before GraphQL and leaves catalog.json untouched.
+        logs2 = []
+        gh_calls = []
+
+        def gh_same(args, label):
+            gh_calls.append(label)
+            if label == "repos/x/y":
+                return {"license": {"spdx_id": "MIT"}}
+            if label == "trees for x/y":
+                return {"sha": sha1, "tree": [{"path": "skills/skill-a/SKILL.md", "type": "blob"}]}
+            raise AssertionError(f"should not run GraphQL/contents on unchanged sha: {label}")
+
+        with mock.patch.object(catalog, "_gh_json", side_effect=gh_same):
+            snap2 = catalog.sync(self.tmp, "demo", log=logs2.append)
+        self.assertEqual(gh_calls, ["repos/x/y", "trees for x/y"])
+        self.assertTrue(snap2["diff"]["unchanged"])
+        self.assertEqual(snap2["diff"]["added"], [])
+        self.assertEqual((self.cat_dir / "catalog.json").read_text(encoding="utf-8"), disk1)
+        self.assertTrue(any("already up to date" in line for line in logs2))
+
+        # 3. force=True bypasses the short-circuit and re-fetches via GraphQL.
+        logs3 = []
+        gql_seen = []
+
+        def gh_force(args, label):
+            gql_seen.append(label)
+            if label == "repos/x/y":
+                return {"license": {"spdx_id": "MIT"}}
+            if label == "trees for x/y":
+                return {"sha": sha1, "tree": [
+                    {"path": "skills/skill-a/SKILL.md", "type": "blob"},
+                    {"path": "skills/skill-b/SKILL.md", "type": "blob"},
+                ]}
+            return {"data": {"repository": {
+                "f0": {"text": "---\nname: skill-a\ndescription: alpha\nlicense: MIT\n---\n", "byteSize": 40},
+                "f1": {"text": "---\nname: skill-b\ndescription: beta\nlicense: MIT\n---\n", "byteSize": 40},
+            }}}
+
+        with mock.patch.object(catalog, "_gh_json", side_effect=gh_force):
+            snap3 = catalog.sync(self.tmp, "demo", log=logs3.append, force=True)
+        self.assertTrue(any("graphql" in label for label in gql_seen))
+        self.assertTrue(snap3["diff"]["unchanged"])
+
+        # 4. Upstream change (sha2): skill-b removed (stale review!), skill-a changed, skill-c added.
+        logs4 = []
+        with mock.patch.object(catalog, "_gh_json", side_effect=[
+            {"license": {"spdx_id": "MIT"}},
+            {"sha": sha2, "tree": [
+                {"path": "skills/skill-a/SKILL.md", "type": "blob"},
+                {"path": "skills/skill-c/SKILL.md", "type": "blob"},
+            ]},
+            {"data": {"repository": {
+                "f0": {"text": "---\nname: skill-a\ndescription: alpha v2\nlicense: Apache-2.0\n---\n", "byteSize": 50},
+                "f1": {"text": "---\nname: skill-c\ndescription: gamma\nlicense: MIT\n---\n", "byteSize": 40},
+            }}},
+        ]):
+            snap4 = catalog.sync(self.tmp, "demo", log=logs4.append)
+        disk4 = json.loads((self.cat_dir / "catalog.json").read_text(encoding="utf-8"))
+        self.assertNotIn("diff", disk4)
+        self.assertEqual(disk4["ref"], sha2)
+        self.assertFalse(snap4["diff"]["unchanged"])
+        self.assertEqual(snap4["diff"]["added"], ["skill-c"])
+        self.assertEqual(snap4["diff"]["removed"], ["skill-b"])
+        self.assertEqual([c["name"] for c in snap4["diff"]["changed"]], ["skill-a"])
+        self.assertEqual(snap4["diff"]["stale_reviews"], ["skill-b"])
+        self.assertTrue(any("+1 added / -1 removed / ~1 changed" in line for line in logs4))
+        self.assertTrue(any("stale review.json" in line and "skill-b" in line for line in logs4))
 
 
 class ProbeConcurrencyTests(unittest.TestCase):

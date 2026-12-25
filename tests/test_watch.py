@@ -581,8 +581,159 @@ class CliTests(unittest.TestCase):
     def test_public_docstrings(self):
         for obj in (watch.WatchError, watch.http_text, watch.load_watchlist, watch.load_state,
                     watch.save_state, watch.from_releases, watch.from_commits, watch.from_hf_list,
-                    watch.from_feed, watch.from_page, watch.fetch_items, watch.check):
+                    watch.from_feed, watch.from_page, watch.fetch_items, watch.parse_item_date,
+                    watch.check):
             self.assertTrue(bool(obj.__doc__), obj)
+
+
+class SinceWindowTests(unittest.TestCase):
+    def test_parse_item_date_iso_rfc2822_and_invalid(self):
+        import datetime as dt
+
+        utc = dt.timezone.utc
+        self.assertEqual(watch.parse_item_date("2026-10-13T14:19:40Z"), dt.datetime(2026, 10, 13, 14, 19, 40, tzinfo=utc))
+        self.assertEqual(
+            watch.parse_item_date("2026-10-10T00:20:17.000Z"),
+            dt.datetime(2026, 10, 10, 0, 20, 17, tzinfo=utc),
+        )
+        self.assertEqual(
+            watch.parse_item_date("2026-10-10T00:20:17.5Z"),
+            dt.datetime(2026, 10, 10, 0, 20, 17, 500000, tzinfo=utc),
+        )
+        self.assertEqual(
+            watch.parse_item_date("2026-10-13T16:19:40+02:00"),
+            dt.datetime(2026, 10, 13, 14, 19, 40, tzinfo=utc),
+        )
+        self.assertEqual(
+            watch.parse_item_date("2026-10-13T09:19:40-0500"),
+            dt.datetime(2026, 10, 13, 14, 19, 40, tzinfo=utc),
+        )
+        self.assertEqual(watch.parse_item_date("2026-10-13"), dt.datetime(2026, 10, 13, 0, 0, 0, tzinfo=utc))
+        self.assertEqual(
+            watch.parse_item_date("Thu, 08 Oct 2026 22:01:08 GMT"),
+            dt.datetime(2026, 10, 8, 22, 1, 8, tzinfo=utc),
+        )
+        self.assertEqual(
+            watch.parse_item_date(dt.date(2026, 10, 8)),
+            dt.datetime(2026, 10, 8, 0, 0, 0, tzinfo=utc),
+        )
+        self.assertEqual(
+            watch.parse_item_date(dt.datetime(2026, 10, 8, 12, 0)),
+            dt.datetime(2026, 10, 8, 12, 0, tzinfo=utc),
+        )
+        for bad in (None, "", "   ", "not-a-date", 12345, True):
+            self.assertIsNone(watch.parse_item_date(bad), repr(bad))
+
+    def test_invalid_since_raises_watch_since_with_hint_before_fetching(self):
+        fetched = []
+        for bad in ("", "   ", "yesterday", "2026-02-30", "10/10/2026", "2026-13-01", 123, True, False, []):
+            with self.assertRaises(watch.WatchError, msg=repr(bad)) as ctx:
+                watch.check(SOURCES, {}, fetch=lambda u: fetched.append(u) or "", since=bad)
+            self.assertEqual(ctx.exception.code, "WATCH_SINCE")
+            self.assertTrue(ctx.exception.hint)
+        self.assertEqual(fetched, [])
+
+    def test_stateless_since_filters_dated_items_instead_of_baselining(self):
+        import datetime as dt
+
+        sources = [
+            {"id": "rel", "kind": "github-releases", "url": "https://github.com/o/r", "why": "w"},
+            {"id": "atom", "kind": "feed", "url": "https://example.test/atom", "why": "w"},
+            {"id": "rss", "kind": "feed", "url": "https://example.test/rss", "why": "w"},
+            {"id": "hf", "kind": "huggingface", "url": "https://huggingface.co/api/models", "why": "w"},
+            {"id": "pg", "kind": "page", "url": "https://example.test/page", "pattern": r"v(\d+\.\d+)", "why": "w"},
+        ]
+        releases = [
+            {"tag_name": "v3", "published_at": "2026-10-12T00:00:00Z"},
+            {"tag_name": "v2", "published_at": "2026-10-08T12:00:00Z"},
+            {"tag_name": "v1", "published_at": "2026-10-01T00:00:00Z"},
+        ]
+        pages = {
+            "https://example.test/atom": text("feed-atom.xml"),
+            "https://example.test/rss": text("feed-rss.xml"),
+            "https://huggingface.co/api/models": text("hf-models.json"),
+            "https://example.test/page": "v1.2 and v1.1",
+        }
+        rep, state = watch.check(
+            sources,
+            {},
+            github=lambda *_: releases,
+            fetch=pages.__getitem__,
+            now="t1",
+            since="2026-10-08T12:00:00Z",
+        )
+        by_id = {r["id"]: r for r in rep["sources"]}
+        self.assertEqual(rep["since"], "2026-10-08T12:00:00+00:00")
+        self.assertTrue(all(not r["baseline"] for r in rep["sources"]))
+        self.assertEqual([i["key"] for i in by_id["rel"]["new"]], ["v3", "v2"])
+        self.assertEqual(len(by_id["atom"]["new"]), 3)
+        # RSS fixture dates: Oct 08 22:01 GMT (keep), Oct 08 00:34 GMT (drop), Oct 07 01:02 GMT (drop)
+        self.assertEqual([i["title"] for i in by_id["rss"]["new"]], ["0.10.0"])
+        self.assertEqual(len(by_id["hf"]["new"]), 3)
+        # Undated page items cannot match a time window on a stateless run, but state is recorded.
+        self.assertEqual(by_id["pg"]["new"], [])
+        self.assertEqual(state["pg"]["seen"], ["1.2", "1.1"])
+        self.assertEqual(state["rel"]["seen"], ["v3", "v2", "v1"])
+        self.assertEqual(rep["new_total"], 9)
+
+        # YYYY-MM-DD string and date/datetime objects are accepted too.
+        rep_date, _ = watch.check(
+            sources[:1], {}, github=lambda *_: releases, now="t1", since="2026-10-12"
+        )
+        self.assertEqual([i["key"] for i in rep_date["sources"][0]["new"]], ["v3"])
+        rep_dt, _ = watch.check(
+            sources[:1], {}, github=lambda *_: releases, now="t1",
+            since=dt.datetime(2026, 10, 12, 0, 0, tzinfo=dt.timezone.utc),
+        )
+        self.assertEqual([i["key"] for i in rep_dt["sources"][0]["new"]], ["v3"])
+
+    def test_stateful_since_intersects_unseen_and_keeps_unseen_page_items(self):
+        sources = [
+            {"id": "rel", "kind": "github-releases", "url": "https://github.com/o/r", "why": "w"},
+            {"id": "pg", "kind": "page", "url": "https://example.test/page", "pattern": r"v(\d+\.\d+)", "why": "w"},
+        ]
+        prior = {
+            "rel": {"seen": ["v3"], "checked": "t0"},
+            "pg": {"seen": ["1.0"], "checked": "t0"},
+        }
+        releases = [
+            {"tag_name": "v4", "published_at": "2026-10-13T00:00:00Z"},  # unseen & recent -> keep
+            {"tag_name": "v3", "published_at": "2026-10-12T00:00:00Z"},  # seen & recent -> drop
+            {"tag_name": "v1", "published_at": "2026-10-01T00:00:00Z"},  # unseen & old -> drop
+        ]
+        rep_seq, state_seq = watch.check(
+            sources,
+            prior,
+            github=lambda *_: releases,
+            fetch=lambda _u: "v2.0 and v1.0",
+            now="t1",
+            since="2026-10-10",
+            workers=1,
+        )
+        rep_par, state_par = watch.check(
+            sources,
+            prior,
+            github=lambda *_: releases,
+            fetch=lambda _u: "v2.0 and v1.0",
+            now="t1",
+            since="2026-10-10",
+            workers=2,
+        )
+        self.assertEqual(rep_par, rep_seq)
+        self.assertEqual(state_par, state_seq)
+        self.assertEqual([i["key"] for i in rep_seq["sources"][0]["new"]], ["v4"])
+        self.assertEqual([i["key"] for i in rep_seq["sources"][1]["new"]], ["2.0"])
+        self.assertEqual(rep_seq["new_total"], 2)
+        self.assertEqual(state_seq["rel"]["seen"], ["v4", "v1", "v3"])
+
+    def test_since_none_preserves_baseline_and_report_keys(self):
+        rep, _ = watch.check(
+            SOURCES[:1], {}, github=lambda *_: [{"tag_name": "v1", "published_at": "2026-10-13T00:00:00Z"}],
+            now="t1", since=None,
+        )
+        self.assertTrue(rep["sources"][0]["baseline"])
+        self.assertEqual(rep["sources"][0]["new"], [])
+        self.assertNotIn("since", rep)
 
 
 class ConcurrencyTests(unittest.TestCase):

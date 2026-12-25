@@ -21,6 +21,7 @@ with the reason, and its state is left as it was, so nothing is skipped silently
 from __future__ import annotations
 
 import datetime as dt
+import email.utils
 import http.client
 import json
 import re
@@ -52,6 +53,11 @@ KEEP = 300  # keys remembered per source; enough to outlast any one source's lis
 BODY_CAP = 6000  # characters of a release body or commit message kept for the scout to read locally
 _GH_SEG = r"(?!\.\.?(?:/|$))[\w.-]+"
 GITHUB_RE = re.compile(rf"^https://github\.com/({_GH_SEG}/{_GH_SEG}?)/?$")
+_SINCE_ISO_RE = re.compile(
+    r"^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:?\d{2})?)?$"
+)
+_ISO_FRAC_RE = re.compile(r"\.(\d+)(?=(?:[+-]\d{2}:?\d{2})?$)")
+_ISO_TZ_COMPACT_RE = re.compile(r"([+-]\d{2})(\d{2})$")
 ATOM = "{http://www.w3.org/2005/Atom}"
 RDF = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}"
 RSS1 = "{http://purl.org/rss/1.0/}"
@@ -419,6 +425,67 @@ def fetch_items(source: dict, *, github=None, fetch=None) -> list[dict]:
     raise WatchError("WATCHLIST_INVALID", f"unsupported source kind {kind!r}")
 
 
+def _parse_iso_datetime(text: str) -> dt.datetime | None:
+    s = text.strip()
+    if not s:
+        return None
+    if s.endswith(("Z", "z")):
+        s = s[:-1] + "+00:00"
+    s = _ISO_TZ_COMPACT_RE.sub(r"\1:\2", s)
+    s = _ISO_FRAC_RE.sub(lambda m: "." + m.group(1)[:6].ljust(6, "0"), s)
+    try:
+        parsed = dt.datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=dt.timezone.utc)
+    return parsed.astimezone(dt.timezone.utc)
+
+
+def parse_item_date(raw) -> dt.datetime | None:
+    """Parse an ISO-8601 or RFC-2822 item timestamp into a UTC-aware datetime, or None."""
+    if isinstance(raw, dt.datetime):
+        return raw.replace(tzinfo=dt.timezone.utc) if raw.tzinfo is None else raw.astimezone(dt.timezone.utc)
+    if isinstance(raw, dt.date):
+        return dt.datetime(raw.year, raw.month, raw.day, tzinfo=dt.timezone.utc)
+    if not isinstance(raw, str):
+        return None
+    s = raw.strip()
+    if not s:
+        return None
+    parsed = _parse_iso_datetime(s)
+    if parsed is not None:
+        return parsed
+    try:
+        parsed_rfc = email.utils.parsedate_to_datetime(s)
+    except (TypeError, ValueError, IndexError):
+        return None
+    if parsed_rfc is None:
+        return None
+    if parsed_rfc.tzinfo is None:
+        return parsed_rfc.replace(tzinfo=dt.timezone.utc)
+    return parsed_rfc.astimezone(dt.timezone.utc)
+
+
+def _parse_since(since: str | dt.datetime | dt.date | None) -> dt.datetime | None:
+    if since is None:
+        return None
+    hint = "pass a YYYY-MM-DD date or ISO-8601 timestamp (e.g. 2026-10-01 or 2026-10-01T00:00:00Z)"
+    if isinstance(since, dt.datetime):
+        return since.replace(tzinfo=dt.timezone.utc) if since.tzinfo is None else since.astimezone(dt.timezone.utc)
+    if isinstance(since, dt.date):
+        return dt.datetime(since.year, since.month, since.day, tzinfo=dt.timezone.utc)
+    if not isinstance(since, str):
+        raise WatchError("WATCH_SINCE", f"invalid since value {since!r}: expected YYYY-MM-DD or ISO-8601 timestamp", hint)
+    s = since.strip()
+    if not s or not _SINCE_ISO_RE.match(s):
+        raise WatchError("WATCH_SINCE", f"invalid since date {since!r}: expected YYYY-MM-DD or ISO-8601 timestamp", hint)
+    parsed = _parse_iso_datetime(s)
+    if parsed is None:
+        raise WatchError("WATCH_SINCE", f"invalid since date {since!r}: not a valid calendar date or timestamp", hint)
+    return parsed
+
+
 def _resolve_workers(workers: int | None, *, default: int) -> int:
     if workers is None:
         return default
@@ -438,6 +505,7 @@ def _check_one(
     *,
     github=None,
     fetch=None,
+    since_dt: dt.datetime | None = None,
 ) -> tuple[int, dict, list[str] | None]:
     row = {"id": source["id"], "kind": source["kind"], "url": source["url"], "why": source.get("why", ""),
            "latest": None, "latest_prerelease": None, "new": [], "baseline": False, "unknown": None}
@@ -471,13 +539,28 @@ def _check_one(
     if not isinstance(prior, dict):
         prior = None
     if prior is None:
-        row["baseline"] = True
         seen_keys: list = []
+        if since_dt is None:
+            row["baseline"] = True
+        else:
+            row["new"] = [
+                i for i in items
+                if (item_dt := parse_item_date(i.get("date"))) is not None and item_dt >= since_dt
+            ]
     else:
         raw_seen = prior.get("seen") or []
         seen_keys = [k for k in raw_seen if isinstance(k, str)] if isinstance(raw_seen, list) else []
         known = set(seen_keys)
-        row["new"] = [i for i in items if i["key"] not in known]
+        unseen = [i for i in items if i["key"] not in known]
+        if since_dt is None:
+            row["new"] = unseen
+        else:
+            is_page = source.get("kind") == "page"
+            row["new"] = [
+                i for i in unseen
+                if ((item_dt := parse_item_date(i.get("date"))) is not None and item_dt >= since_dt)
+                or (item_dt is None and is_page)
+            ]
     seen_set = set(seen_keys)
     fresh = [i["key"] for i in items if i["key"] not in seen_set]
     return idx, row, (fresh + seen_keys)[:KEEP]
@@ -492,13 +575,20 @@ def check(
     only=None,
     now=None,
     workers: int | None = None,
+    since: str | dt.datetime | dt.date | None = None,
 ) -> tuple[dict, dict]:
     """(report, new_state). The state passed in is not changed.
 
     When `workers` is None, defaults to `1` if `github` or `fetch` seams are provided,
     otherwise `min(4, max(1, len(selected)))`. Concurrent checks preserve input source order
     and merge updated state strictly on the calling thread.
+
+    When `since` is given (`YYYY-MM-DD`, ISO-8601 timestamp, or `date`/`datetime`), stateless
+    sources report dated items published on or after `since` instead of baselining to zero new
+    items, and stateful sources intersect unseen items with `since` (keeping unseen undated
+    `page` matches).
     """
+    since_dt = _parse_since(since)
     selected = [s for s in sources if not only or s["id"] in only]
     default_workers = 1 if (github is not None or fetch is not None) else min(4, max(1, len(selected)))
     effective_workers = _resolve_workers(workers, default=default_workers)
@@ -508,7 +598,7 @@ def check(
         ordered: list[tuple[dict, list[str] | None]] = [({}, None)] * len(selected)
         with ThreadPoolExecutor(max_workers=effective_workers) as pool:
             futures = [
-                pool.submit(_check_one, idx, s, state.get(s["id"]), github=github, fetch=fetch)
+                pool.submit(_check_one, idx, s, state.get(s["id"]), github=github, fetch=fetch, since_dt=since_dt)
                 for idx, s in enumerate(selected)
             ]
             for fut in as_completed(futures):
@@ -516,7 +606,7 @@ def check(
                 ordered[idx] = (row, updated_seen)
     else:
         ordered = [
-            _check_one(idx, s, state.get(s["id"]), github=github, fetch=fetch)[1:]
+            _check_one(idx, s, state.get(s["id"]), github=github, fetch=fetch, since_dt=since_dt)[1:]
             for idx, s in enumerate(selected)
         ]
     for s, (row, updated_seen) in zip(selected, ordered):
@@ -526,4 +616,6 @@ def check(
     report = {"checked": now, "sources": rows,
               "new_total": sum(len(r["new"]) for r in rows),
               "unknown": [r["id"] for r in rows if r["unknown"]]}
+    if since_dt is not None:
+        report["since"] = since_dt.isoformat()
     return report, new_state

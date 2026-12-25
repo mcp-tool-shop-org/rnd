@@ -339,6 +339,74 @@ class WeeklyWatchScoutTests(unittest.TestCase):
             self.assertIn("--save-state cannot be used with --offline", err_offline.getvalue())
             self.assertFalse(state_path.exists())
 
+    def test_f_ada7e771_render_dossier_markdown_empty_fields_and_escaping(self) -> None:
+        packet = {
+            "schema": "rnd-weekly-watch-scout/v1",
+            "generated_date": "2026-12-25",
+            "since_date": "2026-12-18",
+            "days": 7,
+            "degraded": False,
+            "warnings": [],
+            "upstream": {
+                "source_count": 1,
+                "new_total": 1,
+                "unknown": [],
+                "sources": [
+                    {
+                        "id": "demo-src",
+                        "kind": "rss",
+                        "url": "https://example.invalid/feed",
+                        "why": "line1\r\nline2",
+                        "new": [
+                            {
+                                "key": "k1",
+                                "title": "Fix [unclosed\r\nnewline] title",
+                                "url": "https://example.invalid/a(b) c",
+                                "date": "",
+                            }
+                        ],
+                    }
+                ],
+            },
+            "local": {
+                "briefs": [
+                    {"slug": "b1", "date": "2026-12-20", "title": "Brief [x]", "description": ""},
+                ],
+                "entries": [],
+            },
+            "studio_releases": [
+                {"repo": "org/repo", "tag": "v1.0.0", "published_at": "", "url": ""},
+            ],
+            "rnd_data_commits": [
+                {"sha": "1234567", "date": "", "message": "runs: add\nmore", "url": ""},
+            ],
+        }
+        md = scout.render_dossier_markdown(packet)
+        self.assertIn("- *Why we watch it:* line1 line2", md)
+        self.assertIn(r"- [Fix \[unclosed newline\] title](https://example.invalid/a%28b%29%20c) `undated`", md)
+        self.assertNotIn(" ``", md)
+        self.assertIn(r"- **[Brief \[x\]](../../briefs/b1/)** (`2026-12-20`)", md)
+        self.assertNotIn("(`2026-12-20`) — ", md)
+        self.assertIn("- **org/repo `v1.0.0`**\n", md)
+        self.assertNotIn("(``):", md)
+        self.assertIn("- `1234567`: runs: add more\n", md)
+        self.assertNotIn("()", md)
+
+        empty_packet = {
+            "schema": "rnd-weekly-watch-scout/v1",
+            "generated_date": "2026-12-25",
+            "since_date": "2026-12-18",
+            "days": 7,
+            "degraded": False,
+            "warnings": [],
+            "upstream": {"source_count": 0, "new_total": 0, "unknown": [], "sources": []},
+            "local": {"briefs": [], "entries": []},
+            "studio_releases": [],
+            "rnd_data_commits": [],
+        }
+        empty_md = scout.render_dossier_markdown(empty_packet)
+        self.assertIn("_No local `rnd` changes, public studio releases, or `rnd-data` commits in this window._", empty_md)
+
 
 if __name__ == "__main__":
     unittest.main()

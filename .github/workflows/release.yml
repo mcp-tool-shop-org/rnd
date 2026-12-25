@@ -212,6 +212,14 @@ jobs:
             echo "| Verify (\`verify.sh\`) | ${{ steps.verify.outcome }} | Unit tests, library check, index build, CLI smoke |"
             echo "| Version matches tag | ${{ steps.version.outcome }} | \`mcptoolshop_rnd.__version__\` == \`${TAG#v}\` |"
             echo "| Build and check | ${{ steps.build.outcome }} | Wheel/sdist build, \`twine check --strict\`, offline smoke |"
+            if [ "${{ job.status }}" != "success" ]; then
+              echo ""
+              echo "Remediation:"
+              echo "- If tag/release state failed, verify tag \`${TAG}\` is pushed and no immutable GitHub release is already published for it."
+              echo "- If \`verify.sh\` failed, inspect the test, check, index build, or CLI smoke error in the job log."
+              echo "- If version check failed, update \`__version__\` in \`mcptoolshop_rnd/__init__.py\` to match \`${TAG#v}\` and cut a new tag."
+              echo "- If build/check failed, inspect wheel/sdist build, \`twine check --strict\`, or offline install smoke output in the job log."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
   stage-draft:
@@ -232,6 +240,7 @@ jobs:
           path: release-assets
 
       - name: Generate SHA-256 checksums
+        id: checksums
         run: |
           set -euo pipefail
           VERSION="${TAG#v}"
@@ -241,6 +250,7 @@ jobs:
           popd >/dev/null
 
       - name: Upload checksums artifact
+        id: upload_checksums
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-checksums
@@ -248,14 +258,17 @@ jobs:
           if-no-files-found: error
 
       - name: Attest SLSA build provenance
+        id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: "release-assets/*"
 
       - name: Install Cosign
+        id: cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign release artifacts (.sigstore.json)
+        id: sign
         run: |
           set -euo pipefail
           for artifact in release-assets/*; do
@@ -263,6 +276,7 @@ jobs:
           done
 
       - name: Stage signed assets onto draft GitHub Release
+        id: stage
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -291,6 +305,33 @@ jobs:
             exit 1
           fi
 
+      - name: Summarize stage-draft result
+        if: always()
+        run: |
+          {
+            release_url="${{ github.server_url }}/${{ github.repository }}/releases/tag/${TAG}"
+            echo "### Stage draft release \`${TAG}\` (${{ job.status }})"
+            echo ""
+            echo "| Check | Status | Details |"
+            echo "| --- | --- | --- |"
+            echo "| Generate SHA-256 checksums | ${{ steps.checksums.outcome }} | \`checksums-${TAG#v}.txt\` for wheel and sdist |"
+            echo "| Upload checksums artifact | ${{ steps.upload_checksums.outcome }} | Artifact \`release-checksums\` |"
+            echo "| Attest SLSA build provenance | ${{ steps.attest.outcome }} | Build provenance attestation for \`release-assets/*\` |"
+            echo "| Install Cosign | ${{ steps.cosign.outcome }} | Cosign CLI setup for keyless signing |"
+            echo "| Sign release artifacts | ${{ steps.sign.outcome }} | \`.sigstore.json\` bundles for release assets |"
+            echo "| Stage draft GitHub Release | ${{ steps.stage.outcome }} | Draft release [\`${TAG}\`](${release_url}) |"
+            if [ "${{ job.status }}" = "success" ]; then
+              echo ""
+              echo "Draft release [\`${TAG}\`](${release_url}) staged with checksums, SLSA provenance, and Cosign signatures. Ready for PyPI publish."
+            else
+              echo ""
+              echo "Remediation:"
+              echo "- PyPI has **not** been published yet."
+              echo "- If the failure occurred during or after \`Stage signed assets onto draft GitHub Release\`, a partial draft release may exist for \`${TAG}\`. Inspect the draft in GitHub Releases before retrying; re-running \`stage-draft\` clobbers assets on an existing draft."
+              echo "- If provenance attestation or Cosign signing failed, verify \`id-token: write\` / \`attestations: write\` permissions and GitHub OIDC / Sigstore availability."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   publish:
     needs: [build, stage-draft]
     if: needs.build.outputs.ok == 'true'
@@ -314,14 +355,21 @@ jobs:
           path: checksums
 
       - name: Verify SHA-256 checksums before PyPI publish
+        id: checksums
         run: |
           set -euo pipefail
           VERSION="${TAG#v}"
           CHECKSUM_FILE="checksums/checksums-${VERSION}.txt"
-          diff -u \
+          if ! diff -u \
             <(find dist -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort) \
-            <(sed -E 's/^[0-9a-fA-F]{64}[[:space:]]+\*?//' "$CHECKSUM_FILE" | LC_ALL=C sort)
-          (cd dist && sha256sum -c "../${CHECKSUM_FILE}")
+            <(sed -E 's/^[0-9a-fA-F]{64}[[:space:]]+\*?//' "$CHECKSUM_FILE" | LC_ALL=C sort); then
+            echo "::error::dist/ entries do not match ${CHECKSUM_FILE} (extra or missing artifacts); refusing to publish to PyPI."
+            exit 1
+          fi
+          if ! (cd dist && sha256sum -c "../${CHECKSUM_FILE}"); then
+            echo "::error::SHA-256 checksum verification failed against ${CHECKSUM_FILE}; refusing to publish to PyPI."
+            exit 1
+          fi
 
       - name: Publish to PyPI
         id: publish
@@ -339,6 +387,7 @@ jobs:
             echo ""
             echo "| Check | Status | Details |"
             echo "| --- | --- | --- |"
+            echo "| Verify SHA-256 checksums | ${{ steps.checksums.outcome }} | \`dist/\` matches \`checksums-${TAG#v}.txt\` before upload |"
             echo "| Publish to PyPI | ${{ steps.publish.outcome }} | OIDC trusted publish to [mcptoolshop-rnd on PyPI](${pypi_url}) |"
             if [ "${{ job.status }}" = "success" ]; then
               echo ""
@@ -346,6 +395,7 @@ jobs:
             else
               echo ""
               echo "Remediation:"
+              echo "- If checksum verification failed, inspect the \`dist/\` vs. \`checksums-${TAG#v}.txt\` mismatch (extra/missing artifacts or digest mismatch) and re-run from \`build\`/\`stage-draft\` rather than bypassing verification."
               echo "- If OIDC publishing failed, verify the \`pypi\` environment and PyPI Trusted Publisher settings (repo, workflow \`release.yml\`, environment \`pypi\`)."
               echo "- If a broken upload reached PyPI, yank it on pypi.org (Manage -> Releases -> Yank), fix the defect, and publish the next patch version."
             fi
@@ -362,11 +412,59 @@ jobs:
       TAG: ${{ needs.build.outputs.tag }}
     steps:
       - name: Seal immutable GitHub Release
+        id: seal
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           IS_DRAFT="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')"
-          if [ "$IS_DRAFT" = "true" ]; then
-            gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
-          fi
+          case "$IS_DRAFT" in
+            true)
+              gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
+              echo "status=sealed" >> "$GITHUB_OUTPUT"
+              ;;
+            false)
+              echo "GitHub release for tag '${TAG}' is already sealed (immutable)."
+              echo "status=already-sealed" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::Unexpected isDraft value '${IS_DRAFT}' for tag '${TAG}' (expected 'true' or 'false'); GitHub Release may still be stuck in draft."
+              exit 1
+              ;;
+          esac
+
+      - name: Summarize publish-release result
+        if: always()
+        env:
+          SEAL_STATUS: ${{ steps.seal.outputs.status }}
+        run: |
+          {
+            pypi_url="https://pypi.org/project/mcptoolshop-rnd/${TAG#v}/"
+            release_url="${{ github.server_url }}/${{ github.repository }}/releases/tag/${TAG}"
+            case "${SEAL_STATUS}" in
+              sealed)
+                seal_details="Sealed draft release [\`${TAG}\`](${release_url}) (immutable)"
+                ;;
+              already-sealed)
+                seal_details="Release [\`${TAG}\`](${release_url}) was already sealed (immutable)"
+                ;;
+              *)
+                seal_details="Release \`${TAG}\` may still be stuck in draft"
+                ;;
+            esac
+            echo "### Publish GitHub Release \`${TAG}\` (${{ job.status }})"
+            echo ""
+            echo "| Check | Status | Details |"
+            echo "| --- | --- | --- |"
+            echo "| Seal immutable GitHub Release | ${{ steps.seal.outcome }} | ${seal_details} |"
+            if [ "${{ job.status }}" = "success" ]; then
+              echo ""
+              echo "Release [\`${TAG}\`](${release_url}) is sealed and matches [mcptoolshop-rnd \`${TAG#v}\` on PyPI](${pypi_url})."
+            else
+              echo ""
+              echo "Remediation:"
+              echo "- PyPI **already holds \`${TAG}\`** — do **not** re-run \`publish\`."
+              echo "- Check the release state and seal the draft directly with: \`gh release edit \"${TAG}\" --draft=false --repo \"${GITHUB_REPOSITORY}\"\`"
+              echo "- If \`gh release view\` returned an unexpected \`isDraft\` value, verify GitHub API health and \`contents: write\` permissions before sealing."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

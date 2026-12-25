@@ -35,6 +35,7 @@ jobs:
           python-version: "3.12"
 
       - name: Run weekly watch scout
+        id: scout
         env:
           GH_TOKEN: ${{ github.token }}
           DAYS: ${{ inputs.days || '7' }}
@@ -46,6 +47,7 @@ jobs:
             --md-out watch-scout/scout.md
 
       - name: Upload scout packet artifact
+        id: artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: weekly-watch-scout
@@ -54,6 +56,7 @@ jobs:
           retention-days: 30
 
       - name: Publish scout dossier issue
+        id: issue
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -71,6 +74,56 @@ jobs:
           EXISTING="$(gh issue list --state open --label weekly-watch --limit 50 --json number,title | jq -r --arg title "${TITLE}" 'map(select(.title == $title)) | .[0].number // empty')"
           if [ -n "${EXISTING}" ]; then
             gh issue edit "${EXISTING}" --body-file watch-scout/scout.md
+            ISSUE_ACTION="updated"
+            ISSUE_NUMBER="${EXISTING}"
+            ISSUE_URL="$(gh issue view "${EXISTING}" --json url --jq .url | tr -d '\r')"
           else
-            gh issue create --title "${TITLE}" --label weekly-watch --body-file watch-scout/scout.md
+            ISSUE_URL="$(gh issue create --title "${TITLE}" --label weekly-watch --body-file watch-scout/scout.md | tr -d '\r' | tail -n 1)"
+            ISSUE_ACTION="created"
+            if [[ "$ISSUE_URL" =~ /issues/([0-9]+)$ ]]; then
+              ISSUE_NUMBER="${BASH_REMATCH[1]}"
+            else
+              ISSUE_NUMBER=""
+            fi
           fi
+          {
+            echo "action=${ISSUE_ACTION}"
+            echo "number=${ISSUE_NUMBER}"
+            echo "url=${ISSUE_URL}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Summarize weekly watch scout result
+        if: always()
+        env:
+          DAYS: ${{ inputs.days || '7' }}
+          ISSUE_ACTION: ${{ steps.issue.outputs.action }}
+          ISSUE_NUMBER: ${{ steps.issue.outputs.number }}
+          ISSUE_URL: ${{ steps.issue.outputs.url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            if [ -n "${ISSUE_URL}" ] && [ -n "${ISSUE_NUMBER}" ]; then
+              issue_details="${ISSUE_ACTION} [#${ISSUE_NUMBER}](${ISSUE_URL})"
+            elif [ -n "${ISSUE_URL}" ]; then
+              issue_details="${ISSUE_ACTION} [issue](${ISSUE_URL})"
+            else
+              issue_details="No scout issue published"
+            fi
+            echo "### Weekly Watch Scout (${{ job.status }})"
+            echo ""
+            echo "| Check | Status | Details |"
+            echo "| --- | --- | --- |"
+            echo "| Run weekly watch scout | ${{ steps.scout.outcome }} | Lookback window: ${DAYS} days |"
+            echo "| Upload scout packet artifact | ${{ steps.artifact.outcome }} | Artifact \`weekly-watch-scout\` ([workflow run](${RUN_URL})) |"
+            echo "| Publish scout dossier issue | ${{ steps.issue.outcome }} | ${issue_details} |"
+            if [ "${{ job.status }}" = "success" ]; then
+              echo ""
+              echo "Scout dossier ${issue_details}; packet artifact uploaded as \`weekly-watch-scout\` on the [workflow run](${RUN_URL})."
+            else
+              echo ""
+              echo "Remediation:"
+              echo "- If \`Run weekly watch scout\` failed, check \`scripts/weekly_watch_scout.py\`, the \`days\` input (\`${DAYS}\`), and GitHub API rate limits/permissions in the job log."
+              echo "- If \`Upload scout packet artifact\` failed, confirm \`watch-scout/\` contains generated \`scout.json\` and \`scout.md\` files."
+              echo "- If \`Publish scout dossier issue\` failed, verify \`issues: write\` permission, \`gh label create\` output, \`jq\` parsing of \`gh issue list\`, and \`gh issue create\`/\`edit\` errors."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -96,9 +96,9 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 0,
+      "added": 1,
       "assigned": 0,
-      "changed": 28,
+      "changed": 15,
       "moved": 0,
       "parts": 5,
       "removed": 0,
@@ -107,21 +107,21 @@
     "items": [
       {
         "kind": "landing",
-        "sentence": "docs/raw-data-rules/ is now read by tests/test_rawdata.py.",
+        "sentence": "scripts/weekly_watch_scout.py is now read by tests/test_weekly_watch_scout.py.",
         "subjects": [
-          "docs/raw-data-rules/",
-          "tests/test_rawdata.py"
+          "scripts/weekly_watch_scout.py",
+          "tests/test_weekly_watch_scout.py"
         ]
       },
       {
         "kind": "counts",
-        "sentence": "28 files changed content, across 5 parts.",
+        "sentence": "1 file added and 15 changed content, across 5 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "c850b69682f14a19495ab94ec268f45620020713",
-      "generatedAt": "2026-12-25T10:15:40.231Z"
+      "commit": "f58b891839d01e5d4e19132f504cf4bac24aa70f",
+      "generatedAt": "2026-12-25T10:30:51.144Z"
     },
     "unchanged": false
   },
@@ -208,9 +208,9 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 6 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 2,
-  "commit": "f58b891839d01e5d4e19132f504cf4bac24aa70f",
+  "commit": "0f0dd544679a1a0d746639042edf21cb79979a0a",
   "defaultBranch": "main",
-  "derived": "18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
+  "derived": "18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
     {
       "checks": [
@@ -619,7 +619,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-25T10:30:51.144Z",
+  "generatedAt": "2026-12-25T10:40:51.786Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
     "31 writes and 41 reads use paths built at run time and are not named here.",

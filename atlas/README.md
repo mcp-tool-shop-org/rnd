@@ -1,17 +1,17 @@
 # rnd: how it works
 
-Mapped at 2026-12-25 from commit f58b891 by Atlas 1.29.0.
+Mapped at 2026-12-25 from commit 0f0dd54 by Atlas 1.29.0.
 
 ## What this is
 
 The studio research bench: Markdown entries with tiered sources and checked claims, rig experiments, an instrument registry and rated catalogues, indexed and searched by the rnd CLI (Python, standard library only). (written by a person)
 
-18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
+18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-25 (c850b69)
+## What changed since 2026-12-25 (f58b891)
 
-- docs/raw-data-rules/ is now read by tests/test_rawdata.py.
-- 28 files changed content, across 5 parts.
+- scripts/weekly_watch_scout.py is now read by tests/test_weekly_watch_scout.py.
+- 1 file added and 15 changed content, across 5 parts.
 
 ## What comes in
 

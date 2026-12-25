@@ -42,6 +42,7 @@ from .probe import (
     FetchResponseError,
     ProbeError,
     fetch_safe_bytes,
+    format_network_error,
     gh_json,
     validate_url,
 )
@@ -453,7 +454,7 @@ def _check_one(
         return idx, row, None
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, subprocess.TimeoutExpired,
             json.JSONDecodeError, UnicodeDecodeError, ET.ParseError, re.error) as exc:
-        row["unknown"] = f"{type(exc).__name__}: {exc}"
+        row["unknown"] = format_network_error(exc)
         return idx, row, None
     items, seen_fetch = [], set()
     for item in raw_items:

@@ -21,6 +21,7 @@ import json
 import re
 import socket
 import subprocess
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -333,6 +334,21 @@ def _check_content_length(resp, url: str, max_bytes: int) -> None:
             )
 
 
+def _set_resp_timeout(resp, remaining: float) -> None:
+    sock = None
+    fp = getattr(resp, "fp", None)
+    if fp is not None:
+        raw = getattr(fp, "raw", None)
+        sock = getattr(raw, "_sock", None) or getattr(fp, "_sock", None)
+    if sock is None:
+        sock = getattr(resp, "_sock", None)
+    if sock is not None and hasattr(sock, "settimeout"):
+        try:
+            sock.settimeout(remaining)
+        except OSError:
+            pass
+
+
 def fetch_safe_bytes(
     url: str,
     *,
@@ -340,10 +356,12 @@ def fetch_safe_bytes(
     max_bytes: int = MAX_HTTP_BYTES,
     allow_http: bool = False,
     max_redirects: int = MAX_REDIRECTS,
+    timeout: float | None = None,
 ) -> bytes:
-    """Fetch `url` with SSRF validation, redirect limits, and byte caps."""
+    """Fetch `url` with SSRF validation, redirect limits, byte caps, and an overall wall-clock deadline."""
     if max_bytes < 0:
         raise ValueError(f"invalid max_bytes {max_bytes}")
+    effective_timeout = TIMEOUT if timeout is None else timeout
     parts = validate_url(url, allow_http=allow_http, resolve_dns=False)
     host = (parts.hostname or "").rstrip(".").lower()
     port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
@@ -355,17 +373,24 @@ def fetch_safe_bytes(
         _SafeHTTPSHandler(pinned=pinned),
         _SafeRedirectHandler(allow_http=allow_http, max_redirects=max_redirects, pinned=pinned),
     )
-    with opener.open(req, timeout=TIMEOUT) as resp:
+    deadline = time.monotonic() + effective_timeout
+    with opener.open(req, timeout=effective_timeout) as resp:
         validate_url(resp.geturl(), allow_http=allow_http, resolve_dns=False)
         _check_peer_ip(resp, url)
         _check_content_length(resp, url, max_bytes)
         chunks = []
         total = 0
         while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(f"timed out reading response from {url} after {effective_timeout}s")
+            _set_resp_timeout(resp, remaining)
             to_read = min(HTTP_CHUNK_BYTES, max_bytes - total + 1)
             chunk = resp.read(to_read)
             if not chunk:
                 break
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"timed out reading response from {url} after {effective_timeout}s")
             total += len(chunk)
             if total > max_bytes:
                 raise FetchResponseError(
@@ -417,13 +442,74 @@ def _gh_error_hint(said: str) -> str:
     low = said.lower()
     if any(k in low for k in ("auth", "login", "token", "credentials", "unauthorized", "http 401")):
         return "log in to the GitHub CLI (`gh auth login`) or check `gh auth status`"
-    if "rate limit" in low or "http 429" in low or ("403" in low and "limit" in low):
+    if "rate limit" in low or "http 429" in low or "too many requests" in low or ("403" in low and "limit" in low):
         return "GitHub API rate limit reached; wait and retry or check `gh api rate_limit`"
     if "404" in low or "not found" in low:
         return "check that the repository or endpoint exists and is accessible to your account"
-    if any(k in low for k in ("timed out", "timeout", "network", "connection", "could not resolve", "dns", "eof", "tls", "ssl")):
+    if "403" in low or "forbidden" in low:
+        return "access forbidden; check repository permissions and `gh auth status`"
+    if any(k in low for k in (
+        "timed out", "timeout", "network", "connection", "could not resolve",
+        "no such host", "unreachable", "dns", "eof", "tls", "ssl",
+    )):
         return "check network access and retry"
     return "check `gh auth status`, repository permissions, and network access"
+
+
+def format_network_error(exc: BaseException) -> str:
+    """Format an HTTP/network exception as 'ExcType: detail (hint)', closing HTTPError handles."""
+    base = f"{type(exc).__name__}: {exc}"
+    hint = ""
+    if isinstance(exc, urllib.error.HTTPError):
+        try:
+            code = getattr(exc, "code", None)
+            headers = getattr(exc, "headers", None)
+            raw_ra = headers.get("Retry-After") if headers is not None and hasattr(headers, "get") else None
+            retry_after = str(raw_ra).strip() if raw_ra is not None else ""
+            if code == 429:
+                hint = f"rate limited; retry after {retry_after}" if retry_after else "rate limited; wait and retry"
+            elif code == 503:
+                hint = (
+                    f"service temporarily unavailable; retry after {retry_after}"
+                    if retry_after
+                    else "service temporarily unavailable; retry later"
+                )
+            elif code in (401, 403):
+                hint = "authentication or access denied; check credentials or permissions"
+            elif code == 404:
+                hint = "resource not found; verify the URL exists and is public"
+            elif isinstance(code, int) and 500 <= code < 600:
+                hint = "remote server error; retry later"
+        finally:
+            try:
+                exc.close()
+            except Exception:
+                pass
+    elif isinstance(exc, urllib.error.URLError):
+        reason = getattr(exc, "reason", None)
+        if isinstance(reason, socket.gaierror):
+            hint = "DNS lookup failed; check network connection or hostname"
+        elif isinstance(reason, TimeoutError):
+            hint = "request timed out; check network access and retry"
+        elif isinstance(reason, OSError):
+            hint = "network request failed; check network access and retry"
+        else:
+            low = str(reason or exc).lower()
+            if "timed out" in low or "timeout" in low:
+                hint = "request timed out; check network access and retry"
+            elif any(k in low for k in ("getaddrinfo", "name or service", "could not resolve", "no such host", "dns")):
+                hint = "DNS lookup failed; check network connection or hostname"
+            else:
+                hint = "check network access and retry"
+    elif isinstance(exc, socket.gaierror):
+        hint = "DNS lookup failed; check network connection or hostname"
+    elif isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)):
+        hint = "request timed out; check network access and retry"
+    elif isinstance(exc, http.client.HTTPException):
+        hint = "incomplete or malformed HTTP response; retry the request"
+    elif isinstance(exc, OSError):
+        hint = "network error; check connection and retry"
+    return f"{base} ({hint})" if hint else base
 
 
 def gh_json(path: str, *fields: str) -> dict | list:
@@ -469,7 +555,7 @@ def _safe(fn, *args):
         return None, f"{exc} ({exc.hint})" if exc.hint else str(exc)
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, subprocess.TimeoutExpired,
             json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
-        return None, f"{type(exc).__name__}: {exc}"
+        return None, format_network_error(exc)
 
 
 def from_github(repo: dict, release: dict | None, code: dict | None) -> dict:
@@ -615,6 +701,8 @@ def probe(url: str, *, github=None, fetch=None, library=None) -> dict:
             if release is not None and not isinstance(release, dict):
                 release, why_r = None, f"unexpected GitHub release payload type {type(release).__name__}"
             if release is None:
+                if why_r and ("404" in why_r or "not found" in why_r.lower()):
+                    why_r = "no published releases (HTTP 404)"
                 report["unknown"]["release"] = why_r
             if code is not None and not isinstance(code, dict):
                 code, why_c = None, f"unexpected GitHub code search payload type {type(code).__name__}"

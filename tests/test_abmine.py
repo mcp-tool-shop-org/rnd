@@ -409,6 +409,59 @@ class Probe(unittest.TestCase):
             abmine.probe(lambda b: self.reply([("a", -0.1), ("b", -2.0)], None), "m", "R", g_no_pec, [], 2, {})
         self.assertEqual(ctx.exception.code, "ABMINE_REPLAY_MISMATCH")
 
+    def test_probe_preflight_arg_validation_post_wrapping_and_record_int_validation(self):
+        import urllib.error
+
+        # F-c1c55f44: invalid k and tol fail preflight with ABMINE_BAD_ARG before calling post()
+        g = gen("ab", [[("a", -0.1), ("b", -2.0)], [("b", -0.2), ("c", -1.0)]], pec=10)
+        called = []
+
+        def tracking_post(body):
+            called.append(body)
+            return self.reply([("a", -0.1), ("b", -2.0)], 10)
+
+        for bad_k in (0, -1, True, False, 1.5, "2"):
+            called.clear()
+            with self.assertRaises(abmine.AbmineError) as ctx:
+                abmine.probe(tracking_post, "m", "R", g, [1], bad_k, {})
+            self.assertEqual(ctx.exception.code, "ABMINE_BAD_ARG")
+            self.assertTrue(ctx.exception.hint)
+            self.assertEqual(called, [])
+
+        for bad_tol in (-1e-3, float("nan"), float("inf"), float("-inf"), True, False, "0.1"):
+            called.clear()
+            with self.assertRaises(abmine.AbmineError) as ctx:
+                abmine.probe(tracking_post, "m", "R", g, [1], 2, {}, tol=bad_tol)
+            self.assertEqual(ctx.exception.code, "ABMINE_BAD_ARG")
+            self.assertTrue(ctx.exception.hint)
+            self.assertEqual(called, [])
+
+        # F-c1c55f44: transport errors during post() wrap in ABMINE_POST_FAILED naming failing position
+        for exc in (urllib.error.URLError("connection refused"), TimeoutError("timed out"), OSError("reset")):
+            calls = []
+
+            def fail_at_pos1(body, err=exc):
+                calls.append(body)
+                if len(calls) == 1:
+                    return self.reply([("a", -0.1), ("b", -2.0)], 10)
+                raise err
+
+            with self.assertRaises(abmine.AbmineError) as ctx:
+                abmine.probe(fail_at_pos1, "m", "R", g, [1], 2, {})
+            self.assertEqual(ctx.exception.code, "ABMINE_POST_FAILED")
+            self.assertIn("position 1", str(ctx.exception))
+            self.assertIn("Ollama", ctx.exception.hint)
+
+        # F-c1c55f44: load_records validates optional integer metric fields
+        for field in ("prompt_eval_count", "eval_count", "eval_duration_ns"):
+            for bad_val in ("10", True, 1.5, [1]):
+                line = row("A", 0, ["x"], [[("x", -0.1), ("y", -1.0)]], **{field: bad_val})
+                with self.assertRaises(abmine.AbmineError) as ctx:
+                    abmine.load_records([line])
+                self.assertEqual(ctx.exception.code, "ABMINE_RECORD")
+                self.assertIn(field, str(ctx.exception))
+                self.assertTrue(ctx.exception.hint)
+
 
 class Cli(unittest.TestCase):
     def run_cli(self, *argv):

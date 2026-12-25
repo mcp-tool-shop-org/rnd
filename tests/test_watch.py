@@ -377,6 +377,39 @@ class CheckTests(unittest.TestCase):
                       rep["sources"][0]["unknown"])
         self.assertEqual(state3["notes"], prior["notes"])
 
+    def test_network_error_hints_and_http_error_handle_closure(self):
+        # F-1c36349f: watch._check_one formats 429 Retry-After, DNS gaierror, and TimeoutError with hints & closes HTTPError
+        import socket
+
+        _, state = watch.check(SOURCES, {}, github=self.github, fetch=self.fetch, now="t1")
+        closed = []
+        fp = io.BytesIO(b"rate limit")
+        orig_close = fp.close
+
+        def track_close():
+            closed.append(True)
+            orig_close()
+
+        fp.close = track_close
+        hdrs = http.client.HTTPMessage()
+        hdrs["Retry-After"] = "60"
+        self.feed = urllib.error.HTTPError("https://example.test/feed", 429, "Too Many Requests", hdrs, fp)
+        rep, state2 = watch.check(SOURCES, state, github=self.github, fetch=self.fetch, now="t2")
+        self.assertTrue(closed)
+        self.assertIn("HTTPError:", rep["sources"][1]["unknown"])
+        self.assertIn("retry after 60", rep["sources"][1]["unknown"].lower())
+        self.assertEqual(state2["blog"], state["blog"])
+
+        self.feed = socket.gaierror(11001, "getaddrinfo failed")
+        rep_dns, _ = watch.check(SOURCES, state, github=self.github, fetch=self.fetch, now="t2")
+        self.assertIn("gaierror:", rep_dns["sources"][1]["unknown"])
+        self.assertIn("dns", rep_dns["sources"][1]["unknown"].lower())
+
+        self.feed = TimeoutError("timed out")
+        rep_to, _ = watch.check(SOURCES, state, github=self.github, fetch=self.fetch, now="t2")
+        self.assertIn("TimeoutError:", rep_to["sources"][1]["unknown"])
+        self.assertIn("timed out", rep_to["sources"][1]["unknown"].lower())
+
 
 class HttpGuardTests(unittest.TestCase):
     def test_http_text_blocks_ssrf_redirects_and_oversize(self):

@@ -14,7 +14,7 @@ import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 
-from . import frontmatter
+from . import frontmatter, probe
 
 FITS = ("direct", "adjacent", "general")
 BATCH = 40
@@ -217,8 +217,48 @@ def _gh(args):
         said = (res.stderr or res.stdout or "").strip()
         detail = said.splitlines()[-1][:300] if said else "no output"
         raise CatalogError("GH_FAILED", f"gh {' '.join(args[:2])} failed: {detail}",
-                           "check `gh auth status` and network access")
+                           probe._gh_error_hint(said))
     return res.stdout
+
+
+def _format_graphql_errors(errors) -> tuple[str, str]:
+    """Return (summary, remediation_hint) for a GitHub GraphQL 'errors' payload."""
+    parts = []
+    types = set()
+    if isinstance(errors, list):
+        for err in errors[:3]:
+            if isinstance(err, dict):
+                etype = err.get("type")
+                emsg = err.get("message")
+                if isinstance(etype, str) and etype.strip():
+                    types.add(etype.strip().upper())
+                if isinstance(etype, str) and etype.strip() and isinstance(emsg, str) and emsg.strip():
+                    parts.append(f"{etype.strip()}: {emsg.strip()}")
+                elif isinstance(emsg, str) and emsg.strip():
+                    parts.append(emsg.strip())
+                elif isinstance(etype, str) and etype.strip():
+                    parts.append(etype.strip())
+                else:
+                    parts.append(str(err))
+            else:
+                parts.append(str(err))
+        summary = "; ".join(parts)
+        if len(errors) > 3:
+            summary = f"{summary} (+{len(errors) - 3} more)"
+    else:
+        summary = str(errors)
+    if len(summary) > 300:
+        summary = summary[:297] + "..."
+    low = summary.lower()
+    if "RATE_LIMITED" in types or "rate limit" in low:
+        hint = "GitHub GraphQL rate limit reached; wait and retry or check `gh api rate_limit`"
+    elif "FORBIDDEN" in types or "UNAUTHORIZED" in types or "forbidden" in low or "unauthorized" in low:
+        hint = "access denied by GitHub GraphQL; check `gh auth status` and upstream repository permissions"
+    elif "NOT_FOUND" in types or "not found" in low or "could not resolve to a repository" in low:
+        hint = "upstream repository or ref not found; verify source.json 'repo' and repository access"
+    else:
+        hint = "retry the sync or check `gh auth status` and upstream repository permissions"
+    return summary, hint
 
 
 def _gh_json(args, label):
@@ -286,21 +326,35 @@ def sync(root, name, log=print):
     log(f"{repo}@{sha[:12]}: {len(paths)} {match} files")
 
     texts = {}
-    for start in range(0, len(paths), BATCH):
+    total_batches = (len(paths) + BATCH - 1) // BATCH
+    snapshot_note = (
+        "existing catalog.json snapshot was left untouched"
+        if (cat_dir / "catalog.json").is_file()
+        else "any existing catalog.json snapshot was left untouched"
+    )
+    for batch_idx, start in enumerate(range(0, len(paths), BATCH), 1):
+        batch_label = f"batch {batch_idx}/{total_batches}"
         chunk = paths[start:start + BATCH]
         fields = " ".join(
             f'f{n}: object(expression: {json.dumps(sha + ":" + p)}) {{ ... on Blob {{ text byteSize }} }}'
             for n, p in enumerate(chunk))
         query = f"query {{ repository(owner: {json.dumps(owner)}, name: {json.dumps(repo_name)}) {{ {fields} }} }}"
-        gql = _gh_json(["api", "graphql", "-f", f"query={query}"], f"graphql for {repo}")
+        gql = _gh_json(["api", "graphql", "-f", f"query={query}"], f"graphql for {repo} ({batch_label})")
         if isinstance(gql, dict) and gql.get("errors"):
-            raise CatalogError("GH_FAILED", f"graphql returned errors for {repo}: {str(gql['errors'])[:200]}",
-                               "check `gh auth status` and upstream repository permissions")
+            summary, err_hint = _format_graphql_errors(gql["errors"])
+            raise CatalogError(
+                "GH_FAILED",
+                f"graphql returned errors for {repo} ({batch_label}): {summary}",
+                f"{err_hint}; {snapshot_note}",
+            )
         gql_data = gql.get("data") if isinstance(gql, dict) else None
         data = gql_data.get("repository") if isinstance(gql_data, dict) else None
         if not isinstance(data, dict):
-            raise CatalogError("GH_FAILED", f"unexpected GraphQL repository response for {repo}",
-                               "verify the repository is accessible via GitHub GraphQL API")
+            raise CatalogError(
+                "GH_FAILED",
+                f"unexpected GraphQL repository response for {repo} ({batch_label})",
+                f"verify the repository is accessible via GitHub GraphQL API; {snapshot_note}",
+            )
         for n, p in enumerate(chunk):
             blob = data.get(f"f{n}")
             if not isinstance(blob, dict):

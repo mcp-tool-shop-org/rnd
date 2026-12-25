@@ -429,7 +429,33 @@ def build_scout_packet(
     }
 
 
+def _configure_utf8_streams() -> None:
+    """Reconfigure stdout/stderr to UTF-8 (errors='replace') so non-ASCII text works under cp1252."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (AttributeError, OSError, ValueError):
+                pass
+
+
+def _write_stdout_utf8(text: str) -> None:
+    """Write Markdown dossier text to stdout without raising UnicodeEncodeError."""
+    try:
+        sys.stdout.write(text)
+    except UnicodeEncodeError:
+        buf = getattr(sys.stdout, "buffer", None)
+        if buf is not None:
+            buf.write(text.encode("utf-8", errors="replace"))
+            buf.flush()
+        else:
+            encoding = getattr(sys.stdout, "encoding", None) or "ascii"
+            sys.stdout.write(text.encode(encoding, errors="replace").decode(encoding))
+
+
 def main(argv: list[str] | None = None) -> int:
+    _configure_utf8_streams()
     parser = argparse.ArgumentParser(description="Build a Weekly Watch scout dossier for mcp-tool-shop-org/rnd.")
     parser.add_argument("--library", type=Path, default=REPO_ROOT, help="Path to rnd checkout")
     parser.add_argument("--days", type=int, default=7, help="Lookback window in days (default: 7)")
@@ -442,6 +468,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.days < 1:
         parser.error("--days must be >= 1")
+    if args.save_state and not args.state:
+        parser.error("--save-state requires --state <path>")
+    if args.save_state and args.offline:
+        parser.error("--save-state cannot be used with --offline")
 
     packet = build_scout_packet(
         args.library.resolve(),
@@ -459,7 +489,7 @@ def main(argv: list[str] | None = None) -> int:
         args.md_out.parent.mkdir(parents=True, exist_ok=True)
         args.md_out.write_text(md, encoding="utf-8")
     else:
-        sys.stdout.write(md)
+        _write_stdout_utf8(md)
     return 0
 
 

@@ -271,7 +271,11 @@ def index_rows(root: Path) -> tuple[dict, list[tuple[str, str, str]]]:
         if bad:
             problems += [("error", f"experiments/{exp}/experiment.json", m) for m in bad]
             continue
-        data = json.loads(rec.read_text(encoding="utf-8"))
+        try:
+            data = json.loads(rec.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            problems.append(("error", f"experiments/{exp}/experiment.json", f"could not read file ({exc})"))
+            continue
         rows["experiments"].append((exp, data["status"], data.get("template"), data["design"]))
         for b in data.get("budgets", []):
             rows["budgets"].append((exp, b["cost_unit"], b["cap"], b["set_by"], json.dumps(b.get("excludes", [])),
@@ -400,7 +404,13 @@ def index_rows(root: Path) -> tuple[dict, list[tuple[str, str, str]]]:
         if layout.experiment_of(p) is None:
             continue
         full = root / p
-        add_file(_sha256(full), full.stat().st_size, "git", None, "git", p, "git", p)
+        try:
+            sha = _sha256(full)
+            size = full.stat().st_size
+        except OSError as exc:
+            problems.append(("error", p, f"could not read file ({exc})"))
+            continue
+        add_file(sha, size, "git", None, "git", p, "git", p)
     rows["files"] = list(files.values())
     rows["copies"] = sorted(set(rows["copies"]))
     return rows, problems

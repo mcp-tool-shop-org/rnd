@@ -446,6 +446,18 @@ class StoreTests(unittest.TestCase):
             fp5 = store.fingerprint(self.root)
         self.assertTrue(fp5.startswith(store.SCHEMA_ID + ":"))
 
+    def test_probe_db_reraises_locked_or_busy_without_clobbering_db(self):
+        # F-c92222e8: locked/busy OperationalError must propagate instead of triggering store.build().
+        from unittest import mock
+
+        store.build(self.root, self.db)
+        for msg in ("database is locked", "database is busy"):
+            with mock.patch.object(store.sqlite3, "connect", side_effect=sqlite3.OperationalError(msg)), \
+                    mock.patch.object(store, "build") as mock_build:
+                with self.assertRaises(sqlite3.OperationalError):
+                    store.connect(self.root, self.db, rebuild=True)
+                mock_build.assert_not_called()
+
 
 class ReadoutsTests(unittest.TestCase):
     def setUp(self):

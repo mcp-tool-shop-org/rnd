@@ -1177,6 +1177,96 @@ class CheckAndQueryFilterTests(CliBase):
         self.assertIn("no matches", out)
         self.assertNotIn("INTERNAL", err)
 
+    def test_wave7_search_raw_db_errors_and_lookup_hints(self):
+        self.assertEqual(self.run_cli("build")[0], 0)
+
+        # F-59281a15: FTS5 `no such column` under --raw is QUERY_INVALID (exit 2), not INDEX_INVALID.
+        for bad_raw in ("cuda-graphs", "foo:bar"):
+            code, _, err = self.run_cli("search", "--raw", bad_raw)
+            self.assertEqual(code, 2, (bad_raw, err))
+            self.assertIn("QUERY_INVALID", err, (bad_raw, err))
+            self.assertNotIn("INDEX_INVALID", err, (bad_raw, err))
+            self.assertIn("quote", err.lower())
+            self.assertIn("--raw", err)
+
+        for corrupt_msg in ("no such table: entries_fts", "no such module: fts5"):
+            with mock.patch("mcptoolshop_rnd.store.search", side_effect=sqlite3.OperationalError(corrupt_msg)):
+                code, _, err = self.run_cli("search", "--raw", "cuda")
+            self.assertEqual(code, 1, (corrupt_msg, err))
+            self.assertIn("INDEX_INVALID", err)
+
+        # F-c92222e8: lock/busy, mid-query corruption, and I/O errors give actionable hints (never INTERNAL).
+        with mock.patch("mcptoolshop_rnd.store.connect", side_effect=sqlite3.OperationalError("database is locked")):
+            code, _, err = self.run_cli("list")
+        self.assertEqual(code, 3)
+        self.assertIn("DB_LOCKED", err)
+        self.assertIn("--db", err)
+        self.assertNotIn("INTERNAL", err)
+
+        class FailingCon:
+            def __init__(self, exc):
+                self._exc = exc
+                self.closed = False
+
+            def execute(self, *args, **kwargs):
+                raise self._exc
+
+            def close(self):
+                self.closed = True
+
+        for exc, expected_code, expected_tag, hint_needle in (
+            (sqlite3.OperationalError("database is busy"), 3, "DB_LOCKED", "--db"),
+            (sqlite3.DatabaseError("database disk image is malformed"), 1, "INDEX_INVALID", "rnd build"),
+            (sqlite3.OperationalError("disk I/O error"), 2, "DB_ERROR", "rnd build"),
+        ):
+            fake = FailingCon(exc)
+            with mock.patch("mcptoolshop_rnd.store.connect", return_value=(fake, [])):
+                code, _, err = self.run_cli("list")
+            self.assertTrue(fake.closed)
+            self.assertEqual(code, expected_code, (exc, err))
+            self.assertIn(expected_tag, err)
+            self.assertIn(hint_needle, err)
+            self.assertNotIn("INTERNAL", err)
+
+        # Lock error inside search and sql escalates cleanly to DB_LOCKED (not QUERY_INVALID / SQL_ERROR).
+        for cmd in (("search", "--raw", "cuda"), ("sql", "SELECT 1")):
+            fake = FailingCon(sqlite3.OperationalError("database is locked"))
+            with mock.patch("mcptoolshop_rnd.store.connect", return_value=(fake, [])):
+                code, _, err = self.run_cli(*cmd)
+            self.assertTrue(fake.closed)
+            self.assertEqual(code, 3, (cmd, err))
+            self.assertIn("DB_LOCKED", err)
+
+        # F-f72352b6: cmd_show suggests catalog items and fuzzy close matches; cmd_ledger suggests new-experiment when empty.
+        code, _, err = self.run_cli("show", "demo:tilegym-cutile-pythn")
+        self.assertEqual(code, 2)
+        self.assertIn("no catalogue item", err)
+        self.assertIn("did you mean: demo:tilegym-cutile-python", err)
+
+        code, _, err = self.run_cli("show", "demo:cutile")
+        self.assertEqual(code, 2)
+        self.assertIn("no catalogue item", err)
+        self.assertIn("did you mean: demo:tilegym-cutile-python", err)
+
+        code, _, err = self.run_cli("show", "demo:zzzzzz")
+        self.assertEqual(code, 2)
+        self.assertIn("no catalogue item", err)
+        self.assertIn("rnd catalog list demo", err)
+
+        code, _, err = self.run_cli("show", "2026-01-02-samplx")
+        self.assertEqual(code, 2)
+        self.assertIn("did you mean: 2026-01-02-sample", err)
+
+        code, _, err = self.run_cli("show", "tilegym")
+        self.assertEqual(code, 2)
+        self.assertIn("did you mean: demo:tilegym-cutile-python", err)
+
+        code, _, err = self.run_cli("ledger", "missing-exp")
+        self.assertEqual(code, 2)
+        self.assertIn("NO_EXPERIMENT", err)
+        self.assertIn("rnd new-experiment", err)
+        self.assertNotIn("SELECT name FROM experiments", err)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1267,6 +1267,42 @@ class CheckAndQueryFilterTests(CliBase):
         self.assertIn("rnd new-experiment", err)
         self.assertNotIn("SELECT name FROM experiments", err)
 
+    def test_wave10_search_raw_exact_and_claims_assign_list_flags(self):
+        # F-31037ac7: reject --raw and --exact together with USAGE error (exit 2) and document in --help.
+        code, _, err = self.run_cli("search", "--raw", "--exact", "cuda")
+        self.assertEqual(code, 2, err)
+        self.assertIn("USAGE", err)
+        self.assertIn("--exact and --raw cannot be used together", err)
+        self.assertIn("drop --raw", err)
+        self.assertIn("drop --exact", err)
+        _, help_out, _ = self.run_cli("search", "--help")
+        self.assertIn("incompatible with --raw", " ".join(help_out.split()))
+
+        # F-8b8f1a61: reject list-only filter flags on `rnd claims assign` without modifying the entry.
+        entry_path = self.root / "entries/2026/2026-01-02-sample.md"
+        before = entry_path.read_text(encoding="utf-8")
+        for flag_args, flag_name in (
+            (("--state", "unverified"), "--state"),
+            (("--field", "gpu-computing"), "--field"),
+            (("--unlinked",), "--unlinked"),
+            (("--since", "2026-01-01"), "--since"),
+            (("--until", "2026-12-31"), "--until"),
+            (("--limit", "0"), "--limit"),
+        ):
+            code, _, err = self.run_cli("claims", "assign", "2026-01-02-sample", *flag_args)
+            self.assertEqual(code, 2, (flag_args, err))
+            self.assertIn("USAGE", err)
+            self.assertIn(flag_name, err)
+            self.assertIn("rnd claims list", err)
+            self.assertIn("all unassigned claims", err)
+            self.assertEqual(entry_path.read_text(encoding="utf-8"), before)
+
+        code, _, err = self.run_cli("claims", "assign", "--state", "unverified", "--unlinked")
+        self.assertEqual(code, 2, err)
+        self.assertIn("USAGE", err)
+        self.assertIn("--state, --unlinked", err)
+        self.assertIn("only apply to `rnd claims list`", err)
+
 
 if __name__ == "__main__":
     unittest.main()

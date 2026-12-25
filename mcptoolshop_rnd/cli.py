@@ -310,6 +310,9 @@ def cmd_search(args):
     if args.catalog_only and (args.kind or args.field):
         return fail("USAGE", "--catalog-only cannot be combined with --kind or --field",
                     "drop --catalog-only, or use `rnd catalog list` with --family/--fit/--lane")
+    if args.raw and args.exact:
+        return fail("USAGE", "--exact and --raw cannot be used together",
+                    "drop --raw for exact case-sensitive whole-word matching, or drop --exact for raw FTS5 syntax")
     query_str = " ".join(args.query)
     include_questions = not args.catalog_only and args.kind in (None, "question")
     with open_db(args) as con:
@@ -949,6 +952,26 @@ def cmd_sync(args):
 def cmd_claims(args):
     entry_opt = getattr(args, "entry_filter", None)
     if args.action == "assign":
+        list_only = [
+            flag
+            for flag, present in (
+                ("--state", getattr(args, "state", None) is not None),
+                ("--field", getattr(args, "field", None) is not None),
+                ("--unlinked", bool(getattr(args, "unlinked", False))),
+                ("--since", getattr(args, "since", None) is not None),
+                ("--until", getattr(args, "until", None) is not None),
+                ("--limit", getattr(args, "limit", None) is not None),
+            )
+            if present
+        ]
+        if list_only:
+            flags_txt = ", ".join(list_only)
+            verb = "applies" if len(list_only) == 1 else "apply"
+            return fail(
+                "USAGE",
+                f"{flags_txt} cannot be used with `rnd claims assign`",
+                f"{flags_txt} only {verb} to `rnd claims list`; `assign` always assigns IDs to all unassigned claims in the entry",
+            )
         if args.entry and entry_opt and args.entry != entry_opt:
             return fail("USAGE", "pass the entry once (either positionally or with --entry)", "rnd claims assign <entry>")
         target = args.entry or entry_opt
@@ -1795,7 +1818,7 @@ def build_parser():
     scope.add_argument("--catalog-only", action="store_true", help="search external catalogues only, skip entries and questions")
     s.add_argument("--raw", action="store_true", help="pass the query to FTS5 unquoted (AND/OR/NEAR, prefix*)")
     s.add_argument("--exact", action="store_true",
-                   help="whole words in the same case, no stemming: `PAIR` finds the product, not 'pairs'")
+                   help="whole words in the same case, no stemming: `PAIR` finds the product, not 'pairs' (incompatible with --raw)")
 
     s = add("show", cmd_show, "show one entry, question or <catalog>:<item>")
     s.add_argument("id", help="entry id, question id, or <catalog>:<item>")

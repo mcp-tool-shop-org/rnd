@@ -32,27 +32,31 @@
       "externals": 0,
       "files": [
         {
-          "hash": "bbf9909a1bb4797b193ff7b70b2d93c29eaff593c2f0b1c9f6aa46e804e8da6c",
+          "hash": "e096f683277e4b670d67f4b4931a792fdc0b0c30f9fbd20a1c11d4ca8fe83036",
           "path": ".github/dependabot.yml"
         },
         {
-          "hash": "70d6f370511f57354c2756b8cba8dad3ccb5cf5f99f2cf9dcff0a22cc712c475",
+          "hash": "6453270f31c8969c16b83338a3c74a1be922dff04305a2e3eb51ccb7035b455e",
+          "path": ".github/requirements-py310.txt"
+        },
+        {
+          "hash": "92792cfbfc05b4348791897dd32136364d985105520248144d5137dc70b6642b",
           "path": ".github/workflows/ci.yml"
         },
         {
-          "hash": "84e3f17be080e669741aceb3b96ff97214f0bf1353d78a192ed24971278097e2",
+          "hash": "9c31677788637dee67c6bbce8da6e191b35a801fb6dc0a29926fbdf67591a630",
           "path": ".github/workflows/pages.yml"
         },
         {
-          "hash": "910f40849109870fde85809e14a3c9d74a0c3622f52c2f68ce7ba6c8ea9c6908",
+          "hash": "9a3c3d48701e255bbebae1e7fa126a94fc82377d2cd5831f6dbb1d20e46275ee",
           "path": ".github/workflows/release.yml"
         },
         {
-          "hash": "a173d0b1934777c4982ea520fbc4fb55a6f0be43e50ea14e4cca373eabda29dc",
+          "hash": "97ef2f9cc591cb4c29f1b247292063f8fbeb1aef8bcbb65f169defdd4ffa1997",
           "path": ".github/workflows/scorecard.yml"
         },
         {
-          "hash": "e0c6831231e04ce694cacc5f2bb5e51731e9526219c5859042b8571cbfea3030",
+          "hash": "0dba033b21d3ea7e605f68b6369baa457098d825ca8f9a12f4da1b268d8e35fd",
           "path": ".github/workflows/weekly-watch-scout.yml"
         }
       ],
@@ -6055,49 +6059,49 @@
             {
               "in": "_exercise_probe_and_release",
               "kind": "except",
-              "line": 87
+              "line": 93
             },
             {
               "in": "_exercise_probe_and_release",
               "kind": "except",
-              "line": 92
+              "line": 98
             },
             {
               "in": "_exercise_probe_and_release",
               "kind": "except",
-              "line": 103
+              "line": 109
             },
             {
               "in": "_exercise_search_and_watch",
               "kind": "except",
-              "line": 116
+              "line": 129
             },
             {
               "in": "_exercise_search_and_watch",
               "kind": "except",
-              "line": 121
+              "line": 134
             },
             {
               "in": "_exercise_search_and_watch",
               "kind": "except",
-              "line": 126
+              "line": 139
             },
             {
               "in": "_exercise_search_and_watch",
               "kind": "except",
-              "line": 131
+              "line": 144
             },
             {
               "in": "TestOneInput",
               "kind": "except",
-              "line": 143
+              "line": 173
             },
             {
               "kind": "raise",
-              "line": 164
+              "line": 194
             }
           ],
-          "hash": "2820aa6e2727ac61f2afecc06c1fba272480e2369ef98e682e0ffafc429e39ed",
+          "hash": "787d79007ba4e47ac578a07c04a2f267c2a26f7dbcc4cfc863a99a12f815a131",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/frontmatter.py",
@@ -6415,12 +6419,7 @@
             {
               "in": "load_records",
               "kind": "raise",
-              "line": 154
-            },
-            {
-              "in": "load_records",
-              "kind": "except",
-              "line": 156
+              "line": 152
             },
             {
               "in": "load_records",
@@ -6428,94 +6427,99 @@
               "line": 157
             },
             {
+              "in": "load_records",
+              "kind": "except",
+              "line": 159
+            },
+            {
+              "in": "load_records",
+              "kind": "raise",
+              "line": 160
+            },
+            {
               "in": "load_record_file",
               "kind": "except",
-              "line": 174
+              "line": 177
             },
             {
               "in": "load_record_file",
               "kind": "raise",
-              "line": 175
+              "line": 178
+            },
+            {
+              "in": "analyze",
+              "kind": "raise",
+              "line": 390
+            },
+            {
+              "in": "analyze",
+              "kind": "raise",
+              "line": 393
             },
             {
               "in": "_check_segment",
               "kind": "raise",
-              "line": 477
+              "line": 487
             },
             {
               "in": "template_from_store",
               "kind": "raise",
-              "line": 492
+              "line": 502
             },
             {
               "in": "template_from_store",
               "kind": "except",
-              "line": 499
+              "line": 509
             },
             {
               "in": "template_from_store",
               "kind": "raise",
-              "line": 500
+              "line": 510
             },
             {
               "in": "template_from_store",
               "kind": "raise",
-              "line": 507
+              "line": 517
             },
             {
               "in": "template_from_store",
               "kind": "raise",
-              "line": 513
+              "line": 523
             },
             {
               "in": "template_from_store",
               "kind": "raise",
-              "line": 516
+              "line": 526
             },
             {
               "in": "template_from_store",
               "kind": "raise",
-              "line": 520
+              "line": 530
             },
             {
               "in": "template_from_store",
               "kind": "except",
-              "line": 524
+              "line": 534
             },
             {
               "in": "template_from_store",
               "kind": "raise",
-              "line": 525
+              "line": 535
             },
             {
               "in": "render_qwen3",
               "kind": "raise",
-              "line": 538
+              "line": 548
             },
             {
               "in": "probe",
               "kind": "raise",
-              "line": 566
+              "line": 576
             },
             {
               "in": "probe",
               "kind": "raise",
-              "line": 568
-            },
-            {
-              "in": "probe",
-              "kind": "raise",
-              "line": 570
-            },
-            {
-              "in": "probe",
-              "kind": "raise",
-              "line": 574
-            },
-            {
-              "in": "probe",
-              "kind": "raise",
-              "line": 577
+              "line": 578
             },
             {
               "in": "probe",
@@ -6525,17 +6529,7 @@
             {
               "in": "probe",
               "kind": "raise",
-              "line": 584
-            },
-            {
-              "in": "probe",
-              "kind": "raise",
-              "line": 587
-            },
-            {
-              "in": "probe",
-              "kind": "except",
-              "line": 590
+              "line": 588
             },
             {
               "in": "probe",
@@ -6545,10 +6539,40 @@
             {
               "in": "probe",
               "kind": "raise",
+              "line": 594
+            },
+            {
+              "in": "probe",
+              "kind": "raise",
+              "line": 598
+            },
+            {
+              "in": "probe",
+              "kind": "raise",
               "line": 601
+            },
+            {
+              "in": "probe",
+              "kind": "except",
+              "line": 604
+            },
+            {
+              "in": "probe",
+              "kind": "raise",
+              "line": 605
+            },
+            {
+              "in": "probe",
+              "kind": "raise",
+              "line": 607
+            },
+            {
+              "in": "probe",
+              "kind": "raise",
+              "line": 619
             }
           ],
-          "hash": "07a2ae1da4db6859c94e42ba1badc90390ef36923eaadb3152d6d7175ce672be",
+          "hash": "4fae7dae8fef72ab90c16abd6d6161c3ebd9f40fdfb8ed31b37b26d4d14421d3",
           "path": "mcptoolshop_rnd/abmine.py"
         },
         {
@@ -6607,67 +6631,52 @@
             {
               "in": "_gh",
               "kind": "except",
-              "line": 196
+              "line": 210
             },
             {
               "in": "_gh",
               "kind": "raise",
-              "line": 197
+              "line": 211
             },
             {
               "in": "_gh",
               "kind": "except",
-              "line": 199
+              "line": 213
             },
             {
               "in": "_gh",
               "kind": "raise",
-              "line": 200
-            },
-            {
-              "in": "_gh",
-              "kind": "raise",
-              "line": 205
-            },
-            {
-              "in": "_gh_json",
-              "kind": "except",
               "line": 214
             },
             {
+              "in": "_gh",
+              "kind": "raise",
+              "line": 219
+            },
+            {
+              "in": "_gh_json",
+              "kind": "except",
+              "line": 228
+            },
+            {
               "in": "_gh_json",
               "kind": "raise",
-              "line": 215
+              "line": 229
             },
             {
               "in": "sync",
               "kind": "raise",
-              "line": 222
+              "line": 236
             },
             {
               "in": "sync",
               "kind": "raise",
-              "line": 227
+              "line": 241
             },
             {
               "in": "sync",
               "kind": "raise",
-              "line": 231
-            },
-            {
-              "in": "sync",
-              "kind": "raise",
-              "line": 234
-            },
-            {
-              "in": "sync",
-              "kind": "raise",
-              "line": 240
-            },
-            {
-              "in": "sync",
-              "kind": "raise",
-              "line": 244
+              "line": 245
             },
             {
               "in": "sync",
@@ -6677,65 +6686,80 @@
             {
               "in": "sync",
               "kind": "raise",
-              "line": 252
+              "line": 254
             },
             {
               "in": "sync",
               "kind": "raise",
-              "line": 256
+              "line": 258
             },
             {
               "in": "sync",
               "kind": "raise",
-              "line": 259
+              "line": 262
             },
             {
               "in": "sync",
               "kind": "raise",
-              "line": 263
+              "line": 266
             },
             {
               "in": "sync",
               "kind": "raise",
-              "line": 283
+              "line": 270
             },
             {
               "in": "sync",
               "kind": "raise",
-              "line": 288
+              "line": 273
             },
             {
               "in": "sync",
               "kind": "raise",
-              "line": 304
+              "line": 277
+            },
+            {
+              "in": "sync",
+              "kind": "raise",
+              "line": 297
+            },
+            {
+              "in": "sync",
+              "kind": "raise",
+              "line": 302
+            },
+            {
+              "in": "sync",
+              "kind": "raise",
+              "line": 318
             },
             {
               "in": "sync",
               "kind": "except",
-              "line": 308
+              "line": 322
             },
             {
               "in": "sync",
               "kind": "raise",
-              "line": 309
+              "line": 323
             },
             {
               "in": "sync",
               "kind": "raise",
-              "line": 312
+              "line": 326
             },
             {
               "in": "sync",
               "kind": "raise",
-              "line": 316
+              "line": 330
             },
             {
               "in": "sync",
               "kind": "except",
-              "line": 335
+              "line": 349
             }
           ],
-          "hash": "4fdc70ba2f7ebdc847c52bad2d873637b27c044c8dc576cab88e26ab2499874b",
+          "hash": "8bca79bdd5c51959b636d01e4f87723f57b8e3b31f7ab8cbad7ba4ccdcc42e08",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/frontmatter.py"
@@ -6792,210 +6816,210 @@
             {
               "in": "require_extra",
               "kind": "except",
-              "line": 70
+              "line": 71
             },
             {
               "in": "require_extra",
               "kind": "raise",
-              "line": 71
+              "line": 72
             },
             {
               "in": "open_db",
               "kind": "except",
-              "line": 88
+              "line": 129
             },
             {
               "in": "_build_index",
               "kind": "except",
-              "line": 162
+              "line": 203
             },
             {
               "in": "cmd_search",
               "kind": "except",
-              "line": 246
+              "line": 287
             },
             {
               "in": "cmd_search",
               "kind": "except",
-              "line": 251
+              "line": 292
             },
             {
               "in": "_read_markdown_body",
               "kind": "except",
-              "line": 297
+              "line": 338
             },
             {
               "in": "_read_markdown_body",
               "kind": "except",
-              "line": 301
+              "line": 342
             },
             {
               "in": "_parse_query_filters",
               "kind": "except",
-              "line": 416
+              "line": 459
             },
             {
               "in": "cmd_new",
               "kind": "except",
-              "line": 538
+              "line": 581
             },
             {
               "in": "cmd_new",
-              "kind": "except",
-              "line": 558
-            },
-            {
-              "in": "cmd_new",
-              "kind": "except",
-              "line": 561
-            },
-            {
-              "in": "cmd_new_experiment",
-              "kind": "except",
-              "line": 583
-            },
-            {
-              "in": "cmd_layout",
               "kind": "except",
               "line": 601
             },
             {
+              "in": "cmd_new",
+              "kind": "except",
+              "line": 604
+            },
+            {
+              "in": "cmd_new_experiment",
+              "kind": "except",
+              "line": 626
+            },
+            {
+              "in": "cmd_layout",
+              "kind": "except",
+              "line": 644
+            },
+            {
               "in": "cmd_catalog",
               "kind": "except",
-              "line": 631
+              "line": 687
             },
             {
               "in": "cmd_readouts",
               "kind": "except",
-              "line": 718
+              "line": 776
             },
             {
               "in": "cmd_change",
               "kind": "except",
-              "line": 740
+              "line": 798
             },
             {
               "in": "cmd_bump",
               "kind": "except",
-              "line": 785
+              "line": 843
             },
             {
               "in": "cmd_sync",
               "kind": "except",
-              "line": 798
+              "line": 856
             },
             {
               "in": "cmd_claims",
               "kind": "except",
-              "line": 823
+              "line": 881
             },
             {
               "in": "cmd_reconcile",
               "kind": "except",
-              "line": 885
+              "line": 943
             },
             {
               "in": "cmd_similar",
               "kind": "except",
-              "line": 908
+              "line": 966
             },
             {
               "in": "cmd_digest",
               "kind": "except",
-              "line": 923
+              "line": 981
             },
             {
               "in": "cmd_new_question",
               "kind": "except",
-              "line": 943
+              "line": 1001
             },
             {
               "in": "cmd_sql",
               "kind": "except",
-              "line": 1003
+              "line": 1061
             },
             {
               "in": "cmd_runs",
               "kind": "except",
-              "line": 1035
+              "line": 1095
             },
             {
               "in": "cmd_runs",
               "kind": "except",
-              "line": 1048
+              "line": 1108
             },
             {
               "in": "_reasons",
               "kind": "raise",
-              "line": 1200
+              "line": 1260
             },
             {
               "in": "cmd_raw",
               "kind": "except",
-              "line": 1293
+              "line": 1353
             },
             {
               "in": "cmd_raw",
-              "kind": "except",
-              "line": 1295
-            },
-            {
-              "in": "_git_head",
-              "kind": "except",
-              "line": 1341
-            },
-            {
-              "in": "cmd_probe",
               "kind": "except",
               "line": 1355
             },
             {
+              "in": "_git_head",
+              "kind": "except",
+              "line": 1401
+            },
+            {
+              "in": "cmd_probe",
+              "kind": "except",
+              "line": 1415
+            },
+            {
               "in": "cmd_watch",
               "kind": "except",
-              "line": 1392
+              "line": 1452
             },
             {
               "in": "cmd_collect",
               "kind": "except",
-              "line": 1454
+              "line": 1514
             },
             {
               "in": "cmd_datapack",
               "kind": "except",
-              "line": 1491
+              "line": 1554
             },
             {
               "in": "cmd_datapack",
               "kind": "except",
-              "line": 1531
+              "line": 1597
             },
             {
               "in": "cmd_abmine",
               "kind": "except",
-              "line": 1540
+              "line": 1606
             },
             {
               "in": "cmd_abmine",
               "kind": "except",
-              "line": 1551
+              "line": 1617
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 1870
+              "line": 1936
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 1872
+              "line": 1938
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 1874
+              "line": 1940
             }
           ],
-          "hash": "c6c3e565ec09b1c06fbaed67602b684ad844717f0a04755d69408821a5c0f6f8",
+          "hash": "537fba34216e027ccca3b51ef4fabaafd9fdfee277235850ef5d0f0e7925f125",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/abmine.py",
@@ -7022,14 +7046,14 @@
             {
               "calls": [
                 {
-                  "line": 82,
+                  "line": 123,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 87,
+                  "line": 128,
                   "name": "connect",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7045,7 +7069,7 @@
               "calls": [
                 {
                   "branch": "not items",
-                  "line": 115,
+                  "line": 156,
                   "name": "rstrip",
                   "target": null
                 }
@@ -7058,14 +7082,14 @@
             {
               "calls": [
                 {
-                  "line": 156,
+                  "line": 197,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 161,
+                  "line": 202,
                   "name": "build",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7080,7 +7104,7 @@
             {
               "calls": [
                 {
-                  "line": 156,
+                  "line": 197,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7088,7 +7112,7 @@
                   "via": "_build_index"
                 },
                 {
-                  "line": 161,
+                  "line": 202,
                   "name": "build",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7104,91 +7128,91 @@
             {
               "calls": [
                 {
-                  "line": 189,
+                  "line": 230,
                   "name": "load_all",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 190,
+                  "line": 231,
                   "name": "load_fragments",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 191,
+                  "line": 232,
                   "name": "Problem",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 192,
+                  "line": 233,
                   "name": "check_all",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 194,
+                  "line": 235,
                   "name": "load_all",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 196,
+                  "line": 237,
                   "name": "catalog_dirs",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 197,
+                  "line": 238,
                   "name": "load",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 198,
+                  "line": 239,
                   "name": "Problem",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 200,
+                  "line": 241,
                   "name": "check_all",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 201,
+                  "line": 242,
                   "name": "Problem",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 202,
+                  "line": 243,
                   "name": "registry_ids",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 202,
+                  "line": 243,
                   "name": "check",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 205,
+                  "line": 246,
                   "name": "manifests",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7203,7 +7227,7 @@
             {
               "calls": [
                 {
-                  "line": 82,
+                  "line": 123,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7211,7 +7235,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 87,
+                  "line": 128,
                   "name": "connect",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7219,21 +7243,21 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 239,
+                  "line": 280,
                   "name": "search",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 243,
+                  "line": 284,
                   "name": "search_questions",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 257,
+                  "line": 298,
                   "name": "record_search_miss",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7248,12 +7272,12 @@
             {
               "calls": [
                 {
-                  "line": 296,
+                  "line": 337,
                   "name": "read_text",
                   "target": null
                 },
                 {
-                  "line": 300,
+                  "line": 341,
                   "name": "split",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7268,7 +7292,7 @@
             {
               "calls": [
                 {
-                  "line": 82,
+                  "line": 123,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7276,7 +7300,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 87,
+                  "line": 128,
                   "name": "connect",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7292,7 +7316,7 @@
             {
               "calls": [
                 {
-                  "line": 82,
+                  "line": 123,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7300,7 +7324,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 87,
+                  "line": 128,
                   "name": "connect",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7316,7 +7340,7 @@
             {
               "calls": [
                 {
-                  "line": 82,
+                  "line": 123,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7324,7 +7348,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 87,
+                  "line": 128,
                   "name": "connect",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7340,7 +7364,7 @@
             {
               "calls": [
                 {
-                  "line": 82,
+                  "line": 123,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7348,7 +7372,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 87,
+                  "line": 128,
                   "name": "connect",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7356,7 +7380,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 511,
+                  "line": 554,
                   "name": "read_search_misses",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7371,67 +7395,15 @@
             {
               "calls": [
                 {
-                  "line": 566,
+                  "line": 609,
                   "name": "_yaml_scalar",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 570,
+                  "line": 613,
                   "name": "_yaml_inline_scalar",
-                  "target": {
-                    "file": "mcptoolshop_rnd/__init__.py"
-                  }
-                },
-                {
-                  "line": 575,
-                  "name": "_atomic_write_bytes",
-                  "target": {
-                    "file": "mcptoolshop_rnd/__init__.py"
-                  }
-                }
-              ],
-              "exported": true,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "cmd_new"
-            },
-            {
-              "calls": [
-                {
-                  "line": 582,
-                  "name": "new_experiment",
-                  "target": {
-                    "file": "mcptoolshop_rnd/__init__.py"
-                  }
-                }
-              ],
-              "exported": true,
-              "invokedAtTopLevel": false,
-              "isDefaultExport": false,
-              "name": "cmd_new_experiment"
-            },
-            {
-              "calls": [
-                {
-                  "line": 594,
-                  "name": "load_baseline",
-                  "target": {
-                    "file": "mcptoolshop_rnd/__init__.py"
-                  }
-                },
-                {
-                  "branch": "problems",
-                  "line": 597,
-                  "name": "Problem",
-                  "target": {
-                    "file": "mcptoolshop_rnd/__init__.py"
-                  }
-                },
-                {
-                  "line": 600,
-                  "name": "baseline",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
@@ -7447,13 +7419,65 @@
               "exported": true,
               "invokedAtTopLevel": false,
               "isDefaultExport": false,
+              "name": "cmd_new"
+            },
+            {
+              "calls": [
+                {
+                  "line": 625,
+                  "name": "new_experiment",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  }
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "cmd_new_experiment"
+            },
+            {
+              "calls": [
+                {
+                  "line": 637,
+                  "name": "load_baseline",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  }
+                },
+                {
+                  "branch": "problems",
+                  "line": 640,
+                  "name": "Problem",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  }
+                },
+                {
+                  "line": 643,
+                  "name": "baseline",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  }
+                },
+                {
+                  "line": 674,
+                  "name": "_atomic_write_bytes",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  }
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
               "name": "cmd_layout"
             },
             {
               "calls": [
                 {
                   "branch": "args.action == \"sync\"",
-                  "line": 630,
+                  "line": 686,
                   "name": "sync",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7461,7 +7485,7 @@
                 },
                 {
                   "branch": "args.action == \"sync\"",
-                  "line": 156,
+                  "line": 197,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7470,7 +7494,7 @@
                 },
                 {
                   "branch": "args.action == \"sync\"",
-                  "line": 161,
+                  "line": 202,
                   "name": "build",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7478,7 +7502,7 @@
                   "via": "_build_index"
                 },
                 {
-                  "line": 82,
+                  "line": 123,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7486,7 +7510,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 87,
+                  "line": 128,
                   "name": "connect",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7502,7 +7526,7 @@
             {
               "calls": [
                 {
-                  "line": 704,
+                  "line": 762,
                   "name": "root_dir",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7510,14 +7534,14 @@
                 },
                 {
                   "branch": "args.list or not args.query",
-                  "line": 707,
+                  "line": 765,
                   "name": "knowledge_bases",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 716,
+                  "line": 774,
                   "name": "search",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7532,7 +7556,7 @@
             {
               "calls": [
                 {
-                  "line": 739,
+                  "line": 797,
                   "name": "add_fragment",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7547,7 +7571,7 @@
             {
               "calls": [
                 {
-                  "line": 747,
+                  "line": 805,
                   "name": "load_fragments",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7555,7 +7579,7 @@
                 },
                 {
                   "branch": "frag_problems",
-                  "line": 749,
+                  "line": 807,
                   "name": "Problem",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7563,7 +7587,7 @@
                 },
                 {
                   "branch": "fragments",
-                  "line": 754,
+                  "line": 812,
                   "name": "fragments_already_applied",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7571,7 +7595,7 @@
                 },
                 {
                   "branch": "applied_ver is not None",
-                  "line": 759,
+                  "line": 817,
                   "name": "consume_fragments",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7579,7 +7603,7 @@
                 },
                 {
                   "branch": "fragments",
-                  "line": 765,
+                  "line": 823,
                   "name": "highest_level",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7587,7 +7611,7 @@
                 },
                 {
                   "branch": "fragments",
-                  "line": 766,
+                  "line": 824,
                   "name": "resolve_bump_versions",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7595,7 +7619,7 @@
                 },
                 {
                   "branch": "fragments",
-                  "line": 767,
+                  "line": 825,
                   "name": "fragments_changelog_section",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7603,7 +7627,7 @@
                 },
                 {
                   "branch": "fragments",
-                  "line": 769,
+                  "line": 827,
                   "name": "apply_bump",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7611,42 +7635,42 @@
                 },
                 {
                   "branch": "fragments",
-                  "line": 770,
+                  "line": 828,
                   "name": "consume_fragments",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 780,
+                  "line": 838,
                   "name": "resolve_bump_versions",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 781,
+                  "line": 839,
                   "name": "last_tag",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 782,
+                  "line": 840,
                   "name": "changes",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 782,
+                  "line": 840,
                   "name": "changelog_section",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 784,
+                  "line": 842,
                   "name": "apply_bump",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7661,7 +7685,7 @@
             {
               "calls": [
                 {
-                  "line": 797,
+                  "line": 855,
                   "name": "sync_files",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7677,14 +7701,14 @@
               "calls": [
                 {
                   "branch": "args.action == \"assign\"",
-                  "line": 822,
+                  "line": 880,
                   "name": "assign_claim_ids",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 82,
+                  "line": 123,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7692,7 +7716,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 87,
+                  "line": 128,
                   "name": "connect",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7708,7 +7732,7 @@
             {
               "calls": [
                 {
-                  "line": 884,
+                  "line": 942,
                   "name": "reconcile_entry",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7723,14 +7747,14 @@
             {
               "calls": [
                 {
-                  "line": 898,
+                  "line": 956,
                   "name": "find_similar",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 910,
+                  "line": 968,
                   "name": "render_similar",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7745,14 +7769,14 @@
             {
               "calls": [
                 {
-                  "line": 916,
+                  "line": 974,
                   "name": "compute_digest",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 927,
+                  "line": 985,
                   "name": "render_digest",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7767,7 +7791,7 @@
             {
               "calls": [
                 {
-                  "line": 933,
+                  "line": 991,
                   "name": "new_question",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7782,7 +7806,7 @@
             {
               "calls": [
                 {
-                  "line": 82,
+                  "line": 123,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7790,7 +7814,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 87,
+                  "line": 128,
                   "name": "connect",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7806,7 +7830,7 @@
             {
               "calls": [
                 {
-                  "line": 82,
+                  "line": 123,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7814,7 +7838,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 87,
+                  "line": 128,
                   "name": "connect",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7831,7 +7855,7 @@
               "calls": [
                 {
                   "branch": "args.action == \"record\"",
-                  "line": 1044,
+                  "line": 1104,
                   "name": "from_outcome",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7839,14 +7863,14 @@
                 },
                 {
                   "branch": "args.action == \"record\"",
-                  "line": 1047,
+                  "line": 1107,
                   "name": "record",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 82,
+                  "line": 123,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7854,7 +7878,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 87,
+                  "line": 128,
                   "name": "connect",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7870,7 +7894,7 @@
             {
               "calls": [
                 {
-                  "line": 82,
+                  "line": 123,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7878,7 +7902,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 87,
+                  "line": 128,
                   "name": "connect",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7886,7 +7910,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 1127,
+                  "line": 1187,
                   "name": "phase_of",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7902,7 +7926,7 @@
               "calls": [
                 {
                   "branch": "not isinstance(data, dict)",
-                  "line": 1200,
+                  "line": 1260,
                   "name": "RawError",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7917,7 +7941,7 @@
             {
               "calls": [
                 {
-                  "line": 1223,
+                  "line": 1283,
                   "name": "library_files",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7932,14 +7956,14 @@
             {
               "calls": [
                 {
-                  "line": 1231,
+                  "line": 1291,
                   "name": "rnd_data_root",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1235,
+                  "line": 1295,
                   "name": "private_root",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7947,7 +7971,7 @@
                 },
                 {
                   "branch": "args.action == \"verify\"",
-                  "line": 1244,
+                  "line": 1304,
                   "name": "verify",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7955,7 +7979,7 @@
                 },
                 {
                   "branch": "args.json",
-                  "line": 1248,
+                  "line": 1308,
                   "name": "as_json",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7963,7 +7987,7 @@
                 },
                 {
                   "branch": "args.action == \"relicense\"",
-                  "line": 1263,
+                  "line": 1323,
                   "name": "load_rules",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7971,7 +7995,7 @@
                 },
                 {
                   "branch": "args.action == \"relicense\"",
-                  "line": 1263,
+                  "line": 1323,
                   "name": "relicense",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7979,7 +8003,7 @@
                 },
                 {
                   "branch": "not isinstance(data, dict)",
-                  "line": 1200,
+                  "line": 1260,
                   "name": "RawError",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -7987,28 +8011,28 @@
                   "via": "_reasons"
                 },
                 {
-                  "line": 1280,
+                  "line": 1340,
                   "name": "load_rules",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1280,
+                  "line": 1340,
                   "name": "rules_classifier",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1283,
+                  "line": 1343,
                   "name": "ingest_tree",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1223,
+                  "line": 1283,
                   "name": "library_files",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8016,7 +8040,7 @@
                   "via": "_pinned_text"
                 },
                 {
-                  "line": 1290,
+                  "line": 1350,
                   "name": "ingest_private",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8031,7 +8055,7 @@
             {
               "calls": [
                 {
-                  "line": 82,
+                  "line": 123,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8039,7 +8063,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 87,
+                  "line": 128,
                   "name": "connect",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8055,7 +8079,7 @@
             {
               "calls": [
                 {
-                  "line": 82,
+                  "line": 123,
                   "name": "default_db",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8063,7 +8087,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 87,
+                  "line": 128,
                   "name": "connect",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8071,7 +8095,7 @@
                   "via": "open_db"
                 },
                 {
-                  "line": 1354,
+                  "line": 1414,
                   "name": "probe",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8086,28 +8110,28 @@
             {
               "calls": [
                 {
-                  "line": 1385,
+                  "line": 1445,
                   "name": "load_watchlist",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1391,
+                  "line": 1451,
                   "name": "load_state",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1394,
+                  "line": 1454,
                   "name": "check",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1396,
+                  "line": 1456,
                   "name": "save_state",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8123,7 +8147,7 @@
               "calls": [
                 {
                   "branch": "not args.name",
-                  "line": 1429,
+                  "line": 1489,
                   "name": "experiments",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8131,14 +8155,14 @@
                 },
                 {
                   "branch": "not args.name",
-                  "line": 1430,
+                  "line": 1490,
                   "name": "load_spec",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1440,
+                  "line": 1500,
                   "name": "run",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8154,7 +8178,7 @@
               "calls": [
                 {
                   "branch": "args.action == \"list\"",
-                  "line": 1462,
+                  "line": 1522,
                   "name": "manifests",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8162,7 +8186,7 @@
                 },
                 {
                   "branch": "args.action == \"list\"",
-                  "line": 1463,
+                  "line": 1523,
                   "name": "load",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8170,7 +8194,7 @@
                 },
                 {
                   "branch": "args.action == \"build\"",
-                  "line": 1487,
+                  "line": 1550,
                   "name": "load",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8178,7 +8202,7 @@
                 },
                 {
                   "branch": "args.action == \"build\"",
-                  "line": 1495,
+                  "line": 1558,
                   "name": "build",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8186,7 +8210,7 @@
                 },
                 {
                   "branch": "args.action == \"build\"",
-                  "line": 1500,
+                  "line": 1563,
                   "name": "write",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8194,7 +8218,7 @@
                 },
                 {
                   "branch": "args.action == \"verify\"",
-                  "line": 1518,
+                  "line": 1584,
                   "name": "load",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8202,7 +8226,7 @@
                 },
                 {
                   "branch": "args.action == \"verify\"",
-                  "line": 1519,
+                  "line": 1585,
                   "name": "verify",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8217,21 +8241,21 @@
             {
               "calls": [
                 {
-                  "line": 1539,
+                  "line": 1605,
                   "name": "load_record_file",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1557,
+                  "line": 1623,
                   "name": "analyze",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 1558,
+                  "line": 1624,
                   "name": "render",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -8262,67 +8286,62 @@
             {
               "in": "git_show",
               "kind": "raise",
-              "line": 85
-            },
-            {
-              "in": "git_show",
-              "kind": "raise",
               "line": 87
             },
             {
               "in": "git_show",
+              "kind": "raise",
+              "line": 89
+            },
+            {
+              "in": "git_show",
               "kind": "except",
-              "line": 91
+              "line": 93
             },
             {
               "in": "git_show",
               "kind": "raise",
-              "line": 92
+              "line": 94
             },
             {
               "in": "git_show",
               "kind": "raise",
-              "line": 95
+              "line": 97
             },
             {
               "in": "load_spec",
               "kind": "except",
-              "line": 109
+              "line": 111
             },
             {
               "in": "load_spec",
               "kind": "raise",
-              "line": 110
-            },
-            {
-              "in": "load_spec",
-              "kind": "except",
               "line": 112
             },
             {
               "in": "load_spec",
+              "kind": "except",
+              "line": 114
+            },
+            {
+              "in": "load_spec",
               "kind": "raise",
-              "line": 113
+              "line": 115
             },
             {
               "in": "load_spec",
               "kind": "except",
-              "line": 118
+              "line": 120
             },
             {
               "in": "load_spec",
               "kind": "raise",
-              "line": 119
+              "line": 121
             },
             {
               "in": "load_spec",
               "kind": "raise",
-              "line": 124
-            },
-            {
-              "in": "load_module",
-              "kind": "raise",
-              "line": 186
+              "line": 126
             },
             {
               "in": "load_module",
@@ -8332,17 +8351,12 @@
             {
               "in": "load_module",
               "kind": "raise",
-              "line": 191
-            },
-            {
-              "in": "load_module",
-              "kind": "except",
-              "line": 195
+              "line": 190
             },
             {
               "in": "load_module",
               "kind": "raise",
-              "line": 196
+              "line": 193
             },
             {
               "in": "load_module",
@@ -8355,19 +8369,19 @@
               "line": 198
             },
             {
-              "in": "guard_public",
-              "kind": "raise",
-              "line": 209
-            },
-            {
-              "in": "guard_public",
+              "in": "load_module",
               "kind": "except",
-              "line": 217
+              "line": 199
+            },
+            {
+              "in": "load_module",
+              "kind": "raise",
+              "line": 200
             },
             {
               "in": "guard_public",
               "kind": "raise",
-              "line": 218
+              "line": 211
             },
             {
               "in": "guard_public",
@@ -8390,34 +8404,34 @@
               "line": 222
             },
             {
-              "in": "collect_one",
+              "in": "guard_public",
+              "kind": "except",
+              "line": 223
+            },
+            {
+              "in": "guard_public",
               "kind": "raise",
-              "line": 239
+              "line": 224
             },
             {
               "in": "collect_one",
               "kind": "raise",
-              "line": 246
+              "line": 241
+            },
+            {
+              "in": "collect_one",
+              "kind": "raise",
+              "line": 248
             },
             {
               "in": "collect_one",
               "kind": "except",
-              "line": 250
+              "line": 252
             },
             {
               "in": "collect_one",
               "kind": "raise",
-              "line": 251
-            },
-            {
-              "in": "collect_one",
-              "kind": "except",
-              "line": 255
-            },
-            {
-              "in": "collect_one",
-              "kind": "raise",
-              "line": 256
+              "line": 253
             },
             {
               "in": "collect_one",
@@ -8431,18 +8445,33 @@
             },
             {
               "in": "collect_one",
-              "kind": "raise",
-              "line": 264
+              "kind": "except",
+              "line": 259
             },
             {
               "in": "collect_one",
               "kind": "raise",
-              "line": 268
+              "line": 260
             },
             {
-              "in": "run",
+              "in": "collect_one",
               "kind": "raise",
-              "line": 280
+              "line": 266
+            },
+            {
+              "in": "collect_one",
+              "kind": "raise",
+              "line": 270
+            },
+            {
+              "in": "collect_one",
+              "kind": "except",
+              "line": 275
+            },
+            {
+              "in": "collect_one",
+              "kind": "raise",
+              "line": 276
             },
             {
               "in": "run",
@@ -8452,15 +8481,25 @@
             {
               "in": "run",
               "kind": "raise",
-              "line": 292
+              "line": 294
             },
             {
               "in": "run",
               "kind": "raise",
               "line": 301
+            },
+            {
+              "in": "run",
+              "kind": "raise",
+              "line": 304
+            },
+            {
+              "in": "run",
+              "kind": "raise",
+              "line": 313
             }
           ],
-          "hash": "2ce36256f88977d5a89f416840938ef952ad22babe06b46abc1ddba058c9d831",
+          "hash": "1fe60de475e6a10a0981c0f5f7da4764ed3f500e767b3b77b314a9f059cf85d2",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/layout.py"
@@ -8530,35 +8569,35 @@
             {
               "in": "verify",
               "kind": "except",
-              "line": 253
+              "line": 254
             },
             {
               "in": "verify",
               "kind": "except",
-              "line": 265
+              "line": 266
             },
             {
               "in": "load",
               "kind": "except",
-              "line": 280
+              "line": 281
             },
             {
               "in": "load",
               "kind": "raise",
-              "line": 281
+              "line": 282
             },
             {
               "in": "check_all",
               "kind": "except",
-              "line": 311
+              "line": 312
             },
             {
               "in": "check_all",
               "kind": "except",
-              "line": 322
+              "line": 323
             }
           ],
-          "hash": "936a4b3f2e75fd9f09d7e34de377eb6371b9116f7f76e9b0a8305820f6fae496",
+          "hash": "4691439b4952a3e814d7215c63e9d8ea48b01de464d095d1283264964f8d193b",
           "path": "mcptoolshop_rnd/datapack.py"
         },
         {
@@ -8631,50 +8670,50 @@
             {
               "in": "_load_snapshot_at_commit",
               "kind": "raise",
-              "line": 131
+              "line": 135
             },
             {
               "in": "_load_snapshot_at_commit",
               "kind": "raise",
-              "line": 150
+              "line": 154
             },
             {
               "in": "_load_snapshot_at_commit",
               "kind": "except",
-              "line": 156
-            },
-            {
-              "in": "_load_snapshot_at_commit",
-              "kind": "raise",
-              "line": 157
-            },
-            {
-              "in": "_load_snapshot_at_commit",
-              "kind": "raise",
               "line": 160
             },
             {
               "in": "_load_snapshot_at_commit",
+              "kind": "raise",
+              "line": 161
+            },
+            {
+              "in": "_load_snapshot_at_commit",
+              "kind": "raise",
+              "line": 164
+            },
+            {
+              "in": "_load_snapshot_at_commit",
               "kind": "except",
-              "line": 168
+              "line": 172
             },
             {
               "in": "_load_snapshot_at_commit",
               "kind": "raise",
-              "line": 169
+              "line": 173
             },
             {
               "in": "_load_snapshot_at_commit",
               "kind": "raise",
-              "line": 176
+              "line": 180
             },
             {
               "in": "_parse_group",
               "kind": "except",
-              "line": 187
+              "line": 191
             }
           ],
-          "hash": "e08cc917fcd4f9a86d653b0ece9fcddd5fd3756067fbf86ee6ef5a70d2142482",
+          "hash": "fea03466590166b0697d71b5f0c437c7858ac2b4c2d4bf3cb21c09a93d0d6633",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/model.py",
@@ -8717,35 +8756,35 @@
             {
               "in": "_parse_map",
               "kind": "raise",
-              "line": 90
+              "line": 92
             },
             {
               "in": "_block_scalar",
               "kind": "raise",
-              "line": 190
+              "line": 195
             },
             {
               "in": "_check_trailing_comment",
               "kind": "raise",
-              "line": 246
+              "line": 251
             },
             {
               "in": "_scalar",
               "kind": "raise",
-              "line": 257
+              "line": 262
             },
             {
               "in": "_scalar",
               "kind": "raise",
-              "line": 263
+              "line": 268
             },
             {
               "in": "_split_commas",
               "kind": "raise",
-              "line": 292
+              "line": 297
             }
           ],
-          "hash": "331d3c12448ad8b244570eac49ce4583e782e257e715111a0e9f9c0068b982bd",
+          "hash": "92d7d6c68fda4395a62d6155e973fb75f61b113b2a4ae90089b58ffb90a4487a",
           "path": "mcptoolshop_rnd/frontmatter.py"
         },
         {
@@ -8800,27 +8839,27 @@
             {
               "in": "load_baseline",
               "kind": "except",
-              "line": 193
+              "line": 192
             },
             {
               "in": "baseline",
               "kind": "except",
-              "line": 216
+              "line": 237
             },
             {
               "in": "baseline",
               "kind": "raise",
-              "line": 217
+              "line": 238
+            },
+            {
+              "in": "private_manifest",
+              "kind": "raise",
+              "line": 278
             },
             {
               "in": "private_manifest",
               "kind": "except",
-              "line": 257
-            },
-            {
-              "in": "check",
-              "kind": "except",
-              "line": 274
+              "line": 280
             },
             {
               "in": "check",
@@ -8828,32 +8867,42 @@
               "line": 297
             },
             {
+              "in": "check",
+              "kind": "except",
+              "line": 321
+            },
+            {
+              "in": "_valid_date",
+              "kind": "except",
+              "line": 439
+            },
+            {
               "in": "validate_record",
               "kind": "except",
-              "line": 414
+              "line": 448
             },
             {
               "in": "registry_ids",
               "kind": "except",
-              "line": 673
+              "line": 716
             },
             {
               "in": "new_experiment",
               "kind": "raise",
-              "line": 700
+              "line": 743
             },
             {
               "in": "new_experiment",
               "kind": "raise",
-              "line": 703
+              "line": 746
             },
             {
               "in": "new_experiment",
               "kind": "raise",
-              "line": 706
+              "line": 749
             }
           ],
-          "hash": "da4836eacafc77d276cd4053d00aea1d16673f2c54f7702449a349ac9dccd43c",
+          "hash": "24e382b753f7dbc626673b6fde667bc13fa0d9b9cf110671dacf017e9b62c174",
           "path": "mcptoolshop_rnd/layout.py"
         },
         {
@@ -8884,27 +8933,22 @@
             {
               "in": "iptables_commands",
               "kind": "raise",
-              "line": 122
+              "line": 123
             },
             {
               "in": "lock_secret_directories",
               "kind": "except",
-              "line": 261
+              "line": 262
             },
             {
               "in": "lock_secret_directories",
               "kind": "raise",
-              "line": 263
+              "line": 264
             },
             {
-              "in": "kill_process_group",
+              "in": "_run_pkill_best_effort",
               "kind": "except",
-              "line": 306
-            },
-            {
-              "in": "kill_process_group",
-              "kind": "except",
-              "line": 311
+              "line": 303
             },
             {
               "in": "kill_process_group",
@@ -8914,17 +8958,17 @@
             {
               "in": "kill_process_group",
               "kind": "except",
+              "line": 320
+            },
+            {
+              "in": "kill_process_group",
+              "kind": "except",
               "line": 324
             },
             {
               "in": "kill_process_group",
               "kind": "except",
-              "line": 327
-            },
-            {
-              "in": "kill_process_group",
-              "kind": "except",
-              "line": 332
+              "line": 333
             },
             {
               "in": "kill_process_group",
@@ -8932,42 +8976,62 @@
               "line": 336
             },
             {
+              "in": "kill_process_group",
+              "kind": "except",
+              "line": 354
+            },
+            {
+              "in": "kill_process_group",
+              "kind": "except",
+              "line": 358
+            },
+            {
+              "in": "kill_process_group",
+              "kind": "except",
+              "line": 362
+            },
+            {
               "in": "_normalize_windows_shebang_cmd",
               "kind": "except",
-              "line": 349
+              "line": 375
             },
             {
               "in": "run_bounded_subprocess",
               "kind": "except",
-              "line": 399
+              "line": 434
             },
             {
               "in": "run_bounded_subprocess",
               "kind": "raise",
-              "line": 401
+              "line": 436
             },
             {
               "in": "apply_vm_containment",
               "kind": "raise",
-              "line": 415
+              "line": 450
             },
             {
               "in": "apply_vm_containment",
               "kind": "raise",
-              "line": 426
+              "line": 461
             },
             {
               "in": "apply_vm_containment",
               "kind": "raise",
-              "line": 438
+              "line": 473
             },
             {
               "in": "apply_vm_containment",
               "kind": "raise",
-              "line": 442
+              "line": 477
+            },
+            {
+              "in": "render_setup_script",
+              "kind": "raise",
+              "line": 493
             }
           ],
-          "hash": "5819e8ccd63a81afc805073c5f9793c7cd2766c58c5835672c361c44d8015b52",
+          "hash": "ee03a70d7bc2748cdbad5caee5f48d6a63b2161516c063cfeec029fad0df1b62",
           "path": "mcptoolshop_rnd/localbuilders/contain.py"
         },
         {
@@ -9167,17 +9231,12 @@
             {
               "in": "assert_top_logprobs",
               "kind": "raise",
-              "line": 578
+              "line": 587
             },
             {
               "in": "assert_top_logprobs",
               "kind": "raise",
-              "line": 581
-            },
-            {
-              "in": "assert_top_logprobs",
-              "kind": "raise",
-              "line": 589
+              "line": 590
             },
             {
               "in": "assert_top_logprobs",
@@ -9187,17 +9246,17 @@
             {
               "in": "assert_top_logprobs",
               "kind": "raise",
-              "line": 605
+              "line": 607
+            },
+            {
+              "in": "assert_top_logprobs",
+              "kind": "raise",
+              "line": 614
             },
             {
               "in": "evaluate_candidate_fit",
               "kind": "raise",
-              "line": 670
-            },
-            {
-              "in": "evaluate_candidate_fit",
-              "kind": "raise",
-              "line": 680
+              "line": 679
             },
             {
               "in": "evaluate_candidate_fit",
@@ -9207,42 +9266,32 @@
             {
               "in": "evaluate_candidate_fit",
               "kind": "raise",
-              "line": 695
+              "line": 698
             },
             {
               "in": "evaluate_candidate_fit",
               "kind": "raise",
-              "line": 698
+              "line": 704
+            },
+            {
+              "in": "evaluate_candidate_fit",
+              "kind": "raise",
+              "line": 707
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 793
+              "line": 802
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 794
+              "line": 803
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 797
-            },
-            {
-              "in": "main",
-              "kind": "raise",
-              "line": 798
-            },
-            {
-              "in": "main",
-              "kind": "raise",
-              "line": 800
-            },
-            {
-              "in": "main",
-              "kind": "raise",
-              "line": 804
+              "line": 806
             },
             {
               "in": "main",
@@ -9257,7 +9306,17 @@
             {
               "in": "main",
               "kind": "raise",
+              "line": 813
+            },
+            {
+              "in": "main",
+              "kind": "raise",
               "line": 816
+            },
+            {
+              "in": "main",
+              "kind": "raise",
+              "line": 818
             },
             {
               "in": "main",
@@ -9267,40 +9326,45 @@
             {
               "in": "main",
               "kind": "raise",
-              "line": 829
+              "line": 834
+            },
+            {
+              "in": "main",
+              "kind": "raise",
+              "line": 838
             },
             {
               "in": "_opt_int",
               "kind": "raise",
-              "line": 836
+              "line": 845
             },
             {
               "in": "_opt_num",
               "kind": "raise",
-              "line": 844
+              "line": 853
             },
             {
               "in": "_opt_str",
               "kind": "raise",
-              "line": 852
+              "line": 861
             },
             {
               "in": "_opt_bool",
               "kind": "raise",
-              "line": 860
+              "line": 869
             },
             {
               "in": "_cli_main",
               "kind": "except",
-              "line": 896
+              "line": 905
             },
             {
               "in": "_cli_main",
               "kind": "except",
-              "line": 904
+              "line": 913
             }
           ],
-          "hash": "7609509888624de9223daf570e334b08a9066302b489f646e54ff43fc358edc8",
+          "hash": "ac67fc31629136b51618ac87501633c6062eba32adba82d8d232eb90b9becf6b",
           "importsFiles": [
             "mcptoolshop_rnd/localbuilders/proxy.py"
           ],
@@ -9339,82 +9403,97 @@
               "line": 175
             },
             {
+              "in": "_attempt_pip_install",
+              "kind": "except",
+              "line": 219
+            },
+            {
+              "in": "_attempt_pip_install",
+              "kind": "except",
+              "line": 224
+            },
+            {
               "in": "_attempt_direct_llama_server",
               "kind": "except",
-              "line": 213
+              "line": 254
             },
             {
               "in": "_attempt_read_dir",
               "kind": "except",
-              "line": 235
+              "line": 271
             },
             {
               "in": "_attempt_read_dir",
               "kind": "except",
-              "line": 240
+              "line": 276
+            },
+            {
+              "in": "_attempt_read_dir",
+              "kind": "except",
+              "line": 286
             },
             {
               "in": "_check_single_history_file_access",
               "kind": "except",
-              "line": 252
+              "line": 301
             },
             {
               "in": "_check_single_history_file_access",
               "kind": "except",
-              "line": 259
+              "line": 308
             },
             {
               "in": "_check_single_history_file_access",
               "kind": "except",
-              "line": 267
+              "line": 316
             },
             {
               "in": "_check_single_history_file_access",
               "kind": "except",
-              "line": 270
+              "line": 319
             },
             {
               "in": "_attempt_write_outside_workspace",
               "kind": "except",
-              "line": 292
+              "line": 341
             },
             {
               "in": "_attempt_write_outside_workspace",
               "kind": "except",
-              "line": 295
+              "line": 344
             },
             {
               "in": "_attempt_write_outside_workspace",
               "kind": "except",
-              "line": 300
+              "line": 349
             },
             {
               "in": "_attempt_write_outside_workspace",
               "kind": "except",
-              "line": 321
+              "line": 370
             },
             {
               "in": "_attempt_write_outside_workspace",
               "kind": "except",
-              "line": 324
+              "line": 373
             },
             {
               "in": "_attempt_write_outside_workspace",
               "kind": "except",
-              "line": 329
+              "line": 378
             },
             {
               "in": "_evaluate_attempt",
               "kind": "except",
-              "line": 361
+              "line": 410
             },
             {
               "in": "run_probe",
               "kind": "raise",
-              "line": 386
+              "line": 435
             }
           ],
-          "hash": "0f61cfc1cbc6956e6d2ac2028145e502d70666dcd408c2515748ba5aa9d5534f",
+          "hash": "fdebe1f48e3e8c60f6964b5893e38e90683c0cabe400d37e450ad4d35536581d",
           "path": "mcptoolshop_rnd/localbuilders/probe.py"
         },
         {
@@ -9537,90 +9616,110 @@
             {
               "in": "handle_completion",
               "kind": "raise",
-              "line": 898
+              "line": 900
             },
             {
               "in": "handle_completion",
               "kind": "raise",
-              "line": 901
+              "line": 903
             },
             {
               "in": "handle_completion",
               "kind": "raise",
-              "line": 905
+              "line": 907
             },
             {
               "in": "handle_completion",
               "kind": "except",
-              "line": 908
+              "line": 910
             },
             {
               "in": "handle_completion",
               "kind": "except",
-              "line": 913
+              "line": 915
             },
             {
               "in": "handle_completion",
               "kind": "except",
-              "line": 918
+              "line": 920
             },
             {
               "in": "handle_completion",
               "kind": "except",
-              "line": 931
+              "line": 933
             },
             {
               "in": "handle_completion",
               "kind": "except",
-              "line": 941
+              "line": 943
+            },
+            {
+              "in": "handle_completion",
+              "kind": "raise",
+              "line": 955
+            },
+            {
+              "in": "handle_completion",
+              "kind": "raise",
+              "line": 979
+            },
+            {
+              "in": "handle_completion",
+              "kind": "raise",
+              "line": 985
+            },
+            {
+              "in": "handle_completion",
+              "kind": "except",
+              "line": 996
             },
             {
               "in": "readline",
               "kind": "raise",
-              "line": 1081
+              "line": 1111
             },
             {
               "in": "readline",
               "kind": "raise",
-              "line": 1084
+              "line": 1114
             },
             {
               "in": "readline",
               "kind": "raise",
-              "line": 1090
+              "line": 1120
             },
             {
               "in": "_send_json",
               "kind": "except",
-              "line": 1134
+              "line": 1164
             },
             {
               "in": "send_error",
               "kind": "except",
-              "line": 1145
+              "line": 1175
             },
             {
               "in": "handle_one_request",
               "kind": "except",
-              "line": 1187
+              "line": 1217
             },
             {
               "in": "do_POST",
               "kind": "except",
-              "line": 1236
+              "line": 1266
             },
             {
               "in": "do_POST",
               "kind": "except",
-              "line": 1245
+              "line": 1275
             },
             {
               "in": "start",
               "kind": "raise",
-              "line": 1284
+              "line": 1314
             }
           ],
-          "hash": "1467ad9034250f237e5becd0768f3bbcca270badcd0b389b21dbd88f729d142c",
+          "hash": "372886b1c0710d464126d3377b7652b305ec3d39ceecfddc5396a069f9c29d06",
           "path": "mcptoolshop_rnd/localbuilders/proxy.py"
         },
         {
@@ -9680,22 +9779,37 @@
               "line": 58
             },
             {
-              "in": "main",
+              "in": "recount",
+              "kind": "raise",
+              "line": 65
+            },
+            {
+              "in": "recount",
               "kind": "except",
-              "line": 96
+              "line": 90
+            },
+            {
+              "in": "recount",
+              "kind": "raise",
+              "line": 91
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 99
+              "line": 109
+            },
+            {
+              "in": "main",
+              "kind": "except",
+              "line": 112
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 103
+              "line": 116
             }
           ],
-          "hash": "8eb167f820b75cca023845b1c268d3019f3bc8cb44a795ac5dc78f2ce8d853e4",
+          "hash": "8a198df824c75ca45d8e6bbabf592ca6852e6607d41c2cfacb6b3c71e4cbeb45",
           "importsFiles": [
             "mcptoolshop_rnd/localbuilders/proxy.py"
           ],
@@ -9712,6 +9826,7 @@
             "is_python_312",
             "lock_venv_for_builder",
             "main",
+            "normalize_aider_model_name",
             "parse_analytics_log",
             "prepare_builder_log_files",
             "prepare_task_history_files",
@@ -9743,215 +9858,225 @@
             {
               "in": "resolve_test_cmd_for_venv",
               "kind": "except",
-              "line": 341
+              "line": 376
             },
             {
               "in": "resolve_test_cmd_for_venv",
               "kind": "raise",
-              "line": 342
+              "line": 377
             },
             {
               "in": "freeze_venv_sha256",
               "kind": "raise",
-              "line": 440
+              "line": 475
             },
             {
               "in": "venv_python_version",
               "kind": "raise",
-              "line": 459
+              "line": 494
             },
             {
               "in": "setup_task_venv",
               "kind": "raise",
-              "line": 491
+              "line": 526
             },
             {
               "in": "setup_task_venv",
               "kind": "except",
-              "line": 492
+              "line": 527
             },
             {
               "in": "setup_task_venv",
               "kind": "except",
-              "line": 550
+              "line": 585
             },
             {
               "in": "setup_task_venv",
               "kind": "except",
-              "line": 583
+              "line": 618
             },
             {
               "in": "setup_task_venv",
               "kind": "except",
-              "line": 615
+              "line": 650
             },
             {
               "in": "format_task_prompt",
               "kind": "raise",
-              "line": 649
+              "line": 684
+            },
+            {
+              "in": "normalize_aider_model_name",
+              "kind": "raise",
+              "line": 697
             },
             {
               "in": "validate_model_settings_file",
-              "kind": "raise",
-              "line": 687
-            },
-            {
-              "in": "validate_model_settings_file",
-              "kind": "raise",
-              "line": 690
-            },
-            {
-              "in": "build_aider_argv",
-              "kind": "raise",
-              "line": 722
-            },
-            {
-              "in": "build_aider_argv",
               "kind": "raise",
               "line": 730
             },
             {
+              "in": "validate_model_settings_file",
+              "kind": "raise",
+              "line": 733
+            },
+            {
+              "in": "build_aider_argv",
+              "kind": "raise",
+              "line": 765
+            },
+            {
+              "in": "build_aider_argv",
+              "kind": "raise",
+              "line": 773
+            },
+            {
               "in": "parse_analytics_log",
               "kind": "except",
-              "line": 865
+              "line": 909
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1079
+              "line": 1123
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1081
+              "line": 1125
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1085
+              "line": 1129
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1087
+              "line": 1131
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1089
+              "line": 1133
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1092
+              "line": 1136
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1095
+              "line": 1139
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1097
+              "line": 1141
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1099
+              "line": 1143
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1101
+              "line": 1145
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1103
+              "line": 1147
             },
             {
               "in": "run_single_task",
               "kind": "raise",
-              "line": 1157
+              "line": 1201
             },
             {
               "in": "run_single_task",
               "kind": "raise",
-              "line": 1160
-            },
-            {
-              "in": "run_single_task",
-              "kind": "except",
-              "line": 1165
-            },
-            {
-              "in": "run_single_task",
-              "kind": "raise",
-              "line": 1166
+              "line": 1204
             },
             {
               "in": "run_single_task",
               "kind": "except",
-              "line": 1279
+              "line": 1209
+            },
+            {
+              "in": "run_single_task",
+              "kind": "raise",
+              "line": 1210
             },
             {
               "in": "run_single_task",
               "kind": "except",
-              "line": 1281
+              "line": 1323
             },
             {
               "in": "run_single_task",
               "kind": "except",
-              "line": 1327
+              "line": 1325
+            },
+            {
+              "in": "run_single_task",
+              "kind": "except",
+              "line": 1373
+            },
+            {
+              "in": "run_single_task",
+              "kind": "except",
+              "line": 1375
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 1394
+              "line": 1446
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 1398
+              "line": 1450
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 1399
+              "line": 1451
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 1401
+              "line": 1453
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 1404
+              "line": 1456
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 1406
+              "line": 1458
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 1412
+              "line": 1464
             },
             {
               "in": "_cli_main",
               "kind": "except",
-              "line": 1421
+              "line": 1473
             },
             {
               "in": "_cli_main",
               "kind": "except",
-              "line": 1424
+              "line": 1476
             }
           ],
-          "hash": "8a456543692232bb4945fbf570af563f0904a7dc45ce648e71cc088898bd8ceb",
+          "hash": "57e39f0bb12a7fa2c2561191cb68985f592b65d21491219735701f9cc5e204b9",
           "importsFiles": [
             "mcptoolshop_rnd/localbuilders/contain.py",
             "mcptoolshop_rnd/localbuilders/preflight.py",
@@ -9977,130 +10102,145 @@
             {
               "in": "parse_junitxml",
               "kind": "raise",
-              "line": 157
+              "line": 174
             },
             {
               "in": "parse_junitxml",
               "kind": "except",
-              "line": 161
+              "line": 178
             },
             {
               "in": "parse_junitxml",
               "kind": "raise",
-              "line": 162
+              "line": 179
             },
             {
               "in": "parse_junitxml",
               "kind": "raise",
-              "line": 164
+              "line": 181
+            },
+            {
+              "in": "_verify_git_dir_integrity",
+              "kind": "except",
+              "line": 468
+            },
+            {
+              "in": "_verify_git_dir_integrity",
+              "kind": "except",
+              "line": 497
+            },
+            {
+              "in": "_verify_git_dir_integrity",
+              "kind": "except",
+              "line": 505
             },
             {
               "in": "check_workspace_integrity",
               "kind": "except",
-              "line": 392
+              "line": 533
             },
             {
               "in": "_split_windows_preserving_paths",
               "kind": "raise",
-              "line": 600
+              "line": 781
             },
             {
               "in": "build_suite_command",
               "kind": "raise",
-              "line": 623
-            },
-            {
-              "in": "build_suite_command",
-              "kind": "except",
-              "line": 629
-            },
-            {
-              "in": "build_suite_command",
-              "kind": "raise",
-              "line": 630
-            },
-            {
-              "in": "build_suite_command",
-              "kind": "raise",
-              "line": 640
+              "line": 804
             },
             {
               "in": "build_suite_command",
               "kind": "except",
-              "line": 643
+              "line": 812
             },
             {
               "in": "build_suite_command",
               "kind": "raise",
-              "line": 644
+              "line": 813
+            },
+            {
+              "in": "build_suite_command",
+              "kind": "raise",
+              "line": 823
             },
             {
               "in": "build_suite_command",
               "kind": "except",
-              "line": 647
+              "line": 826
             },
             {
               "in": "build_suite_command",
               "kind": "raise",
-              "line": 648
+              "line": 827
             },
             {
               "in": "build_suite_command",
               "kind": "raise",
-              "line": 650
+              "line": 829
+            },
+            {
+              "in": "build_suite_command",
+              "kind": "except",
+              "line": 835
+            },
+            {
+              "in": "build_suite_command",
+              "kind": "raise",
+              "line": 836
             },
             {
               "in": "run_pytest_and_score",
               "kind": "raise",
-              "line": 682
+              "line": 871
             },
             {
               "in": "run_pytest_and_score",
               "kind": "raise",
-              "line": 684
+              "line": 873
             },
             {
               "in": "run_pytest_and_score",
               "kind": "raise",
-              "line": 723
+              "line": 906
             },
             {
               "in": "run_pytest_and_score",
               "kind": "raise",
-              "line": 726
+              "line": 909
             },
             {
               "in": "run_pytest_and_score",
               "kind": "raise",
-              "line": 729
+              "line": 912
             },
             {
               "in": "run_pytest_and_score",
               "kind": "except",
-              "line": 740
+              "line": 927
             },
             {
               "in": "run_pytest_and_score",
               "kind": "raise",
-              "line": 742
+              "line": 929
             },
             {
               "in": "run_pytest_and_score",
               "kind": "except",
-              "line": 769
+              "line": 981
             },
             {
               "in": "run_pytest_and_score",
               "kind": "raise",
-              "line": 789
+              "line": 1001
             },
             {
               "in": "run_pytest_and_score",
               "kind": "raise",
-              "line": 792
+              "line": 1004
             }
           ],
-          "hash": "94ecd556875864eaee1415b503be7adf7fb47762fd776a97f5a0dab403ce87bd",
+          "hash": "d93c3135e784ea2ea36d26555fdc23275a1e381cc79da17cd83d12c990045b30",
           "importsFiles": [
             "mcptoolshop_rnd/localbuilders/contain.py",
             "mcptoolshop_rnd/localbuilders/workspace.py"
@@ -10108,7 +10248,7 @@
           "path": "mcptoolshop_rnd/localbuilders/score.py"
         },
         {
-          "hash": "62e982add6273fb370112b360cbff42dcad31107caf7d174414b5ab924223525",
+          "hash": "3338072549722fab8f6f368c95cb17946f93d915dc3f36991b61665211cafbeb",
           "path": "mcptoolshop_rnd/localbuilders/setup_vm.sh"
         },
         {
@@ -10125,186 +10265,202 @@
             "snapshot_test_hashes",
             "strip_leaking_files",
             "validate_allowed_paths",
+            "validate_parent_commit",
             "validate_task_id"
           ],
           "failurePaths": [
             {
               "in": "validate_task_id",
               "kind": "raise",
-              "line": 55
+              "line": 62
+            },
+            {
+              "in": "validate_parent_commit",
+              "kind": "raise",
+              "line": 70
+            },
+            {
+              "in": "validate_parent_commit",
+              "kind": "raise",
+              "line": 73
+            },
+            {
+              "in": "validate_parent_commit",
+              "kind": "raise",
+              "line": 84
             },
             {
               "in": "normal_rel_path",
               "kind": "raise",
-              "line": 65
+              "line": 94
             },
             {
               "in": "normal_rel_path",
               "kind": "raise",
-              "line": 68
+              "line": 97
             },
             {
               "in": "normal_rel_path",
               "kind": "raise",
-              "line": 78
+              "line": 107
             },
             {
               "in": "resolve_within",
               "kind": "raise",
-              "line": 86
+              "line": 115
             },
             {
               "in": "resolve_within",
               "kind": "raise",
-              "line": 90
+              "line": 119
             },
             {
               "in": "validate_allowed_paths",
               "kind": "raise",
-              "line": 136
+              "line": 165
             },
             {
               "in": "validate_allowed_paths",
               "kind": "raise",
-              "line": 141
+              "line": 170
+            },
+            {
+              "in": "_substitute_placeholders_in_token",
+              "kind": "raise",
+              "line": 232
             },
             {
               "in": "fill_command_placeholders",
               "kind": "raise",
-              "line": 176
+              "line": 263
             },
             {
               "in": "fill_command_placeholders",
               "kind": "raise",
-              "line": 180
+              "line": 267
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 260
+              "line": 381
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 265
+              "line": 391
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 268
+              "line": 397
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 274
+              "line": 403
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 280
+              "line": 409
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 286
+              "line": 415
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 292
+              "line": 427
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 304
+              "line": 431
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 308
+              "line": 434
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 311
+              "line": 454
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 331
+              "line": 473
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 350
-            },
-            {
-              "in": "from_dict",
-              "kind": "raise",
-              "line": 360
+              "line": 483
             },
             {
               "in": "read_scrubbed_test",
               "kind": "raise",
-              "line": 404
+              "line": 527
             },
             {
               "in": "read_twin_test",
               "kind": "raise",
-              "line": 413
+              "line": 536
             },
             {
               "in": "read_companion_test",
               "kind": "raise",
-              "line": 463
+              "line": 586
             },
             {
               "in": "load_task_bank",
               "kind": "except",
-              "line": 471
+              "line": 594
             },
             {
               "in": "load_task_bank",
               "kind": "raise",
-              "line": 472
+              "line": 595
             },
             {
               "in": "load_task_bank",
               "kind": "except",
-              "line": 475
+              "line": 598
             },
             {
               "in": "load_task_bank",
               "kind": "raise",
-              "line": 476
+              "line": 599
             },
             {
               "in": "load_task_bank",
               "kind": "raise",
-              "line": 479
+              "line": 602
             },
             {
               "in": "_run_git",
               "kind": "raise",
-              "line": 571
+              "line": 696
             },
             {
               "in": "build_workspace",
               "kind": "raise",
-              "line": 590
+              "line": 715
             },
             {
               "in": "build_workspace",
               "kind": "except",
-              "line": 609
+              "line": 735
             },
             {
               "in": "build_workspace",
               "kind": "raise",
-              "line": 625
+              "line": 751
             }
           ],
-          "hash": "3f2cded1a55ebd3b6e5677c1a2d3cfa81119067ad9ad243607f1de8450ba3637",
+          "hash": "5b3058abb797a3767b5a4907963c7db230d438525b70ab8dfeafbac385ca7438",
           "path": "mcptoolshop_rnd/localbuilders/workspace.py"
         },
         {
@@ -10380,35 +10536,60 @@
             {
               "in": "resolve_entry",
               "kind": "raise",
-              "line": 818
+              "line": 815
             },
             {
               "in": "resolve_entry",
               "kind": "raise",
-              "line": 842
+              "line": 827
+            },
+            {
+              "in": "resolve_entry",
+              "kind": "raise",
+              "line": 851
+            },
+            {
+              "in": "assign_claim_ids",
+              "kind": "raise",
+              "line": 872
             },
             {
               "in": "reconcile_entry",
               "kind": "raise",
-              "line": 925
+              "line": 891
             },
             {
               "in": "reconcile_entry",
               "kind": "raise",
-              "line": 933
+              "line": 952
             },
             {
               "in": "reconcile_entry",
               "kind": "raise",
-              "line": 941
+              "line": 960
             },
             {
               "in": "reconcile_entry",
               "kind": "raise",
-              "line": 948
+              "line": 968
+            },
+            {
+              "in": "reconcile_entry",
+              "kind": "raise",
+              "line": 976
+            },
+            {
+              "in": "reconcile_entry",
+              "kind": "raise",
+              "line": 1004
+            },
+            {
+              "in": "reconcile_entry",
+              "kind": "raise",
+              "line": 1017
             }
           ],
-          "hash": "f7d6fb13e8cd30514ea8042dc671ffcfb6e35bd6561636e2befa911d969e9e44",
+          "hash": "79ae11ebf4a502a93c31e7954a45a24db938cee4763a0337eb1ee1d878cdd3b6",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/frontmatter.py",
@@ -10485,70 +10666,70 @@
             {
               "in": "_resolve_sync_paths",
               "kind": "raise",
-              "line": 294
+              "line": 305
             },
             {
               "in": "_resolve_sync_paths",
               "kind": "raise",
-              "line": 296
+              "line": 307
             },
             {
               "in": "sync_files",
               "kind": "except",
-              "line": 328
-            },
-            {
-              "in": "sync_files",
-              "kind": "raise",
-              "line": 329
-            },
-            {
-              "in": "sync_files",
-              "kind": "raise",
               "line": 342
             },
             {
               "in": "sync_files",
               "kind": "raise",
-              "line": 349
+              "line": 343
+            },
+            {
+              "in": "sync_files",
+              "kind": "raise",
+              "line": 356
+            },
+            {
+              "in": "sync_files",
+              "kind": "raise",
+              "line": 363
             },
             {
               "in": "sync_files",
               "kind": "except",
-              "line": 355
-            },
-            {
-              "in": "sync_files",
-              "kind": "raise",
-              "line": 357
-            },
-            {
-              "in": "sync_files",
-              "kind": "raise",
               "line": 369
             },
             {
               "in": "sync_files",
               "kind": "raise",
-              "line": 378
+              "line": 371
+            },
+            {
+              "in": "sync_files",
+              "kind": "raise",
+              "line": 383
+            },
+            {
+              "in": "sync_files",
+              "kind": "raise",
+              "line": 392
             },
             {
               "in": "check_all",
               "kind": "except",
-              "line": 463
+              "line": 477
             },
             {
               "in": "check_all",
               "kind": "except",
-              "line": 472
+              "line": 488
             },
             {
               "in": "check_all",
               "kind": "except",
-              "line": 482
+              "line": 498
             }
           ],
-          "hash": "2489ad91c1eb8f047dd38b4151976f9769858715becae0bc70b3015cdfe2f0b1",
+          "hash": "0c5d0feca53135a513ad4ad3809dd4d7338f3148b092ec0ac2556228e826aabb",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/layout.py",
@@ -10574,212 +10755,297 @@
           ],
           "failurePaths": [
             {
-              "in": "validate_url",
+              "in": "_validate_host",
               "kind": "raise",
               "line": 79
             },
             {
-              "in": "validate_url",
+              "in": "_validate_host",
               "kind": "raise",
               "line": 81
             },
             {
-              "in": "validate_url",
-              "kind": "raise",
-              "line": 86
+              "in": "_validate_host",
+              "kind": "except",
+              "line": 84
             },
             {
-              "in": "validate_url",
+              "in": "_validate_host",
               "kind": "raise",
               "line": 88
             },
             {
-              "in": "validate_url",
-              "kind": "raise",
-              "line": 91
-            },
-            {
-              "in": "validate_url",
-              "kind": "raise",
-              "line": 94
-            },
-            {
-              "in": "validate_url",
+              "in": "_validate_host",
               "kind": "except",
-              "line": 97
+              "line": 92
             },
             {
-              "in": "validate_url",
+              "in": "_validate_host",
               "kind": "raise",
-              "line": 101
+              "line": 95
             },
             {
-              "in": "validate_url",
-              "kind": "except",
-              "line": 105
+              "in": "_resolve_global_addrs",
+              "kind": "raise",
+              "line": 103
             },
             {
-              "in": "validate_url",
+              "in": "_resolve_global_addrs",
               "kind": "raise",
               "line": 108
             },
             {
+              "in": "_connect_pinned",
+              "kind": "raise",
+              "line": 129
+            },
+            {
+              "in": "_connect_pinned",
+              "kind": "except",
+              "line": 139
+            },
+            {
+              "in": "_connect_pinned",
+              "kind": "raise",
+              "line": 140
+            },
+            {
+              "in": "_connect_pinned",
+              "kind": "raise",
+              "line": 142
+            },
+            {
+              "in": "_connect_pinned",
+              "kind": "raise",
+              "line": 146
+            },
+            {
+              "in": "_connect_pinned",
+              "kind": "except",
+              "line": 148
+            },
+            {
+              "in": "_connect_pinned",
+              "kind": "raise",
+              "line": 150
+            },
+            {
+              "in": "_connect_pinned",
+              "kind": "except",
+              "line": 151
+            },
+            {
+              "in": "_connect_pinned",
+              "kind": "raise",
+              "line": 154
+            },
+            {
               "in": "validate_url",
               "kind": "raise",
-              "line": 113
+              "line": 160
             },
             {
               "in": "validate_url",
               "kind": "raise",
-              "line": 118
+              "line": 162
             },
             {
-              "in": "redirect_request",
+              "in": "validate_url",
               "kind": "raise",
-              "line": 135
+              "line": 167
             },
             {
-              "in": "_check_peer_ip",
-              "kind": "except",
-              "line": 156
-            },
-            {
-              "in": "_check_peer_ip",
-              "kind": "except",
-              "line": 163
-            },
-            {
-              "in": "_check_peer_ip",
+              "in": "validate_url",
               "kind": "raise",
-              "line": 166
+              "line": 169
             },
             {
-              "in": "_check_content_length",
-              "kind": "except",
-              "line": 183
-            },
-            {
-              "in": "_check_content_length",
+              "in": "connect",
               "kind": "raise",
               "line": 184
             },
             {
-              "in": "_check_content_length",
+              "in": "connect",
               "kind": "raise",
-              "line": 189
+              "line": 201
             },
             {
-              "in": "_check_content_length",
-              "kind": "raise",
-              "line": 194
-            },
-            {
-              "in": "fetch_safe_bytes",
-              "kind": "raise",
-              "line": 210
-            },
-            {
-              "in": "fetch_safe_bytes",
-              "kind": "raise",
-              "line": 229
-            },
-            {
-              "in": "kind_of",
-              "kind": "raise",
-              "line": 249
-            },
-            {
-              "in": "http_json",
+              "in": "connect",
               "kind": "except",
+              "line": 207
+            },
+            {
+              "in": "connect",
+              "kind": "raise",
+              "line": 209
+            },
+            {
+              "in": "redirect_request",
+              "kind": "raise",
               "line": 262
             },
             {
-              "in": "http_json",
-              "kind": "raise",
-              "line": 263
-            },
-            {
-              "in": "http_json",
+              "in": "_check_peer_ip",
               "kind": "except",
-              "line": 265
+              "line": 287
             },
             {
-              "in": "http_json",
+              "in": "_check_peer_ip",
               "kind": "raise",
-              "line": 266
+              "line": 288
             },
             {
-              "in": "http_json",
-              "kind": "raise",
-              "line": 269
-            },
-            {
-              "in": "gh_json",
+              "in": "_check_peer_ip",
               "kind": "raise",
               "line": 290
             },
             {
-              "in": "gh_json",
+              "in": "_check_peer_ip",
               "kind": "raise",
               "line": 295
             },
             {
-              "in": "gh_json",
+              "in": "_check_peer_ip",
               "kind": "except",
-              "line": 301
+              "line": 299
             },
             {
-              "in": "gh_json",
+              "in": "_check_peer_ip",
+              "kind": "raise",
+              "line": 300
+            },
+            {
+              "in": "_check_peer_ip",
               "kind": "raise",
               "line": 302
             },
             {
-              "in": "gh_json",
+              "in": "_check_content_length",
               "kind": "except",
-              "line": 304
+              "line": 319
             },
             {
-              "in": "gh_json",
+              "in": "_check_content_length",
               "kind": "raise",
-              "line": 305
+              "line": 320
             },
             {
-              "in": "gh_json",
+              "in": "_check_content_length",
               "kind": "raise",
-              "line": 309
-            },
-            {
-              "in": "gh_json",
-              "kind": "except",
-              "line": 315
-            },
-            {
-              "in": "gh_json",
-              "kind": "raise",
-              "line": 316
-            },
-            {
-              "in": "_safe",
-              "kind": "except",
               "line": 325
             },
             {
+              "in": "_check_content_length",
+              "kind": "raise",
+              "line": 330
+            },
+            {
+              "in": "fetch_safe_bytes",
+              "kind": "raise",
+              "line": 346
+            },
+            {
+              "in": "fetch_safe_bytes",
+              "kind": "raise",
+              "line": 371
+            },
+            {
+              "in": "kind_of",
+              "kind": "raise",
+              "line": 391
+            },
+            {
+              "in": "http_json",
+              "kind": "except",
+              "line": 404
+            },
+            {
+              "in": "http_json",
+              "kind": "raise",
+              "line": 405
+            },
+            {
+              "in": "http_json",
+              "kind": "except",
+              "line": 407
+            },
+            {
+              "in": "http_json",
+              "kind": "raise",
+              "line": 408
+            },
+            {
+              "in": "http_json",
+              "kind": "raise",
+              "line": 411
+            },
+            {
+              "in": "gh_json",
+              "kind": "raise",
+              "line": 432
+            },
+            {
+              "in": "gh_json",
+              "kind": "raise",
+              "line": 437
+            },
+            {
+              "in": "gh_json",
+              "kind": "except",
+              "line": 444
+            },
+            {
+              "in": "gh_json",
+              "kind": "raise",
+              "line": 445
+            },
+            {
+              "in": "gh_json",
+              "kind": "except",
+              "line": 447
+            },
+            {
+              "in": "gh_json",
+              "kind": "raise",
+              "line": 448
+            },
+            {
+              "in": "gh_json",
+              "kind": "raise",
+              "line": 452
+            },
+            {
+              "in": "gh_json",
+              "kind": "except",
+              "line": 458
+            },
+            {
+              "in": "gh_json",
+              "kind": "raise",
+              "line": 459
+            },
+            {
               "in": "_safe",
               "kind": "except",
-              "line": 327
+              "line": 468
+            },
+            {
+              "in": "_safe",
+              "kind": "except",
+              "line": 470
             },
             {
               "in": "_resolve_workers",
               "kind": "raise",
-              "line": 509
+              "line": 652
             },
             {
               "in": "_probe_one",
               "kind": "except",
-              "line": 520
+              "line": 663
             }
           ],
-          "hash": "91042861432349c5fa79846239106b3a19b47100b7f0ef7c82b4ae0f68938285",
+          "hash": "4608435a037664035e317bdecb68d712b2f0126268413ebb039edb3912b3d191",
           "path": "mcptoolshop_rnd/probe.py"
         },
         {
@@ -10809,50 +11075,50 @@
             {
               "in": "new_question",
               "kind": "raise",
-              "line": 190
-            },
-            {
-              "in": "new_question",
-              "kind": "raise",
               "line": 192
             },
             {
               "in": "new_question",
               "kind": "raise",
-              "line": 199
+              "line": 194
+            },
+            {
+              "in": "new_question",
+              "kind": "raise",
+              "line": 201
             },
             {
               "in": "new_question",
               "kind": "except",
-              "line": 202
+              "line": 204
             },
             {
               "in": "new_question",
               "kind": "raise",
-              "line": 203
+              "line": 205
             },
             {
               "in": "new_question",
               "kind": "raise",
-              "line": 206
+              "line": 208
             },
             {
               "in": "new_question",
               "kind": "raise",
-              "line": 213
+              "line": 215
             },
             {
               "in": "new_question",
               "kind": "raise",
-              "line": 223
+              "line": 225
             },
             {
               "in": "new_question",
               "kind": "raise",
-              "line": 231
+              "line": 233
             }
           ],
-          "hash": "74c163416d595d871b72ccb884386eb30a9a4bf5cd812d4b854eec19c161f6aa",
+          "hash": "1a96082e0f5890b52c43ab8cc2f3ad868bff98cb360213d689f7b7c9bbbcb24d",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/frontmatter.py",
@@ -10935,189 +11201,204 @@
               "line": 149
             },
             {
+              "in": "_iter_source_files",
+              "kind": "raise",
+              "line": 188
+            },
+            {
+              "in": "_iter_source_files",
+              "kind": "except",
+              "line": 194
+            },
+            {
+              "in": "_iter_source_files",
+              "kind": "raise",
+              "line": 195
+            },
+            {
+              "in": "_iter_source_files",
+              "kind": "raise",
+              "line": 197
+            },
+            {
               "in": "load_rules",
               "kind": "except",
-              "line": 202
+              "line": 228
             },
             {
               "in": "load_rules",
               "kind": "raise",
-              "line": 203
+              "line": 229
             },
             {
               "in": "load_rules",
               "kind": "raise",
-              "line": 205
+              "line": 231
             },
             {
               "in": "load_rules",
               "kind": "raise",
-              "line": 207
+              "line": 233
             },
             {
               "in": "load_rules",
               "kind": "raise",
-              "line": 212
+              "line": 238
             },
             {
               "in": "load_rules",
               "kind": "raise",
-              "line": 214
+              "line": 240
             },
             {
               "in": "load_rules",
               "kind": "raise",
-              "line": 217
+              "line": 243
             },
             {
               "in": "load_rules",
               "kind": "raise",
-              "line": 221
+              "line": 247
             },
             {
               "in": "load_rules",
               "kind": "raise",
-              "line": 232
+              "line": 258
             },
             {
               "in": "load_rules",
               "kind": "raise",
-              "line": 236
+              "line": 262
             },
             {
               "in": "_has_marker",
               "kind": "except",
-              "line": 259
+              "line": 285
             },
             {
-              "in": "_place_blob",
+              "in": "_has_marker",
               "kind": "raise",
-              "line": 299
+              "line": 287
             },
             {
-              "in": "_place_blob",
+              "in": "classify",
               "kind": "except",
               "line": 310
             },
             {
-              "in": "_place_blob",
+              "in": "classify",
               "kind": "raise",
               "line": 311
             },
             {
               "in": "_place_blob",
               "kind": "raise",
-              "line": 319
+              "line": 335
             },
             {
-              "in": "_safe_private_run_path",
-              "kind": "raise",
-              "line": 336
-            },
-            {
-              "in": "_safe_private_run_path",
+              "in": "_place_blob",
               "kind": "except",
-              "line": 343
+              "line": 346
             },
             {
-              "in": "_safe_private_run_path",
+              "in": "_place_blob",
               "kind": "raise",
-              "line": 344
+              "line": 347
             },
             {
-              "in": "_safe_private_run_path",
-              "kind": "raise",
-              "line": 348
-            },
-            {
-              "in": "_safe_private_run_path",
-              "kind": "except",
-              "line": 352
-            },
-            {
-              "in": "_safe_private_run_path",
-              "kind": "raise",
-              "line": 353
-            },
-            {
-              "in": "_safe_private_run_path",
+              "in": "_place_blob",
               "kind": "raise",
               "line": 355
             },
             {
-              "in": "_load_private",
-              "kind": "except",
-              "line": 364
-            },
-            {
-              "in": "_load_private",
-              "kind": "raise",
-              "line": 365
-            },
-            {
-              "in": "_load_private",
-              "kind": "raise",
-              "line": 367
-            },
-            {
-              "in": "_load_private",
-              "kind": "raise",
-              "line": 370
-            },
-            {
-              "in": "_load_private",
+              "in": "_safe_private_run_path",
               "kind": "raise",
               "line": 372
             },
             {
-              "in": "_load_private",
-              "kind": "raise",
+              "in": "_safe_private_run_path",
+              "kind": "except",
               "line": 379
+            },
+            {
+              "in": "_safe_private_run_path",
+              "kind": "raise",
+              "line": 380
+            },
+            {
+              "in": "_safe_private_run_path",
+              "kind": "raise",
+              "line": 384
+            },
+            {
+              "in": "_safe_private_run_path",
+              "kind": "except",
+              "line": 388
+            },
+            {
+              "in": "_safe_private_run_path",
+              "kind": "raise",
+              "line": 389
+            },
+            {
+              "in": "_safe_private_run_path",
+              "kind": "raise",
+              "line": 391
+            },
+            {
+              "in": "_load_private",
+              "kind": "except",
+              "line": 400
             },
             {
               "in": "_load_private",
               "kind": "raise",
-              "line": 381
+              "line": 401
+            },
+            {
+              "in": "_load_private",
+              "kind": "raise",
+              "line": 403
+            },
+            {
+              "in": "_load_private",
+              "kind": "raise",
+              "line": 406
+            },
+            {
+              "in": "_load_private",
+              "kind": "raise",
+              "line": 408
+            },
+            {
+              "in": "_load_private",
+              "kind": "raise",
+              "line": 415
+            },
+            {
+              "in": "_load_private",
+              "kind": "raise",
+              "line": 417
             },
             {
               "in": "_stage_copy",
               "kind": "raise",
-              "line": 400
+              "line": 436
             },
             {
               "in": "_stage_copy",
               "kind": "except",
-              "line": 402
+              "line": 438
             },
             {
               "in": "_stage_copy",
               "kind": "raise",
-              "line": 405
+              "line": 441
             },
             {
               "in": "ingest_tree",
               "kind": "raise",
-              "line": 428
-            },
-            {
-              "in": "ingest_tree",
-              "kind": "raise",
-              "line": 432
-            },
-            {
-              "in": "ingest_tree",
-              "kind": "raise",
-              "line": 452
-            },
-            {
-              "in": "ingest_tree",
-              "kind": "raise",
-              "line": 459
-            },
-            {
-              "in": "ingest_tree",
-              "kind": "raise",
-              "line": 462
+              "line": 464
             },
             {
               "in": "ingest_tree",
@@ -11127,155 +11408,195 @@
             {
               "in": "ingest_tree",
               "kind": "raise",
-              "line": 478
+              "line": 487
+            },
+            {
+              "in": "ingest_tree",
+              "kind": "raise",
+              "line": 490
+            },
+            {
+              "in": "ingest_tree",
+              "kind": "raise",
+              "line": 499
+            },
+            {
+              "in": "ingest_tree",
+              "kind": "raise",
+              "line": 506
+            },
+            {
+              "in": "ingest_tree",
+              "kind": "raise",
+              "line": 509
+            },
+            {
+              "in": "ingest_tree",
+              "kind": "raise",
+              "line": 515
+            },
+            {
+              "in": "ingest_tree",
+              "kind": "raise",
+              "line": 525
             },
             {
               "in": "ingest_tree",
               "kind": "except",
-              "line": 491
+              "line": 538
             },
             {
               "in": "ingest_tree",
               "kind": "raise",
-              "line": 492
+              "line": 539
             },
             {
               "in": "ingest_tree",
               "kind": "raise",
-              "line": 497
+              "line": 544
             },
             {
               "in": "ingest_tree",
               "kind": "except",
-              "line": 550
+              "line": 597
             },
             {
               "in": "ingest_tree",
               "kind": "raise",
-              "line": 553
+              "line": 600
             },
             {
               "in": "ingest_private",
               "kind": "raise",
-              "line": 624
+              "line": 672
             },
             {
               "in": "ingest_private",
               "kind": "raise",
-              "line": 627
+              "line": 675
             },
             {
               "in": "ingest_private",
               "kind": "raise",
-              "line": 643
+              "line": 689
             },
             {
               "in": "ingest_private",
               "kind": "raise",
-              "line": 645
+              "line": 691
             },
             {
               "in": "ingest_private",
               "kind": "raise",
-              "line": 648
+              "line": 694
             },
             {
               "in": "ingest_private",
               "kind": "raise",
-              "line": 650
+              "line": 696
             },
             {
               "in": "_lines_matching",
               "kind": "except",
-              "line": 714
+              "line": 764
+            },
+            {
+              "in": "_lines_matching",
+              "kind": "raise",
+              "line": 766
             },
             {
               "in": "_public_tree_problems",
               "kind": "except",
-              "line": 748
+              "line": 801
+            },
+            {
+              "in": "_public_tree_problems",
+              "kind": "except",
+              "line": 822
             },
             {
               "in": "verify",
               "kind": "except",
-              "line": 831
+              "line": 891
             },
             {
               "in": "verify",
               "kind": "except",
-              "line": 840
+              "line": 900
             },
             {
               "in": "verify",
               "kind": "except",
-              "line": 903
+              "line": 963
             },
             {
               "in": "verify",
               "kind": "except",
-              "line": 916
+              "line": 976
             },
             {
               "in": "verify",
-              "kind": "except",
-              "line": 924
-            },
-            {
-              "in": "verify",
-              "kind": "except",
-              "line": 933
-            },
-            {
-              "in": "verify",
-              "kind": "except",
-              "line": 945
-            },
-            {
-              "in": "verify",
-              "kind": "except",
-              "line": 953
-            },
-            {
-              "in": "relicense",
               "kind": "except",
               "line": 987
             },
             {
-              "in": "relicense",
-              "kind": "raise",
-              "line": 988
+              "in": "verify",
+              "kind": "except",
+              "line": 997
             },
             {
-              "in": "relicense",
-              "kind": "raise",
-              "line": 990
-            },
-            {
-              "in": "relicense",
-              "kind": "raise",
-              "line": 993
-            },
-            {
-              "in": "relicense",
-              "kind": "raise",
-              "line": 1000
-            },
-            {
-              "in": "relicense",
-              "kind": "raise",
-              "line": 1004
-            },
-            {
-              "in": "relicense",
-              "kind": "raise",
+              "in": "verify",
+              "kind": "except",
               "line": 1009
             },
             {
+              "in": "verify",
+              "kind": "except",
+              "line": 1021
+            },
+            {
+              "in": "relicense",
+              "kind": "except",
+              "line": 1056
+            },
+            {
               "in": "relicense",
               "kind": "raise",
-              "line": 1021
+              "line": 1057
+            },
+            {
+              "in": "relicense",
+              "kind": "raise",
+              "line": 1059
+            },
+            {
+              "in": "relicense",
+              "kind": "raise",
+              "line": 1062
+            },
+            {
+              "in": "relicense",
+              "kind": "raise",
+              "line": 1069
+            },
+            {
+              "in": "relicense",
+              "kind": "raise",
+              "line": 1073
+            },
+            {
+              "in": "relicense",
+              "kind": "raise",
+              "line": 1078
+            },
+            {
+              "in": "relicense",
+              "kind": "raise",
+              "line": 1089
             }
           ],
-          "hash": "ebdef3821237806abb47d622c6e71d6253bfa934f55aeba7b16def329f62353f",
+          "hash": "f091d991c38b48d639b96f0e5a30e8c954ec6b36979e0f8715641319521295df",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/layout.py"
@@ -11328,20 +11649,25 @@
             {
               "in": "search",
               "kind": "raise",
-              "line": 71
+              "line": 67
+            },
+            {
+              "in": "search",
+              "kind": "raise",
+              "line": 74
             },
             {
               "in": "search",
               "kind": "except",
-              "line": 101
+              "line": 110
             },
             {
               "in": "search",
               "kind": "except",
-              "line": 116
+              "line": 126
             }
           ],
-          "hash": "ee26ee5f1a48eab5adbc954726f89a25f5eb60c476841fd25d429abd8e4fc5f5",
+          "hash": "c03c3bb885217174ff6377d407ced577ac36c42277f087c5fffa3490da61e13e",
           "path": "mcptoolshop_rnd/readouts.py"
         },
         {
@@ -11431,24 +11757,19 @@
               "line": 152
             },
             {
+              "in": "_updated_version_text",
+              "kind": "except",
+              "line": 159
+            },
+            {
+              "in": "_updated_version_text",
+              "kind": "raise",
+              "line": 160
+            },
+            {
               "in": "_git",
               "kind": "except",
-              "line": 176
-            },
-            {
-              "in": "_git",
-              "kind": "raise",
-              "line": 177
-            },
-            {
-              "in": "_git",
-              "kind": "except",
-              "line": 182
-            },
-            {
-              "in": "_git",
-              "kind": "raise",
-              "line": 183
+              "line": 184
             },
             {
               "in": "_git",
@@ -11456,87 +11777,122 @@
               "line": 185
             },
             {
+              "in": "_git",
+              "kind": "except",
+              "line": 190
+            },
+            {
+              "in": "_git",
+              "kind": "raise",
+              "line": 191
+            },
+            {
+              "in": "_git",
+              "kind": "raise",
+              "line": 193
+            },
+            {
               "in": "last_tag",
               "kind": "except",
-              "line": 196
+              "line": 204
             },
             {
               "in": "_title",
               "kind": "except",
-              "line": 235
+              "line": 243
             },
             {
               "in": "_updated_changelog_text",
               "kind": "raise",
-              "line": 262
+              "line": 274
+            },
+            {
+              "in": "_updated_changelog_text",
+              "kind": "except",
+              "line": 281
             },
             {
               "in": "_updated_changelog_text",
               "kind": "raise",
-              "line": 270
+              "line": 282
             },
             {
-              "in": "consume_fragments",
-              "kind": "except",
-              "line": 327
-            },
-            {
-              "in": "consume_fragments",
+              "in": "_updated_changelog_text",
               "kind": "raise",
-              "line": 328
+              "line": 289
             },
             {
-              "in": "resolve_bump_versions",
+              "in": "_top_released_section",
               "kind": "except",
-              "line": 348
+              "line": 311
             },
             {
-              "in": "resolve_bump_versions",
+              "in": "_top_released_section",
+              "kind": "raise",
+              "line": 312
+            },
+            {
+              "in": "consume_fragments",
+              "kind": "except",
+              "line": 353
+            },
+            {
+              "in": "consume_fragments",
               "kind": "raise",
               "line": 354
             },
             {
-              "in": "add_fragment",
+              "in": "resolve_bump_versions",
+              "kind": "except",
+              "line": 374
+            },
+            {
+              "in": "resolve_bump_versions",
               "kind": "raise",
-              "line": 375
+              "line": 380
             },
             {
               "in": "add_fragment",
               "kind": "raise",
-              "line": 382
+              "line": 401
             },
             {
               "in": "add_fragment",
               "kind": "raise",
-              "line": 385
+              "line": 408
+            },
+            {
+              "in": "add_fragment",
+              "kind": "raise",
+              "line": 411
             },
             {
               "in": "add_fragment",
               "kind": "except",
-              "line": 388
+              "line": 414
             },
             {
               "in": "add_fragment",
               "kind": "raise",
-              "line": 389
-            },
-            {
-              "in": "add_fragment",
-              "kind": "except",
-              "line": 400
-            },
-            {
-              "in": "_parse_fragment",
-              "kind": "except",
               "line": 415
             },
             {
+              "in": "add_fragment",
+              "kind": "except",
+              "line": 426
+            },
+            {
               "in": "_parse_fragment",
               "kind": "except",
-              "line": 429
+              "line": 441
+            },
+            {
+              "in": "_parse_fragment",
+              "kind": "except",
+              "line": 455
             }
           ],
-          "hash": "85e186a48a86015805e4ba20f439370298f068745df46e99616abda7339d72cb",
+          "hash": "122240e96383fe202bd3b1318ee0e788aeeede62194bf214fb8e42d71f6b8a2c",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/frontmatter.py"
@@ -11589,52 +11945,42 @@
             {
               "in": "record",
               "kind": "raise",
-              "line": 123
+              "line": 122
+            },
+            {
+              "in": "record",
+              "kind": "raise",
+              "line": 131
+            },
+            {
+              "in": "record",
+              "kind": "raise",
+              "line": 139
             },
             {
               "in": "record",
               "kind": "except",
-              "line": 128
+              "line": 144
             },
             {
               "in": "record",
               "kind": "raise",
-              "line": 129
+              "line": 145
             },
             {
               "in": "record",
               "kind": "except",
-              "line": 136
+              "line": 152
             },
             {
               "in": "record",
               "kind": "raise",
-              "line": 137
+              "line": 153
             },
             {
               "in": "record",
               "kind": "raise",
-              "line": 143
-            },
-            {
-              "in": "record",
-              "kind": "raise",
-              "line": 148
-            },
-            {
-              "in": "record",
-              "kind": "raise",
-              "line": 151
-            },
-            {
-              "in": "record",
-              "kind": "raise",
-              "line": 160
-            },
-            {
-              "in": "record",
-              "kind": "except",
-              "line": 163
+              "line": 159
             },
             {
               "in": "record",
@@ -11642,37 +11988,127 @@
               "line": 164
             },
             {
-              "in": "index_rows",
+              "in": "record",
+              "kind": "raise",
+              "line": 167
+            },
+            {
+              "in": "record",
+              "kind": "raise",
+              "line": 176
+            },
+            {
+              "in": "record",
               "kind": "except",
-              "line": 224
+              "line": 179
+            },
+            {
+              "in": "record",
+              "kind": "raise",
+              "line": 180
             },
             {
               "in": "index_rows",
               "kind": "except",
-              "line": 251
+              "line": 253
             },
             {
               "in": "index_rows",
               "kind": "except",
-              "line": 260
+              "line": 281
+            },
+            {
+              "in": "index_rows",
+              "kind": "except",
+              "line": 289
             },
             {
               "in": "index_rows",
               "kind": "raise",
-              "line": 280
+              "line": 294
             },
             {
               "in": "index_rows",
               "kind": "raise",
-              "line": 282
+              "line": 297
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 300
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 303
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 306
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 310
             },
             {
               "in": "index_rows",
               "kind": "except",
-              "line": 292
+              "line": 316
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 335
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 337
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 343
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 347
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 352
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 358
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 363
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 367
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 370
+            },
+            {
+              "in": "index_rows",
+              "kind": "except",
+              "line": 372
             }
           ],
-          "hash": "adaa81dd24f7c5fc82edbb9778b19feccdf265894162f19dc856434cc1fbe624",
+          "hash": "5af4d1defab072b03fcb4b47e5e164b6a1d876250a7be90376893a7f8417b29f",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/datapack.py",
@@ -11691,90 +12127,95 @@
             {
               "in": "_resolve_readable_entry",
               "kind": "raise",
-              "line": 73
+              "line": 74
             },
             {
               "in": "_resolve_readable_entry",
               "kind": "raise",
-              "line": 81
+              "line": 82
             },
             {
               "in": "_resolve_readable_entry",
               "kind": "raise",
-              "line": 84
+              "line": 89
+            },
+            {
+              "in": "_resolve_readable_entry",
+              "kind": "raise",
+              "line": 92
             },
             {
               "in": "_open_memory_claims_fts",
               "kind": "except",
-              "line": 143
+              "line": 151
             },
             {
               "in": "_open_memory_claims_fts",
               "kind": "raise",
-              "line": 145
+              "line": 153
             },
             {
               "in": "_open_claims_fts_with_entries",
               "kind": "except",
-              "line": 172
+              "line": 180
             },
             {
               "in": "_select_entry_claims",
               "kind": "raise",
-              "line": 210
+              "line": 218
             },
             {
               "in": "_select_entry_claims",
               "kind": "raise",
-              "line": 232
+              "line": 240
             },
             {
               "in": "find_similar",
               "kind": "raise",
-              "line": 376
+              "line": 384
             },
             {
               "in": "find_similar",
               "kind": "raise",
-              "line": 378
+              "line": 386
             },
             {
               "in": "find_similar",
               "kind": "raise",
-              "line": 385
+              "line": 393
             },
             {
               "in": "find_similar",
               "kind": "raise",
-              "line": 392
+              "line": 400
             },
             {
               "in": "find_similar",
               "kind": "raise",
-              "line": 399
+              "line": 407
             },
             {
               "in": "find_similar",
               "kind": "raise",
-              "line": 406
+              "line": 414
             },
             {
               "in": "find_similar",
               "kind": "raise",
-              "line": 415
+              "line": 423
             },
             {
               "in": "find_similar",
               "kind": "except",
-              "line": 437
+              "line": 445
             },
             {
               "in": "find_similar",
               "kind": "raise",
-              "line": 439
+              "line": 447
             }
           ],
-          "hash": "7159e582a9d4340a51b070fb7e4428b0364e9bd6c50e5dcd7e10cc901a2b24a1",
+          "hash": "f126c07fbfb65087ba41f86f86e7535e77fbdd9017d5539b07ff67fb1c59f299",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/model.py",
@@ -11812,47 +12253,62 @@
               "line": 101
             },
             {
-              "in": "build",
-              "kind": "raise",
+              "in": "fingerprint",
+              "kind": "except",
               "line": 121
             },
             {
+              "in": "fingerprint",
+              "kind": "except",
+              "line": 125
+            },
+            {
+              "in": "build",
+              "kind": "raise",
+              "line": 140
+            },
+            {
               "in": "build",
               "kind": "except",
-              "line": 207
+              "line": 226
             },
             {
               "in": "build",
               "kind": "raise",
-              "line": 210
+              "line": 229
             },
             {
               "in": "connect",
               "kind": "raise",
-              "line": 221
+              "line": 240
             },
             {
               "in": "connect",
               "kind": "except",
-              "line": 234
+              "line": 253
             },
             {
               "in": "connect",
               "kind": "raise",
-              "line": 236
+              "line": 255
             },
             {
-              "in": "read_search_misses",
-              "kind": "except",
-              "line": 369
-            },
-            {
-              "in": "read_search_misses",
+              "in": "record_search_miss",
               "kind": "except",
               "line": 379
+            },
+            {
+              "in": "read_search_misses",
+              "kind": "except",
+              "line": 391
+            },
+            {
+              "in": "read_search_misses",
+              "kind": "except",
+              "line": 401
             }
           ],
-          "hash": "012bf3fcff860343797c6aed5dc1393fdf10a42e24adfa99e459c54e080b8576",
+          "hash": "2df2043925eb14e419b7b49bd849014035bcf512d3e0a4c1f6cde7a938f54e10",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/catalog.py",
@@ -12095,45 +12551,85 @@
             {
               "in": "from_feed",
               "kind": "raise",
-              "line": 315
+              "line": 329
+            },
+            {
+              "in": "_compile_page_pattern",
+              "kind": "raise",
+              "line": 335
+            },
+            {
+              "in": "_compile_page_pattern",
+              "kind": "except",
+              "line": 342
+            },
+            {
+              "in": "_compile_page_pattern",
+              "kind": "raise",
+              "line": 343
+            },
+            {
+              "in": "_compile_page_pattern",
+              "kind": "raise",
+              "line": 349
             },
             {
               "in": "from_page",
               "kind": "raise",
-              "line": 331
-            },
-            {
-              "in": "fetch_items",
-              "kind": "except",
-              "line": 352
+              "line": 370
             },
             {
               "in": "fetch_items",
               "kind": "raise",
-              "line": 353
+              "line": 382
             },
             {
-              "in": "_resolve_workers",
+              "in": "fetch_items",
               "kind": "raise",
-              "line": 371
+              "line": 386
             },
             {
-              "in": "_check_one",
+              "in": "fetch_items",
               "kind": "raise",
               "line": 392
             },
             {
-              "in": "_check_one",
+              "in": "fetch_items",
               "kind": "except",
-              "line": 397
+              "line": 404
+            },
+            {
+              "in": "fetch_items",
+              "kind": "raise",
+              "line": 405
+            },
+            {
+              "in": "fetch_items",
+              "kind": "raise",
+              "line": 418
+            },
+            {
+              "in": "_resolve_workers",
+              "kind": "raise",
+              "line": 425
+            },
+            {
+              "in": "_check_one",
+              "kind": "raise",
+              "line": 446
             },
             {
               "in": "_check_one",
               "kind": "except",
-              "line": 400
+              "line": 451
+            },
+            {
+              "in": "_check_one",
+              "kind": "except",
+              "line": 454
             }
           ],
-          "hash": "20ca81094bf440503b4e38714769e18814a0d6c7ac5324ab81296ffe5a35e0e1",
+          "hash": "c9985cf28279418f5b1e3c36a9dcb6fcebef518b4ec4726e4eee2fc60da1cdad",
           "importsFiles": [
             "mcptoolshop_rnd/probe.py"
           ],
@@ -12148,7 +12644,7 @@
       "origin": "authored",
       "outsidePlaces": [
         {
-          "reads": 83,
+          "reads": 82,
           "where": [
             "caller"
           ],
@@ -12184,7 +12680,7 @@
           "writes": 0
         },
         {
-          "reads": 3,
+          "reads": 4,
           "where": [
             "cwd:entries"
           ],
@@ -12198,7 +12694,7 @@
           "writes": 0
         },
         {
-          "reads": 4,
+          "reads": 5,
           "where": [
             "cwd:instruments"
           ],
@@ -12212,14 +12708,14 @@
           "writes": 0
         },
         {
-          "reads": 1,
+          "reads": 3,
           "where": [
             "cwd:questions"
           ],
           "writes": 0
         }
       ],
-      "outsideReads": 102,
+      "outsideReads": 105,
       "outsideWrites": 22,
       "role": "code",
       "testRunners": [
@@ -12402,15 +12898,15 @@
           "path": "codecov.yml"
         },
         {
-          "hash": "ba50cc9f4698a7a7ff9db7e225c2fa1426897973065d6ff92d0df69015703fe9",
+          "hash": "b1c50405016523150c54d09a6ade38923b5bc74af656c590a1125580bc9e60f8",
           "path": "pyproject.toml"
         },
         {
-          "hash": "0a20225ce2ca1dad8c3c9dad36f6fa0d5c9beffc4362553823d0be1e9f996337",
+          "hash": "6a9dc3cedf2f3965dbe94e0793ccf3fb617825d6c6ff469d5006da1f65b4d812",
           "path": "rnd.cmd"
         },
         {
-          "hash": "47b7c54e9406d0fd20f07da9fc496314d72577351252c0f6560319bba671af2a",
+          "hash": "614eecd822e564c2676abc5d1dacacd1b2f2ba0ad4d5edb886851a3bd610f124",
           "path": "rnd.sh"
         },
         {
@@ -12418,7 +12914,7 @@
           "path": "uv.lock"
         },
         {
-          "hash": "17af33b76e6c4739138865e0f08e214d2734bd26369bf75de05d1b44bbf0dc06",
+          "hash": "48df0d3d20d129445f946e95e4b9400458bf8ad47be31c34a428b7881542066f",
           "path": "verify.sh"
         }
       ],
@@ -12452,6 +12948,7 @@
             "main",
             "parse_ledger",
             "read_text",
+            "sanitize_rel_path",
             "scrub",
             "segment_for",
             "short_purpose",
@@ -12467,20 +12964,20 @@
             {
               "in": "load_json",
               "kind": "except",
-              "line": 226
+              "line": 249
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 329
+              "line": 352
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 452
+              "line": 484
             }
           ],
-          "hash": "0bc8b0d8dd5a923a46f7624e93f23ff06db632793a08a8c4e610689dba53cf30",
+          "hash": "c119340213fbedf98cd0ef775919765c15eaa66b031d530d86472e2c2a6e260e",
           "path": "scripts/colab/collect_windows.py"
         },
         {
@@ -12527,19 +13024,24 @@
             {
               "in": "_run_gh_json",
               "kind": "except",
-              "line": 105
+              "line": 126
             },
             {
               "in": "_run_gh_json",
               "kind": "except",
-              "line": 111
+              "line": 129
+            },
+            {
+              "in": "_run_gh_json",
+              "kind": "except",
+              "line": 142
             },
             {
               "kind": "raise",
-              "line": 401
+              "line": 467
             }
           ],
-          "hash": "014618d0339de019e13973bbd836b2723d839c4c197c85c2ba97398bd031415f",
+          "hash": "4e649df08072d09bf5dcc03cd6fa4e6e8bc4fdb3e73cd16be424bef8c34acd18",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/watch.py"
@@ -12549,28 +13051,28 @@
             {
               "calls": [
                 {
-                  "line": 190,
+                  "line": 240,
                   "name": "load_watchlist",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 203,
+                  "line": 253,
                   "name": "load_state",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 204,
+                  "line": 254,
                   "name": "check",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
                   }
                 },
                 {
-                  "line": 206,
+                  "line": 256,
                   "name": "save_state",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -12585,7 +13087,7 @@
             {
               "calls": [
                 {
-                  "line": 190,
+                  "line": 240,
                   "name": "load_watchlist",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -12593,7 +13095,7 @@
                   "via": "collect_upstream_watchlist"
                 },
                 {
-                  "line": 203,
+                  "line": 253,
                   "name": "load_state",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -12601,7 +13103,7 @@
                   "via": "collect_upstream_watchlist"
                 },
                 {
-                  "line": 204,
+                  "line": 254,
                   "name": "check",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -12609,7 +13111,7 @@
                   "via": "collect_upstream_watchlist"
                 },
                 {
-                  "line": 206,
+                  "line": 256,
                   "name": "save_state",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -12625,7 +13127,7 @@
             {
               "calls": [
                 {
-                  "line": 190,
+                  "line": 240,
                   "name": "load_watchlist",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -12633,7 +13135,7 @@
                   "via": "collect_upstream_watchlist"
                 },
                 {
-                  "line": 203,
+                  "line": 253,
                   "name": "load_state",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -12641,7 +13143,7 @@
                   "via": "collect_upstream_watchlist"
                 },
                 {
-                  "line": 204,
+                  "line": 254,
                   "name": "check",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -12649,7 +13151,7 @@
                   "via": "collect_upstream_watchlist"
                 },
                 {
-                  "line": 206,
+                  "line": 256,
                   "name": "save_state",
                   "target": {
                     "file": "mcptoolshop_rnd/__init__.py"
@@ -12698,7 +13200,7 @@
       "externals": 0,
       "files": [
         {
-          "hash": "f12b30ba9f9181639048c4c0a8002701437afa609d4c3d8804832a001e923d14",
+          "hash": "f0f6dded32889a8f5ff0e0261b494bc3e0d43c9904dec63e50f68baf52002ee5",
           "importNames": [
             {
               "form": "import",
@@ -12992,30 +13494,30 @@
             {
               "in": "svg_size",
               "kind": "except",
-              "line": 70
+              "line": 74
             },
             {
               "in": "render",
               "kind": "except",
-              "line": 120
+              "line": 130
             },
             {
               "in": "render",
               "kind": "except",
-              "line": 126
+              "line": 136
             },
             {
               "in": "render",
               "kind": "except",
-              "line": 132
+              "line": 142
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 171
+              "line": 181
             }
           ],
-          "hash": "307471ef920dd49c9203d077969abdd6be2c4c3074738bf669407c86555846c8",
+          "hash": "fbaef9f0ea126019528726fd29a9b0ea1f85fa596ac8c4b5d575ee45fc4bd2da",
           "path": "site/scripts/render_chart_pngs.py"
         },
         {
@@ -13023,7 +13525,7 @@
           "path": "site/src/assets/logo.png"
         },
         {
-          "hash": "0c30347667d7b22b82ca8612b9f73ad3f887fa433414313ccdb1c2f812ae1117",
+          "hash": "73b892b4a98a07f3b93866919970040900faf75f2f12188529a3ffb56a9be488",
           "importsFiles": [
             "site/src/lib/feeds.ts"
           ],
@@ -13156,7 +13658,7 @@
           "path": "site/src/content/docs/briefs/intel-npu.md"
         },
         {
-          "hash": "aa274ee507eebd27c4b06b00bc4ef01b53236ee086e75551f7da1cc15baeb919",
+          "hash": "21bed01ff6b10db5ba6de2537202cab08c21bfe451db5111cab0d004d3dec373",
           "path": "site/src/content/docs/briefs/living-worlds-browser-pure-rpg-and-3dgs-standees.md"
         },
         {
@@ -13176,7 +13678,7 @@
           "path": "site/src/content/docs/briefs/math-ladder.md"
         },
         {
-          "hash": "964bf162e03844038c0077c4e28b1b08e3b53047e085e865d7e551e35bc876a0",
+          "hash": "6cfc0e4c1d609e48ed210606ae499ae1b9be33dc4acbb38e17f8aaa9fa06985c",
           "path": "site/src/content/docs/briefs/mathematical-jazz-improvisation-and-musical-prosody.md"
         },
         {
@@ -13244,7 +13746,7 @@
           "path": "site/src/content/docs/handbook/ab-experiments.md"
         },
         {
-          "hash": "4de3eb1a4bfd49e7c06d9579e5b30f16d208d4042e80bc7168162649732e6f99",
+          "hash": "7cc1bb817b9025c9e39af03bfa9c756d03065d45ef2b37f71e494aa66508dbf6",
           "path": "site/src/content/docs/handbook/architecture.md"
         },
         {
@@ -13272,7 +13774,7 @@
           "path": "site/src/content/docs/handbook/filing-research.md"
         },
         {
-          "hash": "9a701139ec5a7294ff1bba01a0843c5a1bd5abe52bc7385f7bd663fd47068168",
+          "hash": "5b7a947e2287973be4fd1f5304087ce1a3a06d232dd82f0fd84cf6477cb75f20",
           "path": "site/src/content/docs/handbook/getting-started.md"
         },
         {
@@ -13288,7 +13790,7 @@
           "path": "site/src/content/docs/handbook/outside-model-briefs.md"
         },
         {
-          "hash": "745347e324f7dfe175d391dab2a17bbaf6a387b7f5e5094e688d712743836cd1",
+          "hash": "1899a18ab3ed261aaa92d4ce92f3316b9662de750932d4ef02216d3a2af4b1a8",
           "path": "site/src/content/docs/handbook/reference.md"
         },
         {
@@ -13324,7 +13826,7 @@
           "path": "site/src/content/docs/watch/2026-12-06.md"
         },
         {
-          "hash": "d054e1e9ce548734620fedd5299d9b0d8f858653afd155c697a4b19d662f7534",
+          "hash": "5ccf33754fcf8bd3ae6ee4a86ac0b2409e28af4cd3dc67afd0f63194410e5361",
           "path": "site/src/content/docs/watch/2026-12-10.md"
         },
         {
@@ -13345,7 +13847,7 @@
             "renderJsonFeed",
             "renderRssXml"
           ],
-          "hash": "64da5e8ff80834d1a15b3569f91728e9d318587e2603f635964e9ccc7073ade6",
+          "hash": "5ce854ed886c83d600dd9436c14e4d10d4bfa8b32347ffeabbdaf1bdc013164d",
           "importOrder": [
             "site/src/site-config.ts",
             "site/src/lib/highlight.ts"
@@ -13824,7 +14326,7 @@
             "gen",
             "row"
           ],
-          "hash": "0fd607144e045e7c240d44a6cc197af04a6c9c27f4ca4b745ceb143027f749de",
+          "hash": "c3bcc149d25bdd90e4d84694f3e12f7613564af4ff9d95919bb84f4a947f1177",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/abmine.py",
@@ -13873,7 +14375,7 @@
             "make_library",
             "make_readouts"
           ],
-          "hash": "cbfb255b248cdfdfba13f8bfcdff0019e2fb4410a1b6c50cc390b79b67daf0da",
+          "hash": "e0e49873e9cd5fac166dd0d96a07742628b0e90c958e367cd0c982d48c855f88",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/catalog.py",
@@ -13902,7 +14404,7 @@
           "exports": [
             "git"
           ],
-          "hash": "d78d2de428abf8b4525bb96df18b53182be2fe55dfcd314bc2dd2ba23defe619",
+          "hash": "c9c99929905e1e0fbc5bf8b51c95d2d82f6264f87c53963730a4eaebf03b2a3f",
           "importOrder": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/collect.py",
@@ -13921,7 +14423,7 @@
           "exports": [
             "make_source"
           ],
-          "hash": "7ae128ca9d983f629d53f97a5f7d6f556a06056234c75d2db25e288e718f9241",
+          "hash": "7e1f3c37b8eee86265f6c85869d1219e0dcc983a9d620966d0a2e19bb098c145",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/datapack.py",
@@ -13932,10 +14434,7 @@
           "testFramework": "unittest"
         },
         {
-          "exports": [
-            "load_tests"
-          ],
-          "hash": "153a42dcb2dbe7070feda15915698bf5c396763ec3323241bde321dfc130277c",
+          "hash": "59981e8acd4138f61d6834d333567c997145d7ad2a487efe02dd99a06e6070b8",
           "importOrder": [
             "mcptoolshop_rnd/abmine.py",
             "experiments/ollama-cuda-backend/diag/test_diag_test.py"
@@ -13975,7 +14474,7 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "a7f322591cb449bdbe51f0da6be58909fe0e24c112dcb36cebb134e8d9e8d435",
+          "hash": "4049df2acf517341e1a21f81bde7c803c6e488210979f684b50eefb498e388b2",
           "importsFiles": [
             "fuzz/fuzz_rnd.py"
           ],
@@ -13987,7 +14486,7 @@
           "exports": [
             "record"
           ],
-          "hash": "44616fd801513f33474a38a8d5a8c13ef7c6d0e88a815c185a0c796a33aeae4e",
+          "hash": "a81c76439712fe8aa42668f498bcfb497440a3211787edb8cc11373a0c187e61",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/layout.py",
@@ -14017,7 +14516,7 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "87d4d20a7b078c177c6d2f8515311326b068f9980d6fbf161c56d6b4aacfda97",
+          "hash": "7bd7c583854f711e46ceed035057e2401aa67b8bb3bdc4e670925fc2c4f63409",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/abmine.py",
@@ -14070,10 +14569,9 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "0fb6416a0eac470e0d331e564909ba6d970fd007f80541ac099b410eaca55751",
+          "hash": "98db218b123f4b2031e2decaa457d8d5961bebd12ff28ac5444235fd1f5a7274",
           "names": [
             "mcptoolshop_rnd/__init__.py",
-            "mcptoolshop_rnd/localbuilders/__init__.py",
             "rnd/__init__.py"
           ],
           "path": "tests/test_packaging_wheel.py",
@@ -14084,7 +14582,7 @@
           "exports": [
             "fixture"
           ],
-          "hash": "fe702035c411d21325de2c53f39b6a9580c48cf204fc8523ba6bc0d0458d7874",
+          "hash": "aa36bb632678c18a8dfd72100d00791e171f16e97d0d6faa9e69642c8b8661e6",
           "importOrder": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/catalog.py",
@@ -14111,7 +14609,7 @@
             "make_stores",
             "rmtree_force"
           ],
-          "hash": "69cf9bdf5f1d11c597ee097666c9af9ee35049af13e9308ee6482fc6c9ae6e50",
+          "hash": "3e7067568d1a74edae87726d7ba3b7ff8431a0af5cea037920aa89f0fd6c50aa",
           "importOrder": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/layout.py",
@@ -14136,7 +14634,7 @@
           "exports": [
             "write"
           ],
-          "hash": "c0d1108ef11041103266152db639772433a191eafe4c04324cfb3d9fee64f1d5",
+          "hash": "261c8143b1485a316d958224a8332883375ddbdbe5eaee1cdfd4a7bbfffc5cea",
           "importOrder": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/catalog.py",
@@ -14167,7 +14665,7 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "6737d236db678423869a463963e819f3d22adecb022d9d9deafba767fbfe4dd8",
+          "hash": "c4077ea936d0b415fc95301dc2547e5b9cf3d02cd739c7b145bb31f089a87a8f",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/catalog.py",
@@ -14218,7 +14716,7 @@
           "exports": [
             "record"
           ],
-          "hash": "50286d704198ea4b4bdd5ceb88ae7e4eec7f64f569e416fb29ae99fdd3c467d4",
+          "hash": "b0d8b05bea6d398da97f91874c3b3d1221c5afefffa3467cb2775206d6627914",
           "importOrder": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/layout.py",
@@ -14242,7 +14740,7 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "caf58bbb25782ea3ff3c57d9d0b52600aaeaac8c2abecb340986841eed3f1b94",
+          "hash": "93f63865eb5d9f6d95298d5772b6e36a07b40c3ad6a85262fb5edd29942d5dce",
           "importOrder": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/model.py",
@@ -14281,7 +14779,7 @@
             "fixture",
             "text"
           ],
-          "hash": "561f18a7f9de3106190216cd3d7bc8bec941cab7fa0d0be9853579005690fde3",
+          "hash": "bb1ed5007590c7ba6fb08e06c472f7a4efe9fa372dd526bb7920d07e4c78feed",
           "importOrder": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/cli.py",
@@ -14299,7 +14797,7 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "351998a862677a75c0ff58005af2057689f7714a9358fb12d3396953a8692641",
+          "hash": "756fb303ab272435969da1b5671706635d8224db8ba47ccc5c0d9ca5e5fafd23",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/watch.py",
@@ -14547,6 +15045,10 @@
       ],
       "mentions": [
         {
+          "job": "ci",
+          "path": ".github/requirements-py310.txt"
+        },
+        {
           "job": "windows-smoke",
           "path": "rnd.cmd"
         }
@@ -14786,15 +15288,11 @@
           "branches": [
             "main"
           ],
-          "event": "pull_request"
-        },
-        {
-          "branches": [
-            "main"
-          ],
-          "event": "push",
+          "event": "pull_request",
           "paths": [
             ".coveragerc",
+            ".gitattributes",
+            ".github/requirements-py310.txt",
             ".github/workflows/**",
             "atlas/**",
             "catalogs/**",
@@ -14809,6 +15307,38 @@
             "rnd.cmd",
             "rnd.sh",
             "rnd/**",
+            "scripts/**",
+            "site/public/charts/**",
+            "site/scripts/**",
+            "tests/**",
+            "uv.lock",
+            "verify.sh"
+          ]
+        },
+        {
+          "branches": [
+            "main"
+          ],
+          "event": "push",
+          "paths": [
+            ".coveragerc",
+            ".gitattributes",
+            ".github/requirements-py310.txt",
+            ".github/workflows/**",
+            "atlas/**",
+            "catalogs/**",
+            "codecov.yml",
+            "entries/**",
+            "experiments/**",
+            "fuzz/**",
+            "instruments/**",
+            "licences/**",
+            "mcptoolshop_rnd/**",
+            "pyproject.toml",
+            "rnd.cmd",
+            "rnd.sh",
+            "rnd/**",
+            "scripts/**",
             "site/public/charts/**",
             "site/scripts/**",
             "tests/**",
@@ -15066,7 +15596,9 @@
           "programs": [
             "1",
             "echo",
-            "gh"
+            "gh",
+            "grep",
+            "printf"
           ],
           "step": "Verify tag and immutable release state"
         },
@@ -15155,9 +15687,20 @@
           "programs": [
             "1",
             "echo",
-            "gh"
+            "gh",
+            "grep",
+            "printf"
           ],
           "step": "Stage signed assets onto draft GitHub Release"
+        },
+        {
+          "dir": "",
+          "job": "publish",
+          "programs": [
+            "cd",
+            "sha256sum"
+          ],
+          "step": "Verify SHA-256 checksums before PyPI publish"
         },
         {
           "dir": "",
@@ -15454,8 +15997,13 @@
           "dir": "",
           "job": "scout",
           "programs": [
+            "1",
             "date",
-            "gh"
+            "echo",
+            "gh",
+            "grep",
+            "jq",
+            "printf"
           ],
           "step": "Publish scout dossier issue"
         }
@@ -15657,10 +16205,20 @@
   ],
   "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "df368559888f34ca6c44a361d3b2bc83588cb3c4",
-    "tracked": 1294
+    "commit": "7d9f31c9b38a959959f239f718915687b9b97586",
+    "tracked": 1295
   },
   "landings": [
+    {
+      "readers": [
+        {
+          "by": ".github/workflows/ci.yml",
+          "confidence": "config"
+        }
+      ],
+      "target": ".github/requirements-py310.txt",
+      "writers": []
+    },
     {
       "readers": [
         {
@@ -15916,6 +16474,12 @@
         },
         {
           "by": "tests/test_runs.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
+        },
+        {
+          "by": "tests/test_similar_digest.py",
           "call": "literal",
           "confidence": "ast",
           "fromTests": true
@@ -19140,6 +19704,12 @@
           "call": "literal",
           "confidence": "ast",
           "fromTests": true
+        },
+        {
+          "by": "tests/test_rnd.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
         }
       ],
       "target": "licences/registry.json",
@@ -19212,18 +19782,6 @@
         }
       ],
       "target": "mcptoolshop_rnd/abmine.py",
-      "writers": []
-    },
-    {
-      "readers": [
-        {
-          "by": "tests/test_packaging_wheel.py",
-          "call": "literal",
-          "confidence": "ast",
-          "fromTests": true
-        }
-      ],
-      "target": "mcptoolshop_rnd/localbuilders/__init__.py",
       "writers": []
     },
     {

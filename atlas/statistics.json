@@ -206,7 +206,7 @@
       "confidence": "full",
       "highWater": null,
       "name": "mcptoolshop_rnd",
-      "qualifyingSourceCommits": 625,
+      "qualifyingSourceCommits": 626,
       "rebaseline": null
     },
     {
@@ -309,7 +309,7 @@
       "confidence": "full",
       "highWater": null,
       "name": "tests",
-      "qualifyingSourceCommits": 74,
+      "qualifyingSourceCommits": 75,
       "rebaseline": null
     }
   ],
@@ -542,8 +542,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 74,
-        "lines": 1567,
+        "commits": 75,
+        "lines": 1588,
         "path": "atlas/README.md"
       },
       {
@@ -552,18 +552,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 74,
-        "lines": 5518,
+        "commits": 75,
+        "lines": 5598,
         "path": "atlas/page.json"
       },
       {
-        "commits": 74,
-        "lines": 20206,
+        "commits": 75,
+        "lines": 20293,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 74,
-        "lines": 48159,
+        "commits": 75,
+        "lines": 48560,
         "path": "atlas/structure.json"
       },
       {
@@ -5942,8 +5942,8 @@
         "path": "mcptoolshop_rnd/similar.py"
       },
       {
-        "commits": 15,
-        "lines": 909,
+        "commits": 16,
+        "lines": 917,
         "path": "mcptoolshop_rnd/store.py"
       },
       {
@@ -7607,8 +7607,8 @@
         "path": "tests/test_check_feed_drafts.py"
       },
       {
-        "commits": 16,
-        "lines": 2408,
+        "commits": 17,
+        "lines": 2459,
         "path": "tests/test_cli.py"
       },
       {
@@ -7752,9 +7752,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-25T11:30:17.047Z",
+  "generatedAt": "2026-12-25T11:31:57.241Z",
   "generatedFrom": {
-    "commit": "3eee8ec9c4c79927450d9a05e10e7c22778a5bf2"
+    "commit": "5577f2eee97a8c7e4801d6e4ac91fea7395c9a2e"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7929,43 +7929,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 67,
-      "shared": 67,
+      "either": 68,
+      "shared": 68,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 67,
-      "shared": 67,
+      "either": 68,
+      "shared": 68,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 67,
-      "shared": 67,
+      "either": 68,
+      "shared": 68,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 67,
-      "shared": 67,
+      "either": 68,
+      "shared": 68,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 67,
-      "shared": 67,
+      "either": 68,
+      "shared": 68,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 67,
-      "shared": 67,
+      "either": 68,
+      "shared": 68,
       "strength": 1
     },
     {
@@ -8133,16 +8133,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-25T06:30:02-05:00",
+    "headDate": "2026-12-25T06:31:42-05:00",
     "inScopeFiles": 1304,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 796,
+    "qualifyingCommits": 798,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-28T11:30:02.000Z",
+    "since": "2026-06-28T11:31:42.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",
@@ -8158,7 +8158,7 @@
     ],
     "sourceFileReach": 20,
     "sourceFileRise": 25,
-    "sourceFilesReachingStrongFloor": 8,
+    "sourceFilesReachingStrongFloor": 9,
     "strength": 0.5,
     "windowDays": 180
   },

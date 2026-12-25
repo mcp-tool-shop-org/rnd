@@ -12943,85 +12943,85 @@
             {
               "in": "_is_outdated_schema_db",
               "kind": "except",
+              "line": 154
+            },
+            {
+              "in": "_is_outdated_schema_db",
+              "kind": "raise",
               "line": 156
             },
             {
               "in": "_is_outdated_schema_db",
-              "kind": "raise",
+              "kind": "except",
               "line": 158
             },
             {
-              "in": "_is_outdated_schema_db",
+              "in": "inspect_db",
               "kind": "except",
-              "line": 160
+              "line": 189
             },
             {
               "in": "inspect_db",
               "kind": "except",
-              "line": 191
-            },
-            {
-              "in": "inspect_db",
-              "kind": "except",
-              "line": 196
+              "line": 194
             },
             {
               "in": "fingerprint",
               "kind": "except",
-              "line": 232
+              "line": 230
             },
             {
               "in": "fingerprint",
               "kind": "except",
-              "line": 236
+              "line": 234
             },
             {
               "in": "build",
               "kind": "raise",
-              "line": 251
+              "line": 249
             },
             {
               "in": "build",
               "kind": "except",
-              "line": 338
+              "line": 336
             },
             {
               "in": "build",
               "kind": "raise",
-              "line": 341
+              "line": 339
             },
             {
               "in": "connect",
               "kind": "raise",
-              "line": 352
+              "line": 350
             },
             {
               "in": "connect",
               "kind": "except",
+              "line": 363
+            },
+            {
+              "in": "connect",
+              "kind": "raise",
               "line": 365
-            },
-            {
-              "in": "connect",
-              "kind": "raise",
-              "line": 367
             },
             {
               "in": "record_search_miss",
               "kind": "except",
-              "line": 559
+              "line": 557
             },
             {
               "in": "read_search_misses",
               "kind": "except",
-              "line": 571
+              "line": 569
             },
             {
               "in": "read_search_misses",
               "kind": "except",
-              "line": 581
+              "line": 579
             }
           ],
-          "hash": "960277151f8299b64d26bf2ec1339dc19e27e7b2fe628824e2db3e7a1e0af585",
+          "hash": "41e4492a98e47235fbc0a89a5aac8fe04627cb0520cd479250339704f8198dc3",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/catalog.py",
@@ -15177,7 +15177,7 @@
             "make_library",
             "make_readouts"
           ],
-          "hash": "5a5fd8714da62549467032fd6249d266ca18c60ce1fdc37340fb45937ba2287f",
+          "hash": "f4e04ae8e311cd31d3c3440ac2d8ae28a86ef185eca17dadc00de27071557f93",
           "importOrder": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/catalog.py",
@@ -17171,7 +17171,7 @@
   ],
   "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "3eee8ec9c4c79927450d9a05e10e7c22778a5bf2",
+    "commit": "5577f2eee97a8c7e4801d6e4ac91fea7395c9a2e",
     "tracked": 1299
   },
   "landings": [

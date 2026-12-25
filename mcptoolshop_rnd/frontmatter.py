@@ -131,20 +131,28 @@ def _find_closing_quote(text, start=0):
 def _find_closing_bracket(text, start=0):
     depth = 0
     idx = start
+    at_item_start = False
     while idx < len(text):
         ch = text[idx]
-        if ch in ("'", '"'):
+        if at_item_start and ch in ("'", '"'):
             end_q = _find_closing_quote(text, idx)
             if end_q == -1:
                 return -1
             idx = end_q + 1
+            at_item_start = False
             continue
         if ch == "[":
             depth += 1
+            at_item_start = True
         elif ch == "]":
             depth -= 1
             if depth == 0:
                 return idx
+            at_item_start = False
+        elif ch == ",":
+            at_item_start = True
+        elif not ch.isspace():
+            at_item_start = False
         idx += 1
     return -1
 
@@ -289,19 +297,24 @@ def _split_commas(text, line_no=None):
     parts = []
     start = 0
     idx = 0
+    at_item_start = True
     while idx < len(text):
         ch = text[idx]
-        if ch in ("'", '"'):
+        if at_item_start and ch in ("'", '"'):
             end_q = _find_closing_quote(text, idx)
             if end_q == -1:
                 raise FrontmatterError(f"{_line_prefix(line_no)}unclosed quote in inline list: {text!r}")
             idx = end_q + 1
+            at_item_start = False
             continue
         if ch == ",":
             part = text[start:idx]
             if part.strip():
                 parts.append(part)
             start = idx + 1
+            at_item_start = True
+        elif not ch.isspace():
+            at_item_start = False
         idx += 1
     tail = text[start:]
     if tail.strip():

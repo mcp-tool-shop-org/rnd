@@ -198,6 +198,30 @@ class FrontmatterTests(unittest.TestCase):
         self.assertEqual(meta["nested"], {"key": "val"})
         self.assertEqual(meta["quoted_hash"], "# literal")
 
+    def test_inline_list_plain_items_with_interior_quotes(self):
+        # F-f05f487b: plain inline-list items with interior apostrophes or quotes
+        raw = (
+            "---\n"
+            "single_apos: [saint's-mile, gpu]\n"
+            'single_dq: [3.5"-bay, nvme]\n'
+            "multi_apos: [don't, can't]\n"
+            'multi_dq: [a"b, c"d]\n'
+            "mixed: [don't, 'b, c', 3.5\"-bay, \"x]y\", can't]\n"
+            "wrapped: [saint's-mile,\n"
+            "  don't, can't]\n"
+            "---\n"
+            "body\n"
+        )
+        meta, _ = frontmatter.read(raw)
+        self.assertEqual(meta["single_apos"], ["saint's-mile", "gpu"])
+        self.assertEqual(meta["single_dq"], ['3.5"-bay', "nvme"])
+        self.assertEqual(meta["multi_apos"], ["don't", "can't"])
+        self.assertEqual(meta["multi_dq"], ['a"b', 'c"d'])
+        self.assertEqual(meta["mixed"], ["don't", "b, c", '3.5"-bay', "x]y", "can't"])
+        self.assertEqual(meta["wrapped"], ["saint's-mile", "don't", "can't"])
+        with self.assertRaises(frontmatter.FrontmatterError):
+            frontmatter.read("---\nbad: [ok, 'unclosed]\n---\n")
+
 
 class ModelTests(unittest.TestCase):
     def setUp(self):

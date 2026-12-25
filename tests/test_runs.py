@@ -581,3 +581,75 @@ class PhaseBudgetTests(RunsBase):
             runs.record(self.root, "../outside", runs.from_outcome(OUTCOME, venue="colab", cost_unit="colab_units"))
         self.assertEqual(ctx.exception.code, "NO_RECORD")
         self.assertEqual(ctx.exception.exit_code, 2)
+
+    def test_index_rows_validates_bytes_tier_and_licence_scalar_types(self):
+        # F-aa741d6d: non-scalar bytes/tier/licence in datapack or rnd-data manifests warn and skip, never crash build.
+        write(self.root, "datapacks/bad-bytes-list/datapack.json", json.dumps({
+            "name": "bad-bytes-list",
+            "files": [{"path": "a.json", "sha256": "1" * 64, "bytes": [123]}],
+        }))
+        write(self.root, "datapacks/bad-bytes-bool/datapack.json", json.dumps({
+            "name": "bad-bytes-bool",
+            "files": [{"path": "b.json", "sha256": "2" * 64, "bytes": True}],
+        }))
+        write(self.root, "datapacks/bad-lic-dict/datapack.json", json.dumps({
+            "name": "bad-lic-dict",
+            "licences": [{"applies_to": "*", "licence": {"spdx": "MIT"}}],
+            "files": [{"path": "c.json", "sha256": "3" * 64, "bytes": 10}],
+        }))
+        write(self.root, "rnd-data/runs/bad-bytes/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_RUN_SCHEMA,
+            "id": "bad-bytes",
+            "files": [{"path": "d.json", "sha256": "4" * 64, "bytes": {"n": 1}}],
+            "copies": [],
+        }))
+        write(self.root, "rnd-data/runs/bad-tier/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_RUN_SCHEMA,
+            "id": "bad-tier",
+            "files": [{"path": "e.json", "sha256": "5" * 64, "bytes": 5, "tier": ["T4"]}],
+            "copies": [],
+        }))
+        write(self.root, "rnd-data/runs/bad-licence/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_RUN_SCHEMA,
+            "id": "bad-licence",
+            "files": [{"path": "f.json", "sha256": "6" * 64, "bytes": 5, "tier": "T4", "licence": ["MIT"]}],
+            "copies": [],
+        }))
+        write(self.root, "rnd-data-private/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_PRIVATE_SCHEMA,
+            "files": [{"path": "p.json", "sha256": "7" * 64, "bytes": False, "licence": "private"}],
+            "copies": [],
+        }))
+        # One clean run manifest alongside the malformed ones must still be indexed.
+        good_sha = "8" * 64
+        write(self.root, "rnd-data/runs/good/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_RUN_SCHEMA,
+            "id": "good",
+            "files": [{"path": "g.json", "sha256": good_sha, "bytes": 42, "tier": "T4", "licence": "MIT"}],
+            "copies": [{"sha256": good_sha, "store": "d", "location": "runs/good/g.json"}],
+        }))
+
+        rows, probs = runs.index_rows(self.root)
+        indexed_shas = {f[0] for f in rows["files"]}
+        self.assertIn(good_sha, indexed_shas)
+        for bad_digit in ("1", "2", "3", "4", "5", "6", "7"):
+            self.assertNotIn(bad_digit * 64, indexed_shas)
+        for needle in (
+            "bad-bytes-list",
+            "bad-bytes-bool",
+            "bad-lic-dict",
+            "bad-bytes",
+            "bad-tier",
+            "bad-licence",
+            "rnd-data-private/manifest.json",
+        ):
+            self.assertTrue(
+                any(p[0] == "warning" and needle in p[1] and "skipped" in p[2] for p in probs),
+                (needle, probs),
+            )
+
+        counts, build_probs = store.build(self.root, self.root / "typed.db")
+        self.assertIsNotNone(counts)
+        self.assertFalse(any(p.level == "error" for p in build_probs))
+        code, _, err = self.run_cli("build")
+        self.assertEqual(code, 0, err)

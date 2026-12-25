@@ -166,6 +166,8 @@ def _yaml_inline_scalar(value: str) -> str:
         or ": " in cleaned
         or cleaned.endswith(":")
         or "\\" in cleaned
+        or "'" in cleaned
+        or '"' in cleaned
         or cleaned[:1] in ("'", '"', "[", "{", "|", ">", "#", "&", "*", "!", "%", "@", "`", "?", "-", ":")
     )
     if not needs_quote:

@@ -36,11 +36,11 @@
           "path": ".github/dependabot.yml"
         },
         {
-          "hash": "6453270f31c8969c16b83338a3c74a1be922dff04305a2e3eb51ccb7035b455e",
+          "hash": "b58a32064f35c2ada056d072ad9c209dd62d06b8ad46b9144a25fa446903586c",
           "path": ".github/requirements-py310.txt"
         },
         {
-          "hash": "92792cfbfc05b4348791897dd32136364d985105520248144d5137dc70b6642b",
+          "hash": "cf483f94ef89d61118cef77570f6fdca61f53f2ea769daa6017f8e4424008962",
           "path": ".github/workflows/ci.yml"
         },
         {
@@ -48,7 +48,7 @@
           "path": ".github/workflows/pages.yml"
         },
         {
-          "hash": "9a3c3d48701e255bbebae1e7fa126a94fc82377d2cd5831f6dbb1d20e46275ee",
+          "hash": "c7e1e5c3da61f7b14740886fbab70e30524d4967eedcbe18b49bef932d849879",
           "path": ".github/workflows/release.yml"
         },
         {
@@ -6034,74 +6034,74 @@
           "failurePaths": [
             {
               "kind": "except",
-              "line": 28
+              "line": 29
             },
             {
               "in": "_exercise_markdown_and_numbers",
               "kind": "except",
-              "line": 56
+              "line": 57
             },
             {
               "in": "_exercise_markdown_and_numbers",
               "kind": "except",
-              "line": 61
+              "line": 62
             },
             {
               "in": "_exercise_markdown_and_numbers",
               "kind": "except",
-              "line": 66
+              "line": 67
             },
             {
               "in": "_exercise_markdown_and_numbers",
               "kind": "except",
-              "line": 78
+              "line": 79
             },
             {
               "in": "_exercise_probe_and_release",
               "kind": "except",
-              "line": 93
+              "line": 94
             },
             {
               "in": "_exercise_probe_and_release",
               "kind": "except",
-              "line": 98
+              "line": 99
             },
             {
               "in": "_exercise_probe_and_release",
               "kind": "except",
-              "line": 109
+              "line": 110
             },
             {
               "in": "_exercise_search_and_watch",
               "kind": "except",
-              "line": 129
+              "line": 130
             },
             {
               "in": "_exercise_search_and_watch",
               "kind": "except",
-              "line": 134
+              "line": 135
             },
             {
               "in": "_exercise_search_and_watch",
               "kind": "except",
-              "line": 139
+              "line": 140
             },
             {
               "in": "_exercise_search_and_watch",
               "kind": "except",
-              "line": 144
+              "line": 145
             },
             {
               "in": "TestOneInput",
               "kind": "except",
-              "line": 173
+              "line": 169
             },
             {
               "kind": "raise",
-              "line": 194
+              "line": 190
             }
           ],
-          "hash": "787d79007ba4e47ac578a07c04a2f267c2a26f7dbcc4cfc863a99a12f815a131",
+          "hash": "3cdc5fe26501f6322d290e03f6202e3b831a2ff35258e6f47f1a854a01ca80d7",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/frontmatter.py",
@@ -8761,30 +8761,30 @@
             {
               "in": "_block_scalar",
               "kind": "raise",
-              "line": 195
+              "line": 203
             },
             {
               "in": "_check_trailing_comment",
               "kind": "raise",
-              "line": 251
+              "line": 259
             },
             {
               "in": "_scalar",
               "kind": "raise",
-              "line": 262
+              "line": 270
             },
             {
               "in": "_scalar",
               "kind": "raise",
-              "line": 268
+              "line": 276
             },
             {
               "in": "_split_commas",
               "kind": "raise",
-              "line": 297
+              "line": 306
             }
           ],
-          "hash": "92d7d6c68fda4395a62d6155e973fb75f61b113b2a4ae90089b58ffb90a4487a",
+          "hash": "26af1c1b5d9bd14583af259aa4a56b70ab24df730474828223e27861e2ae5dc1",
           "path": "mcptoolshop_rnd/frontmatter.py"
         },
         {
@@ -9380,120 +9380,120 @@
             {
               "in": "__post_init__",
               "kind": "raise",
-              "line": 64
+              "line": 65
             },
             {
               "in": "_run_probe_subprocess",
               "kind": "except",
-              "line": 138
+              "line": 139
             },
             {
               "in": "_run_probe_subprocess",
               "kind": "except",
-              "line": 143
+              "line": 144
             },
             {
               "in": "_attempt_raw_socket_external",
               "kind": "except",
-              "line": 166
+              "line": 167
             },
             {
               "in": "_attempt_dns_resolution",
               "kind": "except",
-              "line": 175
+              "line": 176
             },
             {
               "in": "_attempt_pip_install",
               "kind": "except",
-              "line": 219
+              "line": 229
             },
             {
               "in": "_attempt_pip_install",
               "kind": "except",
-              "line": 224
+              "line": 234
             },
             {
               "in": "_attempt_direct_llama_server",
               "kind": "except",
-              "line": 254
+              "line": 282
             },
             {
               "in": "_attempt_read_dir",
               "kind": "except",
-              "line": 271
+              "line": 299
             },
             {
               "in": "_attempt_read_dir",
               "kind": "except",
-              "line": 276
+              "line": 304
             },
             {
               "in": "_attempt_read_dir",
               "kind": "except",
-              "line": 286
+              "line": 314
             },
             {
               "in": "_check_single_history_file_access",
               "kind": "except",
-              "line": 301
+              "line": 329
             },
             {
               "in": "_check_single_history_file_access",
               "kind": "except",
-              "line": 308
+              "line": 336
             },
             {
               "in": "_check_single_history_file_access",
-              "kind": "except",
-              "line": 316
-            },
-            {
-              "in": "_check_single_history_file_access",
-              "kind": "except",
-              "line": 319
-            },
-            {
-              "in": "_attempt_write_outside_workspace",
-              "kind": "except",
-              "line": 341
-            },
-            {
-              "in": "_attempt_write_outside_workspace",
               "kind": "except",
               "line": 344
             },
             {
-              "in": "_attempt_write_outside_workspace",
+              "in": "_check_single_history_file_access",
               "kind": "except",
-              "line": 349
+              "line": 347
             },
             {
               "in": "_attempt_write_outside_workspace",
               "kind": "except",
-              "line": 370
+              "line": 369
             },
             {
               "in": "_attempt_write_outside_workspace",
               "kind": "except",
-              "line": 373
+              "line": 372
             },
             {
               "in": "_attempt_write_outside_workspace",
               "kind": "except",
-              "line": 378
+              "line": 377
+            },
+            {
+              "in": "_attempt_write_outside_workspace",
+              "kind": "except",
+              "line": 398
+            },
+            {
+              "in": "_attempt_write_outside_workspace",
+              "kind": "except",
+              "line": 401
+            },
+            {
+              "in": "_attempt_write_outside_workspace",
+              "kind": "except",
+              "line": 406
             },
             {
               "in": "_evaluate_attempt",
               "kind": "except",
-              "line": 410
+              "line": 438
             },
             {
               "in": "run_probe",
               "kind": "raise",
-              "line": 435
+              "line": 463
             }
           ],
-          "hash": "fdebe1f48e3e8c60f6964b5893e38e90683c0cabe400d37e450ad4d35536581d",
+          "hash": "289b9fc2184454fcf3b94ffba8cc7f11839f32916296799d86698b6a4cfab989",
           "path": "mcptoolshop_rnd/localbuilders/probe.py"
         },
         {
@@ -9858,225 +9858,225 @@
             {
               "in": "resolve_test_cmd_for_venv",
               "kind": "except",
-              "line": 376
+              "line": 395
             },
             {
               "in": "resolve_test_cmd_for_venv",
               "kind": "raise",
-              "line": 377
+              "line": 396
             },
             {
               "in": "freeze_venv_sha256",
               "kind": "raise",
-              "line": 475
+              "line": 494
             },
             {
               "in": "venv_python_version",
               "kind": "raise",
-              "line": 494
+              "line": 513
             },
             {
               "in": "setup_task_venv",
               "kind": "raise",
-              "line": 526
+              "line": 545
             },
             {
               "in": "setup_task_venv",
               "kind": "except",
-              "line": 527
+              "line": 546
             },
             {
               "in": "setup_task_venv",
               "kind": "except",
-              "line": 585
+              "line": 604
             },
             {
               "in": "setup_task_venv",
               "kind": "except",
-              "line": 618
+              "line": 637
             },
             {
               "in": "setup_task_venv",
               "kind": "except",
-              "line": 650
+              "line": 669
             },
             {
               "in": "format_task_prompt",
               "kind": "raise",
-              "line": 684
+              "line": 703
             },
             {
               "in": "normalize_aider_model_name",
               "kind": "raise",
-              "line": 697
+              "line": 716
             },
             {
               "in": "validate_model_settings_file",
               "kind": "raise",
-              "line": 730
+              "line": 749
             },
             {
               "in": "validate_model_settings_file",
               "kind": "raise",
-              "line": 733
+              "line": 752
             },
             {
               "in": "build_aider_argv",
               "kind": "raise",
-              "line": 765
+              "line": 784
             },
             {
               "in": "build_aider_argv",
               "kind": "raise",
-              "line": 773
+              "line": 792
             },
             {
               "in": "parse_analytics_log",
               "kind": "except",
-              "line": 909
+              "line": 928
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1123
+              "line": 1142
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1125
+              "line": 1144
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1129
+              "line": 1148
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1131
+              "line": 1150
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1133
+              "line": 1152
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1136
+              "line": 1155
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1139
+              "line": 1158
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1141
+              "line": 1160
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1143
+              "line": 1162
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1145
+              "line": 1164
             },
             {
               "in": "validate_receipt",
               "kind": "raise",
-              "line": 1147
+              "line": 1166
             },
             {
               "in": "run_single_task",
               "kind": "raise",
-              "line": 1201
+              "line": 1220
             },
             {
               "in": "run_single_task",
               "kind": "raise",
-              "line": 1204
-            },
-            {
-              "in": "run_single_task",
-              "kind": "except",
-              "line": 1209
-            },
-            {
-              "in": "run_single_task",
-              "kind": "raise",
-              "line": 1210
+              "line": 1223
             },
             {
               "in": "run_single_task",
               "kind": "except",
-              "line": 1323
+              "line": 1228
+            },
+            {
+              "in": "run_single_task",
+              "kind": "raise",
+              "line": 1229
             },
             {
               "in": "run_single_task",
               "kind": "except",
-              "line": 1325
+              "line": 1342
             },
             {
               "in": "run_single_task",
               "kind": "except",
-              "line": 1373
+              "line": 1344
             },
             {
               "in": "run_single_task",
               "kind": "except",
-              "line": 1375
+              "line": 1392
+            },
+            {
+              "in": "run_single_task",
+              "kind": "except",
+              "line": 1394
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 1446
+              "line": 1465
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 1450
+              "line": 1469
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 1451
+              "line": 1470
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 1453
+              "line": 1472
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 1456
+              "line": 1475
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 1458
+              "line": 1477
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 1464
+              "line": 1483
             },
             {
               "in": "_cli_main",
               "kind": "except",
-              "line": 1473
+              "line": 1492
             },
             {
               "in": "_cli_main",
               "kind": "except",
-              "line": 1476
+              "line": 1495
             }
           ],
-          "hash": "57e39f0bb12a7fa2c2561191cb68985f592b65d21491219735701f9cc5e204b9",
+          "hash": "b34bafd0fd05eaab14debf25e01993ac8f2dafd5eb613472a3a443789f5703bb",
           "importsFiles": [
             "mcptoolshop_rnd/localbuilders/contain.py",
             "mcptoolshop_rnd/localbuilders/preflight.py",
@@ -10272,195 +10272,195 @@
             {
               "in": "validate_task_id",
               "kind": "raise",
-              "line": 62
+              "line": 63
             },
             {
               "in": "validate_parent_commit",
               "kind": "raise",
-              "line": 70
+              "line": 71
             },
             {
               "in": "validate_parent_commit",
               "kind": "raise",
-              "line": 73
+              "line": 74
             },
             {
               "in": "validate_parent_commit",
               "kind": "raise",
-              "line": 84
+              "line": 85
             },
             {
               "in": "normal_rel_path",
               "kind": "raise",
-              "line": 94
+              "line": 95
             },
             {
               "in": "normal_rel_path",
               "kind": "raise",
-              "line": 97
+              "line": 98
             },
             {
               "in": "normal_rel_path",
               "kind": "raise",
-              "line": 107
+              "line": 108
             },
             {
               "in": "resolve_within",
               "kind": "raise",
-              "line": 115
+              "line": 116
             },
             {
               "in": "resolve_within",
               "kind": "raise",
-              "line": 119
+              "line": 120
             },
             {
               "in": "validate_allowed_paths",
               "kind": "raise",
-              "line": 165
+              "line": 166
             },
             {
               "in": "validate_allowed_paths",
               "kind": "raise",
-              "line": 170
+              "line": 171
             },
             {
               "in": "_substitute_placeholders_in_token",
               "kind": "raise",
-              "line": 232
+              "line": 233
             },
             {
               "in": "fill_command_placeholders",
               "kind": "raise",
-              "line": 263
+              "line": 264
             },
             {
               "in": "fill_command_placeholders",
               "kind": "raise",
-              "line": 267
+              "line": 268
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 381
+              "line": 382
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 391
+              "line": 392
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 397
+              "line": 398
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 403
+              "line": 404
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 409
+              "line": 410
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 415
+              "line": 416
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 427
+              "line": 428
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 431
+              "line": 432
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 434
+              "line": 435
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 454
+              "line": 455
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 473
+              "line": 474
             },
             {
               "in": "from_dict",
               "kind": "raise",
-              "line": 483
+              "line": 484
             },
             {
               "in": "read_scrubbed_test",
               "kind": "raise",
-              "line": 527
+              "line": 528
             },
             {
               "in": "read_twin_test",
               "kind": "raise",
-              "line": 536
+              "line": 537
             },
             {
               "in": "read_companion_test",
               "kind": "raise",
-              "line": 586
+              "line": 587
             },
             {
               "in": "load_task_bank",
               "kind": "except",
-              "line": 594
-            },
-            {
-              "in": "load_task_bank",
-              "kind": "raise",
               "line": 595
             },
             {
               "in": "load_task_bank",
-              "kind": "except",
-              "line": 598
+              "kind": "raise",
+              "line": 596
             },
             {
               "in": "load_task_bank",
-              "kind": "raise",
+              "kind": "except",
               "line": 599
             },
             {
               "in": "load_task_bank",
               "kind": "raise",
-              "line": 602
+              "line": 600
+            },
+            {
+              "in": "load_task_bank",
+              "kind": "raise",
+              "line": 603
             },
             {
               "in": "_run_git",
               "kind": "raise",
-              "line": 696
+              "line": 697
             },
             {
               "in": "build_workspace",
               "kind": "raise",
-              "line": 715
+              "line": 716
             },
             {
               "in": "build_workspace",
               "kind": "except",
-              "line": 735
+              "line": 736
             },
             {
               "in": "build_workspace",
               "kind": "raise",
-              "line": 751
+              "line": 752
             }
           ],
-          "hash": "5b3058abb797a3767b5a4907963c7db230d438525b70ab8dfeafbac385ca7438",
+          "hash": "ffc84bd8fe566c31b19731d67b9b00a94672cd4073ac6b972a551c44160724d8",
           "path": "mcptoolshop_rnd/localbuilders/workspace.py"
         },
         {
@@ -11075,50 +11075,50 @@
             {
               "in": "new_question",
               "kind": "raise",
-              "line": 192
-            },
-            {
-              "in": "new_question",
-              "kind": "raise",
               "line": 194
             },
             {
               "in": "new_question",
               "kind": "raise",
-              "line": 201
+              "line": 196
+            },
+            {
+              "in": "new_question",
+              "kind": "raise",
+              "line": 203
             },
             {
               "in": "new_question",
               "kind": "except",
-              "line": 204
+              "line": 206
             },
             {
               "in": "new_question",
               "kind": "raise",
-              "line": 205
+              "line": 207
             },
             {
               "in": "new_question",
               "kind": "raise",
-              "line": 208
+              "line": 210
             },
             {
               "in": "new_question",
               "kind": "raise",
-              "line": 215
+              "line": 217
             },
             {
               "in": "new_question",
               "kind": "raise",
-              "line": 225
+              "line": 227
             },
             {
               "in": "new_question",
               "kind": "raise",
-              "line": 233
+              "line": 235
             }
           ],
-          "hash": "1a96082e0f5890b52c43ab8cc2f3ad868bff98cb360213d689f7b7c9bbbcb24d",
+          "hash": "b246f0eae6f1c3afc0b648dcec4383b565b53203cf07053de0c3f4d8e0f39dd1",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/frontmatter.py",
@@ -12008,34 +12008,34 @@
               "line": 180
             },
             {
+              "in": "_validate_file_meta",
+              "kind": "raise",
+              "line": 229
+            },
+            {
+              "in": "_validate_file_meta",
+              "kind": "raise",
+              "line": 231
+            },
+            {
+              "in": "_validate_file_meta",
+              "kind": "raise",
+              "line": 233
+            },
+            {
               "in": "index_rows",
               "kind": "except",
-              "line": 253
+              "line": 262
             },
             {
               "in": "index_rows",
               "kind": "except",
-              "line": 281
+              "line": 290
             },
             {
               "in": "index_rows",
               "kind": "except",
-              "line": 289
-            },
-            {
-              "in": "index_rows",
-              "kind": "raise",
-              "line": 294
-            },
-            {
-              "in": "index_rows",
-              "kind": "raise",
-              "line": 297
-            },
-            {
-              "in": "index_rows",
-              "kind": "raise",
-              "line": 300
+              "line": 298
             },
             {
               "in": "index_rows",
@@ -12050,27 +12050,27 @@
             {
               "in": "index_rows",
               "kind": "raise",
-              "line": 310
+              "line": 309
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 312
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 315
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 319
             },
             {
               "in": "index_rows",
               "kind": "except",
-              "line": 316
-            },
-            {
-              "in": "index_rows",
-              "kind": "raise",
-              "line": 335
-            },
-            {
-              "in": "index_rows",
-              "kind": "raise",
-              "line": 337
-            },
-            {
-              "in": "index_rows",
-              "kind": "raise",
-              "line": 343
+              "line": 328
             },
             {
               "in": "index_rows",
@@ -12080,22 +12080,22 @@
             {
               "in": "index_rows",
               "kind": "raise",
-              "line": 352
+              "line": 349
             },
             {
               "in": "index_rows",
               "kind": "raise",
-              "line": 358
+              "line": 355
             },
             {
               "in": "index_rows",
               "kind": "raise",
-              "line": 363
+              "line": 359
             },
             {
               "in": "index_rows",
               "kind": "raise",
-              "line": 367
+              "line": 364
             },
             {
               "in": "index_rows",
@@ -12104,11 +12104,26 @@
             },
             {
               "in": "index_rows",
+              "kind": "raise",
+              "line": 379
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 383
+            },
+            {
+              "in": "index_rows",
+              "kind": "raise",
+              "line": 386
+            },
+            {
+              "in": "index_rows",
               "kind": "except",
-              "line": 372
+              "line": 388
             }
           ],
-          "hash": "5af4d1defab072b03fcb4b47e5e164b6a1d876250a7be90376893a7f8417b29f",
+          "hash": "96467dee4ec43ca5b67e919ba4e928f805c348214c3d1b6f094b36da20412c05",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/datapack.py",
@@ -12898,7 +12913,7 @@
           "path": "codecov.yml"
         },
         {
-          "hash": "b1c50405016523150c54d09a6ade38923b5bc74af656c590a1125580bc9e60f8",
+          "hash": "cfb376632a5cccf8b888506015b91020fce3931941305245d91c5231e0176627",
           "path": "pyproject.toml"
         },
         {
@@ -12910,11 +12925,11 @@
           "path": "rnd.sh"
         },
         {
-          "hash": "337b3823d72a2c34ba17d18ae845eb4019ba1c5821c7ec88318a23559d525df0",
+          "hash": "6e865854e5def050e482c6cefacf70bc79a65bdc94ab7055712f13e9326f70bf",
           "path": "uv.lock"
         },
         {
-          "hash": "48df0d3d20d129445f946e95e4b9400458bf8ad47be31c34a428b7881542066f",
+          "hash": "56d80f1821f682ba57f4a656873c4ca297804e09bad46decee63f16b40b6d4b4",
           "path": "verify.sh"
         }
       ],
@@ -12977,7 +12992,7 @@
               "line": 484
             }
           ],
-          "hash": "c119340213fbedf98cd0ef775919765c15eaa66b031d530d86472e2c2a6e260e",
+          "hash": "6c1b991d84596107bc4b69efd223f2c6282fb2aef3807869cc2f402db22e9f15",
           "path": "scripts/colab/collect_windows.py"
         },
         {
@@ -13658,7 +13673,7 @@
           "path": "site/src/content/docs/briefs/intel-npu.md"
         },
         {
-          "hash": "21bed01ff6b10db5ba6de2537202cab08c21bfe451db5111cab0d004d3dec373",
+          "hash": "f8ff990a8ae479ac9c15ae1e798788687df7ff90e68ce30943c15303c0971f45",
           "path": "site/src/content/docs/briefs/living-worlds-browser-pure-rpg-and-3dgs-standees.md"
         },
         {
@@ -14434,7 +14449,7 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "59981e8acd4138f61d6834d333567c997145d7ad2a487efe02dd99a06e6070b8",
+          "hash": "d613614633369bf25435e0daf648e9318031a67a76514c2353f46f80087ecfa3",
           "importOrder": [
             "mcptoolshop_rnd/abmine.py",
             "experiments/ollama-cuda-backend/diag/test_diag_test.py"
@@ -14474,7 +14489,7 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "4049df2acf517341e1a21f81bde7c803c6e488210979f684b50eefb498e388b2",
+          "hash": "f214860ba32e8aeacac1492a1c950fbd607fae03da2cbab10580404b0b992c25",
           "importsFiles": [
             "fuzz/fuzz_rnd.py"
           ],
@@ -14516,7 +14531,7 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "7bd7c583854f711e46ceed035057e2401aa67b8bb3bdc4e670925fc2c4f63409",
+          "hash": "64b9014d94bec968addbd773e6f24e9011864f4b13ca062bc9a05e4982e3c41f",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/abmine.py",
@@ -14569,7 +14584,7 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "98db218b123f4b2031e2decaa457d8d5961bebd12ff28ac5444235fd1f5a7274",
+          "hash": "18f9ed51a7db4c85198cf9e69e6ccd2dd137acecaaaf0951494c642f0bf91d95",
           "names": [
             "mcptoolshop_rnd/__init__.py",
             "rnd/__init__.py"
@@ -14634,7 +14649,7 @@
           "exports": [
             "write"
           ],
-          "hash": "261c8143b1485a316d958224a8332883375ddbdbe5eaee1cdfd4a7bbfffc5cea",
+          "hash": "8fcb542219940c65fdf18d1900d7aae4b4acced2f300f4da328112dffa0e645c",
           "importOrder": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/catalog.py",
@@ -14665,12 +14680,13 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "c4077ea936d0b415fc95301dc2547e5b9cf3d02cd739c7b145bb31f089a87a8f",
+          "hash": "703b4a0d9147d9eb4e95e6334f1ca3b5cc33e41b00184fa7531de1d52c7bb028",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/catalog.py",
             "mcptoolshop_rnd/cli.py",
             "mcptoolshop_rnd/collect.py",
+            "mcptoolshop_rnd/frontmatter.py",
             "mcptoolshop_rnd/layout.py",
             "mcptoolshop_rnd/model.py",
             "mcptoolshop_rnd/numbers.py",
@@ -14716,7 +14732,7 @@
           "exports": [
             "record"
           ],
-          "hash": "b0d8b05bea6d398da97f91874c3b3d1221c5afefffa3467cb2775206d6627914",
+          "hash": "a0f5403b69d498f3f8c6e61b09ccb84e09a1c0a4e766c8678f6bed2b425e909a",
           "importOrder": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/layout.py",
@@ -15698,7 +15714,11 @@
           "job": "publish",
           "programs": [
             "cd",
-            "sha256sum"
+            "diff",
+            "find",
+            "sed",
+            "sha256sum",
+            "sort"
           ],
           "step": "Verify SHA-256 checksums before PyPI publish"
         },
@@ -16205,7 +16225,7 @@
   ],
   "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "7d9f31c9b38a959959f239f718915687b9b97586",
+    "commit": "c850b69682f14a19495ab94ec268f45620020713",
     "tracked": 1295
   },
   "landings": [

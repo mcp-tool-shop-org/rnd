@@ -96,9 +96,9 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 1,
+      "added": 0,
       "assigned": 0,
-      "changed": 68,
+      "changed": 22,
       "moved": 0,
       "parts": 7,
       "removed": 0,
@@ -106,54 +106,16 @@
     },
     "items": [
       {
-        "kind": "door",
-        "sentence": "CI's pull request trigger now also names `.coveragerc`, `.gitattributes`, `.github/requirements-py310.txt`, `.github/workflows/**`, `atlas/**`, `catalogs/**`, `codecov.yml`, `entries/**`, `experiments/**`, `fuzz/**`, `instruments/**`, `licences/**`, `mcptoolshop_rnd/**`, `pyproject.toml`, `rnd.cmd`, `rnd.sh`, `rnd/**`, `scripts/**`, `site/public/charts/**`, `site/scripts/**`, `tests/**`, `uv.lock` and `verify.sh`.",
-        "subjects": [
-          ".github/workflows/ci.yml"
-        ]
-      },
-      {
-        "kind": "door",
-        "sentence": "CI's push trigger now also names `.gitattributes`, `.github/requirements-py310.txt` and `scripts/**`.",
-        "subjects": [
-          ".github/workflows/ci.yml"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": ".github/requirements-py310.txt is now read by .github/workflows/ci.yml.",
-        "subjects": [
-          ".github/requirements-py310.txt",
-          ".github/workflows/ci.yml"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "README.md is now also read by tests/test_similar_digest.py.",
-        "subjects": [
-          "README.md",
-          "tests/test_similar_digest.py"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "licences/registry.json is now also read by tests/test_rnd.py.",
-        "subjects": [
-          "licences/registry.json",
-          "tests/test_rnd.py"
-        ]
-      },
-      {
         "kind": "counts",
-        "sentence": "1 file added and 68 changed content, across 7 parts.",
+        "sentence": "Nothing structural changed since 2026-12-25; 22 files changed content.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "df368559888f34ca6c44a361d3b2bc83588cb3c4",
-      "generatedAt": "2026-12-25T09:24:29.626Z"
+      "commit": "7d9f31c9b38a959959f239f718915687b9b97586",
+      "generatedAt": "2026-12-25T09:58:02.175Z"
     },
-    "unchanged": false
+    "unchanged": true
   },
   "changesTogether": [
     {
@@ -173,36 +135,6 @@
     },
     {
       "a": "mcptoolshop_rnd/localbuilders/contain.py",
-      "b": "tests/test_localbuilders.py",
-      "either": 7,
-      "partLabels": [
-        "mcptoolshop_rnd",
-        "tests"
-      ],
-      "parts": [
-        "mcptoolshop_rnd",
-        "tests"
-      ],
-      "relation": "b-imports-a",
-      "shared": 6
-    },
-    {
-      "a": "mcptoolshop_rnd/localbuilders/contain.py",
-      "b": "mcptoolshop_rnd/localbuilders/runner.py",
-      "either": 6,
-      "partLabels": [
-        "mcptoolshop_rnd",
-        "mcptoolshop_rnd"
-      ],
-      "parts": [
-        "mcptoolshop_rnd",
-        "mcptoolshop_rnd"
-      ],
-      "relation": "inside",
-      "shared": 5
-    },
-    {
-      "a": "mcptoolshop_rnd/localbuilders/contain.py",
       "b": "mcptoolshop_rnd/localbuilders/score.py",
       "either": 6,
       "partLabels": [
@@ -217,9 +149,9 @@
       "shared": 5
     },
     {
-      "a": "mcptoolshop_rnd/localbuilders/runner.py",
+      "a": "mcptoolshop_rnd/localbuilders/contain.py",
       "b": "tests/test_localbuilders.py",
-      "either": 7,
+      "either": 8,
       "partLabels": [
         "mcptoolshop_rnd",
         "tests"
@@ -229,16 +161,46 @@
         "tests"
       ],
       "relation": "b-imports-a",
+      "shared": 6
+    },
+    {
+      "a": "mcptoolshop_rnd/localbuilders/runner.py",
+      "b": "tests/test_localbuilders.py",
+      "either": 8,
+      "partLabels": [
+        "mcptoolshop_rnd",
+        "tests"
+      ],
+      "parts": [
+        "mcptoolshop_rnd",
+        "tests"
+      ],
+      "relation": "b-imports-a",
+      "shared": 6
+    },
+    {
+      "a": "mcptoolshop_rnd/localbuilders/contain.py",
+      "b": "mcptoolshop_rnd/localbuilders/runner.py",
+      "either": 7,
+      "partLabels": [
+        "mcptoolshop_rnd",
+        "mcptoolshop_rnd"
+      ],
+      "parts": [
+        "mcptoolshop_rnd",
+        "mcptoolshop_rnd"
+      ],
+      "relation": "inside",
       "shared": 5
     }
   ],
   "changesTogetherNote": [
     "2 files changed together with their own tests, as expected.",
     "Confidence is low: fewer than 25 source files reach 10 revisions in the window.",
-    "Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do."
+    "Window: 180 days; a pair counts from 3 shared commits, since 6 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 2,
-  "commit": "7d9f31c9b38a959959f239f718915687b9b97586",
+  "commit": "c850b69682f14a19495ab94ec268f45620020713",
   "defaultBranch": "main",
   "derived": "18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), CSS (2), HTML (2), JavaScript (1) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -649,7 +611,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-25T09:58:02.175Z",
+  "generatedAt": "2026-12-25T10:15:40.231Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
     "31 writes and 41 reads use paths built at run time and are not named here.",

@@ -474,6 +474,43 @@ class SimilarCommandTests(CliBase):
             similar.find_similar(self.root, text="cuda", states=["bogus"])
         self.assertEqual(ctx.exception.code, "USAGE")
 
+    def test_warm_db_skips_full_library_markdown_parse_and_matches_cold_provisional_ids(self):
+        from mcptoolshop_rnd import similar
+
+        self._seed_claims_library()
+        # Capture cold in-memory results (no rnd.db) for exact parity comparison.
+        cold_entry = similar.find_similar(self.root, "2026-01-03-other", limit=5)
+        cold_text = similar.find_similar(self.root, text="nvgraphlaunch streamcapture jitter", limit=5)
+
+        self.assertEqual(self.run_cli("build")[0], 0)
+
+        # Warm DB + entry id: zero _load_entries calls, exactly 1 model.load call (target entry only), 1 sqlite3.connect.
+        with mock.patch.object(similar, "_load_entries", side_effect=AssertionError("must not full-scan on warm DB")), \
+                mock.patch.object(model, "load", wraps=model.load) as load_spy, \
+                mock.patch("mcptoolshop_rnd.similar.sqlite3.connect", wraps=sqlite3.connect) as conn_spy:
+            warm_entry = similar.find_similar(self.root, "2026-01-03-other", limit=5)
+        self.assertEqual(load_spy.call_count, 1)
+        self.assertEqual(conn_spy.call_count, 1)
+        self.assertEqual(warm_entry, cold_entry)
+
+        # Warm DB + --text: zero _load_entries calls AND zero model.load calls!
+        with mock.patch.object(similar, "_load_entries", side_effect=AssertionError("must not full-scan on warm DB")), \
+                mock.patch.object(model, "load", side_effect=AssertionError("must not parse Markdown for --text on warm DB")), \
+                mock.patch("mcptoolshop_rnd.similar.sqlite3.connect", wraps=sqlite3.connect) as conn_spy:
+            warm_text = similar.find_similar(self.root, text="nvgraphlaunch streamcapture jitter", limit=5)
+        self.assertEqual(conn_spy.call_count, 1)
+        self.assertEqual(warm_text, cold_text)
+
+        # Verify warm-DB provisional IDs match cold provisional IDs identically across all unassigned claims.
+        warm_con = similar._try_open_warm_db(self.root, db_path=self.root / "rnd.db")
+        self.assertIsNotNone(warm_con)
+        try:
+            warm_prov = similar._compute_provisional_ids_from_db(warm_con)
+        finally:
+            warm_con.close()
+        cold_prov = similar._compute_provisional_ids(similar._load_entries(self.root))
+        self.assertEqual(warm_prov, cold_prov)
+
 
 class DigestCommandTests(CliBase):
     def _git(self, *args, commit_date=None, cwd=None):

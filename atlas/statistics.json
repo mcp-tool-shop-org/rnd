@@ -542,8 +542,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 79,
-        "lines": 1646,
+        "commits": 81,
+        "lines": 1666,
         "path": "atlas/README.md"
       },
       {
@@ -552,18 +552,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 79,
-        "lines": 5754,
+        "commits": 81,
+        "lines": 5790,
         "path": "atlas/page.json"
       },
       {
-        "commits": 79,
-        "lines": 21293,
+        "commits": 81,
+        "lines": 22217,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 79,
-        "lines": 52241,
+        "commits": 81,
+        "lines": 52269,
         "path": "atlas/structure.json"
       },
       {
@@ -645,6 +645,11 @@
         "commits": 2,
         "lines": 12,
         "path": "changes/2026-11-21-ed340127-a-deep-research-harvest-filed-se.md"
+      },
+      {
+        "commits": 2,
+        "lines": 12,
+        "path": "changes/2026-12-25-ab4624c2-archive-cross-morphology-semanti.md"
       },
       {
         "commits": 2,
@@ -1552,9 +1557,14 @@
         "path": "entries/2026/2026-12-25-facet-v0123-15wave-dogfood-swarm-and-pipeline-stack-audit.md"
       },
       {
-        "commits": 1,
-        "lines": 65,
+        "commits": 3,
+        "lines": 69,
         "path": "entries/2026/2026-12-25-mediapipe-478-point-face-mesh-v2-contracts-and-facet-seam.md"
+      },
+      {
+        "commits": 2,
+        "lines": 232,
+        "path": "entries/2026/2026-12-25-semantic-binding-v1-and-478pt-litert-face-rig-architecture.md"
       },
       {
         "commits": 1,
@@ -7752,9 +7762,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-25T12:38:33.624Z",
+  "generatedAt": "2026-12-25T16:43:43.392Z",
   "generatedFrom": {
-    "commit": "0811feb7f69027bfd7ef6df06811a59a04597940"
+    "commit": "85564b5a3744989ccedb2bad8e3202d62280f111"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7929,43 +7939,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 71,
-      "shared": 71,
+      "either": 72,
+      "shared": 72,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 71,
-      "shared": 71,
+      "either": 72,
+      "shared": 72,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 71,
-      "shared": 71,
+      "either": 72,
+      "shared": 72,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 71,
-      "shared": 71,
+      "either": 72,
+      "shared": 72,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 71,
-      "shared": 71,
+      "either": 72,
+      "shared": 72,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 71,
-      "shared": 71,
+      "either": 72,
+      "shared": 72,
       "strength": 1
     },
     {
@@ -8133,16 +8143,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-25T07:18:03-05:00",
-    "inScopeFiles": 1306,
+    "headDate": "2026-12-25T07:47:01-05:00",
+    "inScopeFiles": 1308,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 801,
+    "qualifyingCommits": 802,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-28T12:18:03.000Z",
+    "since": "2026-06-28T12:47:01.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

@@ -338,6 +338,20 @@ class DatapackUnitTests(unittest.TestCase):
             self.assertIn("disk full", str(ctx.exception))
             self.assertIn("free disk space", ctx.exception.hint)
 
+    def test_unpaired_utf16_surrogates_are_rejected_in_validate_and_build(self):
+        # F-44118963 / F-d7a4e109: surrogate check must run unconditionally in validate()
+        want_msg = "manifest contains unpaired UTF-16 surrogates (invalid UTF-8)"
+        m = self.build()
+        m["title"] = "bad\ud800title"
+
+        self.assertEqual(datapack.validate(m, hashed=True), [want_msg])
+        self.assertEqual(datapack.validate(m, hashed=False), [want_msg])
+
+        with self.assertRaises(datapack.DatapackError) as ctx:
+            self.build(title="bad\ud800title")
+        self.assertEqual(ctx.exception.code, "INVALID")
+        self.assertIn(want_msg, str(ctx.exception))
+
 
 class DatapackCliTests(CliBase):
     def setUp(self):

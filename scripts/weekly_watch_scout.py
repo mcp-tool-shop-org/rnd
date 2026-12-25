@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import inspect
 import json
 import re
 import subprocess
@@ -232,6 +233,7 @@ def collect_upstream_watchlist(
     offline: bool = False,
     state_path: Path | None = None,
     save_state: bool = False,
+    since_iso: str | None = None,
     github_fn=None,
     fetch_fn=None,
 ) -> dict[str, Any]:
@@ -251,7 +253,14 @@ def collect_upstream_watchlist(
             ],
         }
     prior = rnd_watch.load_state(state_path) if state_path else {}
-    report, new_state = rnd_watch.check(sources, prior, github=github_fn, fetch=fetch_fn)
+    check_kwargs: dict[str, Any] = {"github": github_fn, "fetch": fetch_fn}
+    if since_iso is not None:
+        try:
+            if "since" in inspect.signature(rnd_watch.check).parameters:
+                check_kwargs["since"] = since_iso
+        except (ValueError, TypeError):
+            pass
+    report, new_state = rnd_watch.check(sources, prior, **check_kwargs)
     if save_state and state_path is not None:
         rnd_watch.save_state(state_path, new_state)
     report["offline"] = False
@@ -466,6 +475,7 @@ def build_scout_packet(
         offline=offline,
         state_path=state_path,
         save_state=save_state,
+        since_iso=since_iso,
     )
     local = collect_local_rnd_changes(library_root, since_date)
     releases = [] if offline else collect_studio_releases(orgs, since_iso, errors=warnings)
@@ -497,7 +507,7 @@ def _configure_utf8_streams() -> None:
 
 
 def _write_stdout_utf8(text: str) -> None:
-    """Write Markdown dossier text to stdout without raising UnicodeEncodeError."""
+    """Write UTF-8 text to stdout without raising UnicodeEncodeError."""
     try:
         sys.stdout.write(text)
     except UnicodeEncodeError:
@@ -520,6 +530,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--save-state", action="store_true", help="Persist updated watchlist state to --state")
     parser.add_argument("--json-out", type=Path, default=None, help="Write machine-readable scout JSON here")
     parser.add_argument("--md-out", type=Path, default=None, help="Write Markdown scout dossier here")
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Write machine-readable scout JSON to stdout instead of Markdown",
+    )
+    parser.add_argument(
+        "--fail-on-degraded",
+        action="store_true",
+        help="Exit with code 1 if any upstream gh query failed (packet['degraded'] is True)",
+    )
     args = parser.parse_args(argv)
 
     if args.days < 1:
@@ -536,16 +556,25 @@ def main(argv: list[str] | None = None) -> int:
         state_path=args.state,
         save_state=args.save_state,
     )
-    md = render_dossier_markdown(packet)
 
-    if args.json_out:
+    json_text = (
+        json.dumps(packet, indent=2, ensure_ascii=False) + "\n"
+        if (args.json_out or args.json)
+        else None
+    )
+    if args.json_out and json_text is not None:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
-        args.json_out.write_text(json.dumps(packet, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        args.json_out.write_text(json_text, encoding="utf-8")
     if args.md_out:
+        md = render_dossier_markdown(packet)
         args.md_out.parent.mkdir(parents=True, exist_ok=True)
         args.md_out.write_text(md, encoding="utf-8")
-    else:
-        _write_stdout_utf8(md)
+    if args.json and json_text is not None:
+        _write_stdout_utf8(json_text)
+    elif not args.md_out:
+        _write_stdout_utf8(render_dossier_markdown(packet))
+    if args.fail_on_degraded and packet.get("degraded"):
+        return 1
     return 0
 
 

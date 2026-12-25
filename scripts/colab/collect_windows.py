@@ -323,18 +323,29 @@ def main():
         ),
     )
     ap.add_argument("--src", required=True, help="Existing source receipts/colab directory to read (never modified)")
-    ap.add_argument("--out", required=True, help="Destination directory path for scrubbed windows.csv and MANIFEST.tsv (created if absent)")
+    ap.add_argument(
+        "--out",
+        default=None,
+        help="Destination directory path for scrubbed windows.csv and MANIFEST.tsv (created if absent). Required unless --dry-run is set.",
+    )
+    ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Run all scrubbing, token-leak, and outcome-vocabulary checks and print the audit summary without writing files",
+    )
     ap.add_argument(
         "--terms",
         default=default_terms,
         help='Path to private scrub terms JSON ({"<term>": "<replacement>"}); default: ~/.config/rnd/collect-scrub.json',
     )
     a = ap.parse_args()
-    src, out = a.src, a.out
+    src, out, dry_run = a.src, a.out, a.dry_run
+    if not dry_run and out is None:
+        ap.error("--out is required unless --dry-run is set")
     if not os.path.isdir(src):
         print(f"REFUSED: --src is not an existing directory: {src}", file=sys.stderr)
         sys.exit(1)
-    if not out or not out.strip():
+    if out is not None and not out.strip():
         print("REFUSED: --out must be a non-empty directory path", file=sys.stderr)
         sys.exit(1)
     PRIVATE_TERMS[:] = load_private_terms(a.terms)
@@ -394,8 +405,9 @@ def main():
                      and (re.match(r"^window\w*-(?:[a-z0-9.-]+-)?\d{8}$", d) or d == "token-scope-check"
                           or d.startswith("cpu-measure")))
     if not folders:
+        tail = "empty windows.csv (dry-run)" if dry_run else "writing empty windows.csv"
         print(
-            f"WARNING: no matching window directories found in --src ({src}); writing empty windows.csv",
+            f"WARNING: no matching window directories found in --src ({src}); {tail}",
             file=sys.stderr,
         )
     cols = ["window", "date", "card", "role", "purpose", "cap_units", "spent_units", "spent_basis", "exec_wall_s",
@@ -589,15 +601,20 @@ def main():
         print("REFUSED: outcome.json labels outside the vocabulary in " + ", ".join(bad_outcomes), file=sys.stderr)
         sys.exit(1)
 
-    out_abs = os.path.abspath(out)
-    for rel, txt in outputs.items():
-        dest = os.path.abspath(os.path.join(out_abs, rel))
-        if os.path.commonpath([out_abs, dest]) != out_abs:
-            print("REFUSED: output path escapes --out directory", file=sys.stderr)
-            sys.exit(1)
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
-        with open(dest, "w", encoding="utf-8", newline="\n") as f:
-            f.write(txt)
+    if out is not None:
+        out_abs = os.path.abspath(out)
+        for rel in outputs:
+            dest = os.path.abspath(os.path.join(out_abs, rel))
+            if os.path.commonpath([out_abs, dest]) != out_abs:
+                print("REFUSED: output path escapes --out directory", file=sys.stderr)
+                sys.exit(1)
+    if not dry_run:
+        out_abs = os.path.abspath(out)
+        for rel, txt in outputs.items():
+            dest = os.path.abspath(os.path.join(out_abs, rel))
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "w", encoding="utf-8", newline="\n") as f:
+                f.write(txt)
 
     table_rows = [("window", "class", "reason")]
     for d, c, why in reasons:
@@ -620,6 +637,8 @@ def main():
     print(f"BLANK SPENT: {', '.join(blanks) if blanks else '(none)'}")
     print("\nwindows rows=%d copied=%d hashed_only=%d (files=%d) bytes_hashed=%d"
           % (len(rows), ncopied, nhash, len(files), total))
+    if dry_run:
+        print("(dry-run; no files written)")
 
 
 if __name__ == "__main__":

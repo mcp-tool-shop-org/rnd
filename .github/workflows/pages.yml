@@ -6,6 +6,11 @@ on:
     paths:
       - 'site/**'
       - '.github/workflows/pages.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
@@ -16,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
-      group: ${{ github.workflow }}-build-${{ github.ref }}
+      group: ${{ github.workflow }}-build-${{ github.head_ref || github.ref }}
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,16 +42,36 @@ jobs:
         working-directory: site
         run: npm audit --audit-level=high
 
+      - name: Check site
+        id: check
+        working-directory: site
+        run: npm run check
+
       - name: Build site
         id: build
         working-directory: site
         run: npm run build
 
+      - name: Test site
+        id: test
+        working-directory: site
+        run: |
+          if node --input-type=module -e "import fs from 'node:fs'; const s = JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts ?? {}; process.exit(typeof s.test === 'string' && s.test.trim() ? 0 : 1);"; then
+            npm test
+          else
+            echo "No site test script configured; skipping."
+          fi
+
       - name: Verify built site
         id: verify
-        run: test -s site/dist/index.html && test -s site/dist/404.html && test -s site/dist/rss.xml && test -s site/dist/feed.json && test -s site/dist/watch/rss.xml && test -s site/dist/briefs/rss.xml
+        run: |
+          test -s site/dist/index.html && test -s site/dist/404.html && test -s site/dist/rss.xml && test -s site/dist/feed.json && test -s site/dist/watch/rss.xml && test -s site/dist/briefs/rss.xml
+          if node --input-type=module -e "import fs from 'node:fs'; const s = JSON.parse(fs.readFileSync('site/package.json', 'utf8')).scripts ?? {}; process.exit(typeof s.verify === 'string' && s.verify.trim() ? 0 : 1);"; then
+            npm --prefix site run verify
+          fi
 
       - id: upload
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site/dist
@@ -61,19 +86,22 @@ jobs:
             echo "| --- | --- | --- |"
             echo "| Install dependencies | ${{ steps.install.outcome }} | \`npm ci --ignore-scripts\` |"
             echo "| Audit dependencies | ${{ steps.audit.outcome }} | \`npm audit --audit-level=high\` |"
+            echo "| Check site | ${{ steps.check.outcome }} | \`npm run check\` |"
             echo "| Build site | ${{ steps.build.outcome }} | \`npm run build\` |"
-            echo "| Verify built site | ${{ steps.verify.outcome }} | Non-empty \`site/dist/index.html\`, \`site/dist/404.html\`, \`site/dist/rss.xml\`, \`site/dist/feed.json\`, \`site/dist/watch/rss.xml\`, and \`site/dist/briefs/rss.xml\` |"
-            echo "| Upload Pages artifact | ${{ steps.upload.outcome }} | \`site/dist\` artifact |"
+            echo "| Test site | ${{ steps.test.outcome }} | Optional \`npm test\` |"
+            echo "| Verify built site | ${{ steps.verify.outcome }} | Non-empty \`site/dist/index.html\`, \`site/dist/404.html\`, \`site/dist/rss.xml\`, \`site/dist/feed.json\`, \`site/dist/watch/rss.xml\`, and \`site/dist/briefs/rss.xml\`, plus optional \`npm run verify\` |"
+            echo "| Upload Pages artifact | ${{ steps.upload.outcome }} | \`site/dist\` artifact (skipped on \`pull_request\`) |"
             if [ "${{ job.status }}" != "success" ]; then
               echo ""
               echo "Remediation:"
               echo "- If \`npm audit --audit-level=high\` failed, update vulnerable dependencies in \`site/package-lock.json\`."
-              echo "- If \`npm run build\` or \`Verify built site\` failed, run \`npm --prefix site ci --ignore-scripts && npm --prefix site run build\` locally and confirm \`site/dist/index.html\`, \`site/dist/404.html\`, \`site/dist/rss.xml\`, \`site/dist/feed.json\`, \`site/dist/watch/rss.xml\`, and \`site/dist/briefs/rss.xml\` are non-empty."
+              echo "- If \`npm run check\`, \`npm run build\`, \`npm test\`, or \`Verify built site\` failed, run \`npm --prefix site ci --ignore-scripts && npm --prefix site run check && npm --prefix site run build\` locally (plus \`npm --prefix site test\` / \`npm --prefix site run verify\` if configured) and confirm \`site/dist/index.html\`, \`site/dist/404.html\`, \`site/dist/rss.xml\`, \`site/dist/feed.json\`, \`site/dist/watch/rss.xml\`, and \`site/dist/briefs/rss.xml\` are non-empty."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:

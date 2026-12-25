@@ -1,6 +1,6 @@
 # rnd: how it works
 
-Mapped at 2026-12-25 from commit 566c6c2 by Atlas 1.29.0.
+Mapped at 2026-12-25 from commit 0811feb by Atlas 1.29.0.
 
 ## What this is
 
@@ -8,9 +8,9 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 
 18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), JavaScript (4), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-25 (34bcfaf)
+## What changed since 2026-12-25 (566c6c2)
 
-Nothing structural changed since 2026-12-25; 4 files changed content.
+Nothing structural changed since 2026-12-25; 2 files added and 1 changed content.
 
 ## What comes in
 
@@ -62,8 +62,8 @@ the repository root holds only shell files, which this map does not read, so wha
 - **experiments/atlas-mcp-utility/run.py** and **tests/test_atlas_mcp_utility_run.py** changed together in 15 of 15 commits.
 - **mcptoolshop_rnd/localbuilders/contain.py** and **mcptoolshop_rnd/localbuilders/runner.py** changed together in 6 of 8 commits, inside the mcptoolshop_rnd part.
 - **mcptoolshop_rnd/localbuilders/contain.py** and **mcptoolshop_rnd/localbuilders/score.py** changed together in 5 of 7 commits, inside the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/localbuilders/contain.py** and **tests/test_localbuilders.py** changed together in 7 of 11 commits, and the tests part imports the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/localbuilders/runner.py** and **tests/test_localbuilders.py** changed together in 7 of 11 commits, and the tests part imports the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/localbuilders/contain.py** and **tests/test_localbuilders.py** changed together in 7 of 12 commits, and the tests part imports the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/localbuilders/runner.py** and **tests/test_localbuilders.py** changed together in 7 of 12 commits, and the tests part imports the mcptoolshop_rnd part.
 
 6 files changed together with their own tests, as expected.
 

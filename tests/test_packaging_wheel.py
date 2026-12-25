@@ -313,6 +313,17 @@ class PackagingAndCiContracts(unittest.TestCase):
         self.assertIn("refs/tags/", release)
         self.assertIn("::error::", release)
         self.assertIn("GitHub release for tag", release)
+        self.assertIn('tag_out="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" 2>&1)"', release)
+        self.assertIn("grep -qiE '(HTTP 404|Not Found)'", release)
+        self.assertIn("::error::Failed to query git tag '$TAG' in ${GITHUB_REPOSITORY}: ${tag_out}", release)
+        remediation_lines = [line for line in ci.splitlines() if "For packaging/atlas failures," in line]
+        self.assertEqual(len(remediation_lines), 1)
+        for cmd in (
+            "uv export --frozen --all-groups --no-emit-project --format requirements.txt -o /tmp/audit-reqs.txt && uv run --no-sync pip-audit --strict -s osv -r /tmp/audit-reqs.txt",
+            "uv run --no-sync pip-audit --strict -s osv --disable-pip -r .github/requirements-py310.txt",
+            "uv run --no-sync pip-audit --strict -s osv .",
+        ):
+            self.assertIn(cmd, remediation_lines[0])
 
         for wf_name, text in (("release.yml", release), ("ci.yml", ci)):
             for marker in (

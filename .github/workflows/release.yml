@@ -79,8 +79,16 @@ jobs:
             echo "::error::Invalid release tag '$TAG': expected tool version format vMAJOR.MINOR.PATCH.MICRO.NANO."
             exit 1
           }
-          if ! gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
-            echo "::error::No git tag '$TAG' found in ${GITHUB_REPOSITORY}. Push tag '$TAG' before dispatching release."
+          set +e
+          tag_out="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" 2>&1)"
+          tag_rc=$?
+          set -e
+          if [ "$tag_rc" -ne 0 ]; then
+            if printf '%s' "$tag_out" | grep -qiE '(HTTP 404|Not Found)'; then
+              echo "::error::No git tag '$TAG' found in ${GITHUB_REPOSITORY}. Push tag '$TAG' before dispatching release."
+            else
+              echo "::error::Failed to query git tag '$TAG' in ${GITHUB_REPOSITORY}: ${tag_out}"
+            fi
             exit 1
           fi
           set +e

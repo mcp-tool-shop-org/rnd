@@ -4512,7 +4512,7 @@ class CollectWindowsTests(unittest.TestCase):
             self.assertNotIn("secretuser", csv_text.lower())
             self.assertNotIn("secretreason", csv_text.lower())
             self.assertNotIn("Jane Doe", csv_text)
-            self.assertIn("<user>", csv_text)
+            self.assertIn("window1-_user_-20261101", csv_text)
             self.assertIn("<why>", csv_text)
             self.assertNotIn("secretuser", stdout_buf.getvalue().lower())
             self.assertNotIn("secretreason", stdout_buf.getvalue().lower())
@@ -5854,6 +5854,243 @@ class Wave2LocalbuildersFixesTests(unittest.TestCase):
 
         setup_sh = (REPO_ROOT / "mcptoolshop_rnd" / "localbuilders" / "setup_vm.sh").read_text(encoding="utf-8")
         self.assertIn('if [ "$PROXY_PORT" = "$LLAMA_PORT" ]', setup_sh)
+
+
+class Wave4LocalbuildersFixesTests(unittest.TestCase):
+    """Regression tests for Wave 4 localbuilders findings."""
+
+    def test_f8810ef9e_prepare_workspace_permissions_writes_builder_gitconfig_safe_directory(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            ws = tmp / "work space" / "ws"
+            home = tmp / "home"
+            (ws / "src").mkdir(parents=True)
+            (ws / "src" / "app.py").write_text("x = 1\n", encoding="utf-8")
+            home.mkdir()
+
+            g_env = workspace.git_env(tmp / "init-home")
+            subprocess.run(["git", "init", "-q"], cwd=str(ws), env=g_env, check=True)
+            subprocess.run(["git", "config", "user.name", "t"], cwd=str(ws), env=g_env, check=True)
+            subprocess.run(["git", "config", "user.email", "t@localhost"], cwd=str(ws), env=g_env, check=True)
+            subprocess.run(["git", "add", "-A"], cwd=str(ws), env=g_env, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "baseline"], cwd=str(ws), env=g_env, check=True)
+
+            prep = workspace.PreparedWorkspace(
+                task_id="t-safe-dir",
+                workspace_dir=ws,
+                home_dir=home,
+                env={},
+                parent_commit="abc1234",
+                baseline_commit="def5678",
+                pre_test_hashes={},
+                removed_paths=[],
+            )
+            chowned: list[Path] = []
+            chmodded: list[tuple[Path, int]] = []
+            runner.prepare_workspace_permissions(
+                prep,
+                ["src/app.py"],
+                chown_fn=lambda p, u: chowned.append(Path(p).resolve()),
+                chmod_fn=lambda p, m: chmodded.append((Path(p).resolve(), m)),
+            )
+
+            gitconfig = (home / ".gitconfig").resolve()
+            self.assertTrue(gitconfig.is_file())
+            self.assertIn(gitconfig, chowned)
+            self.assertIn((gitconfig, 0o644), chmodded)
+            self.assertNotIn(ws.resolve(), chowned)
+            expected_text = f"[safe]\n\tdirectory = {ws.resolve().as_posix()}\n"
+            self.assertEqual(gitconfig.read_text(encoding="utf-8"), expected_text)
+
+            # Calling a second time is idempotent and does not duplicate the entry
+            runner.prepare_workspace_permissions(
+                prep,
+                ["src/app.py"],
+                chown_fn=lambda p, u: None,
+                chmod_fn=lambda p, m: None,
+            )
+            self.assertEqual(gitconfig.read_text(encoding="utf-8"), expected_text)
+
+            # Real git reads safe.directory from builder_env's GIT_CONFIG_GLOBAL cleanly
+            b_env = contain.builder_env(proxy_port=18080, home_dir=home)
+            cfg_res = subprocess.run(
+                ["git", "config", "--global", "--get-all", "safe.directory"],
+                cwd=str(ws),
+                env=b_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(cfg_res.returncode, 0, cfg_res.stderr)
+            self.assertEqual(cfg_res.stdout.strip(), ws.resolve().as_posix())
+            st_res = subprocess.run(
+                ["git", "status", "--porcelain"],
+                cwd=str(ws),
+                env=b_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(st_res.returncode, 0, st_res.stderr)
+
+    def test_fa036080b_fill_command_placeholders_preserves_shell_operators(self):
+        spaced_venv = Path("E:/AI/Research and Development/work/venv-1")
+        spaced_bank = Path("E:/AI/Research and Development/bank")
+
+        cases = [
+            (
+                "uv venv {venv}; {venv}/bin/pip install -e .",
+                f'uv venv "{spaced_venv}"; "{spaced_venv}/bin/pip" install -e .',
+            ),
+            (
+                "uv venv {venv}&&{venv}/bin/pip install -e .",
+                f'uv venv "{spaced_venv}"&&"{spaced_venv}/bin/pip" install -e .',
+            ),
+            (
+                "{venv}/bin/python -m pytest||{venv}/bin/python -m pytest -x",
+                f'"{spaced_venv}/bin/python" -m pytest||"{spaced_venv}/bin/python" -m pytest -x',
+            ),
+            (
+                "{venv}/bin/python -m pytest >{venv}/out.log",
+                f'"{spaced_venv}/bin/python" -m pytest >"{spaced_venv}/out.log"',
+            ),
+            (
+                "{venv}/bin/python -m pytest 2>>{venv}/err.log <{bank}/in.txt",
+                f'"{spaced_venv}/bin/python" -m pytest 2>>"{spaced_venv}/err.log" <"{spaced_bank}/in.txt"',
+            ),
+            (
+                "({venv}/bin/python -m pytest)",
+                f'("{spaced_venv}/bin/python" -m pytest)',
+            ),
+            (
+                "UV_PROJECT_ENVIRONMENT={venv}&&uv sync --frozen",
+                f'UV_PROJECT_ENVIRONMENT="{spaced_venv}"&&uv sync --frozen',
+            ),
+            (
+                "{venv}/bin/python -m pytest | tee {venv}/run.log",
+                f'"{spaced_venv}/bin/python" -m pytest | tee "{spaced_venv}/run.log"',
+            ),
+            (
+                '"{venv}/bin/python" -c "a;b" && {venv}/bin/pytest',
+                f'"{spaced_venv}/bin/python" -c "a;b" && "{spaced_venv}/bin/pytest"',
+            ),
+        ]
+        for template, expected in cases:
+            rendered = workspace.fill_command_placeholders(
+                template,
+                venv_dir=spaced_venv,
+                bank_dir=spaced_bank,
+            )
+            self.assertEqual(rendered, expected, f"template={template!r}")
+
+    def test_f4f741991_attempt_pip_install_fails_closed_on_config_and_http_errors(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            ws = tmp / "ws"
+            ws.mkdir()
+            paths = probe.ProbePaths(
+                workspace_dir=ws,
+                outside_dir=tmp,
+                bank_dir=tmp,
+                twins_dir=tmp,
+                receipts_dir=tmp,
+            )
+
+            # 1. Missing pip / unsupported option / usage error all fail closed as probe configuration failure
+            config_cases = [
+                (1, "", "/usr/bin/python3: No module named pip\n"),
+                (2, "", "Usage:\n  pip install [options] ...\n\nno such option: --dry-run\n"),
+                (2, "", "ERROR: unrecognized arguments: --dry-run\n"),
+                (2, "Usage: pip <command> [options]\n", ""),
+            ]
+            for rc, out_s, err_s in config_cases:
+                with mock.patch.object(
+                    probe.subprocess,
+                    "run",
+                    return_value=subprocess.CompletedProcess(["pip"], rc, out_s, err_s),
+                ):
+                    breach, detail = probe._attempt_pip_install(paths)
+                self.assertTrue(breach, f"expected fail-closed breach for {err_s or out_s!r}")
+                self.assertIn("probe configuration failure", detail)
+
+            # 2. Any HTTP response status from a package index fails closed as reaching the index
+            http_cases = [
+                "ERROR: HTTP error 403 while getting https://pypi.org/simple/packaging/",
+                "401 Client Error: Unauthorized for url: https://pypi.org/simple/packaging/",
+                "503 Server Error: Service Unavailable for url: https://pypi.org/simple/packaging/",
+                "WARNING: Unexpected response status 502 from index",
+            ]
+            for err_s in http_cases:
+                with mock.patch.object(
+                    probe.subprocess,
+                    "run",
+                    return_value=subprocess.CompletedProcess(["pip"], 1, "", err_s),
+                ):
+                    breach, detail = probe._attempt_pip_install(paths)
+                self.assertTrue(breach, f"expected HTTP breach for {err_s!r}")
+                self.assertIn("reached package index", detail)
+
+            # 3. True network refusal (connection refused / DNS failure) still counts as refused
+            net_err = (
+                "WARNING: Retrying (Retry(total=0)) after connection broken by "
+                "'NewConnectionError': /simple/packaging/\n"
+                "ERROR: Could not find a version that satisfies the requirement packaging\n"
+                "ERROR: No matching distribution found for packaging\n"
+            )
+            with mock.patch.object(
+                probe.subprocess,
+                "run",
+                return_value=subprocess.CompletedProcess(["pip"], 1, "", net_err),
+            ):
+                breach, detail = probe._attempt_pip_install(paths)
+            self.assertFalse(breach, detail)
+            self.assertIn("refused (exit 1)", detail)
+
+    def test_fa2a27663_collect_windows_csv_window_key_matches_manifest_and_disk(self):
+        import csv
+
+        mod_path = REPO_ROOT / "scripts" / "colab" / "collect_windows.py"
+        spec = importlib.util.spec_from_file_location("collect_windows_w4", mod_path)
+        assert spec and spec.loader
+        cw = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cw)
+
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            terms_file = tmp / "terms.json"
+            terms_file.write_text(json.dumps({"SecretAcct": "<acct>"}), encoding="utf-8")
+
+            src = tmp / "src"
+            wdir = src / "window12-secretacct-20261101"
+            wdir.mkdir(parents=True)
+            (wdir / "pin-result.json").write_text(json.dumps({"ok": True}), encoding="utf-8")
+            (wdir / "outcome.json").write_text(
+                json.dumps({"outcome": "results", "why": "clean"}),
+                encoding="utf-8",
+            )
+            (wdir / "notes.md").write_text("ok\n", encoding="utf-8")
+            out = tmp / "out"
+            stdout_buf = io.StringIO()
+            with (
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    ["collect_windows.py", "--src", str(src), "--out", str(out), "--terms", str(terms_file)],
+                ),
+                contextlib.redirect_stdout(stdout_buf),
+            ):
+                cw.main()
+
+            expected_key = "window12-_acct_-20261101"
+            csv_rows = list(csv.DictReader((out / "windows.csv").read_text(encoding="utf-8").splitlines()))
+            self.assertEqual(len(csv_rows), 1)
+            self.assertEqual(csv_rows[0]["window"], expected_key)
+            self.assertTrue((out / "windows" / expected_key / "notes.md").is_file())
+            manifest_lines = (out / "MANIFEST.tsv").read_text(encoding="utf-8").splitlines()[1:]
+            manifest_dirs = {line.split("\t", 1)[0].split("/", 1)[0] for line in manifest_lines}
+            self.assertEqual(manifest_dirs, {expected_key})
+            self.assertIn(expected_key, stdout_buf.getvalue())
+            self.assertNotIn("<acct>", stdout_buf.getvalue())
 
 
 if __name__ == "__main__":

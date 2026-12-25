@@ -28,6 +28,7 @@ _SAFE_PARENT_COMMIT_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._/-]{0,127}$")
 _UNSAFE_SHELL_VAL_RE = re.compile(r'[\x00\r\n;&|`$<>"\'\t!]')
 _NEEDS_SHELL_QUOTE_RE = re.compile(r'[\s()\[\]{}*?~#%^]')
 _ENV_ASSIGN_PREFIX_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*=)(.*)$")
+_SHELL_OPERATOR_CHARS = frozenset(";&|<>()")
 
 DESIGN_NOTE_GLOBS = (
     "DESIGN.md",
@@ -273,8 +274,8 @@ def fill_command_placeholders(
             out = out.replace(ph, val)
         return out
 
-    # Walk `cmd` preserving exact whitespace and quote boundaries so unquoted paths with spaces
-    # are wrapped in quotes while already-quoted placeholders are never double-quoted.
+    # Walk `cmd` preserving exact whitespace, shell operator, and quote boundaries so unquoted
+    # paths with spaces are wrapped in quotes while operators and already-quoted placeholders are preserved.
     pieces: list[str] = []
     buf: list[str] = []
     in_quote: str | None = None
@@ -286,7 +287,7 @@ def fill_command_placeholders(
         elif ch in ('"', "'"):
             in_quote = ch
             buf.append(ch)
-        elif ch.isspace():
+        elif ch.isspace() or ch in _SHELL_OPERATOR_CHARS:
             if buf:
                 pieces.append(
                     _substitute_placeholders_in_token("".join(buf), replacements, shell_quote=True)

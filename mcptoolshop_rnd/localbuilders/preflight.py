@@ -510,8 +510,17 @@ def check_gguf_template(
     raw_bytes = embedded_template.encode("utf-8")
     norm_sha = hashlib.sha256(norm_bytes).hexdigest()
     raw_sha = hashlib.sha256(raw_bytes).hexdigest()
-    matches = bool(exp and exp in (norm_sha, raw_sha))
-    actual_sha = raw_sha if (exp and exp == raw_sha) else norm_sha
+    if exp is None:
+        return {
+            "checked": False,
+            "matches": False,
+            "expected_sha256": None,
+            "embedded_sha256": norm_sha,
+            "status": "unchecked",
+            "report": "no expected template_sha256 provided; embedded template not checked",
+        }
+    matches = bool(exp in (norm_sha, raw_sha))
+    actual_sha = raw_sha if exp == raw_sha else norm_sha
 
     return {
         "checked": True,

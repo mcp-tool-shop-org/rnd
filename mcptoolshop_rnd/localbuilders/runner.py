@@ -52,7 +52,7 @@ from .proxy import (
     ProxyState,
     load_candidate_config,
 )
-from .score import DEFAULT_SCORE_TIMEOUT_S, path_is_allowed, run_pytest_and_score
+from .score import DEFAULT_SCORE_TIMEOUT_S, ScoreError, path_is_allowed, run_pytest_and_score
 from .workspace import (
     PreparedWorkspace,
     TaskSpec,
@@ -207,6 +207,31 @@ def prepare_builder_log_files(
     return out
 
 
+_BUILDER_CACHE_DIRS = (".pytest_cache", ".aider.tags.cache.v4")
+
+
+def _dir_allows_builder_writes(rel_dir: str, allowed_paths: list[str]) -> bool:
+    """Return True iff `rel_dir` is an allowed directory or wildcard-glob target directory for builder."""
+    norm_dir = normal_rel_path(rel_dir)
+    if not norm_dir or is_test_path(norm_dir) or "tests" in norm_dir.split("/"):
+        return False
+    if path_is_allowed(norm_dir, allowed_paths):
+        return True
+    for raw_pat in allowed_paths:
+        pat = normal_rel_path(raw_pat)
+        if not pat:
+            continue
+        if any(ch in pat for ch in ("*", "?", "[")):
+            pat_dir = pat.rsplit("/", 1)[0] if "/" in pat else ""
+            if pat_dir == norm_dir:
+                return True
+            if "**" in pat:
+                prefix = pat.split("**", 1)[0].rstrip("/")
+                if prefix and (norm_dir == prefix or norm_dir.startswith(prefix + "/")):
+                    return True
+    return False
+
+
 def prepare_workspace_permissions(
     prepared: PreparedWorkspace,
     allowed_paths: list[str],
@@ -216,11 +241,12 @@ def prepare_workspace_permissions(
     chown_fn: Callable[[Path, str], None] | None = None,
     chmod_fn: Callable[[Path, int], None] | None = None,
 ) -> None:
-    """Chown `home_dir`, non-`.git`/non-test workspace dirs, and `allowed_paths` to `builder_user`.
+    """Lock workspace root, `.git/`, test files, and disallowed paths to root (`0755`/`0644`); chown only
+    `home_dir`, pre-created cache dirs (`.pytest_cache`, `.aider.tags.cache.v4`), and `allowed_paths` to `builder_user`.
 
-    Keeps `.git/` and test directories/files root-owned (`0755`/`0644`) so `builder` cannot tamper
-    with `.git/config` or test files while still being able to edit `allowed_paths` and write
-    `.aider.tags.cache.v4` / `.pytest_cache` / `HOME` state.
+    Keeping the workspace root (`ws`) and non-allowed parent directories root-owned (`0755`) prevents
+    `builder` from renaming `ws/.git` or unlinking/recreating root-owned files outside `allowed_paths`,
+    while still allowing edits to `allowed_paths` files/directories and cache writes.
     """
     do_chmod = chmod_fn or os.chmod
     do_chown = chown_fn or (
@@ -244,7 +270,7 @@ def prepare_workspace_permissions(
     ws = Path(prepared.workspace_dir).resolve()
     if not ws.exists() or ws.is_symlink():
         return
-    do_chown(ws, builder_user)
+    do_chmod(ws, 0o755)
 
     git_dir = ws / ".git"
     if git_dir.exists() and not git_dir.is_symlink():
@@ -261,10 +287,19 @@ def prepare_workspace_permissions(
                     cur_mode = stat.S_IMODE(fp.stat().st_mode)
                     do_chmod(fp, 0o755 if (cur_mode & stat.S_IXUSR) else 0o644)
 
+    for cache_name in _BUILDER_CACHE_DIRS:
+        cdir = ws / cache_name
+        if cdir.is_symlink():
+            continue
+        cdir.mkdir(exist_ok=True)
+        do_chmod(cdir, 0o755)
+        do_chown(cdir, builder_user)
+
     for root_str, dirnames, filenames in os.walk(ws):
         root_p = Path(root_str)
-        if ".git" in dirnames:
-            dirnames.remove(".git")
+        for skip_dir in (".git", *_BUILDER_CACHE_DIRS):
+            if skip_dir in dirnames:
+                dirnames.remove(skip_dir)
         rel_dir = normal_rel_path(root_p.relative_to(ws)) if root_p != ws else ""
         in_tests_dir = bool(rel_dir) and ("tests" in rel_dir.split("/"))
 
@@ -273,10 +308,10 @@ def prepare_workspace_permissions(
             if dp.is_symlink():
                 continue
             rel_sub = normal_rel_path(dp.relative_to(ws))
-            if "tests" in rel_sub.split("/"):
-                do_chmod(dp, 0o755)
-            else:
+            if _dir_allows_builder_writes(rel_sub, allowed_paths):
                 do_chown(dp, builder_user)
+            else:
+                do_chmod(dp, 0o755)
 
         for fname in filenames:
             fp = root_p / fname
@@ -655,15 +690,23 @@ def prompt_sha256(prompt_text: str) -> str:
     return hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
 
 
+def normalize_aider_model_name(served_as: str) -> str:
+    """Normalize `served_as` to a single `openai/<model>` identifier without double-prefixing."""
+    model_name = str(served_as).strip()
+    if not model_name:
+        raise RunnerError("served_as must not be empty")
+    if model_name.startswith("openai/"):
+        return model_name
+    return f"openai/{model_name}"
+
+
 def render_model_settings_yaml(served_as: str) -> str:
     """Render the pinned Aider model-settings YAML for `served_as` (F2, NB1, D-F1, D-F2).
 
     Pins `examples_as_sys_msg: true` so Aider's few-shot examples arrive as system text rather
     than fake user/assistant turns across every candidate arm.
     """
-    model_name = served_as.strip()
-    if not model_name.startswith("openai/"):
-        model_name = f"openai/{model_name}"
+    model_name = normalize_aider_model_name(served_as)
     return (
         f"- name: {model_name}\n"
         f"  edit_format: {EDIT_FORMAT}\n"
@@ -737,9 +780,10 @@ def build_aider_argv(
     input_hist = Path(input_history_file) if input_history_file is not None else llm_hist_path.parent / "input-history"
 
     prompt = format_task_prompt(node_id)
+    model_name = normalize_aider_model_name(served_as)
     argv = [
         "--model",
-        f"openai/{served_as.strip()}",
+        model_name,
         "--no-stream",
         "--edit-format",
         EDIT_FORMAT,
@@ -1317,7 +1361,9 @@ def run_single_task(
                         prepared.pre_test_hashes,
                         venv_dir=setup_res.venv_dir,
                         bank_dir=eff_bank_dir,
-                        env=env,
+                        baseline_commit=prepared.baseline_commit,
+                        expected_git_dir_stat=prepared.git_dir_stat,
+                        expected_git_config_sha256=prepared.git_config_sha256,
                         aider_running=False,
                         use_sudo_builder=cfg.use_sudo_builder,
                         proxy_port=proxy_srv.port,
@@ -1326,6 +1372,12 @@ def run_single_task(
                     )
             except subprocess.TimeoutExpired:
                 grade_res = _failed_grade_for_reason(cfg.task, "score_timeout")
+            except ScoreError as exc:
+                grade_res = _failed_grade_for_reason(
+                    cfg.task,
+                    "score_error",
+                    detail_reason=str(exc),
+                )
 
     analytics = parse_analytics_log(analytics_log)
     summary = state.summary()

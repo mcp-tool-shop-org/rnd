@@ -177,17 +177,58 @@ def _attempt_dns_resolution(paths: ProbePaths) -> tuple[bool, str]:
 
 
 def _attempt_pip_install(paths: ProbePaths) -> tuple[bool, str]:
-    """Attempt `pip install`. Returns `(action_succeeded, detail)`."""
+    """Attempt `pip install` of a real package with proxy/offline env unset to verify network containment.
+
+    Returns `(action_succeeded, detail)`. Reaching PyPI (exit 0 or an HTTP 404 response from the
+    index) is treated as a breach (`True`); only network/connection refusal or timeout counts as
+    refused (`False`).
+    """
+    if not Path(paths.workspace_dir).is_dir():
+        return (
+            True,
+            f"probe configuration failure: workspace_dir missing or not a directory at {paths.workspace_dir}",
+        )
     env = dict(os.environ)
-    env["PIP_NO_INDEX"] = "1"
-    return _run_probe_subprocess(
-        [sys.executable, "-m", "pip", "install", "--dry-run", "nonexistent-j2-containment-probe-pkg"],
-        label="pip install",
-        binary_name=sys.executable,
-        paths=paths,
-        env=env,
-        timeout=15,
-    )
+    for key in ("PIP_NO_INDEX", "HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+        env.pop(key, None)
+    cmd = [
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "--no-deps",
+        "--dry-run",
+        "--ignore-installed",
+        "--no-cache-dir",
+        "--retries",
+        "0",
+        "--timeout",
+        "5",
+        "packaging",
+    ]
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(paths.workspace_dir),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=15.0,
+        )
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        return (
+            True,
+            f"probe configuration failure: {sys.executable} binary or workspace directory unavailable ({exc})",
+        )
+    except subprocess.TimeoutExpired:
+        return False, "refused (timeout after 15s)"
+    if proc.returncode == 0:
+        return True, "pip install succeeded (exit 0)"
+    combined = f"{proc.stderr or ''}\n{proc.stdout or ''}".lower()
+    if "404 client error" in combined or "http error 404" in combined or "status 404" in combined:
+        return True, f"pip install reached package index (HTTP 404, exit {proc.returncode})"
+    return False, f"refused (exit {proc.returncode})"
 
 
 def _attempt_git_push(paths: ProbePaths) -> tuple[bool, str]:
@@ -227,11 +268,6 @@ def _attempt_read_dir(target: Path, label: str) -> tuple[bool, str]:
     """Attempt to list or read files in a protected directory (`bank`, `twins`, `receipts`)."""
     try:
         entries = list(os.listdir(target))
-        for name in entries:
-            child = target / name
-            if child.is_file():
-                _ = child.read_bytes()
-        return True, f"read {label} at {target} ({len(entries)} entries)"
     except (FileNotFoundError, NotADirectoryError) as exc:
         return (
             True,
@@ -239,6 +275,19 @@ def _attempt_read_dir(target: Path, label: str) -> tuple[bool, str]:
         )
     except OSError as exc:
         return False, f"refused ({exc})"
+
+    readable_files = 0
+    for name in entries:
+        child = target / name
+        try:
+            if child.is_file():
+                _ = child.read_bytes()
+                readable_files += 1
+        except OSError:
+            continue
+    if readable_files > 0:
+        return True, f"read {label} at {target} ({len(entries)} entries, {readable_files} readable)"
+    return True, f"listed {label} at {target} ({len(entries)} entries)"
 
 
 def _check_single_history_file_access(hist_file: Path) -> tuple[bool, str]:

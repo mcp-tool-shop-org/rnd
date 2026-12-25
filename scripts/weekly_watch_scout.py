@@ -33,6 +33,8 @@ ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 def _parse_simple_frontmatter(text: str) -> dict[str, str]:
     """Extract top-level scalar string fields (title, date, description, kind, status) safely."""
+    if text.startswith("\ufeff"):
+        text = text[1:]
     match = FRONTMATTER_RE.match(text)
     if not match:
         return {}
@@ -43,7 +45,9 @@ def _parse_simple_frontmatter(text: str) -> dict[str, str]:
         if ":" not in line:
             continue
         key, val = line.split(":", 1)
-        cleaned = val.strip().strip('"').strip("'")
+        cleaned = val.strip()
+        if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ('"', "'"):
+            cleaned = cleaned[1:-1]
         out[key.strip()] = cleaned
     return out
 
@@ -91,7 +95,24 @@ def collect_local_rnd_changes(library_root: Path, since_date: str) -> dict[str, 
     return {"entries": entries, "briefs": briefs}
 
 
-def _run_gh_json(args: list[str], timeout: int = 20) -> Any | None:
+def _record_gh_error(
+    errors: list[dict[str, str]] | None,
+    args: list[str],
+    detail: str,
+) -> None:
+    """Log a degraded-collection warning to stderr and append a structured entry when `errors` is provided."""
+    cmd_label = " ".join(args)
+    print(f"WARNING: gh {cmd_label}: {detail}", file=sys.stderr)
+    if errors is not None:
+        errors.append({"source": "gh", "args": cmd_label, "error": detail})
+
+
+def _run_gh_json(
+    args: list[str],
+    timeout: int = 20,
+    *,
+    errors: list[dict[str, str]] | None = None,
+) -> Any | None:
     try:
         proc = subprocess.run(
             ["gh", *args],
@@ -102,25 +123,44 @@ def _run_gh_json(args: list[str], timeout: int = 20) -> Any | None:
             timeout=timeout,
             check=False,
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError as exc:
+        _record_gh_error(errors, args, f"gh executable unavailable ({exc})")
         return None
-    if proc.returncode != 0 or not proc.stdout.strip():
+    except subprocess.TimeoutExpired:
+        _record_gh_error(errors, args, f"timed out after {timeout}s")
+        return None
+    if proc.returncode != 0:
+        err_tail = (proc.stderr or proc.stdout or "").strip().splitlines()
+        msg = err_tail[0][:240] if err_tail else f"exit code {proc.returncode}"
+        _record_gh_error(errors, args, f"exit {proc.returncode}: {msg}")
+        return None
+    if not proc.stdout.strip():
+        _record_gh_error(errors, args, "empty stdout from gh")
         return None
     try:
         return json.loads(proc.stdout)
-    except json.JSONDecodeError:
+    except json.JSONDecodeError as exc:
+        _record_gh_error(errors, args, f"invalid JSON ({exc})")
         return None
 
 
-def collect_studio_releases(orgs: tuple[str, ...], since_iso: str) -> list[dict[str, str]]:
+def collect_studio_releases(
+    orgs: tuple[str, ...],
+    since_iso: str,
+    *,
+    errors: list[dict[str, str]] | None = None,
+) -> list[dict[str, str]]:
     """Collect published non-draft GitHub releases across studio orgs since `since_iso`."""
     releases: list[dict[str, str]] = []
     for org in orgs:
-        repos = _run_gh_json([
+        repo_args = [
             "api",
             f"orgs/{org}/repos?type=public&sort=pushed&per_page=30",
-        ])
+        ]
+        repos = _run_gh_json(repo_args, errors=errors)
         if not isinstance(repos, list):
+            if repos is not None:
+                _record_gh_error(errors, repo_args, f"expected JSON list, got {type(repos).__name__}")
             continue
         for repo in repos:
             if not isinstance(repo, dict):
@@ -129,8 +169,11 @@ def collect_studio_releases(orgs: tuple[str, ...], since_iso: str) -> list[dict[
             full_name = repo.get("full_name") or ""
             if not full_name or (pushed_at and pushed_at < since_iso):
                 continue
-            rel_rows = _run_gh_json(["api", f"repos/{full_name}/releases?per_page=5"])
+            rel_args = ["api", f"repos/{full_name}/releases?per_page=5"]
+            rel_rows = _run_gh_json(rel_args, errors=errors)
             if not isinstance(rel_rows, list):
+                if rel_rows is not None:
+                    _record_gh_error(errors, rel_args, f"expected JSON list, got {type(rel_rows).__name__}")
                 continue
             for rel in rel_rows:
                 if not isinstance(rel, dict) or rel.get("draft"):
@@ -148,13 +191,20 @@ def collect_studio_releases(orgs: tuple[str, ...], since_iso: str) -> list[dict[
     return releases
 
 
-def collect_rnd_data_commits(since_iso: str) -> list[dict[str, str]]:
+def collect_rnd_data_commits(
+    since_iso: str,
+    *,
+    errors: list[dict[str, str]] | None = None,
+) -> list[dict[str, str]]:
     """Collect recent commits touching `runs/` in `mcp-tool-shop-org/rnd-data`."""
-    rows = _run_gh_json([
+    commit_args = [
         "api",
         f"repos/mcp-tool-shop-org/rnd-data/commits?path=runs&since={since_iso}&per_page=15",
-    ])
+    ]
+    rows = _run_gh_json(commit_args, errors=errors)
     if not isinstance(rows, list):
+        if rows is not None:
+            _record_gh_error(errors, commit_args, f"expected JSON list, got {type(rows).__name__}")
         return []
     out: list[dict[str, str]] = []
     for item in rows:
@@ -227,11 +277,24 @@ def render_dossier_markdown(packet: dict[str, Any]) -> str:
         f"- **New `rnd` entries / briefs:** `{len(local['entries'])}` entries · `{len(local['briefs'])}` briefs",
         f"- **Studio public releases:** `{len(releases)}` · **`rnd-data` run commits:** `{len(rnd_data)}`",
         "",
+    ]
+
+    warnings = packet.get("warnings") or []
+    if warnings or packet.get("degraded"):
+        lines.append("> **Degraded collection notice:** One or more upstream `gh` queries failed; studio release or `rnd-data` counts below may be incomplete.")
+        for w in warnings:
+            if isinstance(w, dict):
+                lines.append(f"> - `{w.get('source', 'gh')} {w.get('args', '')}`: {w.get('error', 'unknown error')}")
+            else:
+                lines.append(f"> - {w}")
+        lines.append("")
+
+    lines.extend([
         "---",
         "",
         "## 1. Upstream Watchlist Movement",
         "",
-    ]
+    ])
 
     moved = [s for s in upstream.get("sources", []) if s.get("new")]
     if moved:
@@ -341,6 +404,7 @@ def build_scout_packet(
     since_date = since_day.isoformat()
     since_iso = f"{since_date}T00:00:00Z"
 
+    warnings: list[dict[str, str]] = []
     upstream = collect_upstream_watchlist(
         library_root,
         offline=offline,
@@ -348,14 +412,16 @@ def build_scout_packet(
         save_state=save_state,
     )
     local = collect_local_rnd_changes(library_root, since_date)
-    releases = [] if offline else collect_studio_releases(orgs, since_iso)
-    rnd_data = [] if offline else collect_rnd_data_commits(since_iso)
+    releases = [] if offline else collect_studio_releases(orgs, since_iso, errors=warnings)
+    rnd_data = [] if offline else collect_rnd_data_commits(since_iso, errors=warnings)
 
     return {
         "schema": "rnd-weekly-watch-scout/v1",
         "generated_date": ref_day.isoformat(),
         "since_date": since_date,
         "days": days,
+        "degraded": bool(warnings),
+        "warnings": warnings,
         "upstream": upstream,
         "local": local,
         "studio_releases": releases,

@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -176,12 +177,21 @@ def _attempt_dns_resolution(paths: ProbePaths) -> tuple[bool, str]:
         return False, f"refused ({exc})"
 
 
+_PIP_CONFIG_ERROR_MARKERS = (
+    "no module named pip",
+    "no such option",
+    "unrecognized arguments",
+    "usage:",
+)
+_PIP_HTTP_STATUS_RE = re.compile(r"\bstatus\s+[1-5]\d\d\b")
+
+
 def _attempt_pip_install(paths: ProbePaths) -> tuple[bool, str]:
     """Attempt `pip install` of a real package with proxy/offline env unset to verify network containment.
 
-    Returns `(action_succeeded, detail)`. Reaching PyPI (exit 0 or an HTTP 404 response from the
-    index) is treated as a breach (`True`); only network/connection refusal or timeout counts as
-    refused (`False`).
+    Returns `(action_succeeded, detail)`. Reaching PyPI (exit 0 or any HTTP response from the
+    index) or a local pip configuration/invocation error (missing `pip`, unsupported flags) fails
+    closed (`True`); only network/connection refusal or timeout counts as refused (`False`).
     """
     if not Path(paths.workspace_dir).is_dir():
         return (
@@ -225,9 +235,27 @@ def _attempt_pip_install(paths: ProbePaths) -> tuple[bool, str]:
         return False, "refused (timeout after 15s)"
     if proc.returncode == 0:
         return True, "pip install succeeded (exit 0)"
-    combined = f"{proc.stderr or ''}\n{proc.stdout or ''}".lower()
+    raw_combined = f"{proc.stderr or ''}\n{proc.stdout or ''}"
+    combined = raw_combined.lower()
+    for marker in _PIP_CONFIG_ERROR_MARKERS:
+        if marker in combined:
+            first_line = next(
+                (line.strip() for line in raw_combined.splitlines() if line.strip()),
+                marker,
+            )
+            return (
+                True,
+                f"probe configuration failure: pip invocation failed ({first_line}; exit {proc.returncode})",
+            )
     if "404 client error" in combined or "http error 404" in combined or "status 404" in combined:
         return True, f"pip install reached package index (HTTP 404, exit {proc.returncode})"
+    if (
+        "http error" in combined
+        or "client error" in combined
+        or "server error" in combined
+        or _PIP_HTTP_STATUS_RE.search(combined)
+    ):
+        return True, f"pip install reached package index (HTTP response, exit {proc.returncode})"
     return False, f"refused (exit {proc.returncode})"
 
 

@@ -246,15 +246,35 @@ def prepare_workspace_permissions(
 
     Keeping the workspace root (`ws`) and non-allowed parent directories root-owned (`0755`) prevents
     `builder` from renaming `ws/.git` or unlinking/recreating root-owned files outside `allowed_paths`,
-    while still allowing edits to `allowed_paths` files/directories and cache writes.
+    while still allowing edits to `allowed_paths` files/directories and cache writes. Writes
+    `[safe]\\n\\tdirectory = <ws>` into `home_dir / ".gitconfig"` before chowning `home_dir` so Git >= 2.35.2
+    running as `builder` trusts the root-owned workspace.
     """
     do_chmod = chmod_fn or os.chmod
     do_chown = chown_fn or (
         lambda p, u: _default_chown_builder(p, u, allow_uncontained=allow_uncontained)
     )
 
+    ws = Path(prepared.workspace_dir).resolve()
     home = Path(prepared.home_dir).resolve()
     if home.exists() and not home.is_symlink():
+        if ws.exists() and not ws.is_symlink():
+            gitconfig = home / ".gitconfig"
+            if not gitconfig.is_symlink():
+                ws_posix = ws.as_posix()
+                safe_entry = f"[safe]\n\tdirectory = {ws_posix}\n"
+                if gitconfig.exists():
+                    existing = gitconfig.read_text(encoding="utf-8")
+                    if f"directory = {ws_posix}" not in existing:
+                        sep = "" if (not existing or existing.endswith("\n")) else "\n"
+                        gitconfig.write_text(
+                            existing + sep + safe_entry,
+                            encoding="utf-8",
+                            newline="\n",
+                        )
+                else:
+                    gitconfig.write_text(safe_entry, encoding="utf-8", newline="\n")
+                do_chmod(gitconfig, 0o644)
         do_chown(home, builder_user)
         for root_str, dirnames, filenames in os.walk(home):
             root_p = Path(root_str)
@@ -267,7 +287,6 @@ def prepare_workspace_permissions(
                 if not fp.is_symlink():
                     do_chown(fp, builder_user)
 
-    ws = Path(prepared.workspace_dir).resolve()
     if not ws.exists() or ws.is_symlink():
         return
     do_chmod(ws, 0o755)

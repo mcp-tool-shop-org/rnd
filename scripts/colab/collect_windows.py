@@ -514,7 +514,7 @@ def main():
             cls, owhy = OUTCOME_OVERRIDES[key]
             source = "r&d"
         oc = load_json(os.path.join(dp, "outcome.json")) or {}
-        scrubbed_d = scrub(d)
+        scrubbed_d = sanitize_rel_path(d)
         if "outcome" in oc and oc["outcome"] is not None:
             if not isinstance(oc["outcome"], str):
                 print(

@@ -116,6 +116,10 @@
         {
           "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
           "path": "changes/.gitkeep"
+        },
+        {
+          "hash": "36e0286dfad8425aa5e9b4eb60ea9ab16861ae28f0c42e2df2c8ae06d3ea9a1a",
+          "path": "changes/2026-12-25-ab4624c2-archive-cross-morphology-semanti.md"
         }
       ],
       "globs": [
@@ -891,8 +895,12 @@
           "path": "entries/2026/2026-12-25-facet-v0123-15wave-dogfood-swarm-and-pipeline-stack-audit.md"
         },
         {
-          "hash": "2ebe6ee89577c4e6bbf83d396fbce169ee04d69730dc9c1a2c2be9eab11dc3b6",
+          "hash": "f0f67cb2c328147a7b5008614d7fe69df6af5b3da459be3bb96920aa88806021",
           "path": "entries/2026/2026-12-25-mediapipe-478-point-face-mesh-v2-contracts-and-facet-seam.md"
+        },
+        {
+          "hash": "66b136e55ad4abe6eca1a28a3efa62dd4f8128ac1d20de2fd977be8185e5f71c",
+          "path": "entries/2026/2026-12-25-semantic-binding-v1-and-478pt-litert-face-rig-architecture.md"
         },
         {
           "hash": "db30985a4a6a98f0d66235b75f1a54152a76f6aa7489083182139e85ac7677cd",
@@ -17227,8 +17235,8 @@
   ],
   "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "566c6c2f1ff02727e3428dd04afa5dcfa801f349",
-    "tracked": 1299
+    "commit": "0811feb7f69027bfd7ef6df06811a59a04597940",
+    "tracked": 1301
   },
   "landings": [
     {

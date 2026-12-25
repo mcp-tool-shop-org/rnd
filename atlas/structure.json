@@ -903,6 +903,10 @@
           "path": "entries/2026/2026-12-23-sprint90-multimorph-mocap-facet-dogfood-and-skintokens-audit.md"
         },
         {
+          "hash": "e42f204550dd714b46163701ef7d21ee40c1f3491348bd621559a1551e5ff899",
+          "path": "entries/2026/2026-12-25-ai-rpg-engine-v420-deep-research-and-kimi-consult-rulings.md"
+        },
+        {
           "hash": "e3df93f0a2d47e9357f1e56dd8e86c6c4fba17419a62e116dd143193331bc966",
           "path": "entries/2026/2026-12-25-armature-procedural-ai-mocap-mcp-and-license-audit.md"
         },
@@ -17259,8 +17263,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "e0b89b27eacace73f1145b28e592849aa9ca0e0c",
-    "tracked": 1307
+    "commit": "84b5db936ec512d73b5cd159671ebc5f9d55ea18",
+    "tracked": 1308
   },
   "landings": [
     {

@@ -337,7 +337,7 @@ class PackagingAndCiContracts(unittest.TestCase):
         verify_sh = verify_sh_bytes.decode("utf-8")
         self.assertIn("exit 127", verify_sh)
         self.assertIn("Python >=3.10 not found", verify_sh)
-        self.assertIn('pip install hypothesis "setuptools>=77"', verify_sh)
+        self.assertIn('pip install hypothesis "setuptools>=78.1.1"', verify_sh)
         for label in (
             "-- smoke: mcptoolshop_rnd --version",
             "-- smoke: rnd --version",

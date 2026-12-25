@@ -25,16 +25,20 @@ def _load_diag_test_module():
     return test_diag_test
 
 
+def _export_test_cases(mod, namespace):
+    for name, obj in vars(mod).items():
+        if (
+            isinstance(obj, type)
+            and issubclass(obj, unittest.TestCase)
+            and obj.__module__ == mod.__name__
+            and any(attr.startswith("test") for attr in dir(obj))
+        ):
+            namespace[name] = obj
+
+
 _DIAG_MOD = _load_diag_test_module()
 # Re-export TestCase subclasses at module scope so both pytest and unittest discover and run them.
-for _name, _obj in vars(_DIAG_MOD).items():
-    if (
-        isinstance(_obj, type)
-        and issubclass(_obj, unittest.TestCase)
-        and _obj.__module__ == _DIAG_MOD.__name__
-        and any(attr.startswith("test") for attr in dir(_obj))
-    ):
-        globals()[_name] = _obj
+_export_test_cases(_DIAG_MOD, globals())
 
 
 if __name__ == "__main__":

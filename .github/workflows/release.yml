@@ -317,7 +317,11 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${TAG#v}"
-          (cd dist && sha256sum -c "../checksums/checksums-${VERSION}.txt")
+          CHECKSUM_FILE="checksums/checksums-${VERSION}.txt"
+          diff -u \
+            <(find dist -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort) \
+            <(sed -E 's/^[0-9a-fA-F]{64}[[:space:]]+\*?//' "$CHECKSUM_FILE" | LC_ALL=C sort)
+          (cd dist && sha256sum -c "../${CHECKSUM_FILE}")
 
       - name: Publish to PyPI
         id: publish

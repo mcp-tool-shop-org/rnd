@@ -114,7 +114,7 @@ jobs:
         if: matrix.python-version == '3.10'
         run: |
           uv venv --python 3.10
-          uv pip install --python .venv/bin/python --no-deps -r .github/requirements-py310.txt
+          uv pip install --python .venv/bin/python --require-hashes --no-deps -r .github/requirements-py310.txt
 
       - name: Lint (ruff)
         id: lint
@@ -182,6 +182,7 @@ jobs:
           echo "== pip-audit"
           uv export --frozen --all-groups --no-emit-project --format requirements.txt -o /tmp/audit-reqs.txt
           uv run --no-sync pip-audit --strict -s osv -r /tmp/audit-reqs.txt
+          uv run --no-sync pip-audit --strict -s osv --disable-pip -r .github/requirements-py310.txt
           uv run --no-sync pip-audit --strict -s osv .
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -207,7 +208,7 @@ jobs:
             if [ "${{ matrix.python-version }}" = "3.12" ]; then
               echo "| Lint (\`ruff\`) | ${{ steps.lint.outcome }} | \`ruff check .\` |"
               echo "| Coverage | ${{ steps.coverage.outcome }} | \`--fail-under=90\` on \`mcptoolshop_rnd\` and \`rnd\` via \`pytest -W error\` |"
-              echo "| Package & audit | ${{ steps.package.outcome }} | Wheel/sdist build, \`twine check --strict\`, offline smoke, \`pip-audit --strict -s osv\` (lockfile + project) |"
+              echo "| Package & audit | ${{ steps.package.outcome }} | Wheel/sdist build, \`twine check --strict\`, offline smoke, \`pip-audit --strict -s osv\` (lockfile + py310 reqs + project) |"
               echo "| Atlas check | ${{ steps.atlas.outcome }} | \`npx --yes @dogfood-lab/atlas@1.28.0 check\` |"
             else
               echo "| Pytest (\`-W error\`) | ${{ steps.pytest.outcome }} | \`uv run pytest -W error\` |"

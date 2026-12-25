@@ -127,6 +127,29 @@ const useIt = config.sections.find((s) => s.id === 'use-it');
   </Section>
 
   <Section id="briefs" title="Research briefs" subtitle="One page per question: what we asked, what we found, the charts, the caveats and the receipts.">
+    <p class="mt-4 text-xs text-dim">
+      Subscribe:{' '}
+      <a
+        href={`${base}/briefs/rss.xml`}
+        class="rounded-sm text-accent underline underline-offset-2 hover:text-heading focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        Research Briefs RSS
+      </a>
+      {' · '}
+      <a
+        href={`${base}/rss.xml`}
+        class="rounded-sm text-accent underline underline-offset-2 hover:text-heading focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        All RSS 2.0
+      </a>
+      {' · '}
+      <a
+        href={`${base}/feed.json`}
+        class="rounded-sm text-accent underline underline-offset-2 hover:text-heading focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        JSON Feed
+      </a>
+    </p>
     <BriefDirectory briefs={briefs} base={base} idPrefix="home-briefs" />
   </Section>
 

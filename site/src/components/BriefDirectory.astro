@@ -11,6 +11,7 @@ interface Props {
 const base = (Astro.props.base ?? import.meta.env.BASE_URL).replace(/\/$/, '');
 const idPrefix = Astro.props.idPrefix ?? 'brief-directory';
 const searchInputId = `${idPrefix}-search`;
+const sortSelectId = `${idPrefix}-sort`;
 const gridId = `${idPrefix}-grid`;
 
 const briefs = Astro.props.briefs ?? getBriefEntries(await getCollection('docs'));
@@ -86,6 +87,21 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
         >
           Showing {briefs.length} of {briefs.length} {totalLabel}
         </p>
+        <div class="bd-sort-wrap">
+          <label class="bd-sort-label" for={sortSelectId}>
+            Sort
+          </label>
+          <select
+            id={sortSelectId}
+            class="bd-sort-select"
+            aria-controls={gridId}
+            data-brief-sort
+          >
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="title">Title A–Z</option>
+          </select>
+        </div>
         <button
           type="button"
           class="bd-reset-btn"
@@ -117,7 +133,7 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
   <div id={gridId} class="bd-grid" data-brief-grid>
     {briefs.map((b) => {
       const statusRaw = b.data.status ?? '';
-      const shelfRaw = b.data.shelf ?? '';
+      const shelfRaw = (b.data.shelf ?? '').trim();
       const searchText = [b.data.title, b.data.description, statusRaw, shelfRaw, b.data.date]
         .filter(Boolean)
         .join(' ')
@@ -130,6 +146,8 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
           data-brief-card
           data-status={statusRaw.toLowerCase()}
           data-shelf={shelfRaw.toLowerCase()}
+          data-date={b.data.date ?? ''}
+          data-title={b.data.title}
           data-search={searchText}
         >
           {(statusRaw || b.data.date) && (
@@ -156,6 +174,12 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
           {b.data.description && (
             <p class="bd-card-desc">{b.data.description}</p>
           )}
+
+          {shelfRaw && (
+            <p class="bd-card-shelf">
+              <span class="bd-card-shelf-label">Shelf:</span> {shelfRaw}
+            </p>
+          )}
         </article>
       );
     })}
@@ -177,8 +201,10 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
       root.dataset.briefBound = '1';
 
       const searchInput = root.querySelector<HTMLInputElement>('[data-brief-search]');
+      const sortSelect = root.querySelector<HTMLSelectElement>('[data-brief-sort]');
+      const gridEl = root.querySelector<HTMLElement>('[data-brief-grid]');
       const pillButtons = root.querySelectorAll<HTMLButtonElement>('[data-status-filter]');
-      const cards = root.querySelectorAll<HTMLElement>('[data-brief-card]');
+      const cards = Array.from(root.querySelectorAll<HTMLElement>('[data-brief-card]'));
       const counterEl = root.querySelector<HTMLElement>('[data-brief-count]');
       const resetBtn = root.querySelector<HTMLButtonElement>('[data-brief-reset]');
       const emptyEl = root.querySelector<HTMLElement>('[data-brief-empty]');
@@ -193,21 +219,30 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
         statusLabels.set(key, btn.dataset.statusLabel ?? key);
       });
 
+      type SortOrder = 'newest' | 'oldest' | 'title';
       let activeStatus = 'all';
+      let activeSort: SortOrder = 'newest';
 
-      function readStateFromUrl(): { status: string; q: string } {
+      function normalizeSort(raw: string | null | undefined): SortOrder {
+        const value = (raw ?? '').trim().toLowerCase();
+        if (value === 'oldest' || value === 'title') return value;
+        return 'newest';
+      }
+
+      function readStateFromUrl(): { status: string; q: string; sort: SortOrder } {
         try {
           const params = new URLSearchParams(window.location.search);
           const rawStatus = (params.get('status') ?? '').trim().toLowerCase();
           const status = statusLabels.has(rawStatus) ? rawStatus : 'all';
           const q = params.get('q') ?? '';
-          return { status, q };
+          const sort = normalizeSort(params.get('sort'));
+          return { status, q, sort };
         } catch {
-          return { status: 'all', q: '' };
+          return { status: 'all', q: '', sort: 'newest' };
         }
       }
 
-      function writeStateToUrl(status: string, rawQuery: string): void {
+      function writeStateToUrl(status: string, rawQuery: string, sort: SortOrder): void {
         try {
           const url = new URL(window.location.href);
           if (status !== 'all') {
@@ -220,6 +255,11 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
           } else {
             url.searchParams.delete('q');
           }
+          if (sort !== 'newest') {
+            url.searchParams.set('sort', sort);
+          } else {
+            url.searchParams.delete('sort');
+          }
           const next = `${url.pathname}${url.search}${url.hash}`;
           const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
           if (next !== current) {
@@ -228,6 +268,24 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
         } catch {
           // Ignore in sandboxed or opaque origins where history mutation is blocked.
         }
+      }
+
+      function compareCards(a: HTMLElement, b: HTMLElement): number {
+        const aDate = a.dataset.date ?? '';
+        const bDate = b.dataset.date ?? '';
+        const aTitle = a.dataset.title ?? '';
+        const bTitle = b.dataset.title ?? '';
+        const titleCmp = aTitle.localeCompare(bTitle, undefined, { sensitivity: 'base' });
+
+        if (activeSort === 'title') {
+          return titleCmp || bDate.localeCompare(aDate);
+        }
+        if (activeSort === 'oldest') {
+          if (!aDate && bDate) return 1;
+          if (aDate && !bDate) return -1;
+          return aDate.localeCompare(bDate) || titleCmp;
+        }
+        return bDate.localeCompare(aDate) || titleCmp;
       }
 
       function syncPills(): void {
@@ -262,6 +320,24 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
         const terms = query ? query.split(/\s+/).filter(Boolean) : [];
         let visibleCount = 0;
 
+        if (gridEl) {
+          const ordered = [...cards].sort(compareCards);
+          let needsReorder = false;
+          let child = gridEl.firstElementChild;
+          for (let i = 0; i < ordered.length; i += 1) {
+            if (child !== ordered[i]) {
+              needsReorder = true;
+              break;
+            }
+            child = child?.nextElementSibling ?? null;
+          }
+          if (needsReorder) {
+            const frag = document.createDocumentFragment();
+            ordered.forEach((card) => frag.appendChild(card));
+            gridEl.appendChild(frag);
+          }
+        }
+
         cards.forEach((card) => {
           const cardStatus = (card.dataset.status ?? '').toLowerCase();
           const cardSearch = (card.dataset.search ?? '').toLowerCase();
@@ -275,7 +351,7 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
           if (visible) visibleCount += 1;
         });
 
-        const hasActiveFilter = activeStatus !== 'all' || query !== '';
+        const hasActiveFilter = activeStatus !== 'all' || query !== '' || activeSort !== 'newest';
         if (resetBtn) {
           resetBtn.hidden = !hasActiveFilter;
         }
@@ -289,14 +365,16 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
           emptyEl.hidden = visibleCount > 0;
         }
         if (syncUrl) {
-          writeStateToUrl(activeStatus, rawQuery);
+          writeStateToUrl(activeStatus, rawQuery, activeSort);
         }
       }
 
       function hydrateFromUrl(syncUrl: boolean): void {
         const state = readStateFromUrl();
         activeStatus = state.status;
+        activeSort = state.sort;
         if (searchInput) searchInput.value = state.q;
+        if (sortSelect) sortSelect.value = activeSort;
         syncPills();
         applyFilters(syncUrl);
       }
@@ -304,6 +382,8 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
       function resetFilters(): void {
         if (searchInput) searchInput.value = '';
         activeStatus = 'all';
+        activeSort = 'newest';
+        if (sortSelect) sortSelect.value = 'newest';
         syncPills();
         applyFilters();
         searchInput?.focus();
@@ -319,6 +399,10 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
 
       searchInput?.addEventListener('input', () => applyFilters());
       searchInput?.addEventListener('search', () => applyFilters());
+      sortSelect?.addEventListener('change', () => {
+        activeSort = normalizeSort(sortSelect.value);
+        applyFilters();
+      });
 
       pillButtons.forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -461,6 +545,39 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
     font-size: 0.8125rem;
     color: var(--bd-dim);
     font-variant-numeric: tabular-nums;
+  }
+
+  .bd-sort-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .bd-sort-label {
+    font-size: 0.8125rem;
+    color: var(--bd-dim);
+  }
+
+  .bd-sort-select {
+    min-height: 2rem;
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--bd-control-border);
+    border-radius: 0.5rem;
+    background-color: var(--bd-bg);
+    color: var(--bd-heading);
+    font-size: 0.8125rem;
+    line-height: 1.25;
+    cursor: pointer;
+  }
+
+  .bd-sort-select:hover {
+    border-color: var(--bd-accent);
+  }
+
+  .bd-sort-select:focus-visible {
+    outline: 2px solid var(--bd-accent);
+    outline-offset: 2px;
+    border-color: var(--bd-accent);
   }
 
   .bd-reset-btn {
@@ -667,6 +784,21 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
     line-height: 1.6;
     color: var(--bd-muted);
     overflow-wrap: break-word;
+  }
+
+  .bd-card-shelf {
+    margin: 0.75rem 0 0;
+    padding-top: 0.625rem;
+    border-top: 1px solid var(--bd-edge);
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--bd-dim);
+    overflow-wrap: break-word;
+  }
+
+  .bd-card-shelf-label {
+    font-weight: 600;
+    color: var(--bd-muted);
   }
 
   .bd-empty {

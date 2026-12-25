@@ -16,6 +16,7 @@ import json
 import sqlite3
 import sys
 import xml.etree.ElementTree as ET
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -152,12 +153,7 @@ def TestOneInput(data: bytes) -> None:
     if len(data) > _MAX_INPUT_BYTES:
         return
 
-    if data:
-        sel = data[0]
-        body = data[1:]
-    else:
-        sel = 0
-        body = b""
+    sel = zlib.crc32(data) & 0xFF
 
     errors_mode = "replace" if (sel & 0x01) else "ignore"
     allow_http = bool(sel & 0x02)
@@ -166,7 +162,7 @@ def TestOneInput(data: bytes) -> None:
     limit = ((sel >> 4) % 8) + 1
     bump_level = _BUMP_LEVELS[(sel >> 1) % len(_BUMP_LEVELS)]
 
-    raw_text = body.decode("utf-8", errors=errors_mode)
+    raw_text = data.decode("utf-8", errors=errors_mode)
 
     try:
         decoded = json.loads(raw_text)

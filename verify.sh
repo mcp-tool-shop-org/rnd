@@ -39,19 +39,20 @@ bad = []
 if importlib.util.find_spec('hypothesis') is None:
     bad.append('hypothesis')
 if importlib.util.find_spec('setuptools') is None:
-    bad.append('setuptools>=77')
+    bad.append('setuptools>=78.1.1')
 else:
     ver = importlib.metadata.version('setuptools')
-    m = re.match(r'^(\d+)', ver)
-    if m is None or int(m.group(1)) < 77:
-        bad.append(f'setuptools>=77 (found {ver})')
+    m = re.match(r'^(\d+)(?:\.(\d+))?(?:\.(\d+))?', ver)
+    parts = tuple(int(g or 0) for g in m.groups()) if m else ()
+    if not parts or parts < (78, 1, 1):
+        bad.append(f'setuptools>=78.1.1 (found {ver})')
 print(' '.join(bad))
 "); then
   echo "verify.sh: error: failed to probe Python dependencies using '$PY'." >&2
   exit 1
 fi
 if [ -n "$missing" ]; then
-  echo 'verify.sh: error: missing required packages ('"$missing"'). Install with: pip install hypothesis "setuptools>=77"' >&2
+  echo 'verify.sh: error: missing required packages ('"$missing"'). Install with: pip install hypothesis "setuptools>=78.1.1"' >&2
   exit 1
 fi
 

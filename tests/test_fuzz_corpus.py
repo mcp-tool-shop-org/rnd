@@ -58,6 +58,50 @@ class FuzzCorpusTests(unittest.TestCase):
         for payload in _CORPUS:
             TestOneInput(payload)
 
+    def test_structured_seeds_reach_parsers_intact(self):
+        seen_raw: list[str] = []
+        seen_decoded: list[object] = []
+
+        orig_md = fuzz_rnd._exercise_markdown_and_numbers
+        orig_pr = fuzz_rnd._exercise_probe_and_release
+        orig_sw = fuzz_rnd._exercise_search_and_watch
+
+        def capture_md(raw_text: str) -> None:
+            seen_raw.append(raw_text)
+            orig_md(raw_text)
+
+        def capture_pr(raw_text: str, decoded: object, **kwargs: object) -> None:
+            seen_decoded.append(decoded)
+            orig_pr(raw_text, decoded, **kwargs)  # type: ignore[arg-type]
+
+        with (
+            mock.patch.object(fuzz_rnd, "_exercise_markdown_and_numbers", side_effect=capture_md),
+            mock.patch.object(fuzz_rnd, "_exercise_probe_and_release", side_effect=capture_pr),
+            mock.patch.object(fuzz_rnd, "_exercise_search_and_watch", side_effect=orig_sw),
+        ):
+            for payload in _CORPUS:
+                TestOneInput(payload)
+
+        valid_json = [d for d in seen_decoded if isinstance(d, (dict, list))]
+        self.assertEqual(len(valid_json), 7, f"expected 7 valid JSON seeds, got {len(valid_json)}")
+
+        valid_urls = [r for r in seen_raw if r.startswith(("http://", "https://"))]
+        self.assertEqual(len(valid_urls), 8, f"expected 8 intact URL seeds, got {len(valid_urls)}")
+
+        valid_frontmatter = [r for r in seen_raw if r.startswith(("---", "\ufeff---"))]
+        self.assertEqual(len(valid_frontmatter), 9, f"expected 9 intact frontmatter seeds, got {len(valid_frontmatter)}")
+
+        valid_feeds = [r for r in seen_raw if r.startswith(("<feed ", "<rss>"))]
+        self.assertEqual(len(valid_feeds), 2, f"expected 2 intact feed XML seeds, got {len(valid_feeds)}")
+
+        for ver in ("1.4.0.0.0", "1.2.3", "1.2.3.4.5.6"):
+            self.assertIn(ver, seen_raw)
+
+        self.assertEqual(
+            [r for r in seen_raw if r.startswith("<!DOCTYPE ")],
+            ['<!DOCTYPE foo [<!ENTITY xxe "boom">]><rss/>'],
+        )
+
     def test_oversized_payload_returns_cleanly(self):
         with (
             mock.patch.object(fuzz_rnd, "_exercise_markdown_and_numbers") as md,

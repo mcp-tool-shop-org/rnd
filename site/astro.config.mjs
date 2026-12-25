@@ -10,6 +10,7 @@ const rssFeedPath = `${base}/rss.xml`;
 const watchRssFeedPath = `${base}/watch/rss.xml`;
 const briefsRssFeedPath = `${base}/briefs/rss.xml`;
 const jsonFeedPath = `${base}/feed.json`;
+const scrollRegionsScriptPath = `${base}/scripts/scroll-regions.js`;
 
 // https://astro.build/config
 export default defineConfig({
@@ -58,6 +59,13 @@ export default defineConfig({
             type: 'application/feed+json',
             title: 'Research and Development (JSON Feed)',
             href: jsonFeedPath,
+          },
+        },
+        {
+          tag: 'script',
+          attrs: {
+            src: scrollRegionsScriptPath,
+            defer: true,
           },
         },
       ],

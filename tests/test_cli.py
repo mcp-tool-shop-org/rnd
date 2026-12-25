@@ -1647,6 +1647,97 @@ class Wave16SelfCheckSearchAndHooksTests(CliBase):
             payload = json.loads(out_j)
             self.assertEqual(payload["diff"]["added"], ["new-item"])
 
+    def test_wave18_top_level_json_and_outdated_schema_self_check(self):
+        from mcptoolshop_rnd import store
+
+        # F-43ad4834: top-level `rnd --json catalog sync` routes logs to stderr and emits pure JSON.
+        write(self.root, "catalogs/demo/source.json", json.dumps({
+            "repo": "x/y", "families": ["nemo-rl"], "groupings_file": "lanes.json", "prefer_prefix": "skills/"}))
+
+        def fake_sync_logs(root, name, log=print):
+            log(f"wrote catalogs/{name}/catalog.json (up to date)")
+            return {"ref": "abcdef123456", "items": [{"name": "a"}], "unparsed": []}
+
+        with mock.patch.object(catalog, "sync", side_effect=fake_sync_logs):
+            code, out, err = self.run_cli("--json", "catalog", "sync", "demo")
+        self.assertEqual(code, 0, err)
+        sync_payload = json.loads(out)
+        self.assertEqual(sync_payload["catalog"], "demo")
+        self.assertEqual(sync_payload["items"], 1)
+        self.assertIn("wrote catalogs/demo/catalog.json", err)
+
+        # F-43ad4834: top-level `rnd --json raw verify` emits JSON instead of plain text.
+        pub = self.root / "rnd-data-pub"
+        write(pub, "store.json", json.dumps({"schema": "rnd-data-store/v1"}))
+        code, out, err = self.run_cli("--json", "raw", "verify", "--public", str(pub), "--public-only")
+        self.assertEqual(code, 0, err)
+        raw_payload = json.loads(out)
+        self.assertIn("problems", raw_payload)
+        self.assertEqual(raw_payload["problems"], [])
+
+        # F-a4701b19: healthy pre-upgrade DB (missing `question_tags`) is stale/outdated, NOT corrupt.
+        db_file = self.root / "rnd.db"
+        self.assertEqual(self.run_cli("build")[0], 0)
+        old_fp = "000000000000:" + ("a" * 24)
+        self.assertNotEqual(old_fp.partition(":")[0], store.SCHEMA_ID)
+        con = sqlite3.connect(db_file)
+        con.execute("DROP TABLE question_tags")
+        con.execute("UPDATE meta SET value=? WHERE key='fingerprint'", (old_fp,))
+        con.commit()
+        con.close()
+        old_bytes = db_file.read_bytes()
+
+        code, out, err = self.run_cli("--self-check")
+        self.assertEqual(code, 0, err)
+        self.assertIn("self-check: OK", out)
+        self.assertIn("stale (schema outdated; run `rnd build`)", out)
+        self.assertNotIn("CORRUPT", out)
+        self.assertEqual(db_file.read_bytes(), old_bytes)
+
+        code, out_j, err = self.run_cli("--self-check", "--json")
+        self.assertEqual(code, 0, err)
+        rep = json.loads(out_j)
+        self.assertTrue(rep["ok"])
+        self.assertTrue(rep["index"]["valid"])
+        self.assertFalse(rep["index"]["fresh"])
+        self.assertTrue(rep["index"]["schema_outdated"])
+        self.assertEqual(rep["issues"], [])
+        self.assertEqual(db_file.read_bytes(), old_bytes)
+
+        # Strictness preserved for connect(): _probe_db rejects outdated schema so connect() auto-rebuilds.
+        self.assertEqual(store._probe_db(db_file), (False, None))
+        con_rebuilt, _ = store.connect(self.root, db_file)
+        self.assertIsNotNone(con_rebuilt)
+        con_rebuilt.close()
+        self.assertTrue(store.inspect_db(self.root, db_file)["fresh"])
+        self.assertFalse(store.inspect_db(self.root, db_file)["schema_outdated"])
+
+        # Genuinely non-rnd SQLite file (even with meta table) and missing-table current-schema DB stay CORRUPT.
+        other_db = self.root / "other.db"
+        con = sqlite3.connect(other_db)
+        con.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+        con.execute("INSERT INTO meta VALUES ('fingerprint', 'not-a-rnd-fp')")
+        con.commit()
+        con.close()
+        code, out_j, _ = self.run_cli("--db", str(other_db), "--self-check", "--json")
+        self.assertEqual(code, 1)
+        rep_other = json.loads(out_j)
+        self.assertFalse(rep_other["ok"])
+        self.assertFalse(rep_other["index"]["valid"])
+        self.assertFalse(rep_other["index"]["schema_outdated"])
+
+        cur_missing = self.root / "cur_missing.db"
+        self.assertEqual(self.run_cli("--db", str(cur_missing), "build")[0], 0)
+        con = sqlite3.connect(cur_missing)
+        con.execute("DROP TABLE question_tags")
+        con.commit()
+        con.close()
+        code, out_j, _ = self.run_cli("--db", str(cur_missing), "--self-check", "--json")
+        self.assertEqual(code, 1)
+        rep_cur = json.loads(out_j)
+        self.assertFalse(rep_cur["ok"])
+        self.assertFalse(rep_cur["index"]["valid"])
+
 
 if __name__ == "__main__":
     unittest.main()

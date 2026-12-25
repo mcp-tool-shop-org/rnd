@@ -5,7 +5,9 @@ import contextlib
 import datetime as dt
 import io
 import json
+import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -252,6 +254,90 @@ class WeeklyWatchScoutTests(unittest.TestCase):
         md = scout.render_dossier_markdown(packet)
         self.assertIn("Degraded collection notice", md)
         self.assertIn("HTTP 401 Bad credentials", md)
+
+    def test_f0c1d6302_cli_stdout_utf8_under_cp1252(self) -> None:
+        env = dict(os.environ)
+        env["PYTHONIOENCODING"] = "cp1252"
+        env["PYTHONPATH"] = str(REPO_ROOT)
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "scripts" / "weekly_watch_scout.py"),
+                "--library",
+                str(REPO_ROOT),
+                "--offline",
+                "--days",
+                "7",
+            ],
+            env=env,
+            capture_output=True,
+            timeout=30,
+            stdin=subprocess.DEVNULL,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", errors="replace"))
+        decoded = proc.stdout.decode("utf-8")
+        self.assertIn("Weekly Watch Scout Dossier", decoded)
+        self.assertIn("→", decoded)
+
+    def test_f0c1d6302_stdout_fallback_without_reconfigure(self) -> None:
+        class NarrowBufferedStream:
+            encoding = "cp1252"
+
+            def __init__(self) -> None:
+                self.buffer = io.BytesIO()
+
+            def write(self, text: str) -> int:
+                text.encode("cp1252")
+                return len(text)
+
+        class NarrowUnbufferedStream:
+            encoding = "cp1252"
+
+            def __init__(self) -> None:
+                self.chunks: list[str] = []
+
+            def write(self, text: str) -> int:
+                encoded = text.encode("cp1252")
+                self.chunks.append(encoded.decode("cp1252"))
+                return len(text)
+
+        buffered = NarrowBufferedStream()
+        with mock.patch.object(sys, "stdout", buffered):
+            scout._write_stdout_utf8("Window: a → b\n")
+        self.assertEqual(buffered.buffer.getvalue().decode("utf-8"), "Window: a → b\n")
+
+        unbuffered = NarrowUnbufferedStream()
+        with mock.patch.object(sys, "stdout", unbuffered):
+            scout._write_stdout_utf8("Window: a → b\n")
+        self.assertEqual("".join(unbuffered.chunks), "Window: a ? b\n")
+
+    def test_fe64e29f3_save_state_flag_validation(self) -> None:
+        err_missing = io.StringIO()
+        with contextlib.redirect_stderr(err_missing):
+            with self.assertRaises(SystemExit) as cm_missing:
+                scout.main(["--library", str(REPO_ROOT), "--offline", "--days", "7", "--save-state"])
+        self.assertEqual(cm_missing.exception.code, 2)
+        self.assertIn("--save-state requires --state <path>", err_missing.getvalue())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "state.json"
+            err_offline = io.StringIO()
+            with contextlib.redirect_stderr(err_offline):
+                with self.assertRaises(SystemExit) as cm_offline:
+                    scout.main([
+                        "--library",
+                        str(REPO_ROOT),
+                        "--offline",
+                        "--days",
+                        "7",
+                        "--save-state",
+                        "--state",
+                        str(state_path),
+                    ])
+            self.assertEqual(cm_offline.exception.code, 2)
+            self.assertIn("--save-state cannot be used with --offline", err_offline.getvalue())
+            self.assertFalse(state_path.exists())
 
 
 if __name__ == "__main__":

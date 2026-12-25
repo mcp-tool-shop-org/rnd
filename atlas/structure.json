@@ -118,6 +118,10 @@
           "path": "changes/.gitkeep"
         },
         {
+          "hash": "a7c6b4e576ae58c22ee602efa4208ff1d50873aeeab6a4bd541949b5309ebc4a",
+          "path": "changes/2026-12-25-065937cf-archive-armature-procedural-ai-m.md"
+        },
+        {
           "hash": "36e0286dfad8425aa5e9b4eb60ea9ab16861ae28f0c42e2df2c8ae06d3ea9a1a",
           "path": "changes/2026-12-25-ab4624c2-archive-cross-morphology-semanti.md"
         }
@@ -889,6 +893,10 @@
         {
           "hash": "8bdcd08d67f5962ca6788ed4d3929c19296f6df69f9c10da78af752555f582f2",
           "path": "entries/2026/2026-12-23-sprint90-multimorph-mocap-facet-dogfood-and-skintokens-audit.md"
+        },
+        {
+          "hash": "7af2f478e0805a0c803749df27d8ff802b71a90dcebc0b305de2407c568406cc",
+          "path": "entries/2026/2026-12-25-armature-procedural-ai-mocap-mcp-and-license-audit.md"
         },
         {
           "hash": "627c6027672a316babb30f9a75d16580bf243081dee2e16bb8c501ba97204b81",
@@ -17235,8 +17243,8 @@
   ],
   "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "0811feb7f69027bfd7ef6df06811a59a04597940",
-    "tracked": 1301
+    "commit": "85564b5a3744989ccedb2bad8e3202d62280f111",
+    "tracked": 1303
   },
   "landings": [
     {

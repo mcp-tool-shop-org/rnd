@@ -6410,6 +6410,195 @@ class Wave7LocalbuildersFixesTests(unittest.TestCase):
                         )
 
 
+class CollectWindowsDryRunTests(unittest.TestCase):
+    """Tests for --dry-run mode in scripts/colab/collect_windows.py (F-5f5dc4fb)."""
+
+    def _load_collect_windows(self):
+        mod_path = REPO_ROOT / "scripts" / "colab" / "collect_windows.py"
+        spec = importlib.util.spec_from_file_location("collect_windows_w16_dryrun", mod_path)
+        assert spec and spec.loader
+        cw = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cw)
+        return cw
+
+    def _make_fixture(self, tmp: Path) -> tuple[Path, Path]:
+        terms_file = tmp / "terms.json"
+        terms_file.write_text(json.dumps({"SecretUser": "<user>"}), encoding="utf-8")
+        src = tmp / "src"
+        wdir = src / "window42-secretuser-20261225"
+        wdir.mkdir(parents=True)
+        (wdir / "pin-result.json").write_text(json.dumps({"ok": True, "seconds": 120}), encoding="utf-8")
+        (wdir / "outcome.json").write_text(
+            json.dumps({"outcome": "results", "why": "clean dry-run", "spent": 4.5, "basis": "balance"}),
+            encoding="utf-8",
+        )
+        (wdir / "notes.md").write_text("Operator SecretUser ran window42.\n", encoding="utf-8")
+        return src, terms_file
+
+    def test_f5f5dc4fb_requires_out_unless_dry_run_set(self):
+        cw = self._load_collect_windows()
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            src, terms_file = self._make_fixture(tmp)
+            err_buf = io.StringIO()
+            with (
+                mock.patch.object(sys, "argv", ["collect_windows.py", "--src", str(src), "--terms", str(terms_file)]),
+                contextlib.redirect_stderr(err_buf),
+                self.assertRaises(SystemExit) as cm,
+            ):
+                cw.main()
+            self.assertEqual(cm.exception.code, 2)
+            self.assertIn("--out is required unless --dry-run is set", err_buf.getvalue())
+
+    def test_f5f5dc4fb_dry_run_prints_summary_and_writes_zero_files(self):
+        cw = self._load_collect_windows()
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            src, terms_file = self._make_fixture(tmp)
+            before_files = sorted(p.relative_to(tmp).as_posix() for p in tmp.rglob("*"))
+
+            # 1. --dry-run without --out
+            out_buf = io.StringIO()
+            with (
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    ["collect_windows.py", "--src", str(src), "--terms", str(terms_file), "--dry-run"],
+                ),
+                contextlib.redirect_stdout(out_buf),
+            ):
+                cw.main()
+            summary = out_buf.getvalue()
+            self.assertIn("window42-_user_-20261225", summary)
+            self.assertIn("results", summary)
+            self.assertIn("SPENT BY CLASS: results=4.5", summary)
+            self.assertIn("windows rows=1", summary)
+            self.assertIn("(dry-run; no files written)", summary)
+            self.assertNotIn("SecretUser", summary)
+            after_files = sorted(p.relative_to(tmp).as_posix() for p in tmp.rglob("*"))
+            self.assertEqual(after_files, before_files)
+
+            # 2. --dry-run with --out does not create --out directory or any files
+            out_dir = tmp / "would-be-out"
+            out_buf2 = io.StringIO()
+            with (
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "collect_windows.py",
+                        "--src",
+                        str(src),
+                        "--out",
+                        str(out_dir),
+                        "--terms",
+                        str(terms_file),
+                        "--dry-run",
+                    ],
+                ),
+                contextlib.redirect_stdout(out_buf2),
+            ):
+                cw.main()
+            self.assertFalse(out_dir.exists())
+            self.assertIn("(dry-run; no files written)", out_buf2.getvalue())
+
+            # 3. Real CLI subprocess smoke check
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / "scripts" / "colab" / "collect_windows.py"),
+                    "--src",
+                    str(src),
+                    "--terms",
+                    str(terms_file),
+                    "--dry-run",
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=30,
+                stdin=subprocess.DEVNULL,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("(dry-run; no files written)", proc.stdout)
+            self.assertEqual(sorted(p.relative_to(tmp).as_posix() for p in tmp.rglob("*")), before_files)
+
+    def test_f5f5dc4fb_dry_run_still_enforces_token_outcome_and_path_escape_gates(self):
+        cw = self._load_collect_windows()
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            src, terms_file = self._make_fixture(tmp)
+            wdir = src / "window42-secretuser-20261225"
+
+            # 1. Off-vocabulary outcome.json fails with exit 1 even in --dry-run
+            (wdir / "outcome.json").write_text(
+                json.dumps({"outcome": "invented-label", "why": "oops"}),
+                encoding="utf-8",
+            )
+            err_oc = io.StringIO()
+            with (
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    ["collect_windows.py", "--src", str(src), "--terms", str(terms_file), "--dry-run"],
+                ),
+                contextlib.redirect_stderr(err_oc),
+                self.assertRaises(SystemExit) as cm_oc,
+            ):
+                cw.main()
+            self.assertEqual(cm_oc.exception.code, 1)
+            self.assertIn("labels outside the vocabulary", err_oc.getvalue())
+
+            # Restore valid outcome.json and plant a token-shaped string in content
+            (wdir / "outcome.json").write_text(
+                json.dumps({"outcome": "results", "why": "clean"}),
+                encoding="utf-8",
+            )
+            (wdir / "notes.md").write_text("leaked " + "ghp_" + "Z" * 24 + "\n", encoding="utf-8")
+            err_tok = io.StringIO()
+            with (
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    ["collect_windows.py", "--src", str(src), "--terms", str(terms_file), "--dry-run"],
+                ),
+                contextlib.redirect_stderr(err_tok),
+                self.assertRaises(SystemExit) as cm_tok,
+            ):
+                cw.main()
+            self.assertEqual(cm_tok.exception.code, 1)
+            self.assertIn("token-shaped string in output file", err_tok.getvalue())
+
+            # Restore clean notes.md and verify path-escape gate runs when --out is supplied with --dry-run
+            (wdir / "notes.md").write_text("clean\n", encoding="utf-8")
+            out_dir = tmp / "out-escape"
+            err_esc = io.StringIO()
+            with (
+                mock.patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "collect_windows.py",
+                        "--src",
+                        str(src),
+                        "--out",
+                        str(out_dir),
+                        "--terms",
+                        str(terms_file),
+                        "--dry-run",
+                    ],
+                ),
+                mock.patch.object(cw.os.path, "commonpath", return_value=str(tmp)),
+                contextlib.redirect_stderr(err_esc),
+                self.assertRaises(SystemExit) as cm_esc,
+            ):
+                cw.main()
+            self.assertEqual(cm_esc.exception.code, 1)
+            self.assertIn("escapes --out directory", err_esc.getvalue())
+            self.assertFalse(out_dir.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
 

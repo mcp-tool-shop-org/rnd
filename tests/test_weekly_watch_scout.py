@@ -407,6 +407,150 @@ class WeeklyWatchScoutTests(unittest.TestCase):
         empty_md = scout.render_dossier_markdown(empty_packet)
         self.assertIn("_No local `rnd` changes, public studio releases, or `rnd-data` commits in this window._", empty_md)
 
+    def test_f_f74e3643_cli_json_stdout_mode(self) -> None:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = scout.main(["--library", str(REPO_ROOT), "--days", "7", "--offline", "--json"])
+        self.assertEqual(rc, 0)
+        parsed = json.loads(buf.getvalue())
+        self.assertEqual(parsed["schema"], "rnd-weekly-watch-scout/v1")
+        self.assertTrue(parsed["upstream"]["offline"])
+        self.assertFalse(parsed["degraded"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            md_out = Path(tmp) / "dossier.md"
+            json_out = Path(tmp) / "packet.json"
+            buf_both = io.StringIO()
+            with contextlib.redirect_stdout(buf_both):
+                rc_both = scout.main([
+                    "--library",
+                    str(REPO_ROOT),
+                    "--days",
+                    "7",
+                    "--offline",
+                    "--json",
+                    "--md-out",
+                    str(md_out),
+                    "--json-out",
+                    str(json_out),
+                ])
+            self.assertEqual(rc_both, 0)
+            stdout_packet = json.loads(buf_both.getvalue())
+            file_packet = json.loads(json_out.read_text(encoding="utf-8"))
+            self.assertEqual(stdout_packet["schema"], "rnd-weekly-watch-scout/v1")
+            self.assertEqual(file_packet["schema"], "rnd-weekly-watch-scout/v1")
+            self.assertIn("# Weekly Watch Scout Dossier", md_out.read_text(encoding="utf-8"))
+
+        # Real CLI subprocess check for --json stdout
+        env = dict(os.environ)
+        env["PYTHONPATH"] = str(REPO_ROOT)
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "scripts" / "weekly_watch_scout.py"),
+                "--library",
+                str(REPO_ROOT),
+                "--offline",
+                "--days",
+                "7",
+                "--json",
+            ],
+            env=env,
+            capture_output=True,
+            timeout=30,
+            stdin=subprocess.DEVNULL,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", errors="replace"))
+        sub_packet = json.loads(proc.stdout.decode("utf-8"))
+        self.assertEqual(sub_packet["schema"], "rnd-weekly-watch-scout/v1")
+
+    def test_f_f74e3643_fail_on_degraded_exit_semantics(self) -> None:
+        degraded_packet = {
+            "schema": "rnd-weekly-watch-scout/v1",
+            "generated_date": "2026-12-25",
+            "since_date": "2026-12-18",
+            "days": 7,
+            "degraded": True,
+            "warnings": [{"source": "gh", "args": "api orgs/x/repos", "error": "HTTP 403"}],
+            "upstream": {"source_count": 0, "new_total": 0, "unknown": [], "sources": []},
+            "local": {"briefs": [], "entries": []},
+            "studio_releases": [],
+            "rnd_data_commits": [],
+        }
+        clean_packet = dict(degraded_packet, degraded=False, warnings=[])
+
+        # Default (flag omitted): degraded still returns 0
+        out_default = io.StringIO()
+        with (
+            mock.patch.object(scout, "build_scout_packet", return_value=degraded_packet),
+            contextlib.redirect_stdout(out_default),
+        ):
+            rc_default = scout.main(["--library", str(REPO_ROOT), "--days", "7"])
+        self.assertEqual(rc_default, 0)
+        self.assertIn("Degraded collection notice", out_default.getvalue())
+
+        # --fail-on-degraded with degraded=True: writes outputs AND returns 1
+        with tempfile.TemporaryDirectory() as tmp:
+            json_out = Path(tmp) / "degraded.json"
+            out_fail = io.StringIO()
+            with (
+                mock.patch.object(scout, "build_scout_packet", return_value=degraded_packet),
+                contextlib.redirect_stdout(out_fail),
+            ):
+                rc_fail = scout.main([
+                    "--library",
+                    str(REPO_ROOT),
+                    "--days",
+                    "7",
+                    "--json",
+                    "--json-out",
+                    str(json_out),
+                    "--fail-on-degraded",
+                ])
+            self.assertEqual(rc_fail, 1)
+            self.assertTrue(json.loads(out_fail.getvalue())["degraded"])
+            self.assertTrue(json.loads(json_out.read_text(encoding="utf-8"))["degraded"])
+
+        # --fail-on-degraded with degraded=False: returns 0
+        out_clean = io.StringIO()
+        with (
+            mock.patch.object(scout, "build_scout_packet", return_value=clean_packet),
+            contextlib.redirect_stdout(out_clean),
+        ):
+            rc_clean = scout.main(["--library", str(REPO_ROOT), "--days", "7", "--json", "--fail-on-degraded"])
+        self.assertEqual(rc_clean, 0)
+        self.assertFalse(json.loads(out_clean.getvalue())["degraded"])
+
+    def test_f_f74e3643_since_passed_only_when_watch_check_supports_it(self) -> None:
+        empty_report = {"checked": "2026-12-25T00:00:00Z", "new_total": 0, "unknown": [], "sources": []}
+        seen_with_since: list[dict[str, object]] = []
+
+        def check_with_since(sources, state, *, github=None, fetch=None, since=None):
+            seen_with_since.append({"since": since, "count": len(sources)})
+            return dict(empty_report), {}
+
+        seen_without_since: list[int] = []
+
+        def check_without_since(sources, state, *, github=None, fetch=None):
+            seen_without_since.append(len(sources))
+            return dict(empty_report), {}
+
+        with (
+            mock.patch.object(scout, "_run_gh_json", return_value=[]),
+            mock.patch.object(rnd_watch, "check", check_with_since),
+        ):
+            scout.build_scout_packet(REPO_ROOT, days=7, today=dt.date(2026, 12, 25), offline=False, orgs=())
+        self.assertEqual(len(seen_with_since), 1)
+        self.assertEqual(seen_with_since[0]["since"], "2026-12-18T00:00:00Z")
+
+        with (
+            mock.patch.object(scout, "_run_gh_json", return_value=[]),
+            mock.patch.object(rnd_watch, "check", check_without_since),
+        ):
+            scout.build_scout_packet(REPO_ROOT, days=7, today=dt.date(2026, 12, 25), offline=False, orgs=())
+        self.assertEqual(len(seen_without_since), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

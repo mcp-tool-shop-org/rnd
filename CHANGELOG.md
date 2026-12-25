@@ -11,6 +11,27 @@ NANO an ordinary library update (entries filed or revised, results added).
 
 ## [Unreleased]
 
+## [1.4.0.0.3] - 2026-12-24
+
+- Added `2026-12-18-wave19-vibrato-mastery-pattern-db-and-ear-flywheel`: Vibrato mastery, Zero-IMD mixing, Zero-Mud Duo, SQLite FTS5 Pattern Knowledge DB, and Matched Blind-AI + Director Ear Forensics (Vocology Wave 19)
+- Added `2026-12-18-wave20-reference-shape-studies-and-whitebox-coda-forensics`: Multi-Recording Public-Domain Reference Shape Studies, White-Box Codec-Frame Coda Forensics, and Zero-Clash Original Song Preflight (Vocology Wave 20)
+- Added `2026-12-18-wave21-motif-scale-lock-pat024-hold-restraint-and-mix-forensics`: Motif Diatonic Scale-Lock, PAT-024 Cadence Hold Restraint, Guide <SP> Rest Forensics & Vocal-to-Bass Mix Staging (Vocology Wave 21)
+- Added `2026-12-19-charter-worlds-3d-rigging-skinning-and-texture-readiness`: Charter Worlds 3D Readiness: Armored/Monster UniRig Same-Shape Rigging, 110-Degree Welded-kNN DQS Skinning, 3D Voxel Face Seam Levelling, and Facet-to-Armature Handoff
+- Added `2026-12-19-wave22-emotional-prosody-danny-boy-rubato-and-v3-falsification`: Emotional Vocal Prosody, 5-Singer Danny Boy Elastic Rubato Study & Honest v3 Blind-Audit Falsification (Vocology Wave 22)
+- Added `2026-12-19-wave23-porch-light-v4-validation-and-pat034-falsification`: Porch Light Still On v4 Blind-Audit Jump (3.8 -> 5.4/10), PAT-031..033 Validation & PAT-034 Synthetic-Breath Falsification (Vocology Wave 23)
+- Added `2026-12-19-wave24-acapella-and-1924-scat-vocal-shape-study`: Multi-Version Unaccompanied A Cappella & 1924 Early Jazz Scat Vocal Shape Study, Director PASS on Porch Light Still On, and scat-scan CLI (Vocology Wave 24)
+- Added `2026-12-19-wave25-archival-static-bandlimit-and-swung-jazz-blues-preview`: 78rpm Archival Static Bandlimiting (110-3000 Hz) & Swung 4/4 Jazz-Blues Composition Engine for Original Song #2 (Vocology Wave 25)
+- Added `2026-12-19-wave26-cellar-glass-studio-master-and-50pr-milestone`: Original Song #2 ('Last Call on Cellar Glass') RTX 5090 Jazz-Blues Studio Master, Mid-Phrase <SP> Swoosh Gate (PAT-042), L1 Velvet-Noise Club IR (PAT-043) & 50-PR Autonomous Milestone (Vocology Wave 26)
+- Added `2026-12-19-wave27-bebop-scat-hold-pat044-046-and-dogfood-vocals-v030`: Bebop/Scat Generative SVS Falsification (PAT-039), SFZ Key-Release Click Gate (PAT-045), Arrangement Breathing Room (PAT-044), & dogfood-vocals v0.3.0 Release (Vocology Wave 27)
+- Added `2026-12-20-charter-worlds-7-lanes-gate-b7-c3-and-releases`: Charter Worlds 7-Lane Release Wave: Gate B7 RTX 5090 Real-Boundary Catches, Gate C3 Armature Handoff, and facet v0.11.0 / armature v0.8.0
+- Added `2026-12-20-open-source-3d-character-matrix-and-pixal3d-benchmark`: Open-Source 3D Character Matrix (Waves 1-2): Pixal3D 1536 + UniRig Winner, CuMesh sm_120 Spike Repair on TRELLIS.2 & Pixal3D MV, Hi3DGen/Step1X-3D Character Fails, and Transitive License Blocks
+- Added `2026-12-22-closed-loop-omni-3d-lift-and-procedural-pmbank`: Closed-Loop Video-to-3D-to-Math Locomotion: Gemini Omni 1.2 Flash Polish, Local RTX 5090 NVlabs/GEM-X SOMA77 Lift, 10-Finger Sword Lock, and 1,584-Byte .pmbank Distillation
+- Added `2026-12-23-charter-worlds-25d-mvp-and-blender52-headless-pipeline`: Charter Worlds Genre MVP Roadmap (Sidescroller 2.5D First), License-Clean World Model Matrix, and Blender 5.2 LTS Cycles 3D-to-2.5D Multi-Pass Pipeline
+- Added `2026-12-23-combat-emotes-multimorphology-and-blender52-path-a-specs`: Post-Sprint 89 Engineering Specs: Combat/Emotes Wan 2.2 + GEM-X Capture, Multi-Morphology .pmbank Extensions, License Traps (SLEAP/SAM), and Blender 5.2 LTS Path A 2.5D Exporter
+- Added `2026-12-23-sprint88-89-wan22-local-mocap-and-arachnid-pmbank`: Sprint 88 & 89: 15-Asset Humanoid Walk/Run Canon, Watchdog-Safe Local Wan 2.2 A14B Mocap Replacement, and 4-Gait 8-Leg Spider ARACHNID_PMBANK_v1 ($0.00)
+- Added `2026-12-23-sprint90-multimorph-mocap-facet-dogfood-and-skintokens-audit`: Sprint 90: 9/9 Multi-Morphology Monster Mocap (Quadruped, 32-Joint Serpent, 5-Tail-Bone Winged Biped), FACET-DOGFOOD-01..07 Skinning Theorems, and SkinTokens GPL-3.0 Audit ($0.00)
+- Added `2026-12-25-sprint91-collision-aware-glb-and-s88-s91-zero-clip-lock`: Sprint 91 & S88-S91 All-Parts Zero-Clip Lock: Collision-Aware GLB IK, 24-Bone Verlet Coat Drape, Moller-Trumbore Scanner, and 9/9 Director 5/5 PASS ($0.00)
+
 ## [1.4.0.0.2] - 2026-12-17
 
 - Added Dogfood-Lab Vocal Monograph II R&D brief (`2026-12-17-whitebox-svs-forensics-vocal-shape-atlas-and-scorescope.md`), Soul/Jazz 44.1 kHz vocal empirical proof (`#373`), mathematical jazz improvisation & `MusicalVoiceDirective` v1 briefs (`#371`–`#372`), and 14 primary SHA-256 upstream licence snapshots (`SemBridge`, `SoulX-Singer`, `Qwen3-TTS`, `VoxCPM2`, `Maya1`, `SNAC`, `OpenSLR 109`, `VocalSet`, `ACE-Step`, `Basic Pitch`, `LOC AFC`)

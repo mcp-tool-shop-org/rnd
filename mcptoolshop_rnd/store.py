@@ -30,6 +30,7 @@ CREATE TABLE questions (
   id TEXT PRIMARY KEY, path TEXT, title TEXT, date TEXT,
   status TEXT, fields TEXT, tags TEXT, answered_by TEXT, body TEXT);
 CREATE TABLE question_fields (question_id TEXT, field TEXT);
+CREATE TABLE question_tags (question_id TEXT, tag TEXT);
 CREATE TABLE catalogs (name TEXT PRIMARY KEY, title TEXT, upstream TEXT, ref TEXT,
   synced_at TEXT, license TEXT, count INTEGER, lanes TEXT);
 CREATE TABLE catalog_items (catalog TEXT, name TEXT, family TEXT, lanes TEXT, description TEXT,
@@ -56,6 +57,12 @@ CREATE INDEX idx_tags ON entry_tags(tag);
 CREATE INDEX idx_claims_id ON claims(id);
 CREATE INDEX idx_claims_state ON claims(state);
 CREATE INDEX idx_question_fields ON question_fields(field);
+CREATE INDEX idx_question_tags ON question_tags(tag);
+CREATE INDEX idx_claims_entry_ord ON claims(entry_id, ord);
+CREATE INDEX idx_sources_entry_ord ON sources(entry_id, ord);
+CREATE INDEX idx_links_dst ON links(dst);
+CREATE INDEX idx_claim_rel_src ON claim_relations(src_id);
+CREATE INDEX idx_claim_rel_dst ON claim_relations(dst_id);
 """
 
 
@@ -90,6 +97,16 @@ def is_locked_error(exc):
     return "locked" in msg or "busy" in msg
 
 
+def probe_fts5():
+    """Return True when the SQLite runtime supports the FTS5 virtual-table extension."""
+    try:
+        with contextlib.closing(sqlite3.connect(":memory:")) as con:
+            con.execute("CREATE VIRTUAL TABLE _fts5_probe USING fts5(x)")
+        return True
+    except sqlite3.Error:
+        return False
+
+
 def _probe_db(db_path):
     """Open `db_path` read-only and verify integrity, required tables, FTS5 vtables, and fingerprint."""
     if not db_path.is_file():
@@ -112,6 +129,38 @@ def _probe_db(db_path):
         return False, None
     except sqlite3.DatabaseError:
         return False, None
+
+
+def inspect_db(root, db_path=None):
+    """Read-only inspection of the index file without creating or modifying rnd.db."""
+    target = Path(db_path) if db_path is not None else (default_db(root) if root is not None else None)
+    if target is None:
+        return {"path": None, "exists": False, "valid": False, "fresh": None, "locked": False}
+    info = {"path": str(target), "exists": target.exists(), "valid": False, "fresh": None, "locked": False}
+    if not info["exists"]:
+        if root is not None and (Path(root) / "entries").is_dir():
+            info["fresh"] = False
+        return info
+    if target.is_dir():
+        info["fresh"] = False
+        return info
+    try:
+        valid, existing_fp = _probe_db(target)
+    except sqlite3.OperationalError as exc:
+        if is_locked_error(exc):
+            info["locked"] = True
+        info["fresh"] = False
+        return info
+    except OSError:
+        info["fresh"] = False
+        return info
+    info["valid"] = valid
+    if not valid:
+        info["fresh"] = False
+        return info
+    if root is not None and (Path(root) / "entries").is_dir():
+        info["fresh"] = existing_fp == fingerprint(root)
+    return info
 
 
 def fingerprint(root):
@@ -209,6 +258,7 @@ def build(root, db_path=None):
                     q.id, q.path, q.title, q.date, q.status,
                     json.dumps(q.fields), json.dumps(q.tags), json.dumps(q.answered_by), q.body))
                 con.executemany("INSERT INTO question_fields VALUES (?,?)", [(q.id, f) for f in q.fields])
+                con.executemany("INSERT INTO question_tags VALUES (?,?)", [(q.id, t) for t in q.tags])
                 con.execute("INSERT INTO questions_fts VALUES (?,?,?,?)",
                             (q.id, q.title, " ".join(q.fields + q.tags), q.body))
             n_items = 0
@@ -315,7 +365,51 @@ def entry_flagged_claims(con, entry_id):
     return out
 
 
-def search(con, text, limit=10, raw=False, kind=None, field=None, catalogs=True, entries=True, exact=False):
+def _entries_flagged_claims(con, entry_ids):
+    """Batch-load superseded and disputed claims plus target owners for a sequence of entry ids."""
+    unique_ids = list(dict.fromkeys(entry_ids))
+    by_entry = {eid: [] for eid in unique_ids}
+    if not unique_ids:
+        return by_entry
+    parsed = []
+    target_ids = []
+    seen_tids = set()
+    chunk_size = 500
+    for i in range(0, len(unique_ids), chunk_size):
+        chunk = unique_ids[i:i + chunk_size]
+        marks = ",".join("?" for _ in chunk)
+        for r in con.execute(
+            f"SELECT entry_id, id, state, text, relations FROM claims "
+            f"WHERE entry_id IN ({marks}) AND state IN ('superseded', 'disputed') "
+            f"ORDER BY entry_id, ord",
+            chunk,
+        ):
+            rels = json.loads(r["relations"] or "{}")
+            rel_key = "superseded-by" if r["state"] == "superseded" else "contradicted-by"
+            tids = list(rels.get(rel_key, []))
+            for tid in tids:
+                if tid not in seen_tids:
+                    seen_tids.add(tid)
+                    target_ids.append(tid)
+            parsed.append((r["entry_id"], r["id"] or "", r["state"], r["text"], tids))
+    owners = {}
+    for i in range(0, len(target_ids), chunk_size):
+        chunk = target_ids[i:i + chunk_size]
+        tmarks = ",".join("?" for _ in chunk)
+        for o in con.execute(f"SELECT id, entry_id FROM claims WHERE id IN ({tmarks})", chunk):
+            owners[o["id"]] = o["entry_id"]
+    for eid, cid, state, text, tids in parsed:
+        by_entry[eid].append({
+            "id": cid,
+            "state": state,
+            "text": text,
+            "by": [{"id": tid, "entry_id": owners.get(tid, "")} for tid in tids],
+        })
+    return by_entry
+
+
+def search(con, text, limit=10, raw=False, kind=None, field=None, catalogs=True, entries=True, exact=False,
+           relevance=None, tag=None, since=None, until=None):
     """Full-text search. The index stems words (`pair` finds `pairs`, `paired`); with `exact`, results are
     narrowed to rows holding every query word whole and in the same case, so `PAIR` finds the product,
     not the word."""
@@ -334,15 +428,29 @@ def search(con, text, limit=10, raw=False, kind=None, field=None, catalogs=True,
         if kind:
             sql += " AND e.kind = ?"
             args.append(kind)
+        if relevance:
+            sql += " AND e.relevance = ?"
+            args.append(relevance)
         if field:
             sql += " AND e.id IN (SELECT entry_id FROM entry_fields WHERE field = ?)"
             args.append(field)
+        if tag:
+            sql += " AND e.id IN (SELECT entry_id FROM entry_tags WHERE tag = ?)"
+            args.append(tag)
+        if since is not None:
+            sql += " AND e.date >= ?"
+            args.append(since)
+        if until is not None:
+            sql += " AND e.date <= ?"
+            args.append(until)
         sql += " ORDER BY rank LIMIT ?"
         args.append(fetch)
         found_entries = _narrow([dict(r) for r in con.execute(sql, args)], words, ("ft", "fg", "fb"), "fb", limit)
+        flagged_map = _entries_flagged_claims(con, [r["id"] for r in found_entries])
         for r in found_entries:
-            r["flagged_claims"] = entry_flagged_claims(con, r["id"])
-    if catalogs and not kind and not field:
+            r["flagged_claims"] = flagged_map.get(r["id"], [])
+    has_entry_filter = bool(kind or field or relevance or tag or since is not None or until is not None)
+    if catalogs and not has_entry_filter:
         sql = ("SELECT c.catalog, c.name, c.family, c.lanes, c.fit, c.url, "
                "snippet(catalog_fts, 3, '[', ']', ' … ', 14) AS snip, bm25(catalog_fts, 0, 6, 3, 1, 2, 2) AS rank, "
                "catalog_fts.name AS fn, catalog_fts.family AS ff, catalog_fts.description AS fd, catalog_fts.note AS fo "
@@ -352,7 +460,8 @@ def search(con, text, limit=10, raw=False, kind=None, field=None, catalogs=True,
     return found_entries, found_items
 
 
-def search_questions(con, text, limit=10, raw=False, field=None, exact=False):
+def search_questions(con, text, limit=10, raw=False, field=None, exact=False,
+                     tag=None, since=None, until=None):
     """Full-text search across open/answered question files."""
     q = fts_query(text, raw)
     if not q:
@@ -367,6 +476,15 @@ def search_questions(con, text, limit=10, raw=False, field=None, exact=False):
     if field:
         sql += " AND q.id IN (SELECT question_id FROM question_fields WHERE field = ?)"
         args.append(field)
+    if tag:
+        sql += " AND q.id IN (SELECT question_id FROM question_tags WHERE tag = ?)"
+        args.append(tag)
+    if since is not None:
+        sql += " AND q.date >= ?"
+        args.append(since)
+    if until is not None:
+        sql += " AND q.date <= ?"
+        args.append(until)
     sql += " ORDER BY rank LIMIT ?"
     args.append(fetch)
     rows = _narrow([dict(r) for r in con.execute(sql, args)], words, ("ft", "fg", "fb"), "fb", limit)

@@ -458,6 +458,126 @@ class StoreTests(unittest.TestCase):
                     store.connect(self.root, self.db, rebuild=True)
                 mock_build.assert_not_called()
 
+    def test_probe_fts5_and_inspect_db_readonly(self):
+        from unittest import mock
+
+        self.assertTrue(store.probe_fts5())
+        with mock.patch.object(store.sqlite3, "connect", side_effect=sqlite3.OperationalError("no such module: fts5")):
+            self.assertFalse(store.probe_fts5())
+
+        # Missing DB does not create any file.
+        info = store.inspect_db(self.root, self.db)
+        self.assertEqual(info["exists"], False)
+        self.assertEqual(info["valid"], False)
+        self.assertEqual(info["fresh"], False)
+        self.assertEqual(info["locked"], False)
+        self.assertFalse(self.db.exists())
+
+        # Valid + fresh DB.
+        store.build(self.root, self.db)
+        info = store.inspect_db(self.root, self.db)
+        self.assertEqual((info["exists"], info["valid"], info["fresh"], info["locked"]), (True, True, True, False))
+
+        # Stale DB.
+        p = self.root / "entries/2026/2026-01-02-sample.md"
+        p.write_text(p.read_text(encoding="utf-8") + "\nChanged.\n", encoding="utf-8")
+        info = store.inspect_db(self.root, self.db)
+        self.assertEqual((info["exists"], info["valid"], info["fresh"], info["locked"]), (True, True, False, False))
+
+        # Corrupt DB.
+        self.db.write_bytes(b"not-a-db")
+        info = store.inspect_db(self.root, self.db)
+        self.assertEqual((info["exists"], info["valid"], info["fresh"], info["locked"]), (True, False, False, False))
+
+        # Locked DB.
+        with mock.patch.object(store, "_probe_db", side_effect=sqlite3.OperationalError("database is locked")):
+            info = store.inspect_db(self.root, self.db)
+        self.assertEqual((info["exists"], info["valid"], info["locked"]), (True, False, True))
+
+        # Directory path at db_path.
+        dir_db = self.root / "db-is-dir"
+        dir_db.mkdir()
+        info = store.inspect_db(self.root, dir_db)
+        self.assertEqual((info["exists"], info["valid"], info["locked"]), (True, False, False))
+
+    def test_wave16_secondary_indexes_question_tags_and_batched_flagged_claims(self):
+        # Seed questions with tags and multiple entries with superseded/disputed claims.
+        write(
+            self.root,
+            "questions/2026-01-02-q1.md",
+            "---\nid: 2026-01-02-q1\ntitle: CUDA tag question?\ndate: 2026-01-02\n"
+            "status: open\nfields: [gpu-computing]\ntags: [cuda, qtag]\n---\n\nCUDA graph question.\n",
+        )
+        write(
+            self.root,
+            "entries/2026/2026-01-03-flagged-a.md",
+            "---\nid: 2026-01-03-flagged-a\ntitle: Flagged A\ndate: 2026-01-03\nkind: finding\n"
+            "relevance: act\nfields: [gpu-computing]\ntags: [cuda, alpha]\n---\n\n"
+            "## Summary\n\nCUDA graphs benchmark alpha.\n\n"
+            "## Claims\n\n"
+            "- [superseded] [c-old00001] Old CUDA graph claim. (superseded-by: c-new00001)\n",
+        )
+        write(
+            self.root,
+            "entries/2026/2026-01-04-flagged-b.md",
+            "---\nid: 2026-01-04-flagged-b\ntitle: Flagged B\ndate: 2026-01-04\nkind: finding\n"
+            "relevance: reference\nfields: [gpu-computing]\ntags: [cuda, beta]\n---\n\n"
+            "## Summary\n\nCUDA graphs benchmark beta.\n\n"
+            "## Claims\n\n"
+            "- [verified] [c-new00001] Newer CUDA graph claim. (via: bench, 2026-01-04) "
+            "(supersedes: c-old00001) (contradicts: c-dis00001)\n"
+            "- [disputed] [c-dis00001] Disputed CUDA graph claim. (contradicted-by: c-new00001)\n",
+        )
+
+        con, probs = store.connect(self.root, self.db)
+        self.assertEqual([p for p in probs if p.level == "error"], [])
+        self.assertIsNotNone(con)
+        self.addCleanup(con.close)
+
+        # Verify all 6 new indexes exist and SQLite query plans use them.
+        indexes = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+        for idx in (
+            "idx_question_tags",
+            "idx_claims_entry_ord",
+            "idx_sources_entry_ord",
+            "idx_links_dst",
+            "idx_claim_rel_src",
+            "idx_claim_rel_dst",
+        ):
+            self.assertIn(idx, indexes)
+
+        for sql, params, expected_idx in (
+            ("SELECT question_id FROM question_tags WHERE tag = ?", ("qtag",), "idx_question_tags"),
+            ("SELECT id FROM claims WHERE entry_id = ? ORDER BY ord", ("2026-01-02-sample",), "idx_claims_entry_ord"),
+            ("SELECT url FROM sources WHERE entry_id = ? ORDER BY ord", ("2026-01-02-sample",), "idx_sources_entry_ord"),
+            ("SELECT src FROM links WHERE dst = ?", ("2026-01-02-sample",), "idx_links_dst"),
+            ("SELECT dst_id FROM claim_relations WHERE src_id = ?", ("c-new00001",), "idx_claim_rel_src"),
+            ("SELECT src_id FROM claim_relations WHERE dst_id = ?", ("c-old00001",), "idx_claim_rel_dst"),
+        ):
+            plan = " ".join(str(r[-1]) for r in con.execute(f"EXPLAIN QUERY PLAN {sql}", params))
+            self.assertIn(expected_idx, plan, (sql, plan))
+
+        # Verify store.search filter parity and batched flagged_claims equality with entry_flagged_claims.
+        ents, _ = store.search(con, "cuda", limit=10)
+        self.assertGreaterEqual(len(ents), 3)
+        for e in ents:
+            self.assertEqual(e["flagged_claims"], store.entry_flagged_claims(con, e["id"]))
+
+        ents_act, items_act = store.search(con, "cuda", relevance="act")
+        self.assertEqual([e["id"] for e in ents_act], ["2026-01-03-flagged-a"])
+        self.assertEqual(items_act, [])
+
+        ents_tag, _ = store.search(con, "cuda", tag="beta")
+        self.assertEqual([e["id"] for e in ents_tag], ["2026-01-04-flagged-b"])
+
+        ents_range, _ = store.search(con, "cuda", since="2026-01-03", until="2026-01-03")
+        self.assertEqual([e["id"] for e in ents_range], ["2026-01-03-flagged-a"])
+
+        qs = store.search_questions(con, "cuda", tag="qtag", since="2026-01-01", until="2026-01-02")
+        self.assertEqual([q["id"] for q in qs], ["2026-01-02-q1"])
+        self.assertEqual(store.search_questions(con, "cuda", tag="missing"), [])
+        self.assertEqual(store.search_questions(con, "cuda", since="2026-01-03"), [])
+
 
 class ReadoutsTests(unittest.TestCase):
     def setUp(self):

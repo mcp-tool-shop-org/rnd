@@ -475,6 +475,8 @@ class Cli(unittest.TestCase):
                                     "--log", f"sandbox={LOG}")
         self.assertEqual(code, 0)
         self.assertIn("stock A vs sandbox: 1 of 3 prompts identical", out)
+        self.assertIn("max 1.2942", out)
+        self.assertIn("spike at step 14: |Δz| 1.2942", out)
         self.assertIn("flash_attn auto -> enabled", out)
         code, out, _ = self.run_cli("abmine", "analyze", str(RECORD), "--json", "--reference", "stock B")
         self.assertEqual(code, 0)

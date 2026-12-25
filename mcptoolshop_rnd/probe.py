@@ -466,12 +466,13 @@ def format_network_error(exc: BaseException) -> str:
             headers = getattr(exc, "headers", None)
             raw_ra = headers.get("Retry-After") if headers is not None and hasattr(headers, "get") else None
             retry_after = str(raw_ra).strip() if raw_ra is not None else ""
+            retry_label = f"{retry_after}s" if retry_after.isascii() and retry_after.isdigit() else retry_after
             if code == 429:
-                hint = f"rate limited; retry after {retry_after}" if retry_after else "rate limited; wait and retry"
+                hint = f"rate limited; retry after {retry_label}" if retry_label else "rate limited; wait and retry"
             elif code == 503:
                 hint = (
-                    f"service temporarily unavailable; retry after {retry_after}"
-                    if retry_after
+                    f"service temporarily unavailable; retry after {retry_label}"
+                    if retry_label
                     else "service temporarily unavailable; retry later"
                 )
             elif code in (401, 403):

@@ -451,7 +451,7 @@ def render(report: dict) -> str:
                          f"p95 {_f(pa['p95'], 4)} max {_f(pa['max'], 4)} (n {pa['n']}); slope {_f(c['drift_slope_per_token'], 5)}/token; "
                          f"censored {len(c['censored'])}")
             for s in c["spikes"]:
-                lines.append(f"    spike at step {s['step']}: |Δz| {s['abs_dz']:.3f}")
+                lines.append(f"    spike at step {s['step']}: |Δz| {_f(s['abs_dz'], 4)}")
             if not c["identical"]:
                 fd = c["fork_detail"]
                 lines.append(f"    fork: {arm_a} chose {_fmt_tok(fd['ref_token'])}, {arm_b} chose {_fmt_tok(fd['test_token'])}; "

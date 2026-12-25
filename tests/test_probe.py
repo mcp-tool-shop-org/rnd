@@ -559,13 +559,17 @@ class ProbeFlowTests(unittest.TestCase):
         err_429 = make_http_err(429, "Too Many Requests", {"Retry-After": "120"})
         msg_429 = probe.format_network_error(err_429)
         self.assertTrue(msg_429.startswith("HTTPError:"))
-        self.assertIn("retry after 120", msg_429.lower())
+        self.assertIn("retry after 120s", msg_429.lower())
         self.assertIn(429, closed)
 
         err_503 = make_http_err(503, "Service Unavailable", {"Retry-After": "30"})
         msg_503 = probe.format_network_error(err_503)
-        self.assertIn("retry after 30", msg_503.lower())
+        self.assertIn("retry after 30s", msg_503.lower())
         self.assertIn(503, closed)
+
+        err_date = make_http_err(429, "Too Many Requests", {"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"})
+        msg_date = probe.format_network_error(err_date)
+        self.assertIn("retry after Wed, 21 Oct 2015 07:28:00 GMT)", msg_date)
 
         for code, reason, needle in (
             (401, "Unauthorized", "credentials"),

@@ -333,11 +333,15 @@ class PackagingAndCiContracts(unittest.TestCase):
         self.assertIn("exit 127", rnd_sh)
         self.assertIn("Python >=3.10 not found", rnd_sh)
         self.assertIn("PYTHON=/path/to/python3", rnd_sh)
+        for token in ("not found", "< 3.10", "probe failed"):
+            self.assertIn(token, rnd_sh, f"rnd.sh missing diagnostic reason {token!r}")
 
         verify_sh = verify_sh_bytes.decode("utf-8")
         self.assertIn("exit 127", verify_sh)
         self.assertIn("Python >=3.10 not found", verify_sh)
         self.assertIn('pip install hypothesis "setuptools>=78.1.1"', verify_sh)
+        for token in ("not found", "< 3.10", "probe failed"):
+            self.assertIn(token, verify_sh, f"verify.sh missing diagnostic reason {token!r}")
         for label in (
             "-- smoke: mcptoolshop_rnd --version",
             "-- smoke: rnd --version",
@@ -379,6 +383,7 @@ class PackagingAndCiContracts(unittest.TestCase):
             )
             self.assertNotEqual(r_miss.returncode, 0)
             self.assertIn("rnd.cmd: error:", r_miss.stderr)
+            self.assertIn("not found", r_miss.stderr)
 
             env_ok = {k: v for k, v in os.environ.items() if k.upper() not in ("PYTHON", "PYTHONPATH")}
             env_ok["PYTHON"] = sys.executable
@@ -392,12 +397,63 @@ class PackagingAndCiContracts(unittest.TestCase):
             )
             self.assertEqual(r_ok.returncode, 0, r_ok.stderr)
 
+            env_quoted = {k: v for k, v in os.environ.items() if k.upper() not in ("PYTHON", "PYTHONPATH")}
+            env_quoted["PYTHON"] = f'"{sys.executable}"'
+            r_quoted = subprocess.run(
+                ["cmd", "/c", str(ROOT / "rnd.cmd"), "--version"],
+                env=env_quoted,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(r_quoted.returncode, 0, r_quoted.stderr)
+
+            with tempfile.TemporaryDirectory() as tmp:
+                old_stub = Path(tmp) / "fake old py.cmd"
+                old_stub.write_text("@echo off\r\necho OLD:3.9.18\r\nexit /b 0\r\n", encoding="ascii")
+                env_old = {k: v for k, v in os.environ.items() if k.upper() not in ("PYTHON", "PYTHONPATH")}
+                env_old["PYTHON"] = f'"{old_stub}"'
+                r_old = subprocess.run(
+                    ["cmd", "/c", str(ROOT / "rnd.cmd"), "--version"],
+                    env=env_old,
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                self.assertNotEqual(r_old.returncode, 0)
+                self.assertIn("Python >=3.10 not found", r_old.stderr)
+                self.assertIn("version 3.9.18 < 3.10", r_old.stderr)
+
+                fail_stub = Path(tmp) / "fail py.cmd"
+                fail_stub.write_text("@echo off\r\nexit /b 1\r\n", encoding="ascii")
+                env_fail = {k: v for k, v in os.environ.items() if k.upper() not in ("PYTHON", "PYTHONPATH")}
+                env_fail["PYTHON"] = str(fail_stub)
+                r_fail = subprocess.run(
+                    ["cmd", "/c", str(ROOT / "rnd.cmd"), "--version"],
+                    env=env_fail,
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                self.assertNotEqual(r_fail.returncode, 0)
+                self.assertIn("Python >=3.10 not found", r_fail.stderr)
+                self.assertIn("probe failed", r_fail.stderr)
+
     def test_workflows_emit_structured_step_summaries_and_links(self):
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         pages = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
         release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        scout = (ROOT / ".github" / "workflows" / "weekly-watch-scout.yml").read_text(encoding="utf-8")
 
-        for wf_name, text in (("ci.yml", ci), ("pages.yml", pages), ("release.yml", release)):
+        for wf_name, text in (
+            ("ci.yml", ci),
+            ("pages.yml", pages),
+            ("release.yml", release),
+            ("weekly-watch-scout.yml", scout),
+        ):
             self.assertIn("| Check | Status | Details |", text, f"{wf_name} missing summary table header")
             self.assertIn("$GITHUB_STEP_SUMMARY", text, f"{wf_name} missing step summary output")
 
@@ -414,13 +470,27 @@ class PackagingAndCiContracts(unittest.TestCase):
         self.assertIn("[${PAGE_URL}](${PAGE_URL})", pages)
         self.assertNotIn("${PAGE_URL:-github-pages}", pages)
 
-        for step_id in ("guard", "released", "verify", "version", "build", "publish"):
+        for step_id in ("guard", "released", "verify", "version", "build", "checksums", "publish", "seal"):
             self.assertIn(f"id: {step_id}", release)
             self.assertIn(f"steps.{step_id}.outcome", release)
         self.assertIn("steps.guard.outcome == 'failure'", release)
         self.assertIn("Summarize invalid release tag", release)
+        self.assertIn("Summarize stage-draft result", release)
+        self.assertIn("Summarize publish-release result", release)
+        self.assertIn("Verify SHA-256 checksums", release)
+        self.assertIn("dist/ entries do not match", release)
+        self.assertIn('case "$IS_DRAFT" in', release)
+        self.assertIn("Unexpected isDraft value", release)
         self.assertIn("https://pypi.org/project/mcptoolshop-rnd/", release)
         self.assertIn("releases/tag/${TAG}", release)
+
+        for step_id in ("scout", "artifact", "issue"):
+            self.assertIn(f"id: {step_id}", scout)
+            self.assertIn(f"steps.{step_id}.outcome", scout)
+        self.assertIn("action=${ISSUE_ACTION}", scout)
+        self.assertIn("number=${ISSUE_NUMBER}", scout)
+        self.assertIn("url=${ISSUE_URL}", scout)
+        self.assertIn("Summarize weekly watch scout result", scout)
 
     def test_operator_docs_in_rnd_cmd_and_codecov_yml(self):
         rnd_cmd_lines = (ROOT / "rnd.cmd").read_text(encoding="utf-8").splitlines()

@@ -4,32 +4,52 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export PYTHONPATH="${PWD}${PYTHONPATH:+:$PYTHONPATH}"
 
-is_py310_plus() {
-  local cand="$1"
+probe_reason=""
+check_py310_plus() {
+  local cand="$1" out="" rc=0
   if ! command -v "$cand" >/dev/null 2>&1 && ! { [ -f "$cand" ] && [ -x "$cand" ]; }; then
+    probe_reason="not found"
     return 1
   fi
-  "$cand" -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" >/dev/null 2>&1
+  if out="$("$cand" -c "import sys; print('%d.%d.%d' % sys.version_info[:3]); raise SystemExit(0 if sys.version_info >= (3, 10) else 2)" 2>/dev/null)"; then
+    probe_reason=""
+    return 0
+  else
+    rc=$?
+    out="${out%$'\r'}"
+    if [ "$rc" -eq 2 ] && [[ "$out" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      probe_reason="version ${out} < 3.10"
+    else
+      probe_reason="probe failed"
+    fi
+    return 1
+  fi
 }
 
 PY=""
+details=""
 if [ -n "${PYTHON:-}" ]; then
-  if is_py310_plus "$PYTHON"; then
+  if check_py310_plus "$PYTHON"; then
     PY="$PYTHON"
+  else
+    details="${PYTHON}: ${probe_reason}"
   fi
-  tried="$PYTHON"
 else
-  tried="python, python3"
   for cand in python python3; do
-    if is_py310_plus "$cand"; then
+    if check_py310_plus "$cand"; then
       PY="$cand"
       break
+    fi
+    if [ -n "$details" ]; then
+      details="${details}; ${cand}: ${probe_reason}"
+    else
+      details="${cand}: ${probe_reason}"
     fi
   done
 fi
 
 if [ -z "$PY" ]; then
-  echo "verify.sh: error: Python >=3.10 not found (tried '$tried'). Install Python 3.10+ or set PYTHON=/path/to/python3." >&2
+  echo "verify.sh: error: Python >=3.10 not found (${details}). Install Python 3.10+ or set PYTHON=/path/to/python3." >&2
   exit 127
 fi
 

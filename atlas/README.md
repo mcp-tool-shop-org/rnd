@@ -1,6 +1,6 @@
 # rnd: how it works
 
-Mapped at 2026-12-25 from commit 1dad832 by Atlas 1.29.0.
+Mapped at 2026-12-25 from commit 3eee8ec by Atlas 1.29.0.
 
 ## What this is
 
@@ -8,16 +8,9 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 
 18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), JavaScript (4), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-25 (2177e5a)
+## What changed since 2026-12-25 (1dad832)
 
-- CI now also checks site/scripts/render_chart_pngs.py.
-- CI no longer checks site/scripts/.
-- Deploy site to GitHub Pages now also starts on a pull request to main touching 2 paths.
-- And 1 more change to a door.
-- docs/watchlist.json is now also read by tests/test_cli.py.
-- site/package.json is now read by .github/workflows/pages.yml.
-- site/public/charts/ is now also read by site/scripts/verify-site.mjs.
-- 2 files added and 26 changed content, across 6 parts.
+Nothing structural changed since 2026-12-25; 5 files changed content.
 
 ## What comes in
 
@@ -72,11 +65,11 @@ the repository root holds only shell files, which this map does not read, so wha
 - **mcptoolshop_rnd/localbuilders/contain.py** and **tests/test_localbuilders.py** changed together in 7 of 11 commits, and the tests part imports the mcptoolshop_rnd part.
 - **mcptoolshop_rnd/localbuilders/runner.py** and **tests/test_localbuilders.py** changed together in 7 of 11 commits, and the tests part imports the mcptoolshop_rnd part.
 
-5 files changed together with their own tests, as expected.
+6 files changed together with their own tests, as expected.
 
 Confidence is low: fewer than 25 source files reach 10 revisions in the window.
 
-Window: 180 days; a pair counts from 3 shared commits, since 7 source files reach 10 revisions; the floor rises to 10 when 25 do.
+Window: 180 days; a pair counts from 3 shared commits, since 8 source files reach 10 revisions; the floor rises to 10 when 25 do.
 
 ## What no test touches
 
@@ -123,7 +116,7 @@ These are candidates from names and call order, not a judgement.
 
 ## Hand-authored
 
-People write .claude/, .github/, changes/, docs/, entries/, instruments/ and questions/. The data in catalogs/ and datapacks/ is written by no code this map names; 32 writes with paths built at run time may land here.
+People write .claude/, .github/, changes/, docs/, entries/, instruments/ and questions/. The data in catalogs/ and datapacks/ is written by no code this map names; 33 writes with paths built at run time may land here.
 
 ## Where to start
 
@@ -134,7 +127,7 @@ Read those in order to follow one pull request end to end.
 ## What this map cannot see
 
 - 13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.
-- 32 writes and 42 reads use paths built at run time and are not named here.
+- 33 writes and 42 reads use paths built at run time and are not named here.
 - 7 writes go to places this repository does not track, so they are not listed as generated.
 - 39 writes and 166 reads go to a path their caller passes, not to this repository.
 - 22 reads go to the directory the command is run in, not to this repository.

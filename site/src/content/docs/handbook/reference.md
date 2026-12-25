@@ -30,7 +30,7 @@ Full-text search over entries and catalogue items (FTS5, Porter stemming).
 | `--kind KIND` | entries of one kind |
 | `--field FIELD` | entries in one research field |
 | `--entries-only` / `--catalog-only` | search one side |
-| `--exact` | exact case-sensitive whole-word match, no stemming (`PAIR` finds the product, not `pairs`; ignored with `--raw`) |
+| `--exact` | exact case-sensitive whole-word match, no stemming (`PAIR` finds the product, not `pairs`; incompatible with `--raw`) |
 | `--raw` | pass the query to FTS5 unquoted (`AND`, `OR`, `NEAR`, `prefix*`) |
 
 ### `show <id>`

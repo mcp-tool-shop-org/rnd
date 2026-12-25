@@ -1150,6 +1150,63 @@ class DigestRangeAndFilterTests(DigestCommandTests):
         self.assertEqual(rep_p2["claims_removed"], [])
         self.assertEqual([c["id"] for c in rep_p2["claims_added"]], ["c-new22222"])
 
+    def test_similar_entry_resolution_and_warm_db_fallbacks(self):
+        from mcptoolshop_rnd import similar
+
+        # 1. Custom frontmatter id differing from filename stem resolves cleanly on cold scan.
+        write(
+            self.root,
+            "entries/2026/2026-01-31-file-stem.md",
+            "---\nid: 2026-01-31-custom-id\ntitle: Custom ID\ndate: 2026-01-31\nkind: finding\n"
+            "relevance: act\nfields: [gpu-computing]\n---\n\n## Claims\n\n"
+            "- [unverified] CUDA graphs reduce launch overhead on short kernels.\n\n## Sources\n\n- [rig] bench\n",
+        )
+        rep_custom = similar.find_similar(self.root, "2026-01-31-custom-id", limit=2)
+        self.assertEqual(rep_custom["entry"], "2026-01-31-custom-id")
+
+        # 2. External Markdown file outside library root resolves via candidate.is_file().
+        ext_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, ext_dir, True)
+        ext_md = ext_dir / "2026-02-01-external.md"
+        ext_md.write_text(
+            "---\nid: 2026-02-01-external\ntitle: External\ndate: 2026-02-01\nkind: finding\n"
+            "relevance: act\nfields: [gpu-computing]\n---\n\n## Claims\n\n"
+            "- [unverified] CUDA graphs reduce launch overhead.\n\n## Sources\n\n- [rig] bench\n",
+            encoding="utf-8",
+        )
+        rep_ext = similar.find_similar(self.root, str(ext_md), limit=2)
+        self.assertEqual(rep_ext["entry"], "2026-02-01-external")
+
+        # Bad external file (invalid UTF-8 / malformed frontmatter) raises UNREADABLE.
+        bad_ext = ext_dir / "2026-02-01-bad.md"
+        bad_ext.write_bytes(b"\xff\xfe")
+        with self.assertRaises(similar.SimilarError) as ctx:
+            similar.find_similar(self.root, str(bad_ext), limit=2)
+        self.assertEqual(ctx.exception.code, "UNREADABLE")
+
+        # 3. _open_claims_fts_readonly helper + warm DB fallback if _compute_provisional_ids_from_db errors.
+        self.assertEqual(self.run_cli("build")[0], 0)
+        con_ro, prov_ro = similar._open_claims_fts_readonly(self.root)
+        con_ro.close()
+        self.assertIsInstance(prov_ro, dict)
+
+        with unittest.mock.patch.object(
+            similar, "_compute_provisional_ids_from_db", side_effect=sqlite3.DatabaseError("corrupt")
+        ):
+            con_fb, prov_fb, entries_fb, used_warm = similar._open_claims_fts_with_entries(self.root)
+            con_fb.close()
+            self.assertFalse(used_warm)
+            self.assertIsNotNone(entries_fb)
+            self.assertIsInstance(prov_fb, dict)
+
+        # 4. Unreadable stem file when searching for an unknown id surfaces UNREADABLE.
+        bad_stem = self.root / "entries/2026/2026-02-02-broken-stem.md"
+        bad_stem.write_bytes(b"\xff\xfe")
+        with self.assertRaises(similar.SimilarError) as ctx2:
+            similar._resolve_readable_entry(self.root, "2026-02-02-broken-stem")
+        self.assertEqual(ctx2.exception.code, "UNREADABLE")
+        bad_stem.unlink()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -206,7 +206,7 @@
       "confidence": "full",
       "highWater": null,
       "name": "mcptoolshop_rnd",
-      "qualifyingSourceCommits": 626,
+      "qualifyingSourceCommits": 627,
       "rebaseline": null
     },
     {
@@ -377,8 +377,8 @@
         "path": ".gitignore"
       },
       {
-        "commits": 3,
-        "lines": 443,
+        "commits": 4,
+        "lines": 1547,
         "path": ".polyglot-pins.json"
       },
       {
@@ -387,13 +387,13 @@
         "path": ".polyglot-terms.json"
       },
       {
-        "commits": 676,
-        "lines": 3891,
+        "commits": 677,
+        "lines": 3897,
         "path": "CHANGELOG.md"
       },
       {
-        "commits": 1,
-        "lines": 86,
+        "commits": 2,
+        "lines": 97,
         "path": "CONTRIBUTING.md"
       },
       {
@@ -402,58 +402,58 @@
         "path": "LICENSE"
       },
       {
-        "commits": 9,
-        "lines": 917,
+        "commits": 10,
+        "lines": 1088,
         "path": "README.es.md"
       },
       {
-        "commits": 9,
-        "lines": 921,
+        "commits": 10,
+        "lines": 1192,
         "path": "README.fr.md"
       },
       {
-        "commits": 9,
-        "lines": 903,
+        "commits": 10,
+        "lines": 1057,
         "path": "README.hi.md"
       },
       {
-        "commits": 9,
-        "lines": 1047,
+        "commits": 10,
+        "lines": 1226,
         "path": "README.it.md"
       },
       {
-        "commits": 9,
-        "lines": 867,
+        "commits": 10,
+        "lines": 969,
         "path": "README.ja.md"
       },
       {
-        "commits": 19,
-        "lines": 683,
+        "commits": 20,
+        "lines": 693,
         "path": "README.md"
       },
       {
-        "commits": 9,
-        "lines": 957,
+        "commits": 10,
+        "lines": 1142,
         "path": "README.pt-BR.md"
       },
       {
-        "commits": 9,
-        "lines": 835,
+        "commits": 10,
+        "lines": 998,
         "path": "README.zh.md"
       },
       {
-        "commits": 2,
-        "lines": 46,
+        "commits": 3,
+        "lines": 53,
         "path": "SCORECARD.md"
       },
       {
-        "commits": 6,
-        "lines": 137,
+        "commits": 7,
+        "lines": 143,
         "path": "SECURITY.md"
       },
       {
-        "commits": 9,
-        "lines": 174,
+        "commits": 10,
+        "lines": 196,
         "path": "SHIP_GATE.md"
       },
       {
@@ -542,8 +542,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 76,
-        "lines": 1596,
+        "commits": 77,
+        "lines": 1603,
         "path": "atlas/README.md"
       },
       {
@@ -552,18 +552,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 76,
-        "lines": 5612,
+        "commits": 77,
+        "lines": 5634,
         "path": "atlas/page.json"
       },
       {
-        "commits": 76,
-        "lines": 20357,
+        "commits": 77,
+        "lines": 20407,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 76,
-        "lines": 48598,
+        "commits": 77,
+        "lines": 48635,
         "path": "atlas/structure.json"
       },
       {
@@ -5792,8 +5792,8 @@
         "path": "licences/snapshot.py"
       },
       {
-        "commits": 645,
-        "lines": 1291,
+        "commits": 646,
+        "lines": 1293,
         "path": "mcptoolshop_rnd/__init__.py"
       },
       {
@@ -7752,9 +7752,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-25T12:01:57.289Z",
+  "generatedAt": "2026-12-25T12:12:46.616Z",
   "generatedFrom": {
-    "commit": "34bcfaf32599b526cb4042ca477a3096626cce06"
+    "commit": "566c6c2f1ff02727e3428dd04afa5dcfa801f349"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7775,197 +7775,197 @@
     {
       "a": "CHANGELOG.md",
       "b": "mcptoolshop_rnd/__init__.py",
-      "either": 635,
-      "shared": 604,
-      "strength": 0.951181
+      "either": 636,
+      "shared": 605,
+      "strength": 0.951258
     },
     {
       "a": "README.es.md",
       "b": "README.fr.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.es.md",
       "b": "README.hi.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.es.md",
       "b": "README.it.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.es.md",
       "b": "README.ja.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.es.md",
       "b": "README.pt-BR.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.es.md",
       "b": "README.zh.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.fr.md",
       "b": "README.hi.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.fr.md",
       "b": "README.it.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.fr.md",
       "b": "README.ja.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.fr.md",
       "b": "README.pt-BR.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.fr.md",
       "b": "README.zh.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.hi.md",
       "b": "README.it.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.hi.md",
       "b": "README.ja.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.hi.md",
       "b": "README.pt-BR.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.hi.md",
       "b": "README.zh.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.it.md",
       "b": "README.ja.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.it.md",
       "b": "README.pt-BR.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.it.md",
       "b": "README.zh.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.ja.md",
       "b": "README.pt-BR.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.ja.md",
       "b": "README.zh.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "README.pt-BR.md",
       "b": "README.zh.md",
-      "either": 8,
-      "shared": 8,
+      "either": 9,
+      "shared": 9,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 69,
-      "shared": 69,
+      "either": 70,
+      "shared": 70,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 69,
-      "shared": 69,
+      "either": 70,
+      "shared": 70,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 69,
-      "shared": 69,
+      "either": 70,
+      "shared": 70,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 69,
-      "shared": 69,
+      "either": 70,
+      "shared": 70,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 69,
-      "shared": 69,
+      "either": 70,
+      "shared": 70,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 69,
-      "shared": 69,
+      "either": 70,
+      "shared": 70,
       "strength": 1
     },
     {
@@ -8133,16 +8133,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-25T06:31:58-05:00",
+    "headDate": "2026-12-25T07:02:01-05:00",
     "inScopeFiles": 1304,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 799,
+    "qualifyingCommits": 800,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-28T11:31:58.000Z",
+    "since": "2026-06-28T12:02:01.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

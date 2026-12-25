@@ -3849,8 +3849,9 @@ class RunnerAndReceiptTests(unittest.TestCase):
             hashlib.sha256(companion_content.encode("utf-8")).hexdigest(),
         )
 
-        # Verify TaskSpec render helpers and scorer's build_suite_command
-        target_venv = self.tmp / "work" / "venv-interlock-5488ec7c70"
+        # Verify TaskSpec render helpers and scorer's build_suite_command on both resolved Path
+        # objects and Windows 8.3 short paths (e.g. RUNNER~1) containing '~'.
+        target_venv = (self.tmp / "work" / "venv-interlock-5488ec7c70").resolve()
         self.assertEqual(
             spec.render_install_cmd(target_venv),
             f"UV_PROJECT_ENVIRONMENT={target_venv} uv sync --frozen --python 3.12",
@@ -3864,6 +3865,11 @@ class RunnerAndReceiptTests(unittest.TestCase):
         self.assertEqual(
             spec.render_suite_cmd(target_venv),
             f"env PYTHONPATH=src {target_venv}/bin/python -m pytest -p no:xdist -q -o addopts=",
+        )
+        tilde_venv = r"D:\temp\RUNNER~1\work\venv-interlock-5488ec7c70"
+        self.assertEqual(
+            spec.render_install_cmd(tilde_venv),
+            f'UV_PROJECT_ENVIRONMENT="{tilde_venv}" uv sync --frozen --python 3.12',
         )
         built_suite_argv = score.build_suite_command(spec, "/tmp/junit.xml", venv_dir=target_venv)
         self.assertEqual(

@@ -1733,6 +1733,100 @@ class ProbeConcurrencyTests(unittest.TestCase):
         self.assertEqual(reports[5]["error"]["code"], "PROBE_UNSUPPORTED_URL")
         self.assertEqual(lib_calls, ["NeMo-Relay", "nemo-relay", "Some-Model", "nemo-relay"])
 
+    def test_format_network_error_and_pinned_connection_guards(self):
+        import email.message
+        import http.client
+        import io
+        import socket
+        import subprocess
+        import urllib.error
+
+        def mk_http_err(code: int, retry_after: str | None = None) -> urllib.error.HTTPError:
+            hdrs = email.message.Message()
+            if retry_after is not None:
+                hdrs["Retry-After"] = retry_after
+            return urllib.error.HTTPError("https://example.com/x", code, "err", hdrs, io.BytesIO(b""))
+
+        self.assertIn("retry after 12s", probe.format_network_error(mk_http_err(429, "12")))
+        self.assertIn("service temporarily unavailable; retry after 30s", probe.format_network_error(mk_http_err(503, "30")))
+        self.assertIn("service temporarily unavailable; retry later", probe.format_network_error(mk_http_err(503)))
+        self.assertIn("authentication or access denied", probe.format_network_error(mk_http_err(401)))
+        self.assertIn("authentication or access denied", probe.format_network_error(mk_http_err(403)))
+        self.assertIn("resource not found", probe.format_network_error(mk_http_err(404)))
+        self.assertIn("remote server error", probe.format_network_error(mk_http_err(502)))
+
+        self.assertIn("DNS lookup failed", probe.format_network_error(urllib.error.URLError(socket.gaierror("nxdomain"))))
+        self.assertIn("request timed out", probe.format_network_error(urllib.error.URLError(TimeoutError("slow"))))
+        self.assertIn("network request failed", probe.format_network_error(urllib.error.URLError(OSError("reset"))))
+        self.assertIn("request timed out", probe.format_network_error(urllib.error.URLError("operation timed out")))
+        self.assertIn("DNS lookup failed", probe.format_network_error(urllib.error.URLError("getaddrinfo failed")))
+        self.assertIn("check network access and retry", probe.format_network_error(urllib.error.URLError("unexpected")))
+
+        self.assertIn("DNS lookup failed", probe.format_network_error(socket.gaierror("dns")))
+        self.assertIn("request timed out", probe.format_network_error(TimeoutError("t")))
+        self.assertIn("request timed out", probe.format_network_error(subprocess.TimeoutExpired(["gh"], 5)))
+        self.assertIn("incomplete or malformed HTTP response", probe.format_network_error(http.client.HTTPException("bad")))
+        self.assertIn("network error", probe.format_network_error(OSError("broken pipe")))
+
+        # _connect_pinned guards: non-global resolved IP, connection retry fallback, peer IP verification
+        bad_pinned = {("example.com", 443): [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("127.0.0.1", 443))]}
+        with self.assertRaisesRegex(ValueError, "non-global IP"):
+            probe._connect_pinned("example.com", 443, 2.0, pinned_addrs=bad_pinned)
+
+        fake_sock_fail = mock.MagicMock()
+        fake_sock_fail.connect.side_effect = OSError("first addr unreachable")
+        fake_sock_ok = mock.MagicMock()
+        fake_sock_ok.getpeername.return_value = ("93.184.216.34", 443)
+        multi_pinned = {
+            ("example.com", 443): [
+                (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("93.184.216.35", 443)),
+                (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("93.184.216.34", 443)),
+            ]
+        }
+        with mock.patch("mcptoolshop_rnd.probe.socket.socket", side_effect=[fake_sock_fail, fake_sock_ok]):
+            sock_ret, peer_ip = probe._connect_pinned(
+                "example.com", 443, 2.0, source_address=("0.0.0.0", 0), pinned_addrs=multi_pinned
+            )
+        self.assertIs(sock_ret, fake_sock_ok)
+        self.assertEqual(peer_ip, "93.184.216.34")
+        fake_sock_fail.close.assert_called_once()
+
+        for bad_peer, pattern in (
+            (OSError("not connected"), "could not verify peer IP"),
+            ((), "invalid peer address"),
+            (("127.0.0.1", 443), "not a global IP"),
+        ):
+            fs = mock.MagicMock()
+            if isinstance(bad_peer, Exception):
+                fs.getpeername.side_effect = bad_peer
+            else:
+                fs.getpeername.return_value = bad_peer
+            p_map = {("example.com", 443): [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("93.184.216.34", 443))]}
+            with mock.patch("mcptoolshop_rnd.probe.socket.socket", return_value=fs):
+                with self.assertRaisesRegex(ValueError, pattern):
+                    probe._connect_pinned("example.com", 443, 2.0, pinned_addrs=p_map)
+            fs.close.assert_called_once()
+
+        # _SafeHTTPConnection / _SafeHTTPSConnection tunnel & TLS wrap cleanup
+        http_con = probe._SafeHTTPConnection("example.com", 80)
+        http_con._tunnel_host = "127.0.0.1"
+        with self.assertRaisesRegex(ValueError, "HTTP proxy tunneling"):
+            http_con.connect()
+
+        https_con = probe._SafeHTTPSConnection("example.com", 443)
+        https_con._tunnel_host = "127.0.0.1"
+        with self.assertRaisesRegex(ValueError, "HTTPS proxy tunneling"):
+            https_con.connect()
+
+        https_con2 = probe._SafeHTTPSConnection("example.com", 443)
+        raw_sock = mock.MagicMock()
+        https_con2._context = mock.MagicMock()
+        https_con2._context.wrap_socket.side_effect = OSError("tls handshake failed")
+        with mock.patch("mcptoolshop_rnd.probe._connect_pinned", return_value=(raw_sock, "93.184.216.34")):
+            with self.assertRaisesRegex(OSError, "tls handshake failed"):
+                https_con2.connect()
+        raw_sock.close.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

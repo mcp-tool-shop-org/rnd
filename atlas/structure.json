@@ -14312,12 +14312,68 @@
             {
               "in": "verifyChartsManifest",
               "kind": "catch",
-              "line": 743
+              "line": 830
             }
           ],
-          "hash": "b6c6d29fc16595b32cf9aa9ddc104e4a0a97730520a5b919c226434371bf89b1",
+          "hash": "3e0536967442c345bbc0eebcb8b567d33c29b8642e20825bdb68db838a8a9f19",
           "path": "site/scripts/verify-site.mjs",
-          "sequences": []
+          "sequences": [
+            {
+              "calls": [
+                {
+                  "line": 685,
+                  "name": "charCodeAt",
+                  "target": null
+                }
+              ],
+              "exported": false,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "scanHtmlOpeningTags"
+            },
+            {
+              "calls": [
+                {
+                  "line": 685,
+                  "name": "charCodeAt",
+                  "target": null,
+                  "via": "scanHtmlOpeningTags"
+                }
+              ],
+              "exported": false,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "extractInternalRefsFromHtml"
+            },
+            {
+              "calls": [
+                {
+                  "line": 685,
+                  "name": "charCodeAt",
+                  "target": null,
+                  "via": "scanHtmlOpeningTags"
+                }
+              ],
+              "exported": false,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "verifyInternalLinks"
+            },
+            {
+              "calls": [
+                {
+                  "line": 685,
+                  "name": "charCodeAt",
+                  "target": null,
+                  "via": "scanHtmlOpeningTags"
+                }
+              ],
+              "exported": false,
+              "invokedAtTopLevel": true,
+              "isDefaultExport": false,
+              "name": "main"
+            }
+          ]
         },
         {
           "hash": "ecf4cb2bd6a1ef2097ad13be641c8d5bab26a81769c80c9286874470509a184f",
@@ -15332,7 +15388,7 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "73c2eabe2fa27a8d044e4ff58b6e13ade279726ab4efe0f15b88f66685791a8e",
+          "hash": "8e4fcfe9ceb86b55fd9a6e8cae12b313858cbd17d609224b5e4a27281d0054d0",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/abmine.py",
@@ -15398,7 +15454,7 @@
           "exports": [
             "fixture"
           ],
-          "hash": "788389ee0ce814f152702bc1e992201adb14db4f4ad65ee8e31452523d803e1b",
+          "hash": "d3acf32bb5234af7fee82ca7bc3750b0dbb75932e8165798dee3c2ee32f5e67b",
           "importOrder": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/catalog.py",
@@ -15557,7 +15613,7 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "34b33a9f2c3b9004f138bfa29441bd05a47df1782bee6024fffa176e8a07ff8a",
+          "hash": "bc9f4f88c8bca81d0d056aa9da7330f0a05f227217a75b9dae184fb981f4fb30",
           "importOrder": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/model.py",
@@ -17171,7 +17227,7 @@
   ],
   "engine": "1.29.0",
   "generatedFrom": {
-    "commit": "34bcfaf32599b526cb4042ca477a3096626cce06",
+    "commit": "566c6c2f1ff02727e3428dd04afa5dcfa801f349",
     "tracked": 1299
   },
   "landings": [

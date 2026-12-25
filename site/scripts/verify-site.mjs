@@ -626,24 +626,111 @@ function resolveDistTarget(distDir, rawRef) {
 }
 
 /**
+ * Linear character scanner extracting HTML opening tags (`{ tagName, attrStr }`)
+ * while skipping `<!-- ... -->` comments and `<script>` / `<style>` raw-text bodies
+ * (including `</script >` whitespace variants) without regex HTML sanitization.
+ */
+function isAsciiAlpha(code) {
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+}
+
+function isTagNameChar(code) {
+  return (
+    isAsciiAlpha(code) ||
+    (code >= 48 && code <= 57) ||
+    code === 45 || // -
+    code === 95 || // _
+    code === 58 // :
+  );
+}
+
+function findRawTextCloseEnd(html, fromIdx, lowerTagName) {
+  const len = html.length;
+  const tLen = lowerTagName.length;
+  let idx = fromIdx;
+  while (idx < len) {
+    const lt = html.indexOf('</', idx);
+    if (lt === -1) return len;
+    const nameStart = lt + 2;
+    if (
+      nameStart + tLen <= len &&
+      html.slice(nameStart, nameStart + tLen).toLowerCase() === lowerTagName
+    ) {
+      let cur = nameStart + tLen;
+      while (cur < len && /\s/.test(html[cur])) cur += 1;
+      if (cur < len && html[cur] === '>') {
+        return cur + 1;
+      }
+    }
+    idx = nameStart;
+  }
+  return len;
+}
+
+function scanHtmlOpeningTags(html) {
+  const tags = [];
+  const len = html.length;
+  let i = 0;
+
+  while (i < len) {
+    const lt = html.indexOf('<', i);
+    if (lt === -1) break;
+
+    if (html.startsWith('<!--', lt)) {
+      const endComment = html.indexOf('-->', lt + 4);
+      i = endComment === -1 ? len : endComment + 3;
+      continue;
+    }
+
+    const firstCode = html.charCodeAt(lt + 1);
+    if (!isAsciiAlpha(firstCode)) {
+      i = lt + 1;
+      continue;
+    }
+
+    let nameEnd = lt + 2;
+    while (nameEnd < len && isTagNameChar(html.charCodeAt(nameEnd))) {
+      nameEnd += 1;
+    }
+    const tagName = html.slice(lt + 1, nameEnd).toLowerCase();
+
+    let cur = nameEnd;
+    let quote = '';
+    while (cur < len) {
+      const ch = html[cur];
+      if (quote) {
+        if (ch === quote) quote = '';
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === '>') {
+        break;
+      }
+      cur += 1;
+    }
+    if (cur >= len) break;
+
+    const rawAttrs = html.slice(nameEnd, cur);
+    const selfClosing = rawAttrs.trimEnd().endsWith('/');
+    tags.push({ tagName, attrStr: rawAttrs });
+    i = cur + 1;
+
+    if (!selfClosing && (tagName === 'script' || tagName === 'style')) {
+      i = findRawTextCloseEnd(html, i, tagName);
+    }
+  }
+
+  return tags;
+}
+
+/**
  * Scan HTML tags (skipping <script>/<style> bodies) for internal /rnd/... href, src,
  * and same-origin og:image/twitter:image content URLs.
  */
 function extractInternalRefsFromHtml(html) {
   const refs = [];
-  // Strip <script>...</script> and <style>...</style> bodies while preserving the opening tag attributes (e.g. <script src="/rnd/...">)
-  const sanitized = html
-    .replace(/(<script\b[^>]*>)[\s\S]*?(<\/script>)/gi, '$1$2')
-    .replace(/(<style\b[^>]*>)[\s\S]*?(<\/style>)/gi, '$1$2')
-    .replace(/<!--[\s\S]*?-->/g, '');
+  const attrRe = /(?:^|\s)(href|src|content|property|name)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 
-  const tagRe = /<([a-zA-Z][\w:-]*)(\s[^<>]*)?>/g;
-  const attrRe = /\b(href|src|content|property|name)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
-
-  let tagMatch;
-  while ((tagMatch = tagRe.exec(sanitized)) !== null) {
-    const tagName = tagMatch[1].toLowerCase();
-    const attrStr = tagMatch[2];
+  for (const { tagName, attrStr } of scanHtmlOpeningTags(html)) {
     if (!attrStr) continue;
 
     const attrs = {};

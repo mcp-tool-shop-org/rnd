@@ -1133,3 +1133,76 @@ class HardeningTests(unittest.TestCase):
             rawdata.relicense(self.public, rules, "ver")
         self.assertEqual(ctx.exception.code, "BAD_MANIFEST")
         self.assertEqual(mp1.read_bytes(), before_r1)
+
+    def test_actionable_hints_and_unreadable_source_oserror_wrapping(self):
+        # F-39951b2b: load_rules reports offending section[index] and points to docs/raw-data-rules/
+        rule_cases = [
+            ({"schema": "wrong"}, "RULES_SCHEMA", "docs/raw-data-rules/"),
+            ({"schema": rawdata.RULES_SCHEMA, "default": "bad"}, "RULES_REASON", "docs/raw-data-rules/"),
+            ({"schema": rawdata.RULES_SCHEMA, "default": "unapproved",
+              "private": [{"name": "a.txt", "reason": "blind"}, {"name": "b.txt", "reason": "bogus"}]},
+             "RULES_REASON", "private[1]"),
+            ({"schema": rawdata.RULES_SCHEMA, "default": "unapproved",
+              "content_markers": [{"marker": "", "reason": "item-text"}]},
+             "RULES_PATTERN", "content_markers[0]"),
+            ({"schema": rawdata.RULES_SCHEMA, "default": "unapproved",
+              "public": [{"why": "no pattern"}]},
+             "RULES_PATTERN", "public[0]"),
+            ({"schema": rawdata.RULES_SCHEMA, "default": "unapproved",
+              "licences": [{"name": "*.py", "licence": ""}]},
+             "RULES_PATTERN", "licences[0]"),
+        ]
+        for doc, code, needle in rule_cases:
+            p = write(self.base, "rules_case.json", json.dumps(doc))
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.load_rules(p)
+            self.assertEqual(ctx.exception.code, code)
+            self.assertIn("docs/raw-data-rules/", ctx.exception.hint)
+            self.assertIn(needle, f"{ctx.exception} {ctx.exception.hint}")
+
+        # NOT_A_STORE hints point to --public/$RND_DATA and --private/$RND_DATA_PRIVATE
+        src = self.base / "src_hints"
+        write(src, "r1/outcome.json", '{"v": 1}\n')
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_tree(src, self.base / "not_pub", self.private, "h", lambda r: None)
+        self.assertEqual(ctx.exception.code, "NOT_A_STORE")
+        self.assertIn("--public", ctx.exception.hint)
+        self.assertIn("$RND_DATA", ctx.exception.hint)
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_private(src, self.base / "not_priv", "h", lambda r: "blind")
+        self.assertEqual(ctx.exception.code, "NOT_A_STORE")
+        self.assertIn("--private", ctx.exception.hint)
+        self.assertIn("$RND_DATA_PRIVATE", ctx.exception.hint)
+
+        # COPY_HASH, BAD_MANIFEST, and PRIVATE_EXISTS carry actionable hints
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata._copy_checked(src / "r1/outcome.json", self.base / "out.json", "0" * 64)
+        self.assertEqual(ctx.exception.code, "COPY_HASH")
+        self.assertTrue(ctx.exception.hint)
+
+        rawdata.ingest_private(src, self.private, "dup", lambda r: "item-text")
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_private(src, self.private, "dup", lambda r: "item-text")
+        self.assertEqual(ctx.exception.code, "PRIVATE_EXISTS")
+        self.assertIn("--as", ctx.exception.hint)
+        self.assertIn("--exclude", ctx.exception.hint)
+
+        (self.private / "manifest.json").write_text("{broken", encoding="utf-8")
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata._load_private(self.private)
+        self.assertEqual(ctx.exception.code, "BAD_MANIFEST")
+        self.assertTrue(ctx.exception.hint)
+        (self.private / "manifest.json").unlink()
+
+        # Unreadable source files during ingest_tree and ingest_private raise UNREADABLE_FILE with hint
+        with mock.patch.object(rawdata, "sha256_file", side_effect=PermissionError("locked")):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.ingest_tree(src, self.public, self.private, "unr", lambda r: None)
+            self.assertEqual(ctx.exception.code, "UNREADABLE_FILE")
+            self.assertIn("permissions", ctx.exception.hint)
+
+        with mock.patch.object(Path, "read_bytes", side_effect=PermissionError("locked")):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.ingest_private(src, self.private, "unr_priv", lambda r: "item-text")
+            self.assertEqual(ctx.exception.code, "UNREADABLE_FILE")
+            self.assertIn("permissions", ctx.exception.hint)

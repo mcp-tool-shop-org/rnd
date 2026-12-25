@@ -32,9 +32,11 @@ arm separates the prefill path's numerics from the decode path's.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import math
 import re
+import urllib.error
 from dataclasses import dataclass, field
 from pathlib import Path
 from statistics import median
@@ -97,6 +99,15 @@ def _arm_of(row: dict) -> str:
     return str(row.get("arm") or row.get("block") or "")
 
 
+def _optional_int(row: dict, key: str) -> int | None:
+    val = row.get(key)
+    if val is None:
+        return None
+    if isinstance(val, bool) or not isinstance(val, int):
+        raise TypeError(f"{key} must be an integer, got {val!r}")
+    return val
+
+
 def load_records(lines) -> dict[str, dict[int, Gen]]:
     """Generations by arm and prompt, from JSON lines whose kind is "result". The arm is `arm`, or `block` as the
     v3 sandbox harness wrote it."""
@@ -156,16 +167,19 @@ def load_records(lines) -> dict[str, dict[int, Gen]]:
             if not isinstance(raw_tokens, list):
                 raise TypeError("tokens must be a list")
             tokens = [str(t) for t in raw_tokens]
+            prompt_eval_count = _optional_int(row, "prompt_eval_count")
+            eval_count = _optional_int(row, "eval_count")
+            eval_duration_ns = _optional_int(row, "eval_duration_ns")
         except (TypeError, ValueError) as e:
             raise AbmineError(
                 "ABMINE_RECORD",
                 f"line {n}: malformed result fields: {e}",
-                "ensure prompt is an int, tokens is a list, and top holds [token, logprob] pairs",
+                "ensure prompt and optional count/duration fields are ints, tokens is a list, and top holds [token, logprob] pairs",
             ) from e
         out.setdefault(arm, {})[prompt_id] = Gen(
             tokens=tokens, top=top,
-            prompt_eval_count=row.get("prompt_eval_count"), eval_count=row.get("eval_count"),
-            eval_duration_ns=row.get("eval_duration_ns"), response=row.get("response", ""))
+            prompt_eval_count=prompt_eval_count, eval_count=eval_count,
+            eval_duration_ns=eval_duration_ns, response=row.get("response", ""))
     return out
 
 
@@ -570,6 +584,18 @@ def probe(post: Callable[[dict], dict], model: str, rendered: str, gen: Gen, pos
     the recorded prompt token count and step-0 candidates (tokens in order, log-probabilities within `tol`), or
     nothing is trusted and the probe stops. Each later position must show a prompt token count one higher per
     replayed token; where it doesn't, the text re-tokenised differently, and the row says so."""
+    if isinstance(k, bool) or not isinstance(k, int) or k < 1:
+        raise AbmineError(
+            "ABMINE_BAD_ARG",
+            f"k must be a positive integer, got {k!r}",
+            "pass a positive integer top-K value (e.g. k=5)",
+        )
+    if isinstance(tol, bool) or not isinstance(tol, (int, float)) or not math.isfinite(tol) or tol < 0:
+        raise AbmineError(
+            "ABMINE_BAD_ARG",
+            f"tol must be a finite number >= 0, got {tol!r}",
+            "pass a non-negative finite tolerance (e.g. tol=1e-3)",
+        )
     validated_positions = []
     for p in positions:
         if isinstance(p, bool) or not isinstance(p, int):
@@ -583,7 +609,19 @@ def probe(post: Callable[[dict], dict], model: str, rendered: str, gen: Gen, pos
             validated_positions.append(p)
     rows = []
     for pos in [0] + validated_positions:
-        r = post(replay_body(model, rendered, gen.tokens[:pos], k, options))
+        try:
+            r = post(replay_body(model, rendered, gen.tokens[:pos], k, options))
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
+            if isinstance(exc, urllib.error.HTTPError):
+                try:
+                    exc.close()
+                except Exception:
+                    pass
+            raise AbmineError(
+                "ABMINE_POST_FAILED",
+                f"probe request failed at position {pos} ({type(exc).__name__}: {exc})",
+                "check that the Ollama server is running, reachable, and has the model loaded, then retry",
+            ) from exc
         if not isinstance(r, dict):
             raise AbmineError("ABMINE_BAD_REPLY", "probe reply must be a JSON object", "check the /api/generate response shape")
         lps = r.get("logprobs") or []

@@ -367,6 +367,98 @@ class CollectTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "COLLECT_BAD_SPEC")
         self.assertFalse(marker.exists())
 
+    def test_error_hints_provenance_diagnostics_and_io_wrapping(self):
+        from unittest import mock
+
+        # F-be2db249: git_show distinguishes FileNotFoundError and TimeoutExpired with tailored hints
+        with mock.patch.object(collect.subprocess, "run", side_effect=FileNotFoundError("no git")):
+            with self.assertRaises(collect.CollectError) as caught:
+                collect.git_show(self.src, self.commit, "receipts/demo-1.jsonl")
+            self.assertEqual(caught.exception.code, "COLLECT_SOURCE_UNREADABLE")
+            self.assertIn("PATH", caught.exception.hint)
+
+        with mock.patch.object(collect.subprocess, "run", side_effect=subprocess.TimeoutExpired(["git"], 60)):
+            with self.assertRaises(collect.CollectError) as caught:
+                collect.git_show(self.src, self.commit, "receipts/demo-1.jsonl")
+            self.assertEqual(caught.exception.code, "COLLECT_SOURCE_UNREADABLE")
+            self.assertIn("timed out", str(caught.exception))
+            self.assertTrue(caught.exception.hint)
+
+        # F-be2db249: COLLECT_NO_PROVENANCE names exact missing/mismatched fields and required keys in hint
+        (self.exp / "extract.py").write_text(MODULE + textwrap.dedent('''
+            def bad_prov(raw, ctx):
+                return {"provenance": {"repo": "wrong/repo", "source": "wrong.jsonl", "sha256": "0" * 64}}
+
+            def non_dict(raw, ctx):
+                return [1, 2, 3]
+        '''), encoding="utf-8")
+        self.write_spec(fn="anonymous")
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.run(self.lib, "demo")
+        self.assertEqual(caught.exception.code, "COLLECT_NO_PROVENANCE")
+        self.assertIn("missing 'provenance'", str(caught.exception))
+        self.assertIn("repo", caught.exception.hint)
+        self.assertIn("sha256", caught.exception.hint)
+
+        self.write_spec(fn="bad_prov")
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.run(self.lib, "demo")
+        self.assertEqual(caught.exception.code, "COLLECT_NO_PROVENANCE")
+        for field in ("repo", "source", "sha256"):
+            self.assertIn(field, str(caught.exception))
+        self.assertTrue(caught.exception.hint)
+
+        # Actionable hints on COLLECT_TRIM_REFUSED, COLLECT_BAD_NAME, COLLECT_NO_FUNCTION, COLLECT_NO_MODULE, single-problem BAD_SPEC
+        self.write_spec(fn="non_dict")
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.run(self.lib, "demo")
+        self.assertEqual(caught.exception.code, "COLLECT_TRIM_REFUSED")
+        self.assertTrue(caught.exception.hint)
+
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.run(self.lib, "Bad Name")
+        self.assertEqual(caught.exception.code, "COLLECT_BAD_NAME")
+        self.assertTrue(caught.exception.hint)
+
+        self.write_spec(fn="missing_fn")
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.run(self.lib, "demo")
+        self.assertEqual(caught.exception.code, "COLLECT_NO_FUNCTION")
+        self.assertTrue(caught.exception.hint)
+
+        # Single-problem COLLECT_BAD_SPEC has non-empty hint
+        (self.exp / "collect.json").write_text(json.dumps({
+            "repo": "not-valid-repo",
+            "sibling": "toolrepo",
+            "sources": [{
+                "path": "receipts/demo-1.jsonl",
+                "commit": self.commit,
+                "sha256": hashlib.sha256(RECEIPT).hexdigest(),
+                "out": "results/demo-1.json",
+                "fn": "keep",
+            }],
+        }), encoding="utf-8")
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.load_spec(self.exp)
+        self.assertEqual(caught.exception.code, "COLLECT_BAD_SPEC")
+        self.assertTrue(caught.exception.hint)
+
+        # F-be2db249: OSError on target read/write wraps in COLLECT_IO_ERROR and guards tmp.unlink
+        self.write_spec(fn="keep")
+        collect.run(self.lib, "demo")
+        with mock.patch.object(Path, "read_bytes", side_effect=PermissionError("locked")):
+            with self.assertRaises(collect.CollectError) as caught:
+                collect.run(self.lib, "demo", check=True)
+            self.assertEqual(caught.exception.code, "COLLECT_IO_ERROR")
+            self.assertTrue(caught.exception.hint)
+
+        with mock.patch.object(Path, "replace", side_effect=OSError("disk full")), \
+                mock.patch.object(Path, "unlink", side_effect=OSError("unlink locked")):
+            with self.assertRaises(collect.CollectError) as caught:
+                collect.run(self.lib, "demo")
+            self.assertEqual(caught.exception.code, "COLLECT_IO_ERROR")
+            self.assertTrue(caught.exception.hint)
+
 
 if __name__ == "__main__":
     unittest.main()

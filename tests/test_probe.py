@@ -538,6 +538,104 @@ class ProbeFlowTests(unittest.TestCase):
             self.assertEqual(ctx.exception.code, "PROBE_GH_FAILED")
             self.assertIn("repos/a/b/releases", str(ctx.exception))
 
+    def test_network_error_formatting_deadline_and_no_published_releases(self):
+        # F-1c36349f: format_network_error classifies HTTP/DNS/timeout errors and closes HTTPError handles
+        closed = []
+
+        def make_http_err(code, msg, headers=None):
+            fp = io.BytesIO(b"err")
+            orig_close = fp.close
+
+            def track_close():
+                closed.append(code)
+                orig_close()
+
+            fp.close = track_close
+            hdrs = http.client.HTTPMessage()
+            for k, v in (headers or {}).items():
+                hdrs[k] = v
+            return probe.urllib.error.HTTPError("https://example.test/x", code, msg, hdrs, fp)
+
+        err_429 = make_http_err(429, "Too Many Requests", {"Retry-After": "120"})
+        msg_429 = probe.format_network_error(err_429)
+        self.assertTrue(msg_429.startswith("HTTPError:"))
+        self.assertIn("retry after 120", msg_429.lower())
+        self.assertIn(429, closed)
+
+        err_503 = make_http_err(503, "Service Unavailable", {"Retry-After": "30"})
+        msg_503 = probe.format_network_error(err_503)
+        self.assertIn("retry after 30", msg_503.lower())
+        self.assertIn(503, closed)
+
+        for code, reason, needle in (
+            (401, "Unauthorized", "credentials"),
+            (403, "Forbidden", "credentials"),
+            (404, "Not Found", "not found"),
+            (502, "Bad Gateway", "server error"),
+        ):
+            formatted = probe.format_network_error(make_http_err(code, reason))
+            self.assertIn(needle, formatted.lower())
+            self.assertIn(code, closed)
+
+        dns_msg = probe.format_network_error(probe.socket.gaierror(11001, "getaddrinfo failed"))
+        self.assertTrue(dns_msg.startswith("gaierror:"))
+        self.assertIn("dns", dns_msg.lower())
+
+        url_dns_msg = probe.format_network_error(probe.urllib.error.URLError(probe.socket.gaierror(11001, "offline")))
+        self.assertTrue(url_dns_msg.startswith("URLError:"))
+        self.assertIn("dns", url_dns_msg.lower())
+
+        to_msg = probe.format_network_error(TimeoutError("timed out"))
+        self.assertTrue(to_msg.startswith("TimeoutError:"))
+        self.assertIn("timed out", to_msg.lower())
+
+        # F-1c36349f: probe.probe() records 'no published releases (HTTP 404)' when repo exists but releases/latest 404s
+        def no_rel_gh(path, *f):
+            if path == "repos/NVIDIA/NeMo-Relay":
+                return fixture("github-repo.json")
+            if path == "repos/NVIDIA/NeMo-Relay/releases/latest":
+                raise probe.ProbeError("PROBE_GH_FAILED", "gh: Not Found (HTTP 404)",
+                                       "check that the repository or endpoint exists and is accessible to your account")
+            return fixture("github-code.json")
+
+        rep = probe.probe("https://github.com/NVIDIA/NeMo-Relay", github=no_rel_gh)
+        self.assertEqual(rep["unknown"]["release"], "no published releases (HTTP 404)")
+
+        # F-1c36349f: fetch_safe_bytes enforces an overall monotonic wall-clock deadline across slow-drip chunks
+        class SlowDripResp:
+            def __init__(self):
+                sock = mock.Mock()
+                sock.getpeername.return_value = ("93.184.216.34", 443)
+                self._sock = sock
+                self.headers = {}
+                self.reads = 0
+
+            def geturl(self):
+                return "https://example.com/slow"
+
+            def read(self, n=-1):
+                self.reads += 1
+                return b"a"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        class SlowOpener:
+            def open(self, req, timeout=None):
+                return SlowDripResp()
+
+        # Monotonic clock advances 0.0 -> 0.5 -> 1.2 -> 2.5 across loop iterations with timeout=2.0
+        clock = iter([0.0, 0.5, 1.2, 2.5, 3.0])
+        with mock.patch.object(probe.socket, "getaddrinfo",
+                               return_value=[(None, None, None, None, ("93.184.216.34", 443))]), \
+                mock.patch.object(probe.urllib.request, "build_opener", return_value=SlowOpener()), \
+                mock.patch.object(probe.time, "monotonic", side_effect=lambda: next(clock)):
+            with self.assertRaises(TimeoutError):
+                probe.fetch_safe_bytes("https://example.com/slow", headers={}, max_bytes=1024, timeout=2.0)
+
 
 class CliTests(unittest.TestCase):
     def test_probe_and_exact_search_from_the_cli(self):
@@ -912,6 +1010,51 @@ class CatalogUnitTests(unittest.TestCase):
         self.assertEqual(meta["title"], "demo")
         for key in ("upstream", "ref", "synced_at", "license"):
             self.assertEqual(meta[key], "")
+
+    def test_gh_error_classification_and_graphql_batch_error_formatting(self):
+        # F-5bfbac82: catalog._gh classifies 429/403 rate limit, 401 auth, 404, and offline/DNS distinctly
+        for stderr, want in (
+            ("gh: API rate limit exceeded (HTTP 403)", "rate limit"),
+            ("gh: HTTP 429 Too Many Requests", "rate limit"),
+            ("gh: Bad credentials (HTTP 401)", "gh auth login"),
+            ("gh: Not Found (HTTP 404)", "exists"),
+            ("dial tcp: lookup api.github.com: no such host", "network"),
+        ):
+            failed = subprocess.CompletedProcess([], 1, stdout="", stderr=stderr)
+            with mock.patch.object(catalog.subprocess, "run", return_value=failed):
+                with self.assertRaises(catalog.CatalogError) as ctx:
+                    catalog._gh(["api", "repos/x/y"])
+                self.assertEqual(ctx.exception.code, "GH_FAILED")
+                self.assertIn(want, ctx.exception.hint.lower())
+
+        # F-5bfbac82: GraphQL batch errors format type/message, include batch progress, and keep existing catalog.json intact
+        (self.cat_dir / "source.json").write_text(json.dumps({"repo": "x/y"}), encoding="utf-8")
+        existing_snap = json.dumps({"upstream": "https://github.com/x/y", "items": [{"name": "old", "family": "f"}]})
+        (self.cat_dir / "catalog.json").write_text(existing_snap, encoding="utf-8")
+        tree_entries = [{"path": f"skills/s{i:02d}/SKILL.md", "type": "blob"} for i in range(catalog.BATCH + 1)]
+        first_batch_data = {f"f{i}": {"text": f"---\nname: s{i:02d}\n---\n", "byteSize": 10} for i in range(catalog.BATCH)}
+
+        for gql_err, want_hint in (
+            ([{"type": "RATE_LIMITED", "message": "API rate limit already exceeded"}], "rate limit"),
+            ([{"type": "FORBIDDEN", "message": "Resource not accessible by integration"}], "access denied"),
+            ([{"type": "NOT_FOUND", "message": "Could not resolve to a Repository"}], "not found"),
+        ):
+            with mock.patch.object(catalog, "_gh_json", side_effect=[
+                {},
+                {"sha": "a" * 40, "tree": tree_entries},
+                {"data": {"repository": first_batch_data}},
+                {"errors": gql_err, "data": {"repository": {}}},
+            ]):
+                with self.assertRaises(catalog.CatalogError) as ctx:
+                    catalog.sync(self.tmp, "demo", log=lambda *_: None)
+                msg = str(ctx.exception)
+                self.assertIn("batch 2/2", msg)
+                self.assertIn(gql_err[0]["type"], msg)
+                self.assertIn(gql_err[0]["message"], msg)
+                self.assertNotIn("{'type':", msg)
+                self.assertIn(want_hint, ctx.exception.hint.lower())
+                self.assertIn("existing catalog.json snapshot was left untouched", ctx.exception.hint)
+                self.assertEqual((self.cat_dir / "catalog.json").read_text(encoding="utf-8"), existing_snap)
 
 
 class ReadoutsUnitTests(unittest.TestCase):

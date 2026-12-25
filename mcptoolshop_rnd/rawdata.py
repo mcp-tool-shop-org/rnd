@@ -192,9 +192,17 @@ def _iter_source_files(source: Path, exclude: tuple = ()) -> tuple[list[tuple[Pa
         try:
             p_res = p.resolve()
         except OSError as exc:
-            raise RawError("BAD_PATH", f"{rel}: cannot resolve source path ({exc})") from exc
+            raise RawError(
+                "BAD_PATH",
+                f"{rel}: cannot resolve source path ({exc})",
+                "check file permissions and ensure all source files stay inside the source directory",
+            ) from exc
         if not p_res.is_relative_to(source_res):
-            raise RawError("BAD_PATH", f"{rel}: resolved path escapes source directory")
+            raise RawError(
+                "BAD_PATH",
+                f"{rel}: resolved path escapes source directory",
+                "replace escaping paths or symlinks with regular files inside the source directory, or exclude them",
+            )
         kept.append((p, rel))
     return kept, excluded_count
 
@@ -226,40 +234,85 @@ def load_rules(path: Path) -> dict:
     try:
         rules = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise RawError("RULES_UNREADABLE", f"{path}: {exc}")
+        raise RawError(
+            "RULES_UNREADABLE",
+            f"{path}: {exc}",
+            "check that the rules file exists and is valid UTF-8 JSON (see docs/raw-data-rules/)",
+        )
     if not isinstance(rules, dict):
-        raise RawError("RULES_SCHEMA", f"{path}: rules must be a JSON object")
+        raise RawError(
+            "RULES_SCHEMA",
+            f"{path}: rules must be a JSON object",
+            f"write a JSON object with schema {RULES_SCHEMA!r}; see docs/raw-data-rules/",
+        )
     if rules.get("schema") != RULES_SCHEMA:
-        raise RawError("RULES_SCHEMA", f"{path}: schema must be {RULES_SCHEMA!r}")
+        raise RawError(
+            "RULES_SCHEMA",
+            f"{path}: schema must be {RULES_SCHEMA!r}",
+            f'set "schema" to {RULES_SCHEMA!r}; see docs/raw-data-rules/',
+        )
     for key in ("private", "public", "content_markers", "licences"):
         if key in rules:
             val = rules[key]
-            if not isinstance(val, list) or not all(isinstance(r, dict) for r in val):
-                raise RawError("RULES_SCHEMA", f"{path}: {key!r} must be a list of objects")
+            if not isinstance(val, list):
+                raise RawError(
+                    "RULES_SCHEMA",
+                    f"{path}: {key!r} must be a list of objects",
+                    f'set "{key}" to a JSON array of rule objects; see docs/raw-data-rules/',
+                )
+            for idx, item in enumerate(val):
+                if not isinstance(item, dict):
+                    raise RawError(
+                        "RULES_SCHEMA",
+                        f"{path}: {key}[{idx}] must be an object",
+                        f"each entry in {key} must be a JSON object; see docs/raw-data-rules/",
+                    )
     if rules.get("default") not in REASONS:
-        raise RawError("RULES_REASON", f"{path}: {rules.get('default')!r} is not one of {', '.join(REASONS)}")
-    for r in rules.get("private", []) + rules.get("content_markers", []):
-        if r.get("reason") not in REASONS:
-            raise RawError("RULES_REASON", f"{path}: {r.get('reason')!r} is not one of {', '.join(REASONS)}")
-    for m in rules.get("content_markers", []):
+        raise RawError(
+            "RULES_REASON",
+            f"{path}: default {rules.get('default')!r} is not one of {', '.join(REASONS)}",
+            f'set "default" to one of: {", ".join(REASONS)}; see docs/raw-data-rules/',
+        )
+    for section in ("private", "content_markers"):
+        for idx, r in enumerate(rules.get(section, [])):
+            if r.get("reason") not in REASONS:
+                raise RawError(
+                    "RULES_REASON",
+                    f"{path}: {section}[{idx}].reason {r.get('reason')!r} is not one of {', '.join(REASONS)}",
+                    f"set {section}[{idx}].reason to one of: {', '.join(REASONS)}; see docs/raw-data-rules/",
+                )
+    for idx, m in enumerate(rules.get("content_markers", [])):
         marker = m.get("marker")
         if not isinstance(marker, str) or not marker:
-            raise RawError("RULES_PATTERN", f"{path}: every content_markers rule needs a non-empty 'marker' string")
-    for r in rules.get("private", []) + rules.get("public", []) + rules.get("licences", []):
-        name_pat = r.get("name")
-        path_pat = r.get("path")
-        has_name = isinstance(name_pat, str) and bool(name_pat)
-        has_path = isinstance(path_pat, str) and bool(path_pat)
-        if (
-            not (has_name or has_path)
-            or (name_pat is not None and not isinstance(name_pat, str))
-            or (path_pat is not None and not isinstance(path_pat, str))
-        ):
-            raise RawError("RULES_PATTERN", f"{path}: every rule needs a 'name' or 'path' pattern")
-    for r in rules.get("licences", []):
+            raise RawError(
+                "RULES_PATTERN",
+                f"{path}: content_markers[{idx}] needs a non-empty 'marker' string",
+                "set 'marker' to a non-empty text substring to scan for; see docs/raw-data-rules/",
+            )
+    for section in ("private", "public", "licences"):
+        for idx, r in enumerate(rules.get(section, [])):
+            name_pat = r.get("name")
+            path_pat = r.get("path")
+            has_name = isinstance(name_pat, str) and bool(name_pat)
+            has_path = isinstance(path_pat, str) and bool(path_pat)
+            if (
+                not (has_name or has_path)
+                or (name_pat is not None and not isinstance(name_pat, str))
+                or (path_pat is not None and not isinstance(path_pat, str))
+            ):
+                raise RawError(
+                    "RULES_PATTERN",
+                    f"{path}: {section}[{idx}] needs a 'name' or 'path' pattern",
+                    f"set a non-empty glob string in 'name' and/or 'path' on {section}[{idx}]; see docs/raw-data-rules/",
+                )
+    for idx, r in enumerate(rules.get("licences", [])):
         lic = r.get("licence")
         if not isinstance(lic, str) or not lic.strip():
-            raise RawError("RULES_PATTERN", f"{path}: every licences rule needs a non-empty 'licence' string")
+            raise RawError(
+                "RULES_PATTERN",
+                f"{path}: licences[{idx}] needs a non-empty 'licence' string",
+                f"set 'licence' to a non-empty string on licences[{idx}]; see docs/raw-data-rules/",
+            )
     return rules
 
 
@@ -352,7 +405,11 @@ def _place_blob(src: Path, sha: str, root: Path, link: bool) -> str:
         shutil.copy2(src, tmp)
         _make_writable(tmp)
         if sha256_file(tmp) != sha:
-            raise RawError("COPY_HASH", f"the copy of {src.name} doesn't hash to {sha[:12]}")
+            raise RawError(
+                "COPY_HASH",
+                f"the copy of {src.name} doesn't hash to {sha[:12]}",
+                "the source file changed during copy or the destination disk errored; stop writers to the source and retry",
+            )
         os.chmod(tmp, stat.S_IREAD)
         os.replace(tmp, target)
         return "copied"
@@ -369,7 +426,11 @@ def _safe_private_run_path(
     rel: str,
 ) -> Path:
     if not _is_safe_relpath(rel):
-        raise RawError("BAD_PATH", f"unsafe private manifest path {rel!r}")
+        raise RawError(
+            "BAD_PATH",
+            f"unsafe private manifest path {rel!r}",
+            "repair the path in private/manifest.json or restore it from git",
+        )
     cur = private
     for part in rel.split("/")[:-1]:
         cur = cur / part
@@ -377,18 +438,34 @@ def _safe_private_run_path(
             try:
                 cur_res = cur.resolve()
             except OSError as exc:
-                raise RawError("BAD_PATH", f"unresolvable private path {rel!r}: {exc}") from exc
+                raise RawError(
+                    "BAD_PATH",
+                    f"unresolvable private path {rel!r}: {exc}",
+                    "repair broken symlinks or paths in the private store before retrying",
+                ) from exc
             if not cur_res.is_relative_to(private_res) or (
                 cur_res != private_runs_res and not cur_res.is_relative_to(private_runs_res)
             ):
-                raise RawError("BAD_PATH", f"private path {rel!r} traverses symlink outside private store")
+                raise RawError(
+                    "BAD_PATH",
+                    f"private path {rel!r} traverses symlink outside private store",
+                    "remove escaping symlinks under private/runs/ before retrying",
+                )
     fp = private / rel
     try:
         fp_res = fp.resolve()
     except OSError as exc:
-        raise RawError("BAD_PATH", f"unresolvable private path {rel!r}: {exc}") from exc
+        raise RawError(
+            "BAD_PATH",
+            f"unresolvable private path {rel!r}: {exc}",
+            "repair broken symlinks or paths in the private store before retrying",
+        ) from exc
     if not fp_res.is_relative_to(private_runs_res) or not fp_res.is_relative_to(run_priv_res):
-        raise RawError("BAD_PATH", f"private path {rel!r} escapes private runs directory")
+        raise RawError(
+            "BAD_PATH",
+            f"private path {rel!r} escapes private runs directory",
+            "repair the path in private/manifest.json or remove escaping symlinks",
+        )
     return fp
 
 
@@ -398,23 +475,47 @@ def _load_private(private: Path) -> dict:
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise RawError("BAD_MANIFEST", f"private/manifest.json: {exc}") from exc
+            raise RawError(
+                "BAD_MANIFEST",
+                f"private/manifest.json: {exc}",
+                "repair private/manifest.json or restore it from git before ingesting",
+            ) from exc
         if not isinstance(data, dict) or not isinstance(data.get("files"), list) or not isinstance(data.get("copies"), list):
-            raise RawError("BAD_MANIFEST", "private/manifest.json must contain files and copies lists")
+            raise RawError(
+                "BAD_MANIFEST",
+                "private/manifest.json must contain files and copies lists",
+                "restore private/manifest.json from git or repair its top-level 'files' and 'copies' arrays",
+            )
         for i, entry in enumerate(data["files"]):
             if not isinstance(entry, dict) or not isinstance(entry.get("path"), str) or not entry["path"]:
-                raise RawError("BAD_MANIFEST", f"private/manifest.json: files[{i}] must be an object with string 'path'")
+                raise RawError(
+                    "BAD_MANIFEST",
+                    f"private/manifest.json: files[{i}] must be an object with string 'path'",
+                    "repair the malformed files entry in private/manifest.json or restore it from git",
+                )
             if not _is_safe_relpath(entry["path"]):
-                raise RawError("BAD_PATH", f"private/manifest.json: unsafe files[{i}].path {entry['path']!r}")
+                raise RawError(
+                    "BAD_PATH",
+                    f"private/manifest.json: unsafe files[{i}].path {entry['path']!r}",
+                    "repair unsafe paths in private/manifest.json or restore it from git",
+                )
         for i, copy in enumerate(data["copies"]):
             if (
                 not isinstance(copy, dict)
                 or not isinstance(copy.get("location"), str) or not copy["location"]
                 or not isinstance(copy.get("store"), str) or not copy["store"]
             ):
-                raise RawError("BAD_MANIFEST", f"private/manifest.json: copies[{i}] must be an object with 'store' and 'location'")
+                raise RawError(
+                    "BAD_MANIFEST",
+                    f"private/manifest.json: copies[{i}] must be an object with 'store' and 'location'",
+                    "repair the malformed copies entry in private/manifest.json or restore it from git",
+                )
             if not _is_safe_relpath(copy["location"]):
-                raise RawError("BAD_PATH", f"private/manifest.json: unsafe copies[{i}].location {copy['location']!r}")
+                raise RawError(
+                    "BAD_PATH",
+                    f"private/manifest.json: unsafe copies[{i}].location {copy['location']!r}",
+                    "repair unsafe copy locations in private/manifest.json or restore it from git",
+                )
         return data
     return {"schema": PRIVATE_SCHEMA, "files": [], "copies": []}
 
@@ -433,7 +534,11 @@ def _stage_copy(src: Path, dst: Path, sha: str) -> Path:
         shutil.copy2(src, tmp)
         _make_writable(tmp)
         if sha256_file(tmp) != sha:
-            raise RawError("COPY_HASH", f"{dst.name} doesn't hash to its source")
+            raise RawError(
+                "COPY_HASH",
+                f"{dst.name} doesn't hash to its source",
+                "the source file changed during copy or the destination disk errored; stop writers to the source and retry",
+            )
         return tmp
     except BaseException:
         if tmp.exists():
@@ -463,9 +568,18 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
     if not source.is_dir():
         raise RawError("NO_SOURCE", f"{source} is not an existing directory",
                        "pass an existing source directory containing run outputs to ingest")
-    for d, what in ((public, "store.json"), (private, "README.md")):
-        if not (d / what).is_file():
-            raise RawError("NOT_A_STORE", f"{d} is not an rnd-data checkout (no {what})")
+    if not (public / "store.json").is_file():
+        raise RawError(
+            "NOT_A_STORE",
+            f"{public} is not an rnd-data checkout (no store.json)",
+            "pass --public <path> or set $RND_DATA to an rnd-data checkout containing store.json",
+        )
+    if not (private / "README.md").is_file():
+        raise RawError(
+            "NOT_A_STORE",
+            f"{private} is not an rnd-data-private checkout (no README.md)",
+            "pass --private <path> or set $RND_DATA_PRIVATE to an rnd-data-private checkout containing README.md",
+        )
     root = None if dry_run else store_root(public, "d")
     pm = _load_private(private)
     known_private = {f["path"] for f in pm["files"] if isinstance(f, dict) and isinstance(f.get("path"), str)}
@@ -496,23 +610,34 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
         run_pub_res = (public / "runs" / rid).resolve()
         run_priv_res = (private / "runs" / rid).resolve()
         if not run_pub_res.is_relative_to(public_runs_res) or not run_priv_res.is_relative_to(private_runs_res):
-            raise RawError("BAD_NAME", f"run id {rid!r} escapes runs directory")
+            raise RawError("BAD_NAME", f"run id {rid!r} escapes runs directory",
+                           "rename the source group directory so its run id stays inside runs/")
         entries, copies, counted, private_rows = [], [], {}, []
         for rel in files:
             src = source / rel
-            sha, size = sha256_file(src), src.stat().st_size
+            try:
+                sha, size = sha256_file(src), src.stat().st_size
+            except OSError as exc:
+                raise RawError(
+                    "UNREADABLE_FILE",
+                    f"{rel}: cannot read source file ({exc})",
+                    "check file permissions or unlock the file before ingesting",
+                ) from exc
             inner = rel if group == "." else rel[len(group) + 1:]
             if not _is_safe_relpath(inner):
-                raise RawError("BAD_PATH", f"{rel}: unsafe relative path {inner!r}")
+                raise RawError("BAD_PATH", f"{rel}: unsafe relative path {inner!r}",
+                               "rename the file to a clean relative path without drive prefixes or traversal")
             reason = classify(rel)
             if reason is not None and reason not in REASONS:
-                raise RawError("BAD_REASON", f"{rel}: {reason!r} is not one of {', '.join(REASONS)}")
+                raise RawError("BAD_REASON", f"{rel}: {reason!r} is not one of {', '.join(REASONS)}",
+                               f"use one of the allowed reasons: {', '.join(REASONS)}")
             if reason is None:
                 entries.append({"path": inner, "sha256": sha, "bytes": size, "tier": "T4",
                                 "licence": licence_for(rel), "visibility": "public"})
                 store_, loc = ("rnd-data", f"runs/{rid}/files/{inner}") if size <= SMALL_LIMIT else ("d", blob_rel(sha))
                 if store_ == "rnd-data" and not (public / loc).resolve().is_relative_to(public_res):
-                    raise RawError("BAD_PATH", f"{loc} escapes public store")
+                    raise RawError("BAD_PATH", f"{loc} escapes public store",
+                                   "ensure destination paths stay inside the public store directory")
                 copies.append({"sha256": sha, "store": store_, "location": loc})
             else:
                 if reason in LISTED_REASONS:
@@ -522,7 +647,8 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
                     counted[reason] = counted.get(reason, 0) + 1
                 ppath = f"runs/{rid}/{inner}"
                 if not (private / ppath).resolve().is_relative_to(private_res):
-                    raise RawError("BAD_PATH", f"{ppath} escapes private store")
+                    raise RawError("BAD_PATH", f"{ppath} escapes private store",
+                                   "ensure destination paths stay inside the private store directory")
                 store_, loc = ("rnd-data-private", ppath) if size <= SMALL_LIMIT else ("d", blob_rel(sha))
                 private_rows.append(({"path": ppath, "sha256": sha, "bytes": size, "reason": reason, "tagged": False},
                                      {"sha256": sha, "store": store_, "location": loc}, src, size))
@@ -536,7 +662,11 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
             try:
                 old = json.loads(mpath.read_text(encoding="utf-8"))
             except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-                raise RawError("BAD_MANIFEST", f"{mpath}: {exc}") from exc
+                raise RawError(
+                    "BAD_MANIFEST",
+                    f"{mpath}: {exc}",
+                    f"repair {mpath.name} or restore it from git before re-ingesting",
+                ) from exc
             if isinstance(old, dict) and all(old.get(k) == manifest[k] for k in ("kind", "files", "copies", "private_files")):
                 stats["unchanged"] += 1
                 continue
@@ -672,7 +802,11 @@ def ingest_private(source: Path, private: Path, name: str, classify, *, pinned_t
         raise RawError("NO_SOURCE", f"{source} is not an existing directory",
                        "pass an existing source directory of private files to ingest")
     if not (private / "README.md").is_file():
-        raise RawError("NOT_A_STORE", f"{private} is not an rnd-data-private checkout (no README.md)")
+        raise RawError(
+            "NOT_A_STORE",
+            f"{private} is not an rnd-data-private checkout (no README.md)",
+            "pass --private <path> or set $RND_DATA_PRIVATE to an rnd-data-private checkout containing README.md",
+        )
     pm = _load_private(private)
     known = {f["path"] for f in pm["files"] if isinstance(f, dict) and isinstance(f.get("path"), str)}
     private_res = private.resolve()
@@ -686,15 +820,29 @@ def ingest_private(source: Path, private: Path, name: str, classify, *, pinned_t
             stats["public_skipped"] += 1
             continue
         if reason not in REASONS:
-            raise RawError("BAD_REASON", f"{rel}: {reason!r} is not one of {', '.join(REASONS)}")
+            raise RawError("BAD_REASON", f"{rel}: {reason!r} is not one of {', '.join(REASONS)}",
+                           f"use one of the allowed reasons: {', '.join(REASONS)}")
         if not _is_safe_relpath(rel):
-            raise RawError("BAD_PATH", f"{rel}: unsafe relative path")
+            raise RawError("BAD_PATH", f"{rel}: unsafe relative path",
+                           "rename the file to a clean relative path without drive prefixes or traversal")
         path = f"private/{name}/{rel}"
         if not (private / path).resolve().is_relative_to(private_res):
-            raise RawError("BAD_PATH", f"{path} escapes private store")
+            raise RawError("BAD_PATH", f"{path} escapes private store",
+                           "ensure destination paths stay inside the private store directory")
         if path in known:
-            raise RawError("PRIVATE_EXISTS", f"{path} is already in the store", "nothing more was written")
-        raw = src.read_bytes()
+            raise RawError(
+                "PRIVATE_EXISTS",
+                f"{path} is already in the store",
+                "nothing more was written; pass a distinct --as name or skip existing paths with --exclude",
+            )
+        try:
+            raw = src.read_bytes()
+        except OSError as exc:
+            raise RawError(
+                "UNREADABLE_FILE",
+                f"{rel}: cannot read source file ({exc})",
+                "check file permissions or unlock the file before ingesting",
+            ) from exc
         sha = hashlib.sha256(raw).hexdigest()
         form = TAG_COMMENTS.get(src.suffix.lower())
         entry = {"path": path, "sha256": sha, "bytes": len(raw), "reason": reason}
@@ -1051,31 +1199,32 @@ def relicense(public: Path, rules: dict, prefix: str, *, dry_run: bool = False) 
     stats = {"manifests": 0, "changed_manifests": 0, "files_changed": 0, "files_public": 0}
     planned_writes: list[tuple[Path, dict]] = []
     for mpath in sorted((public / "runs").glob("*/manifest.json")) if (public / "runs").is_dir() else []:
+        manifest_hint = f"run `rnd raw verify` and repair or restore {mpath.name} from git before relicensing"
         try:
             m = json.loads(mpath.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise RawError("BAD_MANIFEST", f"{mpath}: {exc}") from exc
+            raise RawError("BAD_MANIFEST", f"{mpath}: {exc}", manifest_hint) from exc
         if not isinstance(m, dict):
-            raise RawError("BAD_MANIFEST", f"{mpath}: manifest must be a JSON object")
+            raise RawError("BAD_MANIFEST", f"{mpath}: manifest must be a JSON object", manifest_hint)
         source = m.get("source", "")
         if not isinstance(source, str):
-            raise RawError("BAD_MANIFEST", f"{mpath}: 'source' must be a string")
+            raise RawError("BAD_MANIFEST", f"{mpath}: 'source' must be a string", manifest_hint)
         if source != prefix and not source.startswith(prefix + "/"):
             continue
         stats["manifests"] += 1
         base = source[len(prefix) + 1:]
         files = m.get("files", [])
         if not isinstance(files, list):
-            raise RawError("BAD_MANIFEST", f"{mpath}: 'files' must be a list")
+            raise RawError("BAD_MANIFEST", f"{mpath}: 'files' must be a list", manifest_hint)
         changed = 0
         for i, e in enumerate(files):
             if not isinstance(e, dict):
-                raise RawError("BAD_MANIFEST", f"{mpath}: files[{i}] must be an object")
+                raise RawError("BAD_MANIFEST", f"{mpath}: files[{i}] must be an object", manifest_hint)
             if e.get("visibility") != "public":
                 continue
             epath = e.get("path")
             if not isinstance(epath, str) or not epath:
-                raise RawError("BAD_MANIFEST", f"{mpath}: files[{i}].path must be a non-empty string")
+                raise RawError("BAD_MANIFEST", f"{mpath}: files[{i}].path must be a non-empty string", manifest_hint)
             stats["files_public"] += 1
             new = licence_for(f"{base}/{epath}" if base else epath)
             if new != e.get("licence"):

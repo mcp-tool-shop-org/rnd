@@ -295,6 +295,49 @@ class DatapackUnitTests(unittest.TestCase):
                     datapack.manifest_hash, datapack.load, datapack.write, datapack.manifests):
             self.assertTrue(bool(obj.__doc__), obj)
 
+    def test_stage_c_name_constraint_exclude_hint_and_write_error_wrapping(self):
+        from unittest import mock
+
+        # F-dff71098: BAD_NAME and validate() state NAME_RE's full constraint (2-63 chars, leading alnum)
+        want_rule = "2-63 lowercase ASCII letters, digits, or hyphens, starting with a letter or digit"
+        for bad_name in ("a", "-demo", "a" * 64):
+            with self.assertRaises(datapack.DatapackError) as ctx:
+                self.build(name=bad_name)
+            self.assertEqual(ctx.exception.code, "BAD_NAME")
+            self.assertIn(want_rule, str(ctx.exception))
+        m = self.build()
+        m["name"] = "-demo"
+        self.assertIn(f"name must be {want_rule}", datapack.validate(m, hashed=False))
+
+        # F-dff71098: NO_FILES includes exclude globs in message and hint when exclude is non-empty
+        with self.assertRaises(datapack.DatapackError) as ctx:
+            self.build(include=["data/*.json"], exclude=["data/*.json"])
+        self.assertEqual(ctx.exception.code, "NO_FILES")
+        self.assertIn("exclude=['data/*.json']", str(ctx.exception))
+        self.assertIn("--exclude", ctx.exception.hint)
+
+        with self.assertRaises(datapack.DatapackError) as ctx:
+            self.build(include=["*.csv"], exclude=None)
+        self.assertEqual(ctx.exception.code, "NO_FILES")
+        self.assertNotIn("exclude", str(ctx.exception))
+        self.assertNotIn("--exclude", ctx.exception.hint)
+
+        # F-dff71098: write() wraps OSError as WRITE_FAILED and suppresses cleanup OSError
+        out_dir = self.tmp / "out"
+        with mock.patch.object(Path, "mkdir", side_effect=PermissionError("denied")):
+            with self.assertRaises(datapack.DatapackError) as ctx:
+                datapack.write(self.build(), out_dir)
+            self.assertEqual(ctx.exception.code, "WRITE_FAILED")
+            self.assertIn("permissions", ctx.exception.hint)
+
+        with mock.patch.object(Path, "replace", side_effect=OSError("disk full")), \
+                mock.patch.object(Path, "unlink", side_effect=OSError("busy")):
+            with self.assertRaises(datapack.DatapackError) as ctx:
+                datapack.write(self.build(), out_dir)
+            self.assertEqual(ctx.exception.code, "WRITE_FAILED")
+            self.assertIn("disk full", str(ctx.exception))
+            self.assertIn("free disk space", ctx.exception.hint)
+
 
 class DatapackCliTests(CliBase):
     def setUp(self):

@@ -234,7 +234,7 @@ jobs:
               echo "- For tracked-file hygiene errors, remove tracked \`.env*\` (except \`.env.example\`), \`*.pem\`, \`*.key\`, \`*.p12\`, \`*.pfx\`, or \`venv/\` paths with \`git rm --cached\`."
               if [ "${{ matrix.python-version }}" = "3.12" ]; then
                 echo "- For coverage failures, run \`uv run coverage run -m pytest -W error && uv run coverage report --show-missing --fail-under=90\`."
-                echo "- For packaging/atlas failures, inspect \`twine check --strict\`, \`uv run pip-audit --strict -s osv .\`, or \`npx --yes @dogfood-lab/atlas@1.28.0 check\`."
+                echo "- For packaging/atlas failures, inspect \`twine check --strict\`, \`uv export --frozen --all-groups --no-emit-project --format requirements.txt -o /tmp/audit-reqs.txt && uv run --no-sync pip-audit --strict -s osv -r /tmp/audit-reqs.txt\`, \`uv run --no-sync pip-audit --strict -s osv --disable-pip -r .github/requirements-py310.txt\`, \`uv run --no-sync pip-audit --strict -s osv .\`, or \`npx --yes @dogfood-lab/atlas@1.28.0 check\`."
               fi
             fi
           } >> "$GITHUB_STEP_SUMMARY"

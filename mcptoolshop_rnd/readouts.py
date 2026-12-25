@@ -36,7 +36,18 @@ def knowledge_bases(root):
         raise ReadoutsError("READOUTS_MISSING", f"no readouts index at {index.as_posix()}",
                             "clone readouts there, or set RND_READOUTS / --root to its checkout")
     try:
-        data = json.loads(index.read_text(encoding="utf-8"))
+        raw = index.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ReadoutsError(
+            "READOUTS_UNREADABLE",
+            f"cannot read {index.as_posix()}: {exc}",
+            "check file permissions and I/O access to index.json",
+        )
+    except UnicodeDecodeError as exc:
+        raise ReadoutsError("READOUTS_INDEX_INVALID", f"{index.as_posix()} is not a readouts index: {exc}",
+                            "regenerate it with readouts' shared/gen_root_index.py")
+    try:
+        data = json.loads(raw)
         if not isinstance(data, dict) or not isinstance(data.get("knowledge_bases"), list):
             raise ValueError("'knowledge_bases' must be a list")
         kbs = data["knowledge_bases"]
@@ -47,7 +58,7 @@ def knowledge_bases(root):
             if not isinstance(kb_name, str) or not kb_name.strip():
                 raise ValueError(f"knowledge_bases[{i}] requires a non-empty 'name' or 'kb'")
         return kbs
-    except (OSError, UnicodeDecodeError, ValueError, KeyError) as exc:
+    except (ValueError, KeyError) as exc:
         raise ReadoutsError("READOUTS_INDEX_INVALID", f"{index.as_posix()} is not a readouts index: {exc}",
                             "regenerate it with readouts' shared/gen_root_index.py")
 
@@ -84,14 +95,15 @@ def search(root, text, limit=5, kb=None, any_word=False):
         if kb is not None and name != kb:
             continue
         fts, db_rel = entry.get("fts"), entry.get("db")
-        if (
-            not isinstance(fts, str)
-            or not fts
-            or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", fts)
-            or not isinstance(db_rel, str)
-            or not db_rel
-        ):
-            problems.append(f"{name}: index entry has no usable fts/db")
+        entry_issues = []
+        if not isinstance(fts, str) or not fts:
+            entry_issues.append("missing or non-string 'fts'")
+        elif not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", fts):
+            entry_issues.append(f"invalid 'fts' identifier {fts!r}")
+        if not isinstance(db_rel, str) or not db_rel:
+            entry_issues.append("missing or non-string 'db'")
+        if entry_issues:
+            problems.append(f"{name}: index entry has no usable fts/db ({'; '.join(entry_issues)})")
             continue
         if (
             "\x00" in db_rel
@@ -124,7 +136,14 @@ def search(root, text, limit=5, kb=None, any_word=False):
                     f"FROM {fts_q} WHERE {fts_q} MATCH ? ORDER BY bm25({fts_q}) LIMIT ?",
                     (query, limit)).fetchall()
         except sqlite3.Error as exc:
-            problems.append(f"{name}: {exc}")
+            msg = str(exc).lower()
+            if "unable to open" in msg or "readonly" in msg or "locked" in msg:
+                cue = "verify file permissions and that the database is not locked"
+            elif "no such table" in msg:
+                cue = "rebuild the KB database or regenerate index.json"
+            else:
+                cue = "verify file permissions or rebuild the KB database / index.json"
+            problems.append(f"{name}: {exc} ({cue})")
             continue
         for slug, title, snip, rank in rows:
             results.append({"kb": name, "noun": entry.get("noun", ""), "slug": slug, "name": title,

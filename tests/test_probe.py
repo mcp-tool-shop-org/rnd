@@ -1226,6 +1226,37 @@ class ReadoutsUnitTests(unittest.TestCase):
             catalog._validate_groupings_file("../bad.json")
         self.assertTrue(ctx.exception.hint)
 
+    def test_unreadable_index_specific_fts_db_errors_and_sqlite_remediation(self):
+        # F-8f69f324: OSError reading index.json raises READOUTS_UNREADABLE with permissions/I/O hint
+        root = self.tmp / "ro_err"
+        root.mkdir()
+        (root / "index.json").write_text('{"knowledge_bases": []}', encoding="utf-8")
+        with mock.patch.object(Path, "read_text", side_effect=PermissionError("access denied")):
+            with self.assertRaises(readouts.ReadoutsError) as ctx:
+                readouts.knowledge_bases(root)
+        self.assertEqual(ctx.exception.code, "READOUTS_UNREADABLE")
+        self.assertIn("permissions", ctx.exception.hint.lower())
+        self.assertNotIn("gen_root_index", ctx.exception.hint)
+
+        # F-8f69f324: search() names missing/invalid fts and db fields distinctly and adds sqlite3 remediation cue
+        (root / "empty.db").write_text("", encoding="utf-8")
+        (root / "corrupt.db").write_bytes(b"not a sqlite database")
+        (root / "index.json").write_text(json.dumps({"knowledge_bases": [
+            {"name": "no-fts", "db": "empty.db"},
+            {"name": "bad-fts", "db": "empty.db", "fts": "bad!name"},
+            {"name": "no-db", "fts": "findings_fts", "db": 123},
+            {"name": "missing-table", "db": "empty.db", "fts": "findings_fts"},
+            {"name": "corrupt-kb", "db": "corrupt.db", "fts": "findings_fts"},
+        ]}), encoding="utf-8")
+        rows, problems = readouts.search(root, "alpha")
+        self.assertEqual(rows, [])
+        by_kb = {p.split(":", 1)[0]: p for p in problems}
+        self.assertIn("missing or non-string 'fts'", by_kb["no-fts"])
+        self.assertIn("invalid 'fts' identifier 'bad!name'", by_kb["bad-fts"])
+        self.assertIn("missing or non-string 'db'", by_kb["no-db"])
+        self.assertIn("rebuild the KB database", by_kb["missing-table"])
+        self.assertIn("verify file permissions or rebuild the KB database / index.json", by_kb["corrupt-kb"])
+
 
 class ProbeConcurrencyTests(unittest.TestCase):
     def test_probe_github_parallelizes_release_and_code_when_github_is_none(self):

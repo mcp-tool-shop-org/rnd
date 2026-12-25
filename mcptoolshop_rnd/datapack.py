@@ -199,7 +199,8 @@ def validate(m: dict, hashed: bool = True) -> list[str]:
         valid_files = []
         for i, f in enumerate(files):
             if not isinstance(f, dict) or not isinstance(f.get("path"), str) \
-                    or not re.fullmatch(r"[0-9a-f]{64}", str(f.get("sha256", ""))) \
+                    or not isinstance(f.get("sha256"), str) \
+                    or not re.fullmatch(r"[0-9a-f]{64}", f["sha256"]) \
                     or not _is_nonneg_int(f.get("bytes")):
                 out.append(f"files[{i}] needs path, bytes and a sha256")
                 continue
@@ -325,6 +326,13 @@ def check_all(root: Path) -> list[tuple[str, str]]:
             if not isinstance(h, dict):
                 out.append((path.parent.name, "hosted.json must be a JSON object"))
                 continue
-            if h.get("manifest_sha256") != m.get("manifest_sha256"):
+            rev = h.get("revision")
+            if not isinstance(rev, str) or not rev.strip():
+                out.append((path.parent.name, "hosted.json needs a non-empty string revision"))
+            h_sha = h.get("manifest_sha256")
+            m_sha = m.get("manifest_sha256")
+            if not isinstance(h_sha, str) or not h_sha.strip():
+                out.append((path.parent.name, "hosted.json needs a non-empty string manifest_sha256"))
+            elif h_sha != m_sha:
                 out.append((path.parent.name, "hosted.json records a different manifest: rebuild and re-upload, or update it"))
     return out

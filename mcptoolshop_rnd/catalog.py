@@ -163,9 +163,18 @@ def load(cat_dir):
             if not isinstance(val, dict):
                 problems.append(f"catalogs/{cat_dir.name}/review.json: {label} {key!r} must be an object")
                 continue
-            target[key] = val
-            if val.get("fit") not in FITS:
+            entry = {}
+            fit = val.get("fit")
+            if fit in FITS:
+                entry["fit"] = fit
+            else:
                 problems.append(f"catalogs/{cat_dir.name}/review.json: {label} {key!r} fit must be one of {', '.join(FITS)}")
+            if "note" in val:
+                if isinstance(val["note"], str):
+                    entry["note"] = val["note"]
+                else:
+                    problems.append(f"catalogs/{cat_dir.name}/review.json: {label} {key!r} note must be a string")
+            target[key] = entry
     for key in item_review:
         if key not in names:
             problems.append(f"catalogs/{cat_dir.name}/review.json: item {key!r} is not in the snapshot")
@@ -182,17 +191,22 @@ def load(cat_dir):
     if not isinstance(lanes, list):
         problems.append(f"catalogs/{cat_dir.name}/catalog.json: 'lanes' must be a list")
         lanes = []
-    meta = {"name": cat_dir.name, "title": source.get("title", cat_dir.name),
-            "upstream": snap.get("upstream", ""), "ref": snap.get("ref", ""),
-            "synced_at": snap.get("synced_at", ""), "license": snap.get("license", ""),
+
+    def _meta_str(raw, default=""):
+        return raw if isinstance(raw, str) else default
+
+    raw_title = source.get("title")
+    meta = {"name": cat_dir.name, "title": raw_title if isinstance(raw_title, str) and raw_title else cat_dir.name,
+            "upstream": _meta_str(snap.get("upstream"), ""), "ref": _meta_str(snap.get("ref"), ""),
+            "synced_at": _meta_str(snap.get("synced_at"), ""), "license": _meta_str(snap.get("license"), ""),
             "count": len(items), "lanes": lanes}
     return meta, items, problems
 
 
 def _gh(args):
     try:
-        res = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                             timeout=TIMEOUT)
+        res = subprocess.run(["gh", *args], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=TIMEOUT)
     except FileNotFoundError:
         raise CatalogError("GH_MISSING", "the GitHub CLI 'gh' is not on PATH",
                            "install gh and run `gh auth login`")

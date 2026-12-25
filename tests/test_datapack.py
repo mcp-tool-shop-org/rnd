@@ -172,6 +172,35 @@ class DatapackUnitTests(unittest.TestCase):
         problems = datapack.check_all(self.tmp)
         self.assertTrue(any("hosted.json must be a JSON object" in msg for _, msg in problems))
 
+    def test_validate_rejects_integer_sha256_and_check_all_validates_hosted_fields(self):
+        # F-eee6a4b1: 64-digit int sha256 must not pass validate() via str() coercion
+        m = self.build()
+        m["files"][0]["sha256"] = int("1" * 64)
+        problems = " | ".join(datapack.validate(m, hashed=False))
+        self.assertIn("files[0] needs path, bytes and a sha256", problems)
+
+        # F-eee6a4b1: check_all rejects missing/non-string hosted.json revision and manifest_sha256 (even if both omit it)
+        pack_dir = self.tmp / "datapacks" / "demo"
+        pack_dir.mkdir(parents=True)
+        m_valid = self.build()
+        datapack.write(m_valid, pack_dir)
+
+        (pack_dir / "hosted.json").write_text(json.dumps({"manifest_sha256": m_valid["manifest_sha256"]}), encoding="utf-8")
+        probs_no_rev = [msg for _, msg in datapack.check_all(self.tmp)]
+        self.assertTrue(any("revision" in msg for msg in probs_no_rev))
+
+        (pack_dir / "hosted.json").write_text(json.dumps({"revision": "   ", "manifest_sha256": m_valid["manifest_sha256"]}), encoding="utf-8")
+        probs_blank_rev = [msg for _, msg in datapack.check_all(self.tmp)]
+        self.assertTrue(any("revision" in msg for msg in probs_blank_rev))
+
+        # Both manifest and hosted.json omitting manifest_sha256 must still flag hosted.json
+        m_no_hash = dict(m_valid)
+        m_no_hash.pop("manifest_sha256")
+        datapack.write(m_no_hash, pack_dir)
+        (pack_dir / "hosted.json").write_text(json.dumps({"revision": "abc123"}), encoding="utf-8")
+        probs_no_sha = [msg for _, msg in datapack.check_all(self.tmp)]
+        self.assertTrue(any("hosted.json needs a non-empty string manifest_sha256" in msg for msg in probs_no_sha))
+
     def test_case_sensitive_globs_non_string_name_and_symlinks(self):
         import os
 

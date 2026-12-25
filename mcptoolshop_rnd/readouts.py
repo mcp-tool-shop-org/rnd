@@ -63,6 +63,9 @@ def search(root, text, limit=5, kb=None, any_word=False):
     """Return (results, problems). Results are grouped per KB in best-match order."""
     if not isinstance(text, str):
         raise ReadoutsError("READOUTS_BAD_QUERY", "search query must be a string", "pass text words to search")
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ReadoutsError("READOUTS_BAD_LIMIT", f"limit must be a positive integer, got {limit!r}",
+                            "pass a positive integer limit >= 1")
     kbs = knowledge_bases(root)
     if kb is not None:
         avail = sorted({str(entry.get("name") or entry.get("kb")) for entry in kbs})
@@ -81,7 +84,13 @@ def search(root, text, limit=5, kb=None, any_word=False):
         if kb is not None and name != kb:
             continue
         fts, db_rel = entry.get("fts"), entry.get("db")
-        if not isinstance(fts, str) or not fts or not re.fullmatch(r"\w+", fts) or not isinstance(db_rel, str) or not db_rel:
+        if (
+            not isinstance(fts, str)
+            or not fts
+            or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", fts)
+            or not isinstance(db_rel, str)
+            or not db_rel
+        ):
             problems.append(f"{name}: index entry has no usable fts/db")
             continue
         if (
@@ -108,10 +117,11 @@ def search(root, text, limit=5, kb=None, any_word=False):
             problems.append(f"{name}: database missing at {db_rel}")
             continue
         try:
+            fts_q = f'"{fts}"'
             with contextlib.closing(sqlite3.connect(db_res.as_uri() + "?mode=ro", uri=True)) as con:
                 rows = con.execute(
-                    f"SELECT slug, name, snippet({fts}, -1, '[', ']', ' … ', 14), bm25({fts}) "
-                    f"FROM {fts} WHERE {fts} MATCH ? ORDER BY bm25({fts}) LIMIT ?",
+                    f"SELECT slug, name, snippet({fts_q}, -1, '[', ']', ' … ', 14), bm25({fts_q}) "
+                    f"FROM {fts_q} WHERE {fts_q} MATCH ? ORDER BY bm25({fts_q}) LIMIT ?",
                     (query, limit)).fetchall()
         except sqlite3.Error as exc:
             problems.append(f"{name}: {exc}")

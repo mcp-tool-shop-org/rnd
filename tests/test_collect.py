@@ -199,8 +199,9 @@ class CollectTests(unittest.TestCase):
         nix_u = "/home/" + "someone/x"
         win_u = f"C:/{u_seg}/alice/x"
         for text in (f'{{"p": "{nix_u}"}}', '{"environment": {}}', '{"p": "E:\\\\AI\\\\x"}',
-                     f'{{"p": "{win_u}"}}', f'{{"p": "file:///{win_u}"}}'):
-            with self.assertRaises(collect.CollectError):
+                     f'{{"p": "{win_u}"}}', f'{{"p": "file:///{win_u}"}}',
+                     '{"p": "/mnt/e/AI/toolrepo/run1"}', '{"p": "file:///mnt/c/work/out.json"}'):
+            with self.assertRaises(collect.CollectError, msg=text):
                 collect.guard_public(text, "x.json")
         collect.guard_public('{"ok": "results/block-2.json", "rate": 218.5}', "x.json")
         collect.guard_public(
@@ -305,6 +306,66 @@ class CollectTests(unittest.TestCase):
             collect.run(self.lib, "demo")
         self.assertEqual(caught.exception.code, "COLLECT_NOT_PUBLIC")
         self.assertIn("assert_public", str(caught.exception))
+
+    def test_git_show_uses_devnull_and_render_rejects_nan_and_symlinked_exp_dir(self):
+        import os
+        from unittest import mock
+
+        # F-5df0c817: git_show detaches stdin with DEVNULL
+        done = subprocess.CompletedProcess([], 0, stdout=RECEIPT, stderr=b"")
+        with mock.patch.object(collect.subprocess, "run", return_value=done) as run_mock:
+            collect.git_show(self.src, self.commit, "receipts/demo-1.jsonl")
+        self.assertEqual(run_mock.call_args.kwargs.get("stdin"), subprocess.DEVNULL)
+
+        # F-dc95e94a: render refuses NaN/Infinity and collect_one wraps serialization errors as COLLECT_TRIM_FAILED
+        with self.assertRaises(ValueError):
+            collect.render({"val": float("nan")})
+        (self.exp / "extract.py").write_text(MODULE + textwrap.dedent('''
+            def nan_trim(raw, ctx):
+                rec = keep(raw, ctx)
+                rec["bad"] = float("nan")
+                return rec
+
+            def unserializable_trim(raw, ctx):
+                rec = keep(raw, ctx)
+                rec["bad"] = {1, 2, 3}
+                return rec
+        '''), encoding="utf-8")
+        for fn_name in ("nan_trim", "unserializable_trim"):
+            self.write_spec(fn=fn_name)
+            with self.assertRaises(collect.CollectError) as caught:
+                collect.run(self.lib, "demo")
+            self.assertEqual(caught.exception.code, "COLLECT_TRIM_FAILED")
+
+        # F-dc95e94a: symlinked experiments/<name> pointing outside experiments/ is refused before loading extract.py
+        outside_exp = Path(self.tmp.name) / "outside-exp"
+        outside_exp.mkdir()
+        marker = outside_exp / "executed.txt"
+        (outside_exp / "extract.py").write_text(
+            f"from pathlib import Path\nPath({str(marker)!r}).write_text('pwned', encoding='utf-8')\n",
+            encoding="utf-8",
+        )
+        (outside_exp / "collect.json").write_text(json.dumps({
+            "repo": "example-org/toolrepo",
+            "sibling": "toolrepo",
+            "sources": [{
+                "path": "receipts/demo-1.jsonl",
+                "commit": self.commit,
+                "sha256": hashlib.sha256(RECEIPT).hexdigest(),
+                "out": "results/demo-1.json",
+                "fn": "keep",
+            }],
+        }), encoding="utf-8")
+        link_exp = self.lib / "experiments" / "escaped"
+        try:
+            os.symlink(outside_exp, link_exp, target_is_directory=True)
+        except OSError:
+            import _winapi
+            _winapi.CreateJunction(str(outside_exp), str(link_exp))
+        with self.assertRaises(collect.CollectError) as caught:
+            collect.run(self.lib, "escaped")
+        self.assertEqual(caught.exception.code, "COLLECT_BAD_SPEC")
+        self.assertFalse(marker.exists())
 
 
 if __name__ == "__main__":

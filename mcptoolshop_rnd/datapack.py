@@ -242,8 +242,13 @@ def validate(m: dict, hashed: bool = True) -> list[str]:
                     or tf != len(files) or tb != sum(f["bytes"] for f in valid_files):
                 out.append("totals do not match the file list")
     if hashed:
-        if m.get("manifest_sha256") != manifest_hash(m):
-            out.append("manifest_sha256 does not match the manifest (edited after build?)")
+        try:
+            expected_sha = manifest_hash(m)
+        except UnicodeEncodeError:
+            out.append("manifest contains unpaired UTF-16 surrogates (invalid UTF-8)")
+        else:
+            if m.get("manifest_sha256") != expected_sha:
+                out.append("manifest_sha256 does not match the manifest (edited after build?)")
     return out
 
 

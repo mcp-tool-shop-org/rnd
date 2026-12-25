@@ -15,6 +15,7 @@ and Linux.
 git clone https://github.com/mcp-tool-shop-org/rnd.git
 cd rnd
 python -m rnd --version
+python -m rnd --self-check
 ```
 
 ### The command from PyPI
@@ -89,6 +90,7 @@ the studio rig's default location. Point it anywhere with `--root`:
 export RND_READOUTS=~/src/readouts
 python -m rnd readouts --list
 python -m rnd readouts splice glitch --any --limit 3
+python -m rnd readouts --show vocology-knowledge:<slug>
 ```
 
 ## Run it from any directory

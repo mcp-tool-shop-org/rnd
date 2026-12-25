@@ -342,10 +342,12 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
 
 <style>
   .bd-root {
+    container-type: inline-size;
     --bd-bg: var(--color-surface, var(--sl-color-bg));
     --bd-surface-raised: var(--color-surface-raised, var(--sl-color-bg-nav));
     --bd-surface-strong: var(--color-surface-strong, var(--sl-color-gray-6));
     --bd-edge: var(--color-edge, var(--sl-color-hairline-light));
+    --bd-control-border: #6b7280;
     --bd-heading: var(--color-heading, var(--sl-color-white));
     --bd-muted: var(--color-muted, var(--sl-color-gray-2));
     --bd-dim: var(--color-dim, var(--sl-color-gray-3));
@@ -366,6 +368,10 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
   }
 
   :global(:root[data-theme='light']) .bd-root {
+    --bd-surface-raised: var(--sl-color-gray-6);
+    --bd-surface-strong: var(--sl-color-gray-6);
+    --bd-edge: var(--sl-color-gray-5);
+    --bd-control-border: #767b87;
     --bd-badge-confirmed-border: rgba(5, 150, 105, 0.45);
     --bd-badge-confirmed-bg: rgba(16, 185, 129, 0.12);
     --bd-badge-confirmed-fg: #065f46;
@@ -425,7 +431,7 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
     width: 100%;
     min-height: 2.5rem;
     padding: 0.5rem 0.875rem;
-    border: 1px solid var(--bd-edge);
+    border: 1px solid var(--bd-control-border);
     border-radius: 0.75rem;
     background-color: var(--bd-bg);
     color: var(--bd-heading);
@@ -462,7 +468,7 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
     align-items: center;
     justify-content: center;
     min-height: 2rem;
-    border: 1px solid var(--bd-edge);
+    border: 1px solid var(--bd-control-border);
     border-radius: 9999px;
     background: transparent;
     color: var(--bd-muted);
@@ -475,6 +481,7 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
 
   .bd-reset-btn:hover {
     border-color: var(--bd-accent);
+    background-color: var(--bd-surface-raised);
     color: var(--bd-heading);
   }
 
@@ -488,7 +495,7 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    border: 1px solid var(--bd-edge);
+    border: 1px solid var(--bd-control-border);
     border-radius: 9999px;
     background: transparent;
     color: var(--bd-muted);
@@ -506,6 +513,7 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
   }
 
   .bd-pill:not([aria-pressed='true']):hover {
+    border-color: var(--bd-accent);
     background-color: var(--bd-surface-raised);
     color: var(--bd-heading);
   }
@@ -531,7 +539,7 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
     grid-template-columns: minmax(0, 1fr);
   }
 
-  @media (min-width: 48rem) {
+  @container (min-width: 42rem) {
     .bd-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -545,7 +553,7 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
     border: 1px solid var(--bd-edge);
     border-radius: 1rem;
     padding: 1.25rem;
-    transition: background-color 150ms ease;
+    transition: background-color 150ms ease, border-color 150ms ease;
   }
 
   .bd-card[hidden],
@@ -563,7 +571,8 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
 
   .bd-card:hover,
   .bd-card:has(.bd-card-link:focus-visible) {
-    background-color: color-mix(in srgb, var(--bd-surface-raised) 60%, transparent);
+    background-color: var(--bd-surface-raised);
+    border-color: var(--bd-accent);
   }
 
   .bd-card-meta {
@@ -579,13 +588,14 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
     display: inline-flex;
     max-width: 100%;
     align-items: center;
-    border-radius: 9999px;
+    border-radius: 0.5rem;
     border: 1px solid var(--bd-edge);
-    padding: 0.125rem 0.625rem;
+    padding: 0.1875rem 0.5625rem;
     font-weight: 500;
-    line-height: 1.4;
+    line-height: 1.3;
     text-transform: uppercase;
     letter-spacing: 0.05em;
+    overflow-wrap: break-word;
   }
 
   .bd-badge--confirmed {
@@ -665,10 +675,10 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
     flex-direction: column;
     align-items: flex-start;
     gap: 0.75rem;
-    border: 1px dashed var(--bd-edge);
+    border: 1px dashed var(--bd-control-border);
     border-radius: 1rem;
     padding: 1.25rem;
-    background-color: color-mix(in srgb, var(--bd-surface-raised) 40%, transparent);
+    background-color: color-mix(in srgb, var(--bd-surface-raised) 65%, transparent);
   }
 
   .bd-empty-text {
@@ -680,7 +690,7 @@ const totalLabel = briefs.length === 1 ? 'brief' : 'briefs';
   .bd-clear-btn {
     display: inline-flex;
     align-items: center;
-    border: 1px solid var(--bd-edge);
+    border: 1px solid var(--bd-control-border);
     border-radius: 0.75rem;
     background-color: var(--bd-surface-raised);
     color: var(--bd-heading);

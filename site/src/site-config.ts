@@ -7,6 +7,9 @@ export interface RndSiteConfig extends PackageLinkFields {
   brandName: string;
   repoUrl: string;
   ogImage: string;
+  ogImageWidth: number;
+  ogImageHeight: number;
+  ogImageAlt: string;
   footerText: string;
   sections: [CodeCardSectionDef];
 }
@@ -18,7 +21,10 @@ export const config: RndSiteConfig = {
   logoBadge: 'RD',
   brandName: 'rnd',
   repoUrl: 'https://github.com/mcp-tool-shop-org/rnd',
-  ogImage: 'https://mcp-tool-shop-org.github.io/rnd/rss-logo.png',
+  ogImage: 'https://mcp-tool-shop-org.github.io/rnd/og-card.png',
+  ogImageWidth: 1200,
+  ogImageHeight: 630,
+  ogImageAlt: 'Research and Development — MCP Tool Shop open research bench',
   footerText:
     'MIT Licensed (code) · CC BY 4.0 (entries) — built by <a href="https://mcp-tool-shop.github.io/" class="rounded-sm text-muted underline underline-offset-2 hover:text-heading focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">MCP Tool Shop</a>',
 

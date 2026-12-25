@@ -1,11 +1,15 @@
 """Offline tests for scripts/weekly_watch_scout.py and docs/watchlist.json validity."""
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import io
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from mcptoolshop_rnd import watch as rnd_watch
 from scripts import weekly_watch_scout as scout
@@ -39,6 +43,8 @@ class WeeklyWatchScoutTests(unittest.TestCase):
         )
         self.assertEqual(packet["schema"], "rnd-weekly-watch-scout/v1")
         self.assertEqual(packet["generated_date"], "2026-12-10")
+        self.assertFalse(packet["degraded"])
+        self.assertEqual(packet["warnings"], [])
         self.assertTrue(packet["upstream"]["offline"])
         self.assertGreaterEqual(packet["upstream"]["source_count"], 25)
         entry_ids = {e["id"] for e in packet["local"]["entries"]}
@@ -52,6 +58,7 @@ class WeeklyWatchScoutTests(unittest.TestCase):
         self.assertIn("# Weekly Watch Scout Dossier — 2026-12-10", md)
         self.assertIn('title: "The watch: week of 10 December"', md)
         self.assertIn("order: -20261210", md)
+        self.assertNotIn("Degraded collection notice", md)
 
     def test_cli_writes_json_and_markdown_outputs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -72,6 +79,179 @@ class WeeklyWatchScoutTests(unittest.TestCase):
             loaded = json.loads(json_out.read_text(encoding="utf-8"))
             self.assertEqual(loaded["schema"], "rnd-weekly-watch-scout/v1")
             self.assertIn("Weekly Watch Scout Dossier", md_out.read_text(encoding="utf-8"))
+
+    def test_parse_simple_frontmatter_handles_bom_and_nested_quotes(self) -> None:
+        raw = (
+            '\ufeff---\n'
+            'title: "Alpha \'beta\' release"\n'
+            "description: 'Single \"nested\" quotes'\n"
+            "date: 2026-12-20\n"
+            "tags:\n"
+            "  - ignored\n"
+            "---\n"
+            "body\n"
+        )
+        meta = scout._parse_simple_frontmatter(raw)
+        self.assertEqual(meta["title"], "Alpha 'beta' release")
+        self.assertEqual(meta["description"], 'Single "nested" quotes')
+        self.assertEqual(meta["date"], "2026-12-20")
+        self.assertEqual(scout._parse_simple_frontmatter("no frontmatter here"), {})
+
+    def test_online_collectors_and_state_persistence_mocked(self) -> None:
+        def fake_gh(args, timeout=20, *, errors=None):
+            endpoint = args[1]
+            if endpoint.startswith("orgs/mcp-tool-shop-org/repos"):
+                return [
+                    {"full_name": "mcp-tool-shop-org/tool-a", "pushed_at": "2026-12-20T00:00:00Z"},
+                    {"full_name": "mcp-tool-shop-org/old-repo", "pushed_at": "2026-01-01T00:00:00Z"},
+                ]
+            if endpoint.startswith("repos/mcp-tool-shop-org/tool-a/releases"):
+                return [
+                    {
+                        "tag_name": "v1.2.0",
+                        "name": "v1.2.0",
+                        "draft": False,
+                        "published_at": "2026-12-20T10:00:00Z",
+                        "html_url": "https://github.com/mcp-tool-shop-org/tool-a/releases/tag/v1.2.0",
+                    },
+                    {
+                        "tag_name": "v1.3.0-draft",
+                        "draft": True,
+                        "published_at": "2026-12-21T00:00:00Z",
+                        "html_url": "https://example.invalid/draft",
+                    },
+                ]
+            if endpoint.startswith("repos/mcp-tool-shop-org/rnd-data/commits"):
+                return [
+                    {
+                        "sha": "abcdef1234567890",
+                        "html_url": "https://github.com/mcp-tool-shop-org/rnd-data/commit/abcdef1",
+                        "commit": {
+                            "message": "runs: add new telemetry\n\ndetails",
+                            "committer": {"date": "2026-12-19T05:00:00Z"},
+                        },
+                    }
+                ]
+            return []
+
+        fake_report = {
+            "checked": "2026-12-21T00:00:00+00:00",
+            "new_total": 1,
+            "unknown": ["unreachable-src"],
+            "sources": [
+                {
+                    "id": "moved-src",
+                    "kind": "github-release",
+                    "url": "https://github.com/org/moved",
+                    "why": "track runtime updates",
+                    "new": [
+                        {
+                            "key": "v2.0.0",
+                            "title": "v2.0.0 release",
+                            "url": "https://github.com/org/moved/releases/v2.0.0",
+                            "date": "2026-12-20",
+                        }
+                    ],
+                    "latest": {"key": "v2.0.0", "title": "v2.0.0 release", "date": "2026-12-20"},
+                },
+                {
+                    "id": "unreachable-src",
+                    "kind": "rss",
+                    "url": "https://example.invalid/feed",
+                    "new": [],
+                    "unknown": "HTTP 503",
+                },
+            ],
+        }
+        fake_new_state = {"moved-src": {"seen": ["v2.0.0"]}}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "watch_state.json"
+            with (
+                mock.patch.object(scout, "_run_gh_json", side_effect=fake_gh),
+                mock.patch.object(rnd_watch, "check", return_value=(dict(fake_report), fake_new_state)) as mock_check,
+            ):
+                packet = scout.build_scout_packet(
+                    REPO_ROOT,
+                    days=7,
+                    today=dt.date(2026, 12, 21),
+                    offline=False,
+                    state_path=state_path,
+                    save_state=True,
+                    orgs=("mcp-tool-shop-org",),
+                )
+            mock_check.assert_called_once()
+            self.assertTrue(state_path.is_file())
+            self.assertEqual(json.loads(state_path.read_text(encoding="utf-8")), fake_new_state)
+            self.assertFalse(packet["degraded"])
+            self.assertEqual(len(packet["studio_releases"]), 1)
+            self.assertEqual(packet["studio_releases"][0]["tag"], "v1.2.0")
+            self.assertEqual(len(packet["rnd_data_commits"]), 1)
+            self.assertEqual(packet["rnd_data_commits"][0]["sha"], "abcdef1")
+
+            md = scout.render_dossier_markdown(packet)
+            self.assertIn("### `moved-src` (github-release)", md)
+            self.assertIn("[v2.0.0 release](https://github.com/org/moved/releases/v2.0.0)", md)
+            self.assertIn("### Unreachable sources", md)
+            self.assertIn("`unreachable-src`: HTTP 503", md)
+            self.assertIn("### Public studio releases", md)
+            self.assertIn("mcp-tool-shop-org/tool-a `v1.2.0`", md)
+            self.assertIn("### New `rnd-data` raw telemetry commits", md)
+            self.assertIn("`abcdef1`", md)
+
+    def test_f6ef7de5a_gh_errors_recorded_and_rendered_as_degraded(self) -> None:
+        errors: list[dict[str, str]] = []
+        err_buf = io.StringIO()
+        with contextlib.redirect_stderr(err_buf):
+            with mock.patch.object(scout.subprocess, "run", side_effect=FileNotFoundError("no gh")):
+                self.assertIsNone(scout._run_gh_json(["api", "orgs/x/repos"], errors=errors))
+            with mock.patch.object(scout.subprocess, "run", side_effect=subprocess.TimeoutExpired(["gh"], 20)):
+                self.assertIsNone(scout._run_gh_json(["api", "orgs/x/repos"], errors=errors))
+            with mock.patch.object(
+                scout.subprocess,
+                "run",
+                return_value=subprocess.CompletedProcess(["gh"], 1, "", "HTTP 403 rate limit exceeded"),
+            ):
+                self.assertIsNone(scout._run_gh_json(["api", "orgs/x/repos"], errors=errors))
+            with mock.patch.object(
+                scout.subprocess,
+                "run",
+                return_value=subprocess.CompletedProcess(["gh"], 0, "{not-json", ""),
+            ):
+                self.assertIsNone(scout._run_gh_json(["api", "orgs/x/repos"], errors=errors))
+
+        self.assertEqual(len(errors), 4)
+        stderr_out = err_buf.getvalue()
+        self.assertIn("gh executable unavailable", stderr_out)
+        self.assertIn("timed out", stderr_out)
+        self.assertIn("HTTP 403 rate limit exceeded", stderr_out)
+        self.assertIn("invalid JSON", stderr_out)
+
+        with (
+            mock.patch.object(
+                scout.subprocess,
+                "run",
+                return_value=subprocess.CompletedProcess(["gh"], 1, "", "HTTP 401 Bad credentials"),
+            ),
+            mock.patch.object(
+                rnd_watch,
+                "check",
+                return_value=({"checked": "2026-12-21T00:00:00Z", "new_total": 0, "unknown": [], "sources": []}, {}),
+            ),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            packet = scout.build_scout_packet(
+                REPO_ROOT,
+                days=7,
+                today=dt.date(2026, 12, 21),
+                offline=False,
+                orgs=("mcp-tool-shop-org",),
+            )
+        self.assertTrue(packet["degraded"])
+        self.assertGreaterEqual(len(packet["warnings"]), 2)
+        md = scout.render_dossier_markdown(packet)
+        self.assertIn("Degraded collection notice", md)
+        self.assertIn("HTTP 401 Bad credentials", md)
 
 
 if __name__ == "__main__":

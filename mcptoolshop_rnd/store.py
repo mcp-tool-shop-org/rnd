@@ -131,12 +131,49 @@ def _probe_db(db_path):
         return False, None
 
 
+_FINGERPRINT_RE = re.compile(r"[0-9a-f]+:[0-9a-f]+")
+
+
+def _is_outdated_schema_db(db_path):
+    """True when `db_path` is a healthy SQLite rnd index built with a different SCHEMA_ID."""
+    if not db_path.is_file():
+        return False
+    try:
+        with contextlib.closing(sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)) as con:
+            qc = con.execute("PRAGMA quick_check(1)").fetchone()
+            if not qc or qc[0] != "ok":
+                return False
+            has_meta = con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'"
+            ).fetchone()
+            if not has_meta:
+                return False
+            row = con.execute("SELECT value FROM meta WHERE key='fingerprint'").fetchone()
+            fp = row[0] if row else None
+            if not isinstance(fp, str) or not _FINGERPRINT_RE.fullmatch(fp):
+                return False
+            return fp.partition(":")[0] != SCHEMA_ID
+    except sqlite3.OperationalError as exc:
+        if is_locked_error(exc):
+            raise
+        return False
+    except sqlite3.DatabaseError:
+        return False
+
+
 def inspect_db(root, db_path=None):
     """Read-only inspection of the index file without creating or modifying rnd.db."""
     target = Path(db_path) if db_path is not None else (default_db(root) if root is not None else None)
     if target is None:
-        return {"path": None, "exists": False, "valid": False, "fresh": None, "locked": False}
-    info = {"path": str(target), "exists": target.exists(), "valid": False, "fresh": None, "locked": False}
+        return {"path": None, "exists": False, "valid": False, "fresh": None, "locked": False, "schema_outdated": False}
+    info = {
+        "path": str(target),
+        "exists": target.exists(),
+        "valid": False,
+        "fresh": None,
+        "locked": False,
+        "schema_outdated": False,
+    }
     if not info["exists"]:
         if root is not None and (Path(root) / "entries").is_dir():
             info["fresh"] = False
@@ -146,6 +183,11 @@ def inspect_db(root, db_path=None):
         return info
     try:
         valid, existing_fp = _probe_db(target)
+        if not valid and _is_outdated_schema_db(target):
+            info["valid"] = True
+            info["fresh"] = False
+            info["schema_outdated"] = True
+            return info
     except sqlite3.OperationalError as exc:
         if is_locked_error(exc):
             info["locked"] = True
@@ -156,6 +198,14 @@ def inspect_db(root, db_path=None):
         return info
     info["valid"] = valid
     if not valid:
+        info["fresh"] = False
+        return info
+    if (
+        isinstance(existing_fp, str)
+        and _FINGERPRINT_RE.fullmatch(existing_fp)
+        and existing_fp.partition(":")[0] != SCHEMA_ID
+    ):
+        info["schema_outdated"] = True
         info["fresh"] = False
         return info
     if root is not None and (Path(root) / "entries").is_dir():

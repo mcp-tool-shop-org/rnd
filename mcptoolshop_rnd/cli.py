@@ -181,8 +181,12 @@ def open_db(args):
         con.close()
 
 
+def _wants_json(args):
+    return bool(getattr(args, "json", False) or getattr(args, "top_json", False))
+
+
 def emit(args, data, text_fn):
-    if getattr(args, "json", False) or getattr(args, "top_json", False):
+    if _wants_json(args):
         print(json.dumps(data, indent=1, ensure_ascii=False, default=str))
     else:
         text_fn(data)
@@ -380,6 +384,8 @@ def cmd_self_check(args):
                 idx_state = "missing (not built yet)"
             elif not idx["valid"]:
                 idx_state = "CORRUPT"
+            elif idx.get("schema_outdated"):
+                idx_state = "stale (schema outdated; run `rnd build`)"
             elif idx["fresh"] is True:
                 idx_state = "valid, fresh"
             elif idx["fresh"] is False:
@@ -961,7 +967,7 @@ def cmd_layout(args):
 
 def cmd_catalog(args):
     if args.action == "sync":
-        log_fn = (lambda msg: print(msg, file=sys.stderr)) if getattr(args, "json", False) else print
+        log_fn = (lambda msg: print(msg, file=sys.stderr)) if _wants_json(args) else print
         old_snap = None
         review_doc = None
         if hasattr(catalog, "diff_snapshots"):
@@ -1733,7 +1739,7 @@ def cmd_raw(args):
             problems = rawdata.verify(public, None if args.public_only or not private.is_dir() else private,
                                       deep=args.deep, run=args.run, public_only=args.public_only, skipped=skipped,
                                       report=report)
-            if args.json:
+            if _wants_json(args):
                 print(json.dumps(rawdata.as_json(problems, report, skipped, public_only=args.public_only), indent=1))
                 return 1 if problems else 0
             for line in problems:

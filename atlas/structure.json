@@ -935,7 +935,7 @@
           "path": "entries/2026/2026-12-25-world-forge-fleet-audit-and-charter-worlds-v100-rc2.md"
         },
         {
-          "hash": "2fc05a67ebdd19f42028d40adf75793d4b1f5a915202e2d267b2f5c341d35531",
+          "hash": "1a730c4d426f469e220aada37c88bbe76b9479134ad84a283533a3e953d9ab39",
           "path": "entries/2026/2026-12-26-charter-worlds-v100-ga-facet-slice1-and-armature-v0120.md"
         },
         {
@@ -17271,7 +17271,7 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "7022e4cd11dc1459a5e3287ac5e3bdb581a09aab",
+    "commit": "3e593729d2bfabe2f7bd1929b2dd20bc1fbfb019",
     "tracked": 1310
   },
   "landings": [

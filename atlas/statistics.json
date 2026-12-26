@@ -542,8 +542,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 92,
-        "lines": 1726,
+        "commits": 93,
+        "lines": 1732,
         "path": "atlas/README.md"
       },
       {
@@ -552,18 +552,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 92,
-        "lines": 5926,
+        "commits": 93,
+        "lines": 5936,
         "path": "atlas/page.json"
       },
       {
-        "commits": 92,
-        "lines": 22890,
+        "commits": 93,
+        "lines": 22947,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 92,
-        "lines": 52381,
+        "commits": 93,
+        "lines": 52389,
         "path": "atlas/structure.json"
       },
       {
@@ -1610,6 +1610,11 @@
         "commits": 1,
         "lines": 57,
         "path": "entries/2026/2026-12-26-charter-worlds-v100-ga-facet-slice1-and-armature-v0120.md"
+      },
+      {
+        "commits": 1,
+        "lines": 57,
+        "path": "entries/2026/2026-12-26-world-forge-v540-dogfood-swarm-and-seven-package-release.md"
       },
       {
         "commits": 3,
@@ -7802,9 +7807,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-26T03:10:38.086Z",
+  "generatedAt": "2026-12-26T03:17:11.174Z",
   "generatedFrom": {
-    "commit": "7022e4cd11dc1459a5e3287ac5e3bdb581a09aab"
+    "commit": "3e593729d2bfabe2f7bd1929b2dd20bc1fbfb019"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7979,43 +7984,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 78,
-      "shared": 78,
+      "either": 79,
+      "shared": 79,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 78,
-      "shared": 78,
+      "either": 79,
+      "shared": 79,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 78,
-      "shared": 78,
+      "either": 79,
+      "shared": 79,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 78,
-      "shared": 78,
+      "either": 79,
+      "shared": 79,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 78,
-      "shared": 78,
+      "either": 79,
+      "shared": 79,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 78,
-      "shared": 78,
+      "either": 79,
+      "shared": 79,
       "strength": 1
     },
     {
@@ -8183,16 +8188,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-25T21:52:02-05:00",
+    "headDate": "2026-12-25T22:15:22-05:00",
     "inScopeFiles": 1315,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 808,
+    "qualifyingCommits": 809,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-29T02:52:02.000Z",
+    "since": "2026-06-29T03:15:22.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

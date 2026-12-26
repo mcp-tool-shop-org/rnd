@@ -951,6 +951,10 @@
           "path": "entries/2026/2026-12-26-facet-2027-slice21-e761-and-slice3-e77-skin-stubble-pores-eyes.md"
         },
         {
+          "hash": "193d6ae550a2e972e5ddfa5606f2f8f1adf735c922aef042eeab22bbc5d99d3d",
+          "path": "entries/2026/2026-12-26-facet-2027-slice4-e78-fur-anisotropy-microsurface-runtime-hooks.md"
+        },
+        {
           "hash": "053c3a85ca3e84c288aee59174c53ac15c81aa60a458dd15ed79cc17fe4da5bc",
           "path": "entries/2026/2026-12-26-world-forge-v540-dogfood-swarm-and-seven-package-release.md"
         },
@@ -17283,8 +17287,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "fd2fe3e7027b636f91bb782aff3074912de38b41",
-    "tracked": 1313
+    "commit": "4cc7e18f08a19246a39b205b76ba55091c37c41a",
+    "tracked": 1314
   },
   "landings": [
     {

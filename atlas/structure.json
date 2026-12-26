@@ -935,8 +935,16 @@
           "path": "entries/2026/2026-12-25-world-forge-fleet-audit-and-charter-worlds-v100-rc2.md"
         },
         {
+          "hash": "9092cc93c21e7844b9dbfad37098691826ae75bba3dcad0ed9c8cff13b5fbc33",
+          "path": "entries/2026/2026-12-26-ai-rpg-engine-v420-23wave-dogfood-swarm-and-ga-release.md"
+        },
+        {
           "hash": "1a730c4d426f469e220aada37c88bbe76b9479134ad84a283533a3e953d9ab39",
           "path": "entries/2026/2026-12-26-charter-worlds-v100-ga-facet-slice1-and-armature-v0120.md"
+        },
+        {
+          "hash": "4dad2be626b66848c83fde96c170cd1f3e933f679743ccdddb2a034c46edcf7a",
+          "path": "entries/2026/2026-12-26-facet-2027-slice11-e75-and-slice2-e76-realism-benchmarks.md"
         },
         {
           "hash": "053c3a85ca3e84c288aee59174c53ac15c81aa60a458dd15ed79cc17fe4da5bc",
@@ -17271,8 +17279,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "3e593729d2bfabe2f7bd1929b2dd20bc1fbfb019",
-    "tracked": 1310
+    "commit": "3adbe6283f51356b6baf669749ac3dfc74d34385",
+    "tracked": 1312
   },
   "landings": [
     {

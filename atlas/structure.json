@@ -959,6 +959,10 @@
           "path": "entries/2026/2026-12-26-facet-2027-slice5-e79-and-v0140-ga-release.md"
         },
         {
+          "hash": "9de9201b75fdf443e57ebb4a5aeeae2d84fb4283ee050b4441e0585aee78171d",
+          "path": "entries/2026/2026-12-26-google-gnm-v4-body-preview-apache20-rig-and-udim-scout.md"
+        },
+        {
           "hash": "053c3a85ca3e84c288aee59174c53ac15c81aa60a458dd15ed79cc17fe4da5bc",
           "path": "entries/2026/2026-12-26-world-forge-v540-dogfood-swarm-and-seven-package-release.md"
         },
@@ -17291,8 +17295,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "de23f7582682e2fdcdede879c0078e4671a4076e",
-    "tracked": 1315
+    "commit": "e5a7a685b01db1cbd6931f6c884c8ff3c4178c75",
+    "tracked": 1316
   },
   "landings": [
     {

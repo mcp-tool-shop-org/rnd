@@ -542,8 +542,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 89,
-        "lines": 1714,
+        "commits": 91,
+        "lines": 1722,
         "path": "atlas/README.md"
       },
       {
@@ -552,18 +552,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 89,
-        "lines": 5902,
+        "commits": 91,
+        "lines": 5918,
         "path": "atlas/page.json"
       },
       {
-        "commits": 89,
-        "lines": 22719,
+        "commits": 91,
+        "lines": 22833,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 89,
-        "lines": 52357,
+        "commits": 91,
+        "lines": 52373,
         "path": "atlas/structure.json"
       },
       {
@@ -1565,6 +1565,11 @@
         "commits": 1,
         "lines": 60,
         "path": "entries/2026/2026-12-23-sprint90-multimorph-mocap-facet-dogfood-and-skintokens-audit.md"
+      },
+      {
+        "commits": 2,
+        "lines": 138,
+        "path": "entries/2026/2026-12-25-ai-rpg-engine-v420-deep-research-and-kimi-consult-rulings.md"
       },
       {
         "commits": 4,
@@ -7792,9 +7797,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-25T23:51:49.343Z",
+  "generatedAt": "2026-12-26T02:47:11.674Z",
   "generatedFrom": {
-    "commit": "84b5db936ec512d73b5cd159671ebc5f9d55ea18"
+    "commit": "bb98c2427325805b86e072a806c30b519c496d7f"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7969,43 +7974,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 76,
-      "shared": 76,
+      "either": 77,
+      "shared": 77,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 76,
-      "shared": 76,
+      "either": 77,
+      "shared": 77,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 76,
-      "shared": 76,
+      "either": 77,
+      "shared": 77,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 76,
-      "shared": 76,
+      "either": 77,
+      "shared": 77,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 76,
-      "shared": 76,
+      "either": 77,
+      "shared": 77,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 76,
-      "shared": 76,
+      "either": 77,
+      "shared": 77,
       "strength": 1
     },
     {
@@ -8173,16 +8178,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-25T17:53:24-05:00",
-    "inScopeFiles": 1313,
+    "headDate": "2026-12-25T18:56:46-05:00",
+    "inScopeFiles": 1314,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 806,
+    "qualifyingCommits": 807,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-28T22:53:24.000Z",
+    "since": "2026-06-28T23:56:46.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

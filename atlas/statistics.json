@@ -542,8 +542,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 96,
-        "lines": 1750,
+        "commits": 97,
+        "lines": 1754,
         "path": "atlas/README.md"
       },
       {
@@ -552,18 +552,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 96,
-        "lines": 5976,
+        "commits": 97,
+        "lines": 5984,
         "path": "atlas/page.json"
       },
       {
-        "commits": 96,
-        "lines": 23120,
+        "commits": 97,
+        "lines": 23177,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 96,
-        "lines": 52413,
+        "commits": 97,
+        "lines": 52421,
         "path": "atlas/structure.json"
       },
       {
@@ -1625,6 +1625,11 @@
         "commits": 1,
         "lines": 52,
         "path": "entries/2026/2026-12-26-facet-2027-slice21-e761-and-slice3-e77-skin-stubble-pores-eyes.md"
+      },
+      {
+        "commits": 1,
+        "lines": 53,
+        "path": "entries/2026/2026-12-26-facet-2027-slice4-e78-fur-anisotropy-microsurface-runtime-hooks.md"
       },
       {
         "commits": 1,
@@ -7822,9 +7827,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-26T11:45:42.294Z",
+  "generatedAt": "2026-12-26T16:39:15.733Z",
   "generatedFrom": {
-    "commit": "4cc7e18f08a19246a39b205b76ba55091c37c41a"
+    "commit": "de23f7582682e2fdcdede879c0078e4671a4076e"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7999,43 +8004,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 82,
-      "shared": 82,
+      "either": 83,
+      "shared": 83,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 82,
-      "shared": 82,
+      "either": 83,
+      "shared": 83,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 82,
-      "shared": 82,
+      "either": 83,
+      "shared": 83,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 82,
-      "shared": 82,
+      "either": 83,
+      "shared": 83,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 82,
-      "shared": 82,
+      "either": 83,
+      "shared": 83,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 82,
-      "shared": 82,
+      "either": 83,
+      "shared": 83,
       "strength": 1
     },
     {
@@ -8203,16 +8208,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-26T04:27:47-05:00",
-    "inScopeFiles": 1319,
+    "headDate": "2026-12-26T06:50:48-05:00",
+    "inScopeFiles": 1320,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 812,
+    "qualifyingCommits": 813,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-06-29T09:27:47.000Z",
+    "since": "2026-06-29T11:50:48.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

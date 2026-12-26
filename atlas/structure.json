@@ -939,6 +939,10 @@
           "path": "entries/2026/2026-12-26-charter-worlds-v100-ga-facet-slice1-and-armature-v0120.md"
         },
         {
+          "hash": "053c3a85ca3e84c288aee59174c53ac15c81aa60a458dd15ed79cc17fe4da5bc",
+          "path": "entries/2026/2026-12-26-world-forge-v540-dogfood-swarm-and-seven-package-release.md"
+        },
+        {
           "hash": "284503f06d3f2f6017174af3540a70e10b7b1326bdda33eb283fe1b5c2b7804d",
           "path": "entries/2026/embeddinggemma-2.md"
         },
@@ -17267,8 +17271,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "bb98c2427325805b86e072a806c30b519c496d7f",
-    "tracked": 1309
+    "commit": "7022e4cd11dc1459a5e3287ac5e3bdb581a09aab",
+    "tracked": 1310
   },
   "landings": [
     {

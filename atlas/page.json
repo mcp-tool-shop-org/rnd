@@ -96,9 +96,9 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 1,
+      "added": 0,
       "assigned": 0,
-      "changed": 0,
+      "changed": 1,
       "moved": 0,
       "parts": 1,
       "removed": 0,
@@ -107,13 +107,13 @@
     "items": [
       {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-12-26; 1 file added.",
+        "sentence": "Nothing structural changed since 2026-12-26; 1 file changed content.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "bb98c2427325805b86e072a806c30b519c496d7f",
-      "generatedAt": "2026-12-26T02:47:11.674Z"
+      "commit": "7022e4cd11dc1459a5e3287ac5e3bdb581a09aab",
+      "generatedAt": "2026-12-26T03:10:38.086Z"
     },
     "unchanged": true
   },
@@ -200,7 +200,7 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 9 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 6,
-  "commit": "7022e4cd11dc1459a5e3287ac5e3bdb581a09aab",
+  "commit": "3e593729d2bfabe2f7bd1929b2dd20bc1fbfb019",
   "defaultBranch": "main",
   "derived": "18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), JavaScript (4), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -614,7 +614,7 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-26T03:10:38.086Z",
+  "generatedAt": "2026-12-26T03:17:11.174Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
     "33 writes and 42 reads use paths built at run time and are not named here.",

@@ -24,4 +24,4 @@ for ct in ("grounded", "reasoning"):
     clean = sorted((m for m, _, s in rows if s == "ok"), reverse=True)
     bad = [(m, c, s) for m, c, s in rows if s != "ok"]
     print(f"{ct}: {len(clean)} clean replies, max 8-gram repeats {clean[0] if clean else 0}; top 5 {clean[:5]}; not ok: {bad}")
-    print(f"  per-reply maxima (claim_id, max): " + json.dumps(sorted(((c, m) for m, c, s in rows), key=lambda t: -t[1])))
+    print("  per-reply maxima (claim_id, max): " + json.dumps(sorted(((c, m) for m, c, s in rows), key=lambda t: -t[1])))

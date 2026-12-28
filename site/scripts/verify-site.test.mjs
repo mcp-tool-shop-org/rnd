@@ -232,7 +232,7 @@ describe('verifyChartsManifest and lfNormalizedSha256', () => {
   it('passes for matching SVG/PNG pairs and detects stale hashes, missing PNGs, and orphans', () => {
     const chartsDir = mkdtempSync(path.join(os.tmpdir(), 'rnd-verify-charts-'));
     tempDirs.push(chartsDir);
-    const svgBytes = Buffer.from('<svg viewBox="0 0 100 50"></svg>\r\n', 'utf8');
+    const svgBytes = Buffer.from('<svg role="img" viewBox="0 0 100 50"><title>Demo chart</title></svg>\r\n', 'utf8');
     const pngBytes = Buffer.from('fake-png-bytes', 'utf8');
     writeFileSync(path.join(chartsDir, 'demo.svg'), svgBytes);
     writeFileSync(path.join(chartsDir, 'demo.png'), pngBytes);
@@ -255,7 +255,7 @@ describe('verifyChartsManifest and lfNormalizedSha256', () => {
     assert.deepEqual(okErrors, []);
     assert.equal(okStats.svgCount, 1);
 
-    // Introduce stale svg hash, orphaned manifest entry, and orphaned PNG
+    // Introduce stale svg hash, missing a11y attributes, orphaned manifest entry, and orphaned PNG
     writeFileSync(path.join(chartsDir, 'demo.svg'), '<svg viewBox="0 0 100 50"><g/></svg>\n', 'utf8');
     writeFileSync(path.join(chartsDir, 'orphan.png'), 'orphan', 'utf8');
     writeFileSync(
@@ -282,6 +282,8 @@ describe('verifyChartsManifest and lfNormalizedSha256', () => {
     const badErrors = [];
     verifyChartsManifest(chartsDir, badErrors);
     assert.ok(badErrors.some((e) => e.includes('svg_sha256 mismatch')));
+    assert.ok(badErrors.some((e) => e.includes('missing role="img"')));
+    assert.ok(badErrors.some((e) => e.includes('missing accessible name')));
     assert.ok(badErrors.some((e) => e.includes('orphaned entry "ghost.svg"')));
     assert.ok(badErrors.some((e) => e.includes('orphaned PNG "orphan.png"')));
   });

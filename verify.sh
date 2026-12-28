@@ -80,7 +80,15 @@ tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 db="$tmpdir/rnd.db"
 
-echo "== tests";  "$PY" -W error -m unittest discover -s tests -t .
+echo "== tests"
+if "$PY" -c "import pytest" >/dev/null 2>&1; then
+  "$PY" -W error -m pytest
+else
+  "$PY" -W error -m unittest discover -s tests -t .
+  "$PY" -W error -m unittest discover -s experiments/interlock-relay/stage1 -p "test_*.py"
+  "$PY" -W error -m unittest discover -s experiments/ollama-cuda-backend/diag -p "test_*.py"
+  "$PY" -W error -m unittest discover -s experiments/data-designer/tests -p "test_*.py"
+fi
 echo "== check";  "$PY" -m mcptoolshop_rnd check
 echo "== build";  "$PY" -m mcptoolshop_rnd --db "$db" build
 echo "== smoke"

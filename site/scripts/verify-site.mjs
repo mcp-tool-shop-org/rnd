@@ -869,11 +869,31 @@ function verifyChartsManifest(chartsDir, errors) {
     }
 
     const svgPath = path.join(chartsDir, svgName);
-    const actualSvgHash = lfNormalizedSha256(readFileSync(svgPath));
+    const svgBuf = readFileSync(svgPath);
+    const actualSvgHash = lfNormalizedSha256(svgBuf);
     if (record.svg_sha256 !== actualSvgHash) {
       errors.push(
         `png-manifest.json[${svgName}]: svg_sha256 mismatch (manifest ${record.svg_sha256} vs actual ${actualSvgHash})`,
       );
+    }
+
+    const svgText = svgBuf.toString('utf8');
+    const svgOpenMatch = svgText.match(/<svg\b[^>]*>/i);
+    if (!svgOpenMatch) {
+      errors.push(`charts[${svgName}]: missing root <svg> element`);
+    } else {
+      const svgOpenTag = svgOpenMatch[0];
+      const hasImgRole = /\brole\s*=\s*(?:"img"|'img')/i.test(svgOpenTag);
+      if (!hasImgRole) {
+        errors.push(`charts[${svgName}]: root <svg> missing role="img"`);
+      }
+      const ariaLabelMatch = svgOpenTag.match(/\baria-label\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+      const hasAriaLabel = Boolean((ariaLabelMatch?.[1] ?? ariaLabelMatch?.[2] ?? '').trim());
+      const titleMatch = svgText.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+      const hasTitle = Boolean(titleMatch?.[1]?.trim());
+      if (!hasTitle && !hasAriaLabel) {
+        errors.push(`charts[${svgName}]: missing accessible name (<title> or aria-label)`);
+      }
     }
 
     const pngPath = path.join(chartsDir, expectedPng);

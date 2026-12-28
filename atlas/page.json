@@ -12,7 +12,7 @@
   ],
   "breaks": [
     {
-      "doors": 5,
+      "doors": 4,
       "importedBy": [
         "experiments",
         "fuzz",
@@ -30,7 +30,7 @@
       ]
     },
     {
-      "doors": 2,
+      "doors": 3,
       "importedBy": [],
       "importedByTests": [
         "tests"
@@ -40,7 +40,7 @@
       "partLabel": "scripts"
     },
     {
-      "doors": 2,
+      "doors": 3,
       "importedBy": [],
       "importedByTests": [
         "tests"
@@ -52,14 +52,6 @@
     {
       "doors": 2,
       "importedBy": [],
-      "importedByTests": [],
-      "kind": "part",
-      "name": "root",
-      "partLabel": "the repository root"
-    },
-    {
-      "doors": 1,
-      "importedBy": [],
       "importedByTests": [
         "tests"
       ],
@@ -68,7 +60,7 @@
       "partLabel": "experiments"
     },
     {
-      "doors": 1,
+      "doors": 2,
       "importedBy": [],
       "importedByTests": [
         "tests"
@@ -76,6 +68,16 @@
       "kind": "part",
       "name": "fuzz",
       "partLabel": "fuzz"
+    },
+    {
+      "doors": 2,
+      "importedBy": [],
+      "importedByTests": [
+        "tests"
+      ],
+      "kind": "part",
+      "name": "licences",
+      "partLabel": "licences"
     },
     {
       "kind": "place",
@@ -101,43 +103,161 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 6,
+      "added": 5,
       "assigned": 0,
-      "changed": 7,
+      "changed": 106,
       "moved": 0,
-      "parts": 3,
-      "removed": 0,
+      "parts": 6,
+      "removed": 2,
       "unassigned": 0
     },
     "items": [
       {
-        "kind": "import-added",
-        "sentence": "tests now imports site.",
+        "kind": "door",
+        "sentence": "CI now also runs experiments/cuda-graphs/test_graphed_heads.py, experiments/data-designer/tests/, experiments/interlock-relay/stage1/test_analyze.py and 35 more.",
         "subjects": [
-          "tests",
-          "site"
+          ".github/workflows/ci.yml",
+          "experiments/cuda-graphs/test_graphed_heads.py",
+          "experiments/data-designer/tests/",
+          "experiments/interlock-relay/stage1/test_analyze.py",
+          "experiments/ollama-cuda-backend/diag/",
+          "tests/fixtures/",
+          "tests/test_abmine.py",
+          "tests/test_agent_ab_harness_grade.py",
+          "tests/test_agent_ab_harness_run.py",
+          "tests/test_bench.py",
+          "tests/test_cli.py",
+          "tests/test_colab_drift_compare.py",
+          "tests/test_collect.py",
+          "tests/test_datapack.py",
+          "tests/test_distill_step0_properties.py",
+          "tests/test_e4b_charts.py",
+          "tests/test_embeddinggemma2_harness.py",
+          "tests/test_fuzz_corpus.py",
+          "tests/test_layout.py",
+          "tests/test_licence_registry.py",
+          "tests/test_licence_snapshot_manual.py",
+          "tests/test_localbuilders.py",
+          "tests/test_make_charts.py",
+          "tests/test_math_ladder_properties.py",
+          "tests/test_natural_errors_harness.py",
+          "tests/test_packaging.py",
+          "tests/test_packaging_wheel.py",
+          "tests/test_probe.py",
+          "tests/test_rawdata.py",
+          "tests/test_render_chart_pngs.py",
+          "tests/test_rnd.py",
+          "tests/test_rnd_1_2.py",
+          "tests/test_rnd_1_3_a.py",
+          "tests/test_runs.py",
+          "tests/test_similar_digest.py",
+          "tests/test_thinking_count.py",
+          "tests/test_verifier_gold_harness.py",
+          "tests/test_watch.py",
+          "tests/test_weekly_watch_scout.py"
         ]
       },
       {
         "kind": "door",
-        "sentence": "Deploy site to GitHub Pages now also runs site/scripts/bench.test.mjs, site/scripts/export-bench.test.mjs, site/scripts/feeds.test.mjs and 1 more.",
+        "sentence": "Release now also runs experiments/cuda-graphs/test_graphed_heads.py, experiments/data-designer/tests/, experiments/interlock-relay/stage1/test_analyze.py and 35 more.",
         "subjects": [
-          ".github/workflows/pages.yml",
-          "site/scripts/bench.test.mjs",
-          "site/scripts/export-bench.test.mjs",
-          "site/scripts/feeds.test.mjs",
-          "site/scripts/verify-site.test.mjs"
+          ".github/workflows/release.yml",
+          "experiments/cuda-graphs/test_graphed_heads.py",
+          "experiments/data-designer/tests/",
+          "experiments/interlock-relay/stage1/test_analyze.py",
+          "experiments/ollama-cuda-backend/diag/",
+          "tests/fixtures/",
+          "tests/test_abmine.py",
+          "tests/test_agent_ab_harness_grade.py",
+          "tests/test_agent_ab_harness_run.py",
+          "tests/test_bench.py",
+          "tests/test_cli.py",
+          "tests/test_colab_drift_compare.py",
+          "tests/test_collect.py",
+          "tests/test_datapack.py",
+          "tests/test_distill_step0_properties.py",
+          "tests/test_e4b_charts.py",
+          "tests/test_embeddinggemma2_harness.py",
+          "tests/test_fuzz_corpus.py",
+          "tests/test_layout.py",
+          "tests/test_licence_registry.py",
+          "tests/test_licence_snapshot_manual.py",
+          "tests/test_localbuilders.py",
+          "tests/test_make_charts.py",
+          "tests/test_math_ladder_properties.py",
+          "tests/test_natural_errors_harness.py",
+          "tests/test_packaging.py",
+          "tests/test_packaging_wheel.py",
+          "tests/test_probe.py",
+          "tests/test_rawdata.py",
+          "tests/test_render_chart_pngs.py",
+          "tests/test_rnd.py",
+          "tests/test_rnd_1_2.py",
+          "tests/test_rnd_1_3_a.py",
+          "tests/test_runs.py",
+          "tests/test_similar_digest.py",
+          "tests/test_thinking_count.py",
+          "tests/test_verifier_gold_harness.py",
+          "tests/test_watch.py",
+          "tests/test_weekly_watch_scout.py"
         ]
       },
       {
+        "kind": "door",
+        "sentence": "Release no longer checks mcptoolshop_rnd/.",
+        "subjects": [
+          ".github/workflows/release.yml",
+          "mcptoolshop_rnd/"
+        ]
+      },
+      {
+        "kind": "door",
+        "sentence": "And 1 more change to a door.",
+        "subjects": []
+      },
+      {
+        "kind": "landing",
+        "sentence": "README.md is now also read by mcptoolshop_rnd/layout.py and mcptoolshop_rnd/rawdata.py.",
+        "subjects": [
+          "README.md",
+          "mcptoolshop_rnd/layout.py",
+          "mcptoolshop_rnd/rawdata.py"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "SECURITY.md is now also read by mcptoolshop_rnd/rawdata.py.",
+        "subjects": [
+          "SECURITY.md",
+          "mcptoolshop_rnd/rawdata.py"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "entries/ is now also read by mcptoolshop_rnd/cli.py, mcptoolshop_rnd/digest.py, mcptoolshop_rnd/numbers.py, mcptoolshop_rnd/release.py and tests/test_embeddinggemma2_harness.py.",
+        "subjects": [
+          "entries/",
+          "mcptoolshop_rnd/cli.py",
+          "mcptoolshop_rnd/digest.py",
+          "mcptoolshop_rnd/numbers.py",
+          "mcptoolshop_rnd/release.py",
+          "tests/test_embeddinggemma2_harness.py"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "And 13 more new writers and readers of places.",
+        "subjects": []
+      },
+      {
         "kind": "counts",
-        "sentence": "6 files added and 7 changed content, across 3 parts.",
+        "sentence": "5 files added, 2 removed and 106 changed content, across 6 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "c81d3d79b84f76100107abd38e273e702b60b335",
-      "generatedAt": "2026-12-28T19:24:05.886Z"
+      "commit": "ad6308ac475c55e2886a5dee69ca56b8a94d3cd4",
+      "generatedAt": "2026-12-28T21:15:18.425Z"
     },
     "unchanged": false
   },
@@ -224,26 +344,28 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 9 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 6,
-  "commit": "ad6308ac475c55e2886a5dee69ca56b8a94d3cd4",
+  "commit": "1ce2b528434f9df04a4e58dea8902b660c52ab74",
   "defaultBranch": "main",
-  "derived": "18 parts, mostly Python (161 files), shell (30), JavaScript (9), TypeScript (9), Astro (6), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
+  "derived": "18 parts, mostly Python (163 files), shell (30), JavaScript (9), TypeScript (9), Astro (7), CSS (2), HTML (2) and PowerShell (1). Work enters through 5 doors; CI and Release each reach 9 parts, and CI is followed because a pull request goes through it. It publishes to PyPI. It deploys a site to GitHub Pages.",
   "doors": [
     {
       "checks": [
-        "mcptoolshop_rnd/",
         "experiments/",
         "fuzz/",
         "licences/",
+        "mcptoolshop_rnd/",
         "rnd/",
         "scripts/",
-        "site/scripts/render_chart_pngs.py"
+        "site/scripts/render_chart_pngs.py",
+        "tests/"
       ],
-      "checksCount": 7,
-      "checksMore": 7,
+      "checksCount": 8,
+      "checksMore": 75,
       "file": ".github/workflows/ci.yml",
       "id": ".github/workflows/ci.yml",
       "landings": [
         "experiments/charts/",
+        "experiments/ollama-cuda-backend/diag/",
         "site/public/charts/"
       ],
       "name": "CI",
@@ -292,16 +414,53 @@
         {
           "boundary": "tests",
           "depth": 0,
-          "files": 36
+          "files": 38
         }
       ],
       "runs": [
         "mcptoolshop_rnd/__main__.py",
         "verify.sh",
-        "tests/"
+        "experiments/cuda-graphs/test_graphed_heads.py",
+        "experiments/data-designer/tests/",
+        "experiments/interlock-relay/stage1/test_analyze.py",
+        "experiments/ollama-cuda-backend/diag/",
+        "tests/fixtures/",
+        "tests/test_abmine.py",
+        "tests/test_agent_ab_harness_grade.py",
+        "tests/test_agent_ab_harness_run.py",
+        "tests/test_bench.py",
+        "tests/test_cli.py",
+        "tests/test_colab_drift_compare.py",
+        "tests/test_collect.py",
+        "tests/test_datapack.py",
+        "tests/test_distill_step0_properties.py",
+        "tests/test_e4b_charts.py",
+        "tests/test_embeddinggemma2_harness.py",
+        "tests/test_fuzz_corpus.py",
+        "tests/test_layout.py",
+        "tests/test_licence_registry.py",
+        "tests/test_licence_snapshot_manual.py",
+        "tests/test_localbuilders.py",
+        "tests/test_make_charts.py",
+        "tests/test_math_ladder_properties.py",
+        "tests/test_natural_errors_harness.py",
+        "tests/test_packaging.py",
+        "tests/test_packaging_wheel.py",
+        "tests/test_probe.py",
+        "tests/test_rawdata.py",
+        "tests/test_render_chart_pngs.py",
+        "tests/test_rnd.py",
+        "tests/test_rnd_1_2.py",
+        "tests/test_rnd_1_3_a.py",
+        "tests/test_runs.py",
+        "tests/test_similar_digest.py",
+        "tests/test_thinking_count.py",
+        "tests/test_verifier_gold_harness.py",
+        "tests/test_watch.py",
+        "tests/test_weekly_watch_scout.py"
       ],
-      "runsCount": 3,
-      "runsMore": 0,
+      "runsCount": 40,
+      "runsMore": 41,
       "sends": [
         "uploads coverage to Codecov"
       ],
@@ -309,6 +468,121 @@
       "triggers": [
         "on a pull request to main touching 23 paths",
         "on a push to main touching 23 paths",
+        "or by hand"
+      ]
+    },
+    {
+      "checks": [],
+      "checksCount": 0,
+      "checksMore": 0,
+      "file": ".github/workflows/release.yml",
+      "id": ".github/workflows/release.yml",
+      "landings": [
+        "experiments/charts/",
+        "experiments/ollama-cuda-backend/diag/",
+        "site/public/charts/"
+      ],
+      "name": "Release",
+      "pushes": false,
+      "reach": [
+        {
+          "boundary": "experiments",
+          "depth": 0,
+          "files": 12
+        },
+        {
+          "boundary": "mcptoolshop_rnd",
+          "depth": 0,
+          "files": 30
+        },
+        {
+          "boundary": "root",
+          "depth": 0,
+          "files": 1
+        },
+        {
+          "boundary": "tests",
+          "depth": 0,
+          "files": 37
+        },
+        {
+          "boundary": "fuzz",
+          "depth": 1,
+          "files": 1
+        },
+        {
+          "boundary": "licences",
+          "depth": 1,
+          "files": 1
+        },
+        {
+          "boundary": "rnd",
+          "depth": 1,
+          "files": 1
+        },
+        {
+          "boundary": "scripts",
+          "depth": 1,
+          "files": 3
+        },
+        {
+          "boundary": "site",
+          "depth": 1,
+          "files": 1
+        }
+      ],
+      "runs": [
+        "mcptoolshop_rnd/__init__.py",
+        "verify.sh",
+        "experiments/cuda-graphs/test_graphed_heads.py",
+        "experiments/data-designer/tests/",
+        "experiments/interlock-relay/stage1/test_analyze.py",
+        "experiments/ollama-cuda-backend/diag/",
+        "tests/fixtures/",
+        "tests/test_abmine.py",
+        "tests/test_agent_ab_harness_grade.py",
+        "tests/test_agent_ab_harness_run.py",
+        "tests/test_bench.py",
+        "tests/test_cli.py",
+        "tests/test_colab_drift_compare.py",
+        "tests/test_collect.py",
+        "tests/test_datapack.py",
+        "tests/test_distill_step0_properties.py",
+        "tests/test_e4b_charts.py",
+        "tests/test_embeddinggemma2_harness.py",
+        "tests/test_fuzz_corpus.py",
+        "tests/test_layout.py",
+        "tests/test_licence_registry.py",
+        "tests/test_licence_snapshot_manual.py",
+        "tests/test_localbuilders.py",
+        "tests/test_make_charts.py",
+        "tests/test_math_ladder_properties.py",
+        "tests/test_natural_errors_harness.py",
+        "tests/test_packaging.py",
+        "tests/test_packaging_wheel.py",
+        "tests/test_probe.py",
+        "tests/test_rawdata.py",
+        "tests/test_render_chart_pngs.py",
+        "tests/test_rnd.py",
+        "tests/test_rnd_1_2.py",
+        "tests/test_rnd_1_3_a.py",
+        "tests/test_runs.py",
+        "tests/test_similar_digest.py",
+        "tests/test_thinking_count.py",
+        "tests/test_verifier_gold_harness.py",
+        "tests/test_watch.py",
+        "tests/test_weekly_watch_scout.py"
+      ],
+      "runsCount": 40,
+      "runsMore": 41,
+      "sends": [
+        "publishes to PyPI",
+        "creates a GitHub release",
+        "uploads release-assets/* and files named at run time to the release"
+      ],
+      "stages": [],
+      "triggers": [
+        "when a tag matching `v*` is pushed",
         "or by hand"
       ]
     },
@@ -330,7 +604,7 @@
         {
           "boundary": "site",
           "depth": 0,
-          "files": 24
+          "files": 25
         }
       ],
       "runs": [
@@ -357,46 +631,6 @@
         "or by hand"
       ],
       "untracked": "site/public/data/ and site/src/generated/, which are not tracked"
-    },
-    {
-      "checks": [
-        "mcptoolshop_rnd/"
-      ],
-      "checksCount": 1,
-      "checksMore": 0,
-      "file": ".github/workflows/release.yml",
-      "id": ".github/workflows/release.yml",
-      "landings": [],
-      "name": "Release",
-      "pushes": false,
-      "reach": [
-        {
-          "boundary": "mcptoolshop_rnd",
-          "depth": 0,
-          "files": 31
-        },
-        {
-          "boundary": "root",
-          "depth": 0,
-          "files": 1
-        }
-      ],
-      "runs": [
-        "mcptoolshop_rnd/__init__.py",
-        "verify.sh"
-      ],
-      "runsCount": 2,
-      "runsMore": 0,
-      "sends": [
-        "publishes to PyPI",
-        "creates a GitHub release",
-        "uploads release-assets/* and files named at run time to the release"
-      ],
-      "stages": [],
-      "triggers": [
-        "when a tag matching `v*` is pushed",
-        "or by hand"
-      ]
     },
     {
       "checks": [],
@@ -455,32 +689,6 @@
         "on a schedule (`41 15 * * 5`), Friday at 15:41 UTC",
         "or by hand"
       ]
-    },
-    {
-      "checks": [],
-      "checksCount": 0,
-      "checksMore": 0,
-      "file": "pyproject.toml",
-      "id": "pyproject.toml#rnd",
-      "kind": "command",
-      "landings": [],
-      "name": "rnd",
-      "pushes": false,
-      "reach": [
-        {
-          "boundary": "mcptoolshop_rnd",
-          "depth": 0,
-          "files": 21
-        }
-      ],
-      "runs": [
-        "mcptoolshop_rnd/cli.py"
-      ],
-      "runsCount": 1,
-      "runsMore": 0,
-      "sends": [],
-      "stages": [],
-      "triggers": []
     }
   ],
   "duplicates": [
@@ -650,16 +858,17 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-28T21:15:18.425Z",
+  "generatedAt": "2026-12-28T23:35:47.979Z",
   "limits": [
-    "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
+    "16 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 13 more.",
     "34 writes and 44 reads use paths built at run time and are not named here.",
     "10 writes go to places this repository does not track, so they are not listed as generated.",
-    "42 writes and 171 reads go to a path their caller passes, not to this repository.",
-    "23 reads go to the directory the command is run in, not to this repository.",
+    "44 writes and 176 reads go to a path their caller passes, not to this repository.",
     "3 reads go to the directory the command is run in or a path their caller passes, not to this repository.",
+    "2 reads go to the directory the command is run in, not to this repository.",
     "2 reads go to the home directory (.claude/), not to this repository.",
     "1 command is built at run time and not followed.",
+    "Readers marked (found by text) come from scanning unparsed files.",
     "Statistics confidence is low: fewer than 25 source files reach 10 revisions in the window."
   ],
   "mainDoor": ".github/workflows/ci.yml",
@@ -686,8 +895,10 @@
   "parts": 18,
   "readers": [
     {
-      "readers": [],
-      "target": "experiments/charts/"
+      "readers": [
+        "verify.sh (found by text)"
+      ],
+      "target": "experiments/"
     },
     {
       "readers": [
@@ -703,14 +914,18 @@
   "startHere": [
     ".github/workflows/ci.yml",
     "mcptoolshop_rnd/__main__.py",
-    "mcptoolshop_rnd/cli.py"
+    "mcptoolshop_rnd/cli.py",
+    "mcptoolshop_rnd/bench.py",
+    "mcptoolshop_rnd/model.py",
+    "mcptoolshop_rnd/release.py",
+    "mcptoolshop_rnd/frontmatter.py"
   ],
   "summary": "The studio research bench: Markdown entries with tiered sources and checked claims, rig experiments, an instrument registry and rated catalogues, indexed and searched by the rnd CLI (Python, standard library only).",
   "summaryFrom": "person",
-  "testFiles": 74,
+  "testFiles": 76,
   "testedBy": {
     "experiments": 9,
-    "mcptoolshop_rnd": 26,
+    "mcptoolshop_rnd": 25,
     "rnd": 10,
     "scripts": 3
   },

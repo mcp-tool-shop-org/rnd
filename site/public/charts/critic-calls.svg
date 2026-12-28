@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 454" width="1140" height="454" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 454" width="1140" height="454" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" role="img">
+<title>How long one critic call takes, and how much of it is thinking</title>
 <rect width="1140" height="454" fill="#ffffff"/>
 <text x="24.0" y="34.0" font-size="17" fill="#1f2430" text-anchor="start" font-weight="600">How long one critic call takes, and how much of it is thinking</text>
 <text x="24.0" y="56.0" font-size="11.5" fill="#5b6272" text-anchor="start" font-weight="400">Every critic call in the three paid windows, one dot each, on an A100 at the critic&#x27;s card values. Thinking tokens are counted by the logging proxy.</text>

@@ -43,7 +43,7 @@ def new_dll():
         with open(os.path.join(BUILD, "sha256.txt"), encoding="utf-8") as f:
             return next(ln.split()[0] for ln in f if ln.split() and ln.split()[-1] == "ggml-cuda.dll")
     except (OSError, StopIteration):
-        raise SystemExit(f"REFUSED: no ggml-cuda.dll hash in {BUILD}\sha256.txt; the build is not assembled")
+        raise SystemExit(rf"REFUSED: no ggml-cuda.dll hash in {BUILD}\sha256.txt; the build is not assembled")
 
 state = {"peak": 0, "breach": None, "stop": False, "sandbox_pid": None}
 

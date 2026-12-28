@@ -450,8 +450,10 @@ def cmd_check(args):
         problems.extend(model.Problem("warning" if "no catalog.json" in p else "error", d.name, p)
                         for p in cat_problems)
     problems.extend(model.Problem("error", f"datapacks/{name}", msg) for name, msg in datapack.check_all(ROOT))
+    require_private = bool(getattr(args, "require_private", False))
     problems.extend(model.Problem(level, where, msg)
-                    for level, where, msg in layout.check(ROOT, registry_ids=layout.registry_ids(ROOT)))
+                    for level, where, msg in layout.check(
+                        ROOT, registry_ids=layout.registry_ids(ROOT), require_private=require_private))
     errors = sum(p.level == "error" for p in problems)
     warnings = len(problems) - errors
     packs = len(datapack.manifests(ROOT))
@@ -1455,6 +1457,7 @@ def cmd_sql(args):
         return fail("USAGE", f"--limit must be between 1 and {SQL_MAX_LIMIT}",
                     f"pass a positive integer up to {SQL_MAX_LIMIT}, e.g. --limit {SQL_DEFAULT_LIMIT}")
     with open_db(args) as con:
+        store.install_readonly_authorizer(con)
         try:
             cur = con.execute(args.query)
             cols = [c[0] for c in cur.description or []]
@@ -1724,6 +1727,7 @@ def _pinned_text():
 
 def cmd_raw(args):
     public = Path(args.public) if args.public else runs.rnd_data_root(ROOT)
+    private_explicit = bool(args.private or os.environ.get("RND_DATA_PRIVATE"))
     if args.private:
         private = Path(args.private)
     elif ROOT is not None and is_library(ROOT):
@@ -1735,9 +1739,15 @@ def cmd_raw(args):
             if args.public_only and args.deep:
                 return fail("RAW_USAGE", "--deep re-hashes blobs, which --public-only skips",
                             "use one: --public-only (a public clone) or --deep (the rig)")
+            if args.public_only and args.require_private:
+                return fail("RAW_USAGE", "--require-private cannot be combined with --public-only",
+                            "use one: --public-only (a public clone) or --require-private (full check with private companion)")
+            require_private = bool(args.require_private or (private_explicit and not args.public_only))
+            verify_private = None if args.public_only else (private if (require_private or private.is_dir()) else None)
             skipped, report = {}, {}
-            problems = rawdata.verify(public, None if args.public_only or not private.is_dir() else private,
-                                      deep=args.deep, run=args.run, public_only=args.public_only, skipped=skipped,
+            problems = rawdata.verify(public, verify_private,
+                                      deep=args.deep, run=args.run, public_only=args.public_only,
+                                      require_private=require_private, skipped=skipped,
                                       report=report)
             if _wants_json(args):
                 print(json.dumps(rawdata.as_json(problems, report, skipped, public_only=args.public_only), indent=1))
@@ -1748,7 +1758,7 @@ def cmd_raw(args):
                 skip = ", ".join(f"{n} in store {s}" for s, n in sorted(skipped.items())) or "none"
                 print(f"verified rnd-data, public only (copies skipped: {skip}): {len(problems)} problems")
             else:
-                print(f"verified rnd-data{' and rnd-data-private' if private.is_dir() else ''}: {len(problems)} problems"
+                print(f"verified rnd-data{' and rnd-data-private' if verify_private is not None and verify_private.is_dir() else ''}: {len(problems)} problems"
                       f"{' (blobs re-hashed)' if args.deep else ''}")
             return 1 if problems else 0
         if args.action == "relicense":
@@ -2179,6 +2189,8 @@ def build_parser():
     add("build", cmd_build, "rebuild rnd.db from entries/, instruments/, questions/ and catalogs/", json_flag=False)
     s = add("check", cmd_check, "validate every file (entries, fragments, bound numbers, questions, packs, layout)")
     s.add_argument("--errors-only", action="store_true", help="suppress warnings and report errors only")
+    s.add_argument("--require-private", action="store_true",
+                   help="fail if rnd-data-private/manifest.json is missing (default: skip when absent, fail if unreadable)")
 
     s = add("search", cmd_search, "full-text search across entries, questions and catalogues")
     s.add_argument("query", nargs="+", help="search terms (quoted unless --raw is set)")
@@ -2283,7 +2295,7 @@ def build_parser():
     s.add_argument("--kind", action="append", choices=model.KINDS,
                    help="filter by kind (repeatable; entries match kind and questions are included only when 'question' is given)")
 
-    s = add("sync", cmd_sync, "rewrite bound numbers in Markdown files from experiments/<id>/results.json")
+    s = add("sync", cmd_sync, "rewrite bound numbers in Markdown files from experiment JSON artifacts")
     s.add_argument("paths", nargs="*", help="files or folders to sync (default: entries, questions, briefs, experiments)")
     s.add_argument("--check", action="store_true", help="change nothing; exit 1 if any bound literal differs")
 
@@ -2419,6 +2431,8 @@ def build_parser():
     s.add_argument("--public-only", action="store_true",
                    help="verify: only what a public clone can check (CI): git copies, plus files no manifest names, the "
                         "private tag, private-looking names and machine paths; skips the blob store and the companion")
+    s.add_argument("--require-private", action="store_true",
+                   help="verify: fail if rnd-data-private or its manifest.json is missing (incompatible with --public-only)")
 
     s = add("where", cmd_where, "where a file's bytes are: every name and copy, by SHA-256 or path")
     s.add_argument("key", metavar="SHA256_OR_PATH", help="SHA-256 prefix (8+ hex chars) or relative file path")

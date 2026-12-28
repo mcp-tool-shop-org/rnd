@@ -13,7 +13,6 @@ from pathlib import Path
 from egress import EgressGuard
 from studio_lock import (
     CONFIGS_FILE,
-    HOME,
     LOCAL_DIGEST,
     LOCAL_ENDPOINT,
     LOCAL_MODEL,

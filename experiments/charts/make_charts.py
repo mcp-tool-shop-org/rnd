@@ -394,6 +394,7 @@ def chart_ladder():
 def chart_loops():
     text = load(CAL / "2026-10-09-gemma-r2" / "loop-repeats.txt")
     series = {}
+    current = ""
     for line in text.splitlines():
         if line.startswith("  per-reply maxima"):
             series[current] = [v for _, v in json.loads(line.split(":", 1)[1])]
@@ -645,7 +646,7 @@ def chart_vocal():
         svg.text(28, top + 50, f"global offset {p['global_offset_cents']} c · scatter SD {p['scatter_sd_cents']} c", size=10.5, color=MUTED)
         midis = [x["midi"] for x in rows]
         lo, hi = min(midis) - 1, max(midis) + 1
-        x0, x1, ymid, scale = 330, 1100, top + 75, 1.0
+        x0, x1, ymid = 330, 1100, top + 75
         sx = lambda m: x0 + (m - lo) / (hi - lo) * (x1 - x0)
         sy = lambda c: ymid - max(-120, min(120, c)) * 0.55
         for c, color in ((0, GRID), (25, "#f2d4a5"), (-25, "#f2d4a5"), (50, "#f3b4b4"), (-50, "#f3b4b4")):
@@ -1117,8 +1118,7 @@ def cs_rows(name: str) -> list[dict]:
 
 def chart_critic_catch():
     rows = [r for r in cs_rows("outcomes.csv") if r["item_id"] not in CS_DROPS]
-    step, top, pw, gap = 34, 120, 470, 60
-    left = 300
+    step, top = 34, 120
     svg = Svg(1140, top + step * len(CS_TYPES) + 120, "What a critic catches, today's rules (P0) against stricter ones (P2)")
     svg.text(24, 56, "Each row is a kind of deliberately broken copy of a checked-good row; a good critic refuses it. "
              "The top row is the unchanged good rows, where a refusal is a mistake.", size=11.5, color=MUTED)

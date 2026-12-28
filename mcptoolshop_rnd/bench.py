@@ -7,9 +7,12 @@ over the rebuildable SQLite FTS5 index (`rnd.db`).
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import html
 import json
+import os
 import re
+import threading
 import urllib.parse
 from collections import Counter
 from http import HTTPStatus
@@ -27,6 +30,12 @@ _PROMOTED_RE = re.compile(r"(?im)^\s*(?:[-*]\s+)?\*{0,2}Promoted\s*:\*{0,2}\s*(.
 _H1_RE = re.compile(r"(?m)^#\s+(.+?)\s*$")
 _CHART_REF_RE = re.compile(r"/charts/([a-z0-9._-]+?\.(?:svg|png))", re.IGNORECASE)
 _FRONTMATTER_TITLE_RE = re.compile(r"(?m)^title:\s*(.+?)\s*$")
+_SUMMARY_BULLET_RE = re.compile(r"^[-*]\s+")
+_SUMMARY_WS_RE = re.compile(r"\s+")
+_SUMMARY_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
+_SUMMARY_WIKILINK_RE = re.compile(r"\[\[([a-z0-9][a-z0-9._-]*)\]\]")
+_SUMMARY_BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
+_SUMMARY_CODE_RE = re.compile(r"`([^`]+)`")
 
 
 class BenchError(Exception):
@@ -43,7 +52,10 @@ def sanitize_public_text(text: str | None) -> str:
     """Replace any user-home directory segment with a generic placeholder."""
     if not text:
         return ""
-    return _HOME_PATH_RE.sub("<HOME>", str(text))
+    s = str(text)
+    if "/" not in s and "\\" not in s:
+        return s
+    return _HOME_PATH_RE.sub("<HOME>", s)
 
 
 def is_loopback_host(host: str) -> bool:
@@ -90,14 +102,14 @@ def _extract_summary(body: str, limit: int = 420) -> str:
             if paras or cur:
                 break
             continue
-        cur.append(re.sub(r"^[-*]\s+", "", s))
+        cur.append(_SUMMARY_BULLET_RE.sub("", s))
     if cur:
         paras.append(" ".join(cur))
-    text = re.sub(r"\s+", " ", " ".join(paras)).strip()
-    text = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r"\1", text)
-    text = re.sub(r"\[\[([a-z0-9][a-z0-9._-]*)\]\]", r"\1", text)
-    text = re.sub(r"\*\*([^*]+)\*\*", r"\1", text)
-    text = re.sub(r"`([^`]+)`", r"\1", text)
+    text = _SUMMARY_WS_RE.sub(" ", " ".join(paras)).strip()
+    text = _SUMMARY_LINK_RE.sub(r"\1", text)
+    text = _SUMMARY_WIKILINK_RE.sub(r"\1", text)
+    text = _SUMMARY_BOLD_RE.sub(r"\1", text)
+    text = _SUMMARY_CODE_RE.sub(r"\1", text)
     return model.truncate_text(sanitize_public_text(text), limit)
 
 
@@ -633,8 +645,17 @@ async function render(){{
     el.innerHTML=DATA.instruments.map(i=>`<article class="card"><div class="meta"><span class="pill verified">${{esc(i.instrument_status)}}</span><span>${{esc(i.id)}}</span></div><h3>${{esc(i.title)}}</h3><p class="meta">${{esc(i.when||i.summary)}}</p></article>`).join('');
   }}
 }}
-document.getElementById('q').addEventListener('input',()=>render());
+let searchTimer=null;
+const qInput=document.getElementById('q');
+qInput.addEventListener('input',()=>{{
+  clearTimeout(searchTimer);
+  searchTimer=setTimeout(()=>render(),150);
+}});
+qInput.addEventListener('keydown',e=>{{
+  if(e.key==='Enter'){{clearTimeout(searchTimer);render();}}
+}});
 document.querySelectorAll('button.tab').forEach(b=>b.addEventListener('click',()=>{{
+  clearTimeout(searchTimer);
   TAB=b.dataset.tab;
   document.querySelectorAll('button.tab').forEach(x=>{{x.classList.toggle('on',x===b);x.setAttribute('aria-selected',x===b?'true':'false');}});
   render();
@@ -644,6 +665,76 @@ boot();
 </body>
 </html>"""
     return page.encode("utf-8")
+
+
+def _stat_sig(path: Path) -> tuple[int, int] | None:
+    """Return `(mtime_ns, size)` for a file path, or None if unavailable."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
+def _bench_input_fingerprint(root: Path, db_path: Path) -> tuple:
+    """Compute a lightweight metadata fingerprint of all inputs to `export_bench_data`."""
+    db_sig = _stat_sig(db_path)
+    manifest_sig = _stat_sig(root / "site" / "public" / "charts" / "png-manifest.json")
+
+    brief_sigs: list[tuple[str, int, int]] = []
+    briefs_dir = root / "site" / "src" / "content" / "docs" / "briefs"
+    try:
+        with os.scandir(briefs_dir) as it:
+            for entry in it:
+                if entry.name.endswith(".md") and entry.is_file():
+                    try:
+                        st = entry.stat()
+                    except OSError:
+                        continue
+                    brief_sigs.append((entry.name, st.st_mtime_ns, st.st_size))
+    except OSError:
+        pass
+    brief_sigs.sort()
+
+    exp_sigs: list[tuple[str, tuple[int, int] | None]] = []
+    exp_dir = root / "experiments"
+    try:
+        with os.scandir(exp_dir) as it:
+            for entry in it:
+                if not entry.name.startswith(".") and entry.is_dir():
+                    exp_sigs.append((entry.name, _stat_sig(Path(entry.path) / "README.md")))
+    except OSError:
+        pass
+    exp_sigs.sort()
+
+    return (db_sig, manifest_sig, tuple(brief_sigs), tuple(exp_sigs))
+
+
+def _build_bench_cache_entry(fingerprint: tuple, data: dict) -> dict:
+    """Serialize a bench export payload once and derive its strong ETag and stats snapshot."""
+    payload = json.dumps(data, ensure_ascii=False).encode("utf-8")
+    etag = f'"{hashlib.sha256(payload).hexdigest()}"'
+    return {
+        "fingerprint": fingerprint,
+        "payload": payload,
+        "etag": etag,
+        "stats": data["stats"],
+    }
+
+
+def _etag_matches(if_none_match: str | None, current_etag: str) -> bool:
+    """Return True when an `If-None-Match` header matches `current_etag`."""
+    if not if_none_match:
+        return False
+    for raw in if_none_match.split(","):
+        tag = raw.strip()
+        if tag == "*":
+            return True
+        if tag.startswith("W/"):
+            tag = tag[2:].strip()
+        if tag == current_etag:
+            return True
+    return False
 
 
 def create_bench_server(
@@ -662,6 +753,7 @@ def create_bench_server(
             exit_code=2,
         )
     root_path = Path(root).resolve()
+    resolved_db_path = Path(db_path) if db_path is not None else store.default_db(root_path)
     charts_dir = (root_path / "site" / "public" / "charts").resolve()
     allowed_charts: dict[str, tuple[str, Path]] = {}
     if charts_dir.is_dir():
@@ -670,13 +762,31 @@ def create_bench_server(
             if chart_file.is_file() and ext in (".svg", ".png"):
                 ctype = "image/svg+xml" if ext == ".svg" else "image/png"
                 allowed_charts[chart_file.name] = (ctype, chart_file.resolve())
-    # Ensure index is fresh once at startup; subsequent API calls open read-only per request.
+    # Ensure index is fresh once at startup; subsequent API calls reuse the fingerprinted cache.
     con, problems = store.connect(root_path, db_path, rebuild=True)
     if con is None:
         msg = "; ".join(str(p) for p in problems[:3]) or "index could not be built"
         raise BenchError("INDEX_INVALID", msg, "run `rnd check` to fix library errors", exit_code=1)
+    startup_fp = _bench_input_fingerprint(root_path, resolved_db_path)
     with contextlib.closing(con):
-        startup_stats = export_bench_data(root_path, con)["stats"]
+        startup_data = export_bench_data(root_path, con)
+
+    cache_lock = threading.Lock()
+    cache_state = _build_bench_cache_entry(startup_fp, startup_data)
+
+    def _get_bench_cache() -> dict | None:
+        nonlocal cache_state
+        fp = _bench_input_fingerprint(root_path, resolved_db_path)
+        with cache_lock:
+            if cache_state["fingerprint"] == fp:
+                return cache_state
+            req_con, _ = store.connect(root_path, db_path, rebuild=False)
+            if req_con is None:
+                return None
+            with contextlib.closing(req_con):
+                data = export_bench_data(root_path, req_con)
+            cache_state = _build_bench_cache_entry(fp, data)
+            return cache_state
 
     index_html = _render_local_bench_html("Research and Development — Local Bench")
 
@@ -684,14 +794,31 @@ def create_bench_server(
         def log_message(self, format, *args):  # noqa: A002
             return
 
-        def _send_bytes(self, code: int, content_type: str, payload: bytes) -> None:
+        def _send_bytes(
+            self,
+            code: int,
+            content_type: str,
+            payload: bytes,
+            *,
+            cache_control: str = "no-store",
+            etag: str | None = None,
+        ) -> None:
             self.send_response(code)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(payload)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache_control)
+            if etag is not None:
+                self.send_header("ETag", etag)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(payload)
+
+        def _send_not_modified(self, etag: str) -> None:
+            self.send_response(HTTPStatus.NOT_MODIFIED)
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("ETag", etag)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
 
         def _send_json(self, code: int, obj: dict) -> None:
             body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -704,25 +831,34 @@ def create_bench_server(
                 self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", index_html)
                 return
             if route == "/health":
+                stats = cache_state["stats"]
                 self._send_json(
                     HTTPStatus.OK,
                     {
                         "ok": True,
                         "version": __version__,
-                        "entries": startup_stats["entries_total"],
-                        "claims": startup_stats["claims_total"],
-                        "experiments": startup_stats["experiments_total"],
-                        "charts": startup_stats["charts_total"],
+                        "entries": stats["entries_total"],
+                        "claims": stats["claims_total"],
+                        "experiments": stats["experiments_total"],
+                        "charts": stats["charts_total"],
                     },
                 )
                 return
             if route == "/api/bench.json":
-                req_con, _ = store.connect(root_path, db_path, rebuild=False)
-                if req_con is None:
+                cached = _get_bench_cache()
+                if cached is None:
                     self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "INDEX_UNAVAILABLE"})
                     return
-                with contextlib.closing(req_con):
-                    self._send_json(HTTPStatus.OK, export_bench_data(root_path, req_con))
+                if _etag_matches(self.headers.get("If-None-Match"), cached["etag"]):
+                    self._send_not_modified(cached["etag"])
+                    return
+                self._send_bytes(
+                    HTTPStatus.OK,
+                    "application/json; charset=utf-8",
+                    cached["payload"],
+                    cache_control="no-cache",
+                    etag=cached["etag"],
+                )
                 return
             if route == "/api/search":
                 qs = urllib.parse.parse_qs(parsed.query)

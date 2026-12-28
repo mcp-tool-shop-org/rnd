@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 594" width="1140" height="594" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 594" width="1140" height="594" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" role="img">
+<title>Where a thinking model&#x27;s reply budget goes: Qwen3.8-27B, first pilot wave</title>
 <rect width="1140" height="594" fill="#ffffff"/>
 <text x="24.0" y="34.0" font-size="17" fill="#1f2430" text-anchor="start" font-weight="600">Where a thinking model&#x27;s reply budget goes: Qwen3.8-27B, first pilot wave</text>
 <text x="24.0" y="56.0" font-size="12" fill="#5b6272" text-anchor="start" font-weight="400">13 calls, 85,752 output tokens, 95% of them thinking. No call was cut off, but the longest used 15,264 of 16,384.</text>

@@ -1,0 +1,1722 @@
+---
+import { loadBenchDataset } from '../lib/bench';
+
+interface Props {
+  mode?: 'embedded' | 'full';
+}
+
+const { mode = 'embedded' } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const bench = loadBenchDataset();
+const st = bench.stats;
+
+const verifiedCount = st.claims_by_state.verified ?? 0;
+const unverifiedCount = st.claims_by_state.unverified ?? 0;
+const wrongCount = st.claims_by_state.wrong ?? 0;
+const disputedCount = st.claims_by_state.disputed ?? 0;
+const primarySources = st.sources_by_tier.primary ?? 0;
+const rigSources = st.sources_by_tier.rig ?? 0;
+const claimsDenom = Math.max(1, st.claims_total);
+const pctVerified = ((verifiedCount / claimsDenom) * 100).toFixed(1);
+const pctUnverified = ((unverifiedCount / claimsDenom) * 100).toFixed(1);
+const pctWrong = ((wrongCount / claimsDenom) * 100).toFixed(1);
+const pctDisputed = ((disputedCount / claimsDenom) * 100).toFixed(1);
+
+const previewEntries = bench.entries.slice(0, 6);
+const flaggedClaims = bench.claims
+  .filter((c) => c.state === 'wrong' || c.state === 'disputed')
+  .slice(0, 4);
+const previewCharts = bench.charts.slice(0, 4);
+const initialFullEntries = bench.entries.slice(0, 24);
+const kinds = Object.entries(st.by_kind).filter(([k]) => k !== 'instrument');
+const topFields = st.top_fields.slice(0, 20);
+const catalogLanes = bench.catalog.meta?.lanes?.map((l) => l.title).filter(Boolean) ?? [];
+const uid = mode === 'full' ? 'rb-full' : 'rb-home';
+---
+
+<div
+  class:list={['rb-shell', mode === 'full' ? 'rb-full' : 'rb-embedded']}
+  data-rb-root={uid}
+  data-rb-mode={mode}
+  data-rb-base={base}
+  data-rb-repo={bench.repo_url}
+>
+  <section class="rb-telemetry" aria-label="Live Research Bench telemetry">
+    <a class="rb-stat" href={`${base}/bench/?tab=entries`} data-kpi-tab="entries">
+      <span class="rb-stat-label">Bench Entries</span>
+      <strong class="rb-stat-val">{st.entries_total}</strong>
+      <span class="rb-stat-sub">{st.by_relevance.act ?? 0} act · {st.by_relevance.watch ?? 0} watch · {st.by_relevance.reference ?? 0} ref</span>
+    </a>
+    <a class="rb-stat" href={`${base}/bench/?tab=claims`} data-kpi-tab="claims">
+      <span class="rb-stat-label">Structured Claims</span>
+      <strong class="rb-stat-val">{st.claims_total}</strong>
+      <span class="rb-stat-sub rb-good">{verifiedCount} verified ({pctVerified}%) · {unverifiedCount} unverified</span>
+      <span class="rb-ratio-bar" role="img" aria-label={`Claim verification mix: ${pctVerified}% verified, ${pctUnverified}% unverified, ${pctWrong}% wrong, ${pctDisputed}% disputed`}>
+        <span class="rb-ratio-seg rb-seg-verified" style={`width:${pctVerified}%`}></span>
+        <span class="rb-ratio-seg rb-seg-unverified" style={`width:${pctUnverified}%`}></span>
+        <span class="rb-ratio-seg rb-seg-wrong" style={`width:${pctWrong}%`}></span>
+        <span class="rb-ratio-seg rb-seg-disputed" style={`width:${pctDisputed}%`}></span>
+      </span>
+    </a>
+    <a class="rb-stat" href={`${base}/bench/?tab=claims&state=wrong`} data-kpi-tab="claims" data-kpi-state="wrong">
+      <span class="rb-stat-label">Disproved &amp; Disputed</span>
+      <strong class="rb-stat-val rb-alert">{wrongCount} / {disputedCount}</strong>
+      <span class="rb-stat-sub">Dead ends stay visible</span>
+    </a>
+    <a class="rb-stat" href={`${base}/bench/?tab=entries`} data-kpi-tab="entries">
+      <span class="rb-stat-label">Tiered Sources</span>
+      <strong class="rb-stat-val">{st.sources_total}</strong>
+      <span class="rb-stat-sub">{primarySources} primary · {rigSources} rig</span>
+    </a>
+    <a class="rb-stat" href={`${base}/bench/?tab=experiments`} data-kpi-tab="experiments">
+      <span class="rb-stat-label">Experiments &amp; Charts</span>
+      <strong class="rb-stat-val">{st.experiments_total} / {st.charts_total}</strong>
+      <span class="rb-stat-sub">{st.experiments_with_readme} documented · SHA-256 charts</span>
+    </a>
+    <a class="rb-stat" href={`${base}/bench/?tab=instruments`} data-kpi-tab="instruments">
+      <span class="rb-stat-label">Instruments &amp; Catalog</span>
+      <strong class="rb-stat-val">{st.instruments_total} / {st.catalog_total}</strong>
+      <span class="rb-stat-sub">Studio tools &amp; rated skills</span>
+    </a>
+  </section>
+
+  {mode === 'embedded' ? (
+    <div class="rb-home-deck">
+      <form class="rb-home-search" action={`${base}/bench/`} method="get" role="search">
+        <label class="rb-sr-only" for={`${uid}-search`}>Search the entire Research Bench</label>
+        <input
+          id={`${uid}-search`}
+          name="q"
+          type="search"
+          class="rb-input"
+          placeholder={`Search ${st.entries_total} entries, ${st.claims_total} claims, ${st.experiments_total} experiments, ${st.instruments_total} instruments, ${st.catalog_total} catalog items...`}
+          autocomplete="off"
+        />
+        <button type="submit" class="rb-btn-primary">Search Bench</button>
+        <a href={`${base}/bench/`} class="rb-btn-secondary">Open Full Bench →</a>
+      </form>
+
+      <div class="rb-quick-links" aria-label="Quick bench filters">
+        <a class="rb-chip" href={`${base}/bench/?tab=entries&rel=act`}>Actionable ({st.by_relevance.act ?? 0})</a>
+        <a class="rb-chip rb-chip-bad" href={`${base}/bench/?tab=claims&state=wrong`}>Wrong claims ({wrongCount})</a>
+        <a class="rb-chip rb-chip-warn" href={`${base}/bench/?tab=claims&state=disputed`}>Disputed claims ({disputedCount})</a>
+        <a class="rb-chip" href={`${base}/bench/?tab=experiments`}>Verified Charts ({st.charts_total})</a>
+        <a class="rb-chip" href={`${base}/bench/?tab=instruments`}>Studio Instruments ({st.instruments_total})</a>
+        <a class="rb-chip" href={`${base}/bench/?tab=instruments#catalog-rack`}>NVIDIA Catalog ({st.catalog_total})</a>
+      </div>
+
+      <div class="rb-home-split">
+        <div class="rb-home-col">
+          <div class="rb-col-head">
+            <span class="rb-kicker">LATEST BENCH ENTRIES</span>
+            <a class="rb-inline-link" href={`${base}/bench/?tab=entries`}>Browse all {st.entries_total} →</a>
+          </div>
+          <div class="rb-entry-stack">
+            {previewEntries.map((entry) => (
+              <article class="rb-mini-card">
+                <div class="rb-card-meta">
+                  <span class="rb-pill rb-pill-kind">{entry.kind}</span>
+                  <span class={`rb-pill rb-pill-rel-${entry.relevance}`}>{entry.relevance}</span>
+                  <time class="rb-date" datetime={entry.date}>{entry.date}</time>
+                </div>
+                <h3 class="rb-mini-title">
+                  <a href={`${base}/bench/?tab=entries&entry=${encodeURIComponent(entry.id)}`}>
+                    {entry.title}
+                  </a>
+                </h3>
+                <p class="rb-mini-desc">{entry.summary}</p>
+                <div class="rb-card-foot">
+                  <span>{entry.claims.length} claims · {entry.sources.length} sources</span>
+                  <code>rnd show {entry.id}</code>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+
+        <div class="rb-home-col">
+          <div class="rb-col-head">
+            <span class="rb-kicker">HONEST FALSIFICATIONS &amp; DISPUTES</span>
+            <a class="rb-inline-link" href={`${base}/bench/?tab=claims&state=wrong`}>All {st.claims_total} claims →</a>
+          </div>
+          <div class="rb-claim-stack">
+            {flaggedClaims.map((c) => (
+              <article class="rb-mini-card rb-claim-card">
+                <div class="rb-card-meta">
+                  <span class={`rb-pill rb-state-${c.state}`}>{c.state}</span>
+                  <span class="rb-date">{c.entry_date}</span>
+                </div>
+                <p class="rb-claim-text">{c.text}</p>
+                <a class="rb-claim-src" href={`${base}/bench/?tab=entries&entry=${encodeURIComponent(c.entry_id)}`}>
+                  {c.entry_title} →
+                </a>
+              </article>
+            ))}
+          </div>
+
+          <div class="rb-col-head rb-mt">
+            <span class="rb-kicker">SHA-256 VERIFIED RIG CHARTS</span>
+            <a class="rb-inline-link" href={`${base}/bench/?tab=experiments`}>All {st.charts_total} charts →</a>
+          </div>
+          <div class="rb-chart-strip">
+            {previewCharts.map((ch) => (
+              <a class="rb-chart-thumb" href={`${base}/bench/?tab=experiments&chart=${encodeURIComponent(ch.slug)}`}>
+                <img src={`${base}/charts/${ch.png}`} alt={ch.title} width={ch.width} height={ch.height} loading="lazy" />
+                <span>{ch.title}</span>
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  ) : (
+    <div class="rb-console">
+      <div class="rb-controls">
+        <div class="rb-search-row">
+          <label class="rb-sr-only" for={`${uid}-q`}>Search across entries, claims, experiments, instruments, and catalog</label>
+          <input
+            id={`${uid}-q`}
+            type="search"
+            class="rb-input"
+            data-rb-search
+            placeholder="Instant filter across 167 entries, 863 claims, 33 experiments, 25 instruments, 430 skills..."
+            autocomplete="off"
+          />
+          <button type="button" class="rb-btn-secondary" data-rb-reset hidden>Reset</button>
+        </div>
+
+        <div class="rb-tabs-row">
+          <div class="rb-tabs" role="tablist" aria-label="Research Bench surfaces">
+            <button type="button" role="tab" id={`${uid}-tab-entries`} class="rb-tab is-active" aria-selected="true" aria-controls={`${uid}-panel-entries`} data-rb-tab="entries">
+              Entries ({st.entries_total})
+            </button>
+            <button type="button" role="tab" id={`${uid}-tab-claims`} class="rb-tab" aria-selected="false" aria-controls={`${uid}-panel-claims`} data-rb-tab="claims">
+              Claims Ledger ({st.claims_total})
+            </button>
+            <button type="button" role="tab" id={`${uid}-tab-experiments`} class="rb-tab" aria-selected="false" aria-controls={`${uid}-panel-experiments`} data-rb-tab="experiments">
+              Experiments &amp; Charts ({st.experiments_total} / {st.charts_total})
+            </button>
+            <button type="button" role="tab" id={`${uid}-tab-instruments`} class="rb-tab" aria-selected="false" aria-controls={`${uid}-panel-instruments`} data-rb-tab="instruments">
+              Instruments &amp; Catalog ({st.instruments_total} / {st.catalog_total})
+            </button>
+          </div>
+          <p class="rb-status-line" aria-live="polite" data-rb-status>
+            Showing {initialFullEntries.length} of {st.entries_total} entries (loading full interactive dataset…)
+          </p>
+        </div>
+
+        <div class="rb-facet-bar" data-rb-facets="entries">
+          <label class="rb-select-wrap">
+            <span>Kind</span>
+            <select class="rb-select" data-rb-filter="kind" aria-label="Filter entries by kind">
+              <option value="">All kinds</option>
+              {kinds.map(([k, n]) => <option value={k}>{k} ({n})</option>)}
+            </select>
+          </label>
+          <label class="rb-select-wrap">
+            <span>Relevance</span>
+            <select class="rb-select" data-rb-filter="rel" aria-label="Filter entries by relevance">
+              <option value="">All relevance</option>
+              <option value="act">act ({st.by_relevance.act ?? 0})</option>
+              <option value="watch">watch ({st.by_relevance.watch ?? 0})</option>
+              <option value="reference">reference ({st.by_relevance.reference ?? 0})</option>
+            </select>
+          </label>
+          <label class="rb-select-wrap">
+            <span>Field</span>
+            <select class="rb-select" data-rb-filter="field" aria-label="Filter entries by research field">
+              <option value="">All fields</option>
+              {topFields.map((f) => <option value={f.field}>{f.field} ({f.count})</option>)}
+            </select>
+          </label>
+          <label class="rb-select-wrap">
+            <span>Sort</span>
+            <select class="rb-select" data-rb-filter="sort" aria-label="Sort entries">
+              <option value="newest">Newest first</option>
+              <option value="claims">Most claims</option>
+              <option value="sources">Most sources</option>
+              <option value="title">Title A–Z</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="rb-facet-bar" data-rb-facets="claims" hidden>
+          <div class="rb-pill-group" role="group" aria-label="Filter claims by verification state">
+            <button type="button" class="rb-filter-pill is-active" data-claim-state="" aria-pressed="true">All ({st.claims_total})</button>
+            <button type="button" class="rb-filter-pill" data-claim-state="verified" aria-pressed="false">Verified ({verifiedCount})</button>
+            <button type="button" class="rb-filter-pill" data-claim-state="unverified" aria-pressed="false">Unverified ({unverifiedCount})</button>
+            <button type="button" class="rb-filter-pill" data-claim-state="wrong" aria-pressed="false">Wrong ({wrongCount})</button>
+            <button type="button" class="rb-filter-pill" data-claim-state="disputed" aria-pressed="false">Disputed ({disputedCount})</button>
+          </div>
+        </div>
+
+        <div class="rb-facet-bar" data-rb-facets="instruments" hidden>
+          <label class="rb-select-wrap">
+            <span>Catalog Fit</span>
+            <select class="rb-select" data-rb-filter="fit" aria-label="Filter NVIDIA catalog by studio fit">
+              <option value="">All fits</option>
+              <option value="core">core</option>
+              <option value="adjacent">adjacent</option>
+              <option value="reference">reference</option>
+              <option value="general">general</option>
+              <option value="skip">skip</option>
+            </select>
+          </label>
+          <label class="rb-select-wrap">
+            <span>Lane</span>
+            <select class="rb-select" data-rb-filter="lane" aria-label="Filter NVIDIA catalog by lane">
+              <option value="">All lanes</option>
+              {catalogLanes.map((lane) => <option value={lane}>{lane}</option>)}
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div id={`${uid}-panel-entries`} role="tabpanel" aria-labelledby={`${uid}-tab-entries`} data-rb-panel="entries">
+        <div class="rb-grid" data-rb-entries-grid>
+          {initialFullEntries.map((entry) => (
+            <article class="rb-card">
+              <div class="rb-card-meta">
+                <span class="rb-pill rb-pill-kind">{entry.kind}</span>
+                <span class={`rb-pill rb-pill-rel-${entry.relevance}`}>{entry.relevance}</span>
+                <time class="rb-date" datetime={entry.date}>{entry.date}</time>
+              </div>
+              <h2 class="rb-card-title">{entry.title}</h2>
+              <p class="rb-card-desc">{entry.summary}</p>
+              <div class="rb-tags">
+                {entry.fields.slice(0, 4).map((f) => <span class="rb-tag">{f}</span>)}
+              </div>
+              <div class="rb-card-actions">
+                <span class="rb-counts">{entry.claims.length} claims · {entry.sources.length} sources</span>
+                <button type="button" class="rb-inspect-btn" data-open-entry={entry.id}>Inspect Card</button>
+              </div>
+            </article>
+          ))}
+        </div>
+        <div class="rb-more-wrap">
+          <button type="button" class="rb-btn-secondary" data-rb-more-entries hidden>Load more entries</button>
+        </div>
+      </div>
+
+      <div id={`${uid}-panel-claims`} role="tabpanel" aria-labelledby={`${uid}-tab-claims`} data-rb-panel="claims" hidden>
+        <div class="rb-claims-list" data-rb-claims-list></div>
+        <div class="rb-more-wrap">
+          <button type="button" class="rb-btn-secondary" data-rb-more-claims hidden>Load more claims</button>
+        </div>
+      </div>
+
+      <div id={`${uid}-panel-experiments`} role="tabpanel" aria-labelledby={`${uid}-tab-experiments`} data-rb-panel="experiments" hidden>
+        <div class="rb-subhead">
+          <h2>SHA-256 Verified Rig Charts ({st.charts_total})</h2>
+          <p>Click any chart to open the full-resolution SVG with integrity hash and linked Research Briefs.</p>
+        </div>
+        <div class="rb-chart-grid" data-rb-charts-grid></div>
+
+        <div class="rb-subhead rb-mt-lg">
+          <h2>Experiment Harnesses ({st.experiments_total})</h2>
+          <p>Rig harnesses, READMEs, and promotion receipts under <code>experiments/</code>.</p>
+        </div>
+        <div class="rb-grid" data-rb-experiments-grid></div>
+      </div>
+
+      <div id={`${uid}-panel-instruments`} role="tabpanel" aria-labelledby={`${uid}-tab-instruments`} data-rb-panel="instruments" hidden>
+        <div class="rb-subhead">
+          <h2>Registered Studio Instruments ({st.instruments_total})</h2>
+          <p>Tools, compute lanes, and verification harnesses registered under <code>instruments/</code>.</p>
+        </div>
+        <div class="rb-grid" data-rb-instruments-grid></div>
+
+        <div id="catalog-rack" class="rb-subhead rb-mt-lg">
+          <h2>Rated External Catalog — {bench.catalog.meta?.title ?? 'NVIDIA Skills'} ({st.catalog_total})</h2>
+          <p>Mirrored and studio-fit rated catalog entries indexed by <code>python -m rnd catalog</code>.</p>
+        </div>
+        <div class="rb-grid" data-rb-catalog-grid></div>
+        <div class="rb-more-wrap">
+          <button type="button" class="rb-btn-secondary" data-rb-more-catalog hidden>Load more catalog items</button>
+        </div>
+      </div>
+
+      <dialog class="rb-dialog" data-rb-dialog aria-labelledby={`${uid}-dlg-title`}>
+        <div class="rb-dialog-inner">
+          <div class="rb-dialog-head">
+            <h2 id={`${uid}-dlg-title`} class="rb-dialog-title" data-rb-dlg-title>Bench Card</h2>
+            <button type="button" class="rb-close-btn" data-rb-dlg-close aria-label="Close detail dialog">Close ✕</button>
+          </div>
+          <div class="rb-dialog-body" data-rb-dlg-body></div>
+        </div>
+      </dialog>
+    </div>
+  )}
+</div>
+
+<script>
+  interface BenchClaim {
+    id: string;
+    state: string;
+    text: string;
+    via: string;
+    relations: Record<string, string[]>;
+  }
+  interface BenchFlatClaim extends BenchClaim {
+    entry_id: string;
+    entry_title: string;
+    entry_date: string;
+    entry_kind: string;
+    entry_relevance: string;
+    entry_fields: string[];
+  }
+  interface BenchSource {
+    tier: string;
+    url: string;
+    label: string;
+  }
+  interface BenchEntry {
+    id: string;
+    path: string;
+    title: string;
+    date: string;
+    kind: string;
+    relevance: string;
+    status: string;
+    fields: string[];
+    tags: string[];
+    summary: string;
+    relevance_note: string;
+    claims: BenchClaim[];
+    sources: BenchSource[];
+    links: string[];
+    backlinks: string[];
+  }
+  interface BenchInstrument {
+    id: string;
+    path: string;
+    title: string;
+    date: string;
+    relevance: string;
+    fields: string[];
+    tags: string[];
+    instrument_status: string;
+    when: string;
+    where: string;
+    invoke: string;
+    summary: string;
+  }
+  interface BenchExperiment {
+    name: string;
+    title: string;
+    status: string;
+    template: string;
+    design: string;
+    has_readme: boolean;
+    summary: string;
+    promoted: string;
+    runs_count: number;
+    charts: string[];
+    path: string;
+  }
+  interface BenchChart {
+    slug: string;
+    title: string;
+    svg: string;
+    png: string;
+    width: number;
+    height: number;
+    svg_sha256: string;
+    png_sha256: string;
+    briefs: Array<{ slug: string; title: string }>;
+  }
+  interface BenchCatalogItem {
+    catalog: string;
+    name: string;
+    family: string;
+    lanes: string[];
+    fit: string;
+    license: string;
+    description: string;
+    note: string;
+    url: string;
+  }
+  interface BenchData {
+    version: string;
+    generated_at: string;
+    repo_url: string;
+    stats: {
+      entries_total: number;
+      claims_total: number;
+      experiments_total: number;
+      charts_total: number;
+      instruments_total: number;
+      catalog_total: number;
+    };
+    entries: BenchEntry[];
+    claims: BenchFlatClaim[];
+    instruments: BenchInstrument[];
+    experiments: BenchExperiment[];
+    charts: BenchChart[];
+    catalog: { items: BenchCatalogItem[] };
+  }
+
+  const esc = (s: unknown): string =>
+    String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch] ?? ch));
+
+  document.querySelectorAll<HTMLElement>('[data-rb-root][data-rb-mode="full"]').forEach((root) => {
+    if (root.dataset.rbBound === '1') return;
+    root.dataset.rbBound = '1';
+
+    const base = root.dataset.rbBase ?? '/rnd';
+    const repo = root.dataset.rbRepo ?? 'https://github.com/mcp-tool-shop-org/rnd';
+    const searchEl = root.querySelector<HTMLInputElement>('[data-rb-search]');
+    const resetBtn = root.querySelector<HTMLButtonElement>('[data-rb-reset]');
+    const statusEl = root.querySelector<HTMLElement>('[data-rb-status]');
+    const entriesGrid = root.querySelector<HTMLElement>('[data-rb-entries-grid]');
+    const moreEntriesBtn = root.querySelector<HTMLButtonElement>('[data-rb-more-entries]');
+    const claimsList = root.querySelector<HTMLElement>('[data-rb-claims-list]');
+    const moreClaimsBtn = root.querySelector<HTMLButtonElement>('[data-rb-more-claims]');
+    const chartsGrid = root.querySelector<HTMLElement>('[data-rb-charts-grid]');
+    const expsGrid = root.querySelector<HTMLElement>('[data-rb-experiments-grid]');
+    const instGrid = root.querySelector<HTMLElement>('[data-rb-instruments-grid]');
+    const catGrid = root.querySelector<HTMLElement>('[data-rb-catalog-grid]');
+    const moreCatBtn = root.querySelector<HTMLButtonElement>('[data-rb-more-catalog]');
+    const dialog = root.querySelector<HTMLDialogElement>('[data-rb-dialog]');
+    const dlgTitle = root.querySelector<HTMLElement>('[data-rb-dlg-title]');
+    const dlgBody = root.querySelector<HTMLElement>('[data-rb-dlg-body]');
+    const dlgClose = root.querySelector<HTMLButtonElement>('[data-rb-dlg-close]');
+
+    const kindSel = root.querySelector<HTMLSelectElement>('[data-rb-filter="kind"]');
+    const relSel = root.querySelector<HTMLSelectElement>('[data-rb-filter="rel"]');
+    const fieldSel = root.querySelector<HTMLSelectElement>('[data-rb-filter="field"]');
+    const sortSel = root.querySelector<HTMLSelectElement>('[data-rb-filter="sort"]');
+    const fitSel = root.querySelector<HTMLSelectElement>('[data-rb-filter="fit"]');
+    const laneSel = root.querySelector<HTMLSelectElement>('[data-rb-filter="lane"]');
+
+    let data: BenchData | null = null;
+    let activeTab: 'entries' | 'claims' | 'experiments' | 'instruments' = 'entries';
+    let claimState = '';
+    let entryLimit = 36;
+    let claimLimit = 60;
+    let catLimit = 48;
+
+    const readUrl = () => {
+      const p = new URLSearchParams(window.location.search);
+      const t = p.get('tab');
+      if (t === 'entries' || t === 'claims' || t === 'experiments' || t === 'instruments') activeTab = t;
+      if (searchEl && p.get('q')) searchEl.value = p.get('q') ?? '';
+      if (kindSel && p.get('kind')) kindSel.value = p.get('kind') ?? '';
+      if (relSel && p.get('rel')) relSel.value = p.get('rel') ?? '';
+      if (fieldSel && p.get('field')) fieldSel.value = p.get('field') ?? '';
+      if (sortSel && p.get('sort')) sortSel.value = p.get('sort') ?? 'newest';
+      if (fitSel && p.get('fit')) fitSel.value = p.get('fit') ?? '';
+      if (laneSel && p.get('lane')) laneSel.value = p.get('lane') ?? '';
+      if (p.get('state')) claimState = p.get('state') ?? '';
+      return { openEntry: p.get('entry'), openChart: p.get('chart') };
+    };
+
+    const syncUrl = () => {
+      try {
+        const u = new URL(window.location.href);
+        const setOrDel = (k: string, v: string) => {
+          if (v) u.searchParams.set(k, v);
+          else u.searchParams.delete(k);
+        };
+        setOrDel('tab', activeTab === 'entries' ? '' : activeTab);
+        setOrDel('q', searchEl?.value.trim() ?? '');
+        setOrDel('kind', kindSel?.value ?? '');
+        setOrDel('rel', relSel?.value ?? '');
+        setOrDel('field', fieldSel?.value ?? '');
+        setOrDel('sort', sortSel?.value && sortSel.value !== 'newest' ? sortSel.value : '');
+        setOrDel('state', claimState);
+        setOrDel('fit', fitSel?.value ?? '');
+        setOrDel('lane', laneSel?.value ?? '');
+        window.history.replaceState(null, '', `${u.pathname}${u.search}${u.hash}`);
+      } catch {}
+    };
+
+    const syncTabs = () => {
+      root.querySelectorAll<HTMLButtonElement>('[data-rb-tab]').forEach((btn) => {
+        const on = btn.dataset.rbTab === activeTab;
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      root.querySelectorAll<HTMLElement>('[data-rb-panel]').forEach((panel) => {
+        panel.hidden = panel.dataset.rbPanel !== activeTab;
+      });
+      root.querySelectorAll<HTMLElement>('[data-rb-facets]').forEach((bar) => {
+        bar.hidden = bar.dataset.rbFacets !== activeTab;
+      });
+      root.querySelectorAll<HTMLButtonElement>('[data-claim-state]').forEach((btn) => {
+        const on = (btn.dataset.claimState ?? '') === claimState;
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    };
+
+    const openEntryModal = (entryId: string) => {
+      if (!data || !dialog || !dlgTitle || !dlgBody) return;
+      const e = data.entries.find((x) => x.id === entryId);
+      if (!e) return;
+      dlgTitle.textContent = e.title;
+      const ghUrl = e.path ? `${repo}/blob/main/${e.path}` : repo;
+      const cliCmd = `python -m rnd show ${e.id}`;
+      const claimsHtml = e.claims.length
+        ? `<ul class="rb-dlg-list">${e.claims
+            .map(
+              (c) =>
+                `<li><span class="rb-pill rb-state-${esc(c.state)}">${esc(c.state)}</span> <span>${esc(c.text)}</span>${
+                  c.via ? ` <em class="rb-muted">(via: ${esc(c.via)})</em>` : ''
+                }</li>`,
+            )
+            .join('')}</ul>`
+        : '<p class="rb-muted">No structured claims listed on this entry.</p>';
+      const sourcesHtml = e.sources.length
+        ? `<ul class="rb-dlg-list">${e.sources
+            .map(
+              (s) =>
+                `<li><span class="rb-pill rb-tier-${esc(s.tier)}">${esc(s.tier)}</span> ${
+                  s.url
+                    ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.label || s.url)}</a>`
+                    : `<span>${esc(s.label)}</span>`
+                }</li>`,
+            )
+            .join('')}</ul>`
+        : '<p class="rb-muted">No external source URLs listed.</p>';
+      const backlinksHtml = e.backlinks.length
+        ? `<div class="rb-tags">${e.backlinks
+            .map((b) => `<button type="button" class="rb-tag rb-tag-btn" data-open-entry="${esc(b)}">← ${esc(b)}</button>`)
+            .join('')}</div>`
+        : '';
+
+      dlgBody.innerHTML = `
+        <div class="rb-card-meta">
+          <span class="rb-pill rb-pill-kind">${esc(e.kind)}</span>
+          <span class="rb-pill rb-pill-rel-${esc(e.relevance)}">${esc(e.relevance)}</span>
+          <span class="rb-date">${esc(e.date)}</span>
+          <a class="rb-inline-link" href="${esc(ghUrl)}" target="_blank" rel="noopener noreferrer">View Markdown on GitHub ↗</a>
+        </div>
+        <p class="rb-dlg-summary">${esc(e.summary)}</p>
+        ${e.relevance_note ? `<p class="rb-dlg-note"><strong>Studio relevance:</strong> ${esc(e.relevance_note)}</p>` : ''}
+        <div class="rb-cmd-box">
+          <code>${esc(cliCmd)}</code>
+          <div class="rb-cmd-actions">
+            <button type="button" class="rb-copy-btn" data-copy-text="${esc(cliCmd)}">Copy CLI</button>
+            <button type="button" class="rb-copy-btn" data-export-entry="${esc(e.id)}">Export JSON</button>
+          </div>
+        </div>
+        <div class="rb-tags">${e.fields.map((f) => `<span class="rb-tag">${esc(f)}</span>`).join('')}${e.tags
+          .map((t) => `<span class="rb-tag">#${esc(t)}</span>`)
+          .join('')}</div>
+        <h3 class="rb-dlg-h3">Claims (${e.claims.length})</h3>
+        ${claimsHtml}
+        <h3 class="rb-dlg-h3">Tiered Sources (${e.sources.length})</h3>
+        ${sourcesHtml}
+        ${backlinksHtml ? `<h3 class="rb-dlg-h3">Referenced By (${e.backlinks.length})</h3>${backlinksHtml}` : ''}
+      `;
+      if (!dialog.open) dialog.showModal();
+    };
+
+    const openChartModal = (slug: string) => {
+      if (!data || !dialog || !dlgTitle || !dlgBody) return;
+      const ch = data.charts.find((x) => x.slug === slug);
+      if (!ch) return;
+      dlgTitle.textContent = ch.title;
+      const briefsHtml = ch.briefs.length
+        ? `<div class="rb-tags">${ch.briefs
+            .map((b) => `<a class="rb-chip" href="${esc(base)}/briefs/${esc(b.slug)}/">Brief: ${esc(b.title)} →</a>`)
+            .join('')}</div>`
+        : '<p class="rb-muted">Direct rig measurement chart.</p>';
+      dlgBody.innerHTML = `
+        <div class="rb-chart-full">
+          <img src="${esc(base)}/charts/${esc(ch.svg)}" alt="${esc(ch.title)}" width="${ch.width}" height="${ch.height}" />
+        </div>
+        <div class="rb-card-meta">
+          <span class="rb-pill">${ch.width}×${ch.height} px</span>
+          <span class="rb-date">SVG SHA-256: ${esc(ch.svg_sha256.slice(0, 16))}…</span>
+          <a class="rb-inline-link" href="${esc(base)}/charts/${esc(ch.svg)}" target="_blank" rel="noopener noreferrer">Open raw SVG ↗</a>
+          <a class="rb-inline-link" href="${esc(base)}/charts/${esc(ch.png)}" target="_blank" rel="noopener noreferrer">Open PNG ↗</a>
+        </div>
+        <h3 class="rb-dlg-h3">Linked Research Briefs</h3>
+        ${briefsHtml}
+      `;
+      if (!dialog.open) dialog.showModal();
+    };
+
+    const matchesTerms = (haystack: string, terms: string[]): boolean => {
+      if (terms.length === 0) return true;
+      const low = haystack.toLowerCase();
+      return terms.every((t) => low.includes(t));
+    };
+
+    const render = () => {
+      if (!data) return;
+      const q = (searchEl?.value ?? '').trim();
+      const terms = q ? q.toLowerCase().split(/\s+/).filter(Boolean) : [];
+      const kind = kindSel?.value ?? '';
+      const rel = relSel?.value ?? '';
+      const field = fieldSel?.value ?? '';
+      const sortBy = sortSel?.value ?? 'newest';
+      const fit = fitSel?.value ?? '';
+      const lane = laneSel?.value ?? '';
+
+      const hasFilters = Boolean(q || kind || rel || field || (sortBy && sortBy !== 'newest') || claimState || fit || lane);
+      if (resetBtn) resetBtn.hidden = !hasFilters;
+
+      if (activeTab === 'entries' && entriesGrid) {
+        const filtered = data.entries.filter((e) => {
+          if (kind && e.kind !== kind) return false;
+          if (rel && e.relevance !== rel) return false;
+          if (field && !e.fields.includes(field)) return false;
+          return matchesTerms(`${e.id} ${e.title} ${e.summary} ${e.fields.join(' ')} ${e.tags.join(' ')}`, terms);
+        });
+        if (sortBy === 'claims') filtered.sort((a, b) => b.claims.length - a.claims.length || b.date.localeCompare(a.date));
+        else if (sortBy === 'sources') filtered.sort((a, b) => b.sources.length - a.sources.length || b.date.localeCompare(a.date));
+        else if (sortBy === 'title') filtered.sort((a, b) => a.title.localeCompare(b.title));
+        const slice = filtered.slice(0, entryLimit);
+        entriesGrid.innerHTML = slice.length
+          ? slice
+              .map(
+                (e) => `
+              <article class="rb-card">
+                <div class="rb-card-meta">
+                  <span class="rb-pill rb-pill-kind">${esc(e.kind)}</span>
+                  <span class="rb-pill rb-pill-rel-${esc(e.relevance)}">${esc(e.relevance)}</span>
+                  <time class="rb-date" datetime="${esc(e.date)}">${esc(e.date)}</time>
+                </div>
+                <h2 class="rb-card-title">${esc(e.title)}</h2>
+                <p class="rb-card-desc">${esc(e.summary)}</p>
+                <div class="rb-tags">${e.fields.slice(0, 4).map((f) => `<span class="rb-tag">${esc(f)}</span>`).join('')}</div>
+                <div class="rb-card-actions">
+                  <span class="rb-counts">${e.claims.length} claims · ${e.sources.length} sources</span>
+                  <button type="button" class="rb-inspect-btn" data-open-entry="${esc(e.id)}">Inspect Card</button>
+                </div>
+              </article>`,
+              )
+              .join('')
+          : '<p class="rb-empty">No bench entries match those filters.</p>';
+        if (moreEntriesBtn) {
+          moreEntriesBtn.hidden = slice.length >= filtered.length;
+          moreEntriesBtn.textContent = `Load more (${filtered.length - slice.length} remaining)`;
+        }
+        if (statusEl) statusEl.textContent = `Showing ${slice.length} of ${filtered.length} matching entries (${data.stats.entries_total} total)`;
+      } else if (activeTab === 'claims' && claimsList) {
+        const filtered = data.claims.filter((c) => {
+          if (claimState && c.state !== claimState) return false;
+          return matchesTerms(`${c.id} ${c.text} ${c.via} ${c.entry_title} ${c.entry_id} ${c.entry_fields.join(' ')}`, terms);
+        });
+        const slice = filtered.slice(0, claimLimit);
+        claimsList.innerHTML = slice.length
+          ? slice
+              .map(
+                (c) => `
+              <article class="rb-claim-row">
+                <div class="rb-card-meta">
+                  <span class="rb-pill rb-state-${esc(c.state)}">${esc(c.state)}</span>
+                  <code class="rb-cid">${esc(c.id)}</code>
+                  <span class="rb-date">${esc(c.entry_date)}</span>
+                </div>
+                <p class="rb-claim-text">${esc(c.text)}</p>
+                <div class="rb-card-actions">
+                  <span class="rb-counts">${c.via ? `via: ${esc(c.via)}` : esc(c.entry_title)}</span>
+                  <button type="button" class="rb-inspect-btn" data-open-entry="${esc(c.entry_id)}">Open Entry</button>
+                </div>
+              </article>`,
+              )
+              .join('')
+          : '<p class="rb-empty">No claims match those filters.</p>';
+        if (moreClaimsBtn) {
+          moreClaimsBtn.hidden = slice.length >= filtered.length;
+          moreClaimsBtn.textContent = `Load more (${filtered.length - slice.length} remaining)`;
+        }
+        if (statusEl) statusEl.textContent = `Showing ${slice.length} of ${filtered.length} matching claims (${data.stats.claims_total} total)`;
+      } else if (activeTab === 'experiments' && chartsGrid && expsGrid) {
+        const filteredCharts = data.charts.filter((c) =>
+          matchesTerms(`${c.slug} ${c.title} ${c.briefs.map((b) => b.title).join(' ')}`, terms),
+        );
+        const filteredExps = data.experiments.filter((x) =>
+          matchesTerms(`${x.name} ${x.title} ${x.summary} ${x.promoted} ${x.status}`, terms),
+        );
+        chartsGrid.innerHTML = filteredCharts.length
+          ? filteredCharts
+              .map(
+                (ch) => `
+              <article class="rb-chart-card">
+                <button type="button" class="rb-chart-btn" data-open-chart="${esc(ch.slug)}" aria-label="Zoom chart ${esc(ch.title)}">
+                  <img src="${esc(base)}/charts/${esc(ch.png)}" alt="${esc(ch.title)}" width="${ch.width}" height="${ch.height}" loading="lazy" />
+                </button>
+                <div class="rb-chart-meta">
+                  <h3>${esc(ch.title)}</h3>
+                  <span class="rb-date">${ch.width}×${ch.height} · sha256 ${esc(ch.svg_sha256.slice(0, 10))}</span>
+                  ${
+                    ch.briefs.length
+                      ? `<a class="rb-inline-link" href="${esc(base)}/briefs/${esc(ch.briefs[0].slug)}/">Brief: ${esc(ch.briefs[0].title)} →</a>`
+                      : ''
+                  }
+                </div>
+              </article>`,
+              )
+              .join('')
+          : '<p class="rb-empty">No verified charts match that query.</p>';
+        expsGrid.innerHTML = filteredExps.length
+          ? filteredExps
+              .map(
+                (x) => `
+              <article class="rb-card">
+                <div class="rb-card-meta">
+                  <span class="rb-pill rb-pill-kind">${esc(x.status)}</span>
+                  <code class="rb-cid">${esc(x.path)}</code>
+                </div>
+                <h3 class="rb-card-title">${esc(x.title)}</h3>
+                <p class="rb-card-desc">${esc(x.summary || 'Experiment workspace directory under experiments/.')}</p>
+                ${x.promoted ? `<p class="rb-promoted">Promoted: ${esc(x.promoted)}</p>` : ''}
+                <div class="rb-card-actions">
+                  <span class="rb-counts">${x.has_readme ? 'README documented' : 'Harness directory'}</span>
+                  <a class="rb-inline-link" href="${esc(repo)}/tree/main/${esc(x.path)}" target="_blank" rel="noopener noreferrer">Browse folder ↗</a>
+                </div>
+              </article>`,
+              )
+              .join('')
+          : '<p class="rb-empty">No experiment folders match that query.</p>';
+        if (statusEl)
+          statusEl.textContent = `Showing ${filteredCharts.length} charts & ${filteredExps.length} experiments`;
+      } else if (activeTab === 'instruments' && instGrid && catGrid) {
+        const filteredInst = data.instruments.filter((i) =>
+          matchesTerms(`${i.id} ${i.title} ${i.when} ${i.summary} ${i.fields.join(' ')}`, terms),
+        );
+        const filteredCat = data.catalog.items.filter((c) => {
+          if (fit && c.fit !== fit) return false;
+          if (lane && !c.lanes.includes(lane)) return false;
+          return matchesTerms(`${c.name} ${c.family} ${c.lanes.join(' ')} ${c.description} ${c.note}`, terms);
+        });
+        instGrid.innerHTML = filteredInst.length
+          ? filteredInst
+              .map(
+                (i) => `
+              <article class="rb-card">
+                <div class="rb-card-meta">
+                  <span class="rb-pill rb-state-verified">${esc(i.instrument_status)}</span>
+                  <code class="rb-cid">${esc(i.id)}</code>
+                </div>
+                <h3 class="rb-card-title">${esc(i.title)}</h3>
+                <p class="rb-card-desc">${esc(i.when || i.summary)}</p>
+                ${i.invoke ? `<code class="rb-invoke">${esc(i.invoke)}</code>` : ''}
+                <div class="rb-card-actions">
+                  <span class="rb-counts">${i.fields.slice(0, 2).map(esc).join(' · ')}</span>
+                  <a class="rb-inline-link" href="${esc(repo)}/blob/main/${esc(i.path)}" target="_blank" rel="noopener noreferrer">Spec ↗</a>
+                </div>
+              </article>`,
+              )
+              .join('')
+          : '<p class="rb-empty">No studio instruments match that query.</p>';
+        const catSlice = filteredCat.slice(0, catLimit);
+        catGrid.innerHTML = catSlice.length
+          ? catSlice
+              .map(
+                (c) => `
+              <article class="rb-card">
+                <div class="rb-card-meta">
+                  <span class="rb-pill rb-pill-kind">fit: ${esc(c.fit)}</span>
+                  <span class="rb-date">${esc(c.family)}</span>
+                </div>
+                <h3 class="rb-card-title">${esc(c.name)}</h3>
+                <p class="rb-card-desc">${esc(c.description || c.note)}</p>
+                <div class="rb-tags">${c.lanes.slice(0, 3).map((l) => `<span class="rb-tag">${esc(l)}</span>`).join('')}</div>
+                ${
+                  c.url
+                    ? `<div class="rb-card-actions"><span class="rb-counts">${esc(c.license)}</span><a class="rb-inline-link" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">Upstream ↗</a></div>`
+                    : ''
+                }
+              </article>`,
+              )
+              .join('')
+          : '<p class="rb-empty">No catalog items match those filters.</p>';
+        if (moreCatBtn) {
+          moreCatBtn.hidden = catSlice.length >= filteredCat.length;
+          moreCatBtn.textContent = `Load more (${filteredCat.length - catSlice.length} remaining)`;
+        }
+        if (statusEl)
+          statusEl.textContent = `Showing ${filteredInst.length} instruments & ${catSlice.length} of ${filteredCat.length} catalog items`;
+      }
+      syncUrl();
+    };
+
+    root.addEventListener('click', (ev) => {
+      const target = ev.target as HTMLElement | null;
+      if (!target) return;
+      const entryBtn = target.closest<HTMLElement>('[data-open-entry]');
+      if (entryBtn?.dataset.openEntry) {
+        openEntryModal(entryBtn.dataset.openEntry);
+        return;
+      }
+      const chartBtn = target.closest<HTMLElement>('[data-open-chart]');
+      if (chartBtn?.dataset.openChart) {
+        openChartModal(chartBtn.dataset.openChart);
+        return;
+      }
+      const copyBtn = target.closest<HTMLButtonElement>('[data-copy-text]');
+      if (copyBtn?.dataset.copyText) {
+        navigator.clipboard?.writeText(copyBtn.dataset.copyText).then(() => {
+          const prev = copyBtn.textContent;
+          copyBtn.textContent = 'Copied!';
+          window.setTimeout(() => {
+            copyBtn.textContent = prev;
+          }, 1400);
+        });
+        return;
+      }
+      const expBtn = target.closest<HTMLButtonElement>('[data-export-entry]');
+      if (expBtn?.dataset.exportEntry && data) {
+        const found = data.entries.find((x) => x.id === expBtn.dataset.exportEntry);
+        if (found) {
+          const blob = new Blob([JSON.stringify(found, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${found.id}.json`;
+          document.body.append(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+        }
+        return;
+      }
+      const kpiLink = target.closest<HTMLAnchorElement>('[data-kpi-tab]');
+      if (kpiLink?.dataset.kpiTab) {
+        ev.preventDefault();
+        activeTab = kpiLink.dataset.kpiTab as typeof activeTab;
+        claimState = kpiLink.dataset.kpiState ?? '';
+        syncTabs();
+        render();
+      }
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-rb-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.rbTab as typeof activeTab;
+        if (!next) return;
+        activeTab = next;
+        syncTabs();
+        render();
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-claim-state]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        claimState = btn.dataset.claimState ?? '';
+        claimLimit = 60;
+        syncTabs();
+        render();
+      });
+    });
+
+    searchEl?.addEventListener('input', () => {
+      entryLimit = 36;
+      claimLimit = 60;
+      catLimit = 48;
+      render();
+    });
+    [kindSel, relSel, fieldSel, sortSel, fitSel, laneSel].forEach((sel) =>
+      sel?.addEventListener('change', () => {
+        entryLimit = 36;
+        catLimit = 48;
+        render();
+      }),
+    );
+
+    resetBtn?.addEventListener('click', () => {
+      if (searchEl) searchEl.value = '';
+      if (kindSel) kindSel.value = '';
+      if (relSel) relSel.value = '';
+      if (fieldSel) fieldSel.value = '';
+      if (sortSel) sortSel.value = 'newest';
+      if (fitSel) fitSel.value = '';
+      if (laneSel) laneSel.value = '';
+      claimState = '';
+      syncTabs();
+      render();
+    });
+
+    moreEntriesBtn?.addEventListener('click', () => {
+      entryLimit += 48;
+      render();
+    });
+    moreClaimsBtn?.addEventListener('click', () => {
+      claimLimit += 80;
+      render();
+    });
+    moreCatBtn?.addEventListener('click', () => {
+      catLimit += 64;
+      render();
+    });
+
+    dlgClose?.addEventListener('click', () => dialog?.close());
+    dialog?.addEventListener('click', (ev) => {
+      if (ev.target === dialog) dialog.close();
+    });
+
+    const initialDeep = readUrl();
+    syncTabs();
+
+    fetch(`${base}/data/bench.json`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((loaded: BenchData) => {
+        data = loaded;
+        render();
+        if (initialDeep.openEntry) openEntryModal(initialDeep.openEntry);
+        else if (initialDeep.openChart) openChartModal(initialDeep.openChart);
+      })
+      .catch((err) => {
+        if (statusEl) statusEl.textContent = `Could not load bench index (${String(err)}).`;
+      });
+  });
+</script>
+
+<style is:global>
+  .rb-shell {
+    color: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  .rb-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .rb-telemetry {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .rb-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.85rem 1rem;
+    border-radius: 12px;
+    border: 1px solid #26334a;
+    background: #101726;
+    text-decoration: none;
+    transition: border-color 140ms ease, background 140ms ease;
+  }
+
+  .rb-stat:hover {
+    border-color: #7ba8e5;
+    background: #152035;
+  }
+
+  .rb-stat-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #93c5fd;
+  }
+
+  .rb-stat-val {
+    font-size: 1.45rem;
+    line-height: 1.15;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rb-stat-sub {
+    font-size: 0.76rem;
+    color: #cbd5e1;
+  }
+
+  .rb-good {
+    color: #6ee7b7;
+  }
+
+  .rb-alert {
+    color: #fca5a5;
+  }
+
+  .rb-ratio-bar {
+    display: flex;
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: #1b253b;
+    margin-top: 0.35rem;
+  }
+
+  .rb-ratio-seg {
+    display: block;
+    height: 100%;
+  }
+
+  .rb-seg-verified {
+    background: #34d399;
+  }
+
+  .rb-seg-unverified {
+    background: #fbbf24;
+  }
+
+  .rb-seg-wrong {
+    background: #f87171;
+  }
+
+  .rb-seg-disputed {
+    background: #c084fc;
+  }
+
+  .rb-cmd-actions {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
+  }
+
+  .rb-home-deck,
+  .rb-console {
+    background: #0e1422;
+    border: 1px solid #26334a;
+    border-radius: 16px;
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+  }
+
+  .rb-home-search,
+  .rb-search-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: center;
+  }
+
+  .rb-input {
+    flex: 1 1 280px;
+    min-height: 2.6rem;
+    padding: 0.55rem 0.9rem;
+    border-radius: 10px;
+    border: 1px solid #354766;
+    background: #090e18;
+    color: #ffffff;
+    font-size: 0.9rem;
+  }
+
+  .rb-input::placeholder {
+    color: #94a3b8;
+  }
+
+  .rb-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.6rem 1.05rem;
+    border-radius: 10px;
+    border: 0;
+    background: #7ba8e5;
+    color: #07101f;
+    font-size: 0.86rem;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .rb-btn-primary:hover {
+    background: #93c5fd;
+  }
+
+  .rb-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.58rem 0.95rem;
+    border-radius: 10px;
+    border: 1px solid #354766;
+    background: #151f33;
+    color: #f8fafc;
+    font-size: 0.86rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .rb-btn-secondary:hover {
+    border-color: #7ba8e5;
+    background: #1a2740;
+  }
+
+  .rb-quick-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .rb-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.32rem 0.7rem;
+    border-radius: 999px;
+    border: 1px solid #314361;
+    background: #141d2e;
+    color: #dbeafe;
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .rb-chip:hover {
+    border-color: #7ba8e5;
+    background: #1c2a42;
+  }
+
+  .rb-chip-bad {
+    border-color: #7f1d1d;
+    background: #281318;
+    color: #fecaca;
+  }
+
+  .rb-chip-warn {
+    border-color: #78350f;
+    background: #281e11;
+    color: #fde68a;
+  }
+
+  .rb-home-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+  }
+
+  .rb-col-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .rb-mt {
+    margin-top: 1.25rem;
+  }
+
+  .rb-mt-lg {
+    margin-top: 2rem;
+  }
+
+  .rb-kicker {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #93c5fd;
+    text-transform: uppercase;
+  }
+
+  .rb-inline-link {
+    font-size: 0.8rem;
+    color: #93c5fd;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .rb-entry-stack,
+  .rb-claim-stack,
+  .rb-claims-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .rb-mini-card,
+  .rb-card,
+  .rb-claim-row,
+  .rb-chart-card {
+    background: #131b2c;
+    border: 1px solid #26334a;
+    border-radius: 12px;
+    padding: 0.9rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .rb-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.74rem;
+  }
+
+  .rb-pill {
+    display: inline-block;
+    padding: 0.14rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    border: 1px solid #354766;
+    background: #1a253b;
+    color: #e2e8f0;
+  }
+
+  .rb-pill-kind {
+    border-color: #2f4b78;
+    background: #132540;
+    color: #bfdbfe;
+  }
+
+  .rb-pill-rel-act {
+    border-color: #065f46;
+    background: #0d2b22;
+    color: #6ee7b7;
+  }
+
+  .rb-pill-rel-watch {
+    border-color: #78350f;
+    background: #2b200e;
+    color: #fde68a;
+  }
+
+  .rb-pill-rel-reference {
+    border-color: #354766;
+    background: #1a253b;
+    color: #cbd5e1;
+  }
+
+  .rb-state-verified {
+    border-color: #065f46;
+    background: #0d2b22;
+    color: #6ee7b7;
+  }
+
+  .rb-state-unverified {
+    border-color: #78350f;
+    background: #2b200e;
+    color: #fde68a;
+  }
+
+  .rb-state-wrong,
+  .rb-state-disputed {
+    border-color: #991b1b;
+    background: #301318;
+    color: #fecaca;
+  }
+
+  .rb-state-superseded {
+    border-color: #4c1d95;
+    background: #22163b;
+    color: #ddd6fe;
+  }
+
+  .rb-tier-primary {
+    border-color: #065f46;
+    color: #6ee7b7;
+  }
+
+  .rb-tier-rig {
+    border-color: #5b21b6;
+    color: #ddd6fe;
+  }
+
+  .rb-date,
+  .rb-cid {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.74rem;
+    color: #cbd5e1;
+  }
+
+  .rb-mini-title,
+  .rb-card-title {
+    margin: 0;
+    font-size: 0.98rem;
+    line-height: 1.35;
+    color: #ffffff;
+  }
+
+  .rb-mini-title a {
+    color: #ffffff;
+    text-decoration: none;
+  }
+
+  .rb-mini-title a:hover {
+    color: #93c5fd;
+    text-decoration: underline;
+  }
+
+  .rb-mini-desc,
+  .rb-card-desc,
+  .rb-claim-text {
+    margin: 0;
+    font-size: 0.84rem;
+    line-height: 1.55;
+    color: #cbd5e1;
+  }
+
+  .rb-claim-src {
+    font-size: 0.78rem;
+    color: #93c5fd;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .rb-card-foot,
+  .rb-card-actions {
+    margin-top: auto;
+    padding-top: 0.45rem;
+    border-top: 1px solid #202c42;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.76rem;
+    color: #cbd5e1;
+  }
+
+  .rb-card-foot code {
+    color: #bfdbfe;
+    font-size: 0.74rem;
+  }
+
+  .rb-chart-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+
+  .rb-chart-thumb {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.5rem;
+    border-radius: 10px;
+    border: 1px solid #26334a;
+    background: #131b2c;
+    color: #e2e8f0;
+    font-size: 0.76rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .rb-chart-thumb:hover {
+    border-color: #7ba8e5;
+  }
+
+  .rb-chart-thumb img,
+  .rb-chart-btn img,
+  .rb-chart-full img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 6px;
+    background: #ffffff;
+  }
+
+  .rb-tabs-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    border-bottom: 1px solid #26334a;
+    padding-bottom: 0.75rem;
+  }
+
+  .rb-tabs,
+  .rb-pill-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .rb-tab,
+  .rb-filter-pill {
+    padding: 0.45rem 0.85rem;
+    border-radius: 8px;
+    border: 1px solid #314361;
+    background: #141d2e;
+    color: #cbd5e1;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .rb-tab.is-active,
+  .rb-filter-pill.is-active {
+    background: #7ba8e5;
+    border-color: #7ba8e5;
+    color: #07101f;
+  }
+
+  .rb-status-line {
+    margin: 0;
+    font-size: 0.8rem;
+    color: #cbd5e1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rb-facet-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+  }
+
+  .rb-select-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    color: #cbd5e1;
+  }
+
+  .rb-select {
+    padding: 0.38rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid #354766;
+    background: #090e18;
+    color: #f8fafc;
+    font-size: 0.82rem;
+  }
+
+  .rb-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem;
+  }
+
+  .rb-chart-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.9rem;
+  }
+
+  .rb-chart-btn {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: zoom-in;
+  }
+
+  .rb-chart-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .rb-chart-meta h3 {
+    margin: 0;
+    font-size: 0.9rem;
+    color: #ffffff;
+  }
+
+  .rb-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .rb-tag {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.72rem;
+    padding: 0.14rem 0.45rem;
+    border-radius: 6px;
+    background: #1b253b;
+    border: 1px solid #2c3c5a;
+    color: #cbd5e1;
+  }
+
+  .rb-tag-btn {
+    cursor: pointer;
+    color: #bfdbfe;
+  }
+
+  .rb-counts {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+
+  .rb-inspect-btn,
+  .rb-copy-btn,
+  .rb-close-btn {
+    margin-left: auto;
+    flex-shrink: 0;
+    padding: 0.34rem 0.7rem;
+    border-radius: 7px;
+    border: 1px solid #3a5178;
+    background: #17253e;
+    color: #dbeafe;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .rb-inspect-btn:hover,
+  .rb-copy-btn:hover,
+  .rb-close-btn:hover {
+    background: #203457;
+    border-color: #7ba8e5;
+  }
+
+  .rb-invoke {
+    display: block;
+    padding: 0.45rem 0.6rem;
+    border-radius: 8px;
+    background: #090e18;
+    border: 1px solid #26334a;
+    color: #bfdbfe;
+    font-size: 0.74rem;
+    overflow-x: auto;
+  }
+
+  .rb-promoted {
+    margin: 0;
+    font-size: 0.78rem;
+    color: #6ee7b7;
+  }
+
+  .rb-subhead h2 {
+    margin: 0;
+    font-size: 1.15rem;
+    color: #ffffff;
+  }
+
+  .rb-subhead p {
+    margin: 0.25rem 0 0.85rem;
+    font-size: 0.84rem;
+    color: #cbd5e1;
+  }
+
+  .rb-more-wrap {
+    display: flex;
+    justify-content: center;
+    margin-top: 1rem;
+  }
+
+  .rb-empty,
+  .rb-muted {
+    color: #cbd5e1;
+    font-size: 0.86rem;
+  }
+
+  .rb-dialog {
+    margin: auto;
+    width: min(860px, 92vw);
+    max-height: 88vh;
+    padding: 0;
+    border-radius: 16px;
+    border: 1px solid #354766;
+    background: #0e1422;
+    color: #f8fafc;
+  }
+
+  .rb-dialog::backdrop {
+    background: rgba(5, 8, 16, 0.78);
+  }
+
+  .rb-dialog-inner {
+    padding: 1.25rem 1.4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .rb-dialog-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    border-bottom: 1px solid #26334a;
+    padding-bottom: 0.75rem;
+  }
+
+  .rb-dialog-title {
+    margin: 0;
+    font-size: 1.2rem;
+    color: #ffffff;
+  }
+
+  .rb-dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+  }
+
+  .rb-dlg-summary,
+  .rb-dlg-note {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.6;
+    color: #e2e8f0;
+  }
+
+  .rb-dlg-h3 {
+    margin: 0.4rem 0 0;
+    font-size: 0.92rem;
+    color: #93c5fd;
+  }
+
+  .rb-dlg-list {
+    margin: 0;
+    padding-left: 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    font-size: 0.84rem;
+    color: #e2e8f0;
+  }
+
+  .rb-dlg-list a {
+    color: #93c5fd;
+    text-decoration: underline;
+  }
+
+  .rb-cmd-box {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.55rem 0.8rem;
+    border-radius: 10px;
+    border: 1px solid #26334a;
+    background: #090e18;
+    font-size: 0.82rem;
+    color: #bfdbfe;
+  }
+
+  .rb-shell button:focus-visible,
+  .rb-shell a:focus-visible,
+  .rb-shell input:focus-visible,
+  .rb-shell select:focus-visible {
+    outline: 2px solid #7ba8e5;
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 960px) {
+    .rb-telemetry,
+    .rb-chart-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .rb-home-split,
+    .rb-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .rb-telemetry,
+    .rb-chart-grid,
+    .rb-chart-strip {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

@@ -12,6 +12,8 @@ htmlcov/
 site/.astro/
 site/dist/
 site/node_modules/
+site/src/generated/
+site/public/data/
 .polyglot-cache.json
 .offrig/
 experiments/*/results/*-serve.log

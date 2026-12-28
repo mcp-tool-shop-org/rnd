@@ -12,7 +12,7 @@
   ],
   "breaks": [
     {
-      "doors": 4,
+      "doors": 5,
       "importedBy": [
         "experiments",
         "fuzz",
@@ -24,7 +24,10 @@
       ],
       "kind": "part",
       "name": "mcptoolshop_rnd",
-      "partLabel": "mcptoolshop_rnd"
+      "partLabel": "mcptoolshop_rnd",
+      "spawnedBy": [
+        "site"
+      ]
     },
     {
       "doors": 2,
@@ -85,9 +88,10 @@
     {
       "kind": "place",
       "readers": [
-        "experiments"
+        "mcptoolshop_rnd",
+        "site"
       ],
-      "target": "experiments/e4b/results/",
+      "target": "site/public/charts/",
       "tests": 1,
       "writers": [
         "experiments"
@@ -96,26 +100,78 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 1,
+      "added": 6,
       "assigned": 0,
-      "changed": 1,
+      "changed": 7,
       "moved": 0,
-      "parts": 1,
+      "parts": 5,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
+        "kind": "door",
+        "sentence": "Deploy site to GitHub Pages's pull request trigger now also names `catalogs/**`, `entries/**`, `experiments/**`, `instruments/**` and `mcptoolshop_rnd/**`.",
+        "subjects": [
+          ".github/workflows/pages.yml"
+        ]
+      },
+      {
+        "kind": "door",
+        "sentence": "Deploy site to GitHub Pages's push trigger now also names `catalogs/**`, `entries/**`, `experiments/**`, `instruments/**` and `mcptoolshop_rnd/**`.",
+        "subjects": [
+          ".github/workflows/pages.yml"
+        ]
+      },
+      {
+        "kind": "door",
+        "sentence": "Deploy site to GitHub Pages now also runs mcptoolshop_rnd/__main__.py and site/scripts/export-bench.mjs.",
+        "subjects": [
+          ".github/workflows/pages.yml",
+          "mcptoolshop_rnd/__main__.py",
+          "site/scripts/export-bench.mjs"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "site/public/data is now written by site/scripts/export-bench.mjs.",
+        "subjects": [
+          "site/public/data",
+          "site/scripts/export-bench.mjs"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "site/public/data/bench.json is now written by site/scripts/export-bench.mjs.",
+        "subjects": [
+          "site/public/data/bench.json",
+          "site/scripts/export-bench.mjs"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "site/src/generated is now written by site/scripts/export-bench.mjs.",
+        "subjects": [
+          "site/src/generated",
+          "site/scripts/export-bench.mjs"
+        ]
+      },
+      {
+        "kind": "landing",
+        "sentence": "And 6 more new writers and readers of places.",
+        "subjects": []
+      },
+      {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-12-26; 1 file added and 1 changed content.",
+        "sentence": "6 files added and 7 changed content, across 5 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "e5a7a685b01db1cbd6931f6c884c8ff3c4178c75",
-      "generatedAt": "2026-12-26T22:47:21.690Z"
+      "commit": "a35315d2174d03755380d75ade7938046bab9ed1",
+      "generatedAt": "2026-12-28T08:03:18.316Z"
     },
-    "unchanged": true
+    "unchanged": false
   },
   "changesTogether": [
     {
@@ -200,9 +256,9 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 9 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 6,
-  "commit": "a35315d2174d03755380d75ade7938046bab9ed1",
+  "commit": "e411bd228df2fbcf747aafa162caf097dc67e105",
   "defaultBranch": "main",
-  "derived": "18 parts, mostly Python (157 files), shell (30), TypeScript (8), Astro (4), JavaScript (4), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
+  "derived": "18 parts, mostly Python (159 files), shell (30), TypeScript (9), Astro (6), JavaScript (5), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
     {
       "checks": [
@@ -243,7 +299,7 @@
         {
           "boundary": "mcptoolshop_rnd",
           "depth": 0,
-          "files": 30
+          "files": 31
         },
         {
           "boundary": "rnd",
@@ -268,7 +324,7 @@
         {
           "boundary": "tests",
           "depth": 0,
-          "files": 33
+          "files": 34
         }
       ],
       "runs": [
@@ -289,6 +345,48 @@
       ]
     },
     {
+      "checks": [],
+      "checksCount": 0,
+      "checksMore": 0,
+      "file": ".github/workflows/pages.yml",
+      "id": ".github/workflows/pages.yml",
+      "landings": [],
+      "name": "Deploy site to GitHub Pages",
+      "pushes": false,
+      "reach": [
+        {
+          "boundary": "mcptoolshop_rnd",
+          "depth": 0,
+          "files": 22
+        },
+        {
+          "boundary": "site",
+          "depth": 0,
+          "files": 20
+        }
+      ],
+      "runs": [
+        "mcptoolshop_rnd/__main__.py",
+        "site/scripts/export-bench.mjs",
+        "site/scripts/highlight.test.mjs",
+        "site/scripts/verify-site.mjs",
+        "site/astro.config.mjs",
+        "site/src/"
+      ],
+      "runsCount": 6,
+      "runsMore": 11,
+      "sends": [
+        "deploys the site on a push to main or by hand"
+      ],
+      "stages": [],
+      "triggers": [
+        "on a pull request to main touching 7 paths",
+        "on a push to main touching 7 paths",
+        "or by hand"
+      ],
+      "untracked": "site/public/data/ and site/src/generated/, which are not tracked"
+    },
+    {
       "checks": [
         "mcptoolshop_rnd/"
       ],
@@ -303,7 +401,7 @@
         {
           "boundary": "mcptoolshop_rnd",
           "depth": 0,
-          "files": 30
+          "files": 31
         },
         {
           "boundary": "root",
@@ -367,40 +465,6 @@
       "checks": [],
       "checksCount": 0,
       "checksMore": 0,
-      "file": ".github/workflows/pages.yml",
-      "id": ".github/workflows/pages.yml",
-      "landings": [],
-      "name": "Deploy site to GitHub Pages",
-      "pushes": false,
-      "reach": [
-        {
-          "boundary": "site",
-          "depth": 0,
-          "files": 16
-        }
-      ],
-      "runs": [
-        "site/scripts/highlight.test.mjs",
-        "site/scripts/verify-site.mjs",
-        "site/astro.config.mjs",
-        "site/src/"
-      ],
-      "runsCount": 4,
-      "runsMore": 8,
-      "sends": [
-        "deploys the site on a push to main or by hand"
-      ],
-      "stages": [],
-      "triggers": [
-        "on a pull request to main touching 2 paths",
-        "on a push to main touching 2 paths",
-        "or by hand"
-      ]
-    },
-    {
-      "checks": [],
-      "checksCount": 0,
-      "checksMore": 0,
       "file": ".github/workflows/scorecard.yml",
       "id": ".github/workflows/scorecard.yml",
       "landings": [],
@@ -434,7 +498,7 @@
         {
           "boundary": "mcptoolshop_rnd",
           "depth": 0,
-          "files": 20
+          "files": 21
         }
       ],
       "runs": [
@@ -614,15 +678,16 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-28T08:03:18.316Z",
+  "generatedAt": "2026-12-28T18:48:17.432Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
-    "33 writes and 42 reads use paths built at run time and are not named here.",
-    "7 writes go to places this repository does not track, so they are not listed as generated.",
-    "39 writes and 166 reads go to a path their caller passes, not to this repository.",
-    "22 reads go to the directory the command is run in, not to this repository.",
+    "34 writes and 43 reads use paths built at run time and are not named here.",
+    "10 writes go to places this repository does not track, so they are not listed as generated.",
+    "39 writes and 169 reads go to a path their caller passes, not to this repository.",
+    "23 reads go to the directory the command is run in, not to this repository.",
     "3 reads go to the directory the command is run in or a path their caller passes, not to this repository.",
     "2 reads go to the home directory (.claude/), not to this repository.",
+    "1 command is built at run time and not followed.",
     "Statistics confidence is low: fewer than 25 source files reach 10 revisions in the window."
   ],
   "mainDoor": ".github/workflows/ci.yml",
@@ -654,9 +719,11 @@
     },
     {
       "readers": [
+        "mcptoolshop_rnd/bench.py",
         "site/scripts/verify-site.mjs"
       ],
-      "target": "site/public/charts/"
+      "target": "site/public/charts/",
+      "tests": 1
     }
   ],
   "repo": "mcp-tool-shop-org/rnd",
@@ -669,15 +736,15 @@
   ],
   "summary": "The studio research bench: Markdown entries with tiered sources and checked claims, rig experiments, an instrument registry and rated catalogues, indexed and searched by the rnd CLI (Python, standard library only).",
   "summaryFrom": "person",
-  "testFiles": 67,
+  "testFiles": 68,
   "testedBy": {
-    "experiments": 7,
-    "mcptoolshop_rnd": 25,
-    "rnd": 9,
+    "experiments": 8,
+    "mcptoolshop_rnd": 26,
+    "rnd": 10,
     "scripts": 3
   },
   "testedCodeParts": 4,
-  "unnamedWrites": 33,
+  "unnamedWrites": 34,
   "unread": [
     {
       "into": true,

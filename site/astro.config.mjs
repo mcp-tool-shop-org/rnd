@@ -100,6 +100,9 @@ export default defineConfig({
         },
       ],
       customCss: ['./src/styles/starlight-custom.css'],
+      components: {
+        Search: '@mcptoolshop/site-theme/components/starlight/Search.astro',
+      },
     }),
   ],
   vite: {

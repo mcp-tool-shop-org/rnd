@@ -916,11 +916,13 @@ def _lines_matching(path: Path, pattern, *, raise_on_error: bool = False) -> lis
     return hits
 
 
-def _public_tree_problems(public: Path, manifests: list[dict]) -> list[str]:
+def _public_tree_problems(public: Path, manifests: list[dict], *, run: str | None = None) -> list[str]:
     """What only the public tree can show (rnd-data protection, Argon round 1, F1-F4):
     - under runs/: a file no manifest names, a git file over SMALL_LIMIT, a content marker;
     - anywhere: the private tag (except the pages that explain it), a private-looking name, a home-directory path;
     - outside raw run files: a drive or mount path, in manifests, store.json, the docs and the workflows.
+
+    When `run` is given, scans only files under `runs/<run>/`.
 
     Raw run files (logs, scripts) may carry drive and WSL mount paths (`/mnt/e/...`): they show a folder layout, not a
     person, and the receipts rules publish them. A home-directory path names a person, so it fails everywhere.
@@ -935,7 +937,10 @@ def _public_tree_problems(public: Path, manifests: list[dict]) -> list[str]:
     named |= {f"runs/{m.get('id')}/manifest.json" for m in manifests if isinstance(m, dict)}
     tag = layout.PRIVATE_TAG.encode()
     markers = [x.encode() for x in layout.CONTENT_MARKERS]
+    run_prefix = f"runs/{run}/" if run else None
     for rel in layout.library_files(public):
+        if run_prefix and not rel.startswith(run_prefix):
+            continue
         p = public / rel
         in_runs = rel.startswith("runs/")
         unreadable_reported = False
@@ -1002,12 +1007,14 @@ def _public_copy_problems(m: dict) -> list[str]:
 
 
 def verify(public: Path, private: Path | None = None, *, deep: bool = False, run: str | None = None,
-           public_only: bool = False, skipped: dict | None = None, report: dict | None = None) -> list[str]:
+           public_only: bool = False, require_private: bool = False, skipped: dict | None = None,
+           report: dict | None = None) -> list[str]:
     """Problems with the stores. Every git copy is re-hashed; a blob is checked by size, and re-hashed with `deep`.
 
+    The public tree's own rules (see `_public_tree_problems`) always run, scoped to `runs/<run>/` when `run` is given.
     With `public_only` (what a public clone such as CI can check), the blob store and the private companion are
-    skipped, and counted per store into `skipped`; the public tree's own rules are checked instead (see
-    _public_tree_problems).
+    skipped, and counted per store into `skipped`. With `require_private`, a missing private companion directory or
+    missing `manifest.json` fails closed.
 
     With `report`, the dict is filled with what was checked: counts (manifests, public git files, declared blobs
     checked) and the sorted list of public git files re-hashed. That, with the problems' rule codes, is `--json`'s
@@ -1019,9 +1026,17 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
     if not (public / "store.json").is_file():
         report.update(_report(n_manifests, checked, blobs_checked))
         return [Problem("NOT_A_STORE", "public", f"{public} is not an rnd-data checkout (no store.json)")]
-    if private is not None and not public_only and not (private / "README.md").is_file():
-        report.update(_report(n_manifests, checked, blobs_checked))
-        return [Problem("NOT_A_STORE", "private", f"{private} is not an rnd-data-private checkout (no README.md)")]
+    if not public_only:
+        if require_private and (private is None or not private.is_dir()):
+            report.update(_report(n_manifests, checked, blobs_checked))
+            where_priv = str(private) if private is not None else "rnd-data-private"
+            return [Problem("MISSING_PRIVATE", "private", f"{where_priv} is missing (rnd-data-private checkout required)")]
+        if private is not None and not (private / "README.md").is_file():
+            report.update(_report(n_manifests, checked, blobs_checked))
+            return [Problem("NOT_A_STORE", "private", f"{private} is not an rnd-data-private checkout (no README.md)")]
+        if require_private and private is not None and not (private / "manifest.json").is_file():
+            report.update(_report(n_manifests, checked, blobs_checked))
+            return [Problem("MISSING_PRIVATE_MANIFEST", "private", f"{private / 'manifest.json'} is missing")]
     targets = []
     manifests = sorted((public / "runs").glob("*/manifest.json")) if (public / "runs").is_dir() else []
     if run:
@@ -1032,14 +1047,13 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
     targets += [(m, public) for m in manifests]
     if public_only:
         private = None
-        loaded = []
-        for mpath in manifests:
-            try:
-                loaded.append(json.loads(mpath.read_text(encoding="utf-8")))
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-                pass  # reported below, with the other manifest problems
-        if not run:
-            problems += _public_tree_problems(public, loaded)
+    loaded = []
+    for mpath in manifests:
+        try:
+            loaded.append(json.loads(mpath.read_text(encoding="utf-8")))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            pass  # reported below, with the other manifest problems
+    problems += _public_tree_problems(public, loaded, run=run)
     if private is not None and not run and (private / "manifest.json").exists():
         targets.append((private / "manifest.json", private))
     for mpath, base in targets:

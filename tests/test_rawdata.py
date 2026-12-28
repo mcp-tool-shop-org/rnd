@@ -411,9 +411,14 @@ class PublicOnlyAndRelicenseTests(unittest.TestCase):
         self.assertIn("runs/receipts/manifest.json:1: a home-directory path", problems)
         self.assertNotIn("SECURITY.md", problems)
 
-    def test_one_run_skips_the_tree_rules(self):
+    def test_one_run_scopes_the_tree_rules_to_that_run(self):
         write(self.public, "runs/receipts/files/stray.txt", "x\n")
-        self.assertEqual(self.verify(run="receipts")[0], [])
+        write(self.public, "runs/receipts--colab/files/other_stray.txt", "x\n")
+        write(self.public, "site/sealed_answers.json", "{}")
+        probs = self.verify(run="receipts")[0]
+        self.assertEqual(len(probs), 1)
+        self.assertEqual(getattr(probs[0], "rule", ""), "UNNAMED_FILE")
+        self.assertIn("runs/receipts/files/stray.txt", probs[0])
 
     def test_relicense_changes_only_the_licence_field(self):
         before = {p: p.read_bytes() for p in (self.public / "runs").rglob("*") if p.is_file()}
@@ -471,6 +476,9 @@ class RawPublicOnlyCommandTests(CliBase):
         self.assertEqual(code, 0, err)
         self.assertIn("verified rnd-data, public only (copies skipped: 2 in store d): 0 problems", out)
         self.assertEqual(self.run_cli("raw", "verify", "--public-only", "--deep")[0], 2)
+        code, _, err = self.run_cli("raw", "verify", "--public-only", "--require-private")
+        self.assertEqual(code, 2)
+        self.assertIn("RAW_USAGE", err)
         code, out, err = self.run_cli("raw", "relicense", "--rules", str(RULES), "--prefix", "receipts", "--dry-run")
         self.assertEqual(code, 0, err)
         self.assertIn("would relicense: manifests 6", out)
@@ -479,6 +487,34 @@ class RawPublicOnlyCommandTests(CliBase):
         self.assertIn("relicensed: manifests 6", out)
         self.assertEqual(self.run_cli("raw", "relicense", "--prefix", "receipts")[0], 2)
         self.assertEqual(self.run_cli("raw", "relicense", "--rules", str(RULES), "--prefix", "none")[0], 1)
+
+    def test_verify_run_flag_catches_privacy_defect_and_exits_one(self):
+        run_id = "receipts--colab--window1-20261016"
+        p = self.public / f"runs/{run_id}/files/job.log"
+        p.write_text("ok\ncd /home/secretuser/work\n", encoding="utf-8")
+        mp = self.public / f"runs/{run_id}/manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        sha = rawdata.sha256_file(p)
+        for f in m["files"]:
+            if f["path"] == "job.log":
+                f["sha256"], f["bytes"] = sha, p.stat().st_size
+        for c in m["copies"]:
+            if c["location"] == f"runs/{run_id}/files/job.log":
+                c["sha256"] = sha
+        mp.write_text(json.dumps(m), encoding="utf-8")
+
+        with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)}):
+            code, out, err = self.run_cli("raw", "verify", "--run", run_id, "--json")
+        self.assertEqual(code, 1)
+        data = json.loads(out)
+        self.assertEqual(data["schema"], "rnd-data-verify/v1")
+        self.assertIn("HOME_PATH", {item["rule"] for item in data["problems"]})
+        self.assertNotIn("secretuser", out + err)
+
+        code_pub, out_pub, err_pub = self.run_cli("raw", "verify", "--public-only", "--run", run_id)
+        self.assertEqual(code_pub, 1)
+        self.assertIn("a home-directory path", err_pub)
+        self.assertNotIn("secretuser", out_pub + err_pub)
 
 
 class RawWithoutLibraryTests(unittest.TestCase):
@@ -528,6 +564,59 @@ class RawWithoutLibraryTests(unittest.TestCase):
         code, out, err = self.main("raw", "verify", env=env)              # beside the store: not there now
         self.assertEqual(code, 0, err)
         self.assertIn("verified rnd-data: 0 problems", out)
+
+    def test_explicit_or_required_private_fails_closed(self):
+        moved = self.base / "elsewhere" / "rnd-data-private"
+        shutil.move(str(self.private), str(moved))
+        missing = self.base / "does-not-exist"
+        env = {"RND_DATA": str(self.public), "RND_DATA_STORE_D": str(self.blobs)}
+
+        # --private pointing to a missing path fails closed (text and --json)
+        code, out, err = self.main("raw", "verify", "--private", str(missing), env=env)
+        self.assertEqual(code, 1)
+        self.assertIn("is missing", err)
+        code, out, _ = self.main("raw", "verify", "--private", str(missing), "--json", env=env)
+        self.assertEqual(code, 1)
+        d = json.loads(out)
+        self.assertEqual(d["schema"], "rnd-data-verify/v1")
+        self.assertFalse(d["ok"])
+        self.assertEqual(d["problems"], [{"rule": "MISSING_PRIVATE", "where": "private"}])
+
+        # $RND_DATA_PRIVATE pointing to a missing path fails closed
+        code, out, _ = self.main("raw", "verify", "--json", env={**env, "RND_DATA_PRIVATE": str(missing)})
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["problems"], [{"rule": "MISSING_PRIVATE", "where": "private"}])
+
+        # --require-private fails when sibling rnd-data-private is absent
+        code, out, _ = self.main("raw", "verify", "--require-private", "--json", env=env)
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["problems"], [{"rule": "MISSING_PRIVATE", "where": "private"}])
+
+        # --private or --require-private fails when manifest.json is missing inside an otherwise valid private dir
+        no_manifest = self.base / "private-no-manifest"
+        write(no_manifest, "README.md", "# private\n")
+        code, out, _ = self.main("raw", "verify", "--private", str(no_manifest), "--json", env=env)
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["problems"], [{"rule": "MISSING_PRIVATE_MANIFEST", "where": "private"}])
+        code, out, _ = self.main("raw", "verify", "--require-private", "--private", str(no_manifest), "--json", env=env)
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["problems"], [{"rule": "MISSING_PRIVATE_MANIFEST", "where": "private"}])
+
+        # --require-private succeeds when companion and manifest.json exist
+        code, out, err = self.main("raw", "verify", "--require-private", "--private", str(moved), env=env)
+        self.assertEqual(code, 0, err)
+        self.assertIn("verified rnd-data and rnd-data-private: 0 problems", out)
+
+        # Corrupt private manifest.json fails closed with BAD_MANIFEST
+        (moved / "manifest.json").write_text("{broken", encoding="utf-8")
+        code, out, _ = self.main("raw", "verify", "--require-private", "--private", str(moved), "--json", env=env)
+        self.assertEqual(code, 1)
+        self.assertIn("BAD_MANIFEST", {p["rule"] for p in json.loads(out)["problems"]})
+
+        # --public-only + --require-private exits with usage code 2
+        code, _, err = self.main("raw", "verify", "--public-only", "--require-private", env=env)
+        self.assertEqual(code, 2)
+        self.assertIn("RAW_USAGE", err)
 
     def test_without_a_named_store_it_still_needs_a_library(self):
         code, _, err = self.main("raw", "verify", "--public-only")
@@ -637,6 +726,31 @@ class ProtectionRoundOneTests(unittest.TestCase):
 
     def test_an_unreadable_file_has_no_lines(self):
         self.assertEqual(rawdata._lines_matching(self.base / "gone.log", layout.HOME_PATH_RE), [])
+
+    def test_all_seven_public_tree_rules_fail_in_both_public_only_and_full_verify(self):
+        self.plant_named("home.log", "cd /home/alice/project\n")
+        self.plant_named("tagged.txt", "<!-- " + TAG + " -->\n")
+        self.plant_named("marker.log", "CALL_CHECKPOINT H4sIAAAA\n")
+        self.plant_named("oversize.bin", b"x" * (rawdata.SMALL_LIMIT + 1))
+        write(self.public, "runs/receipts/files/stray.txt", "unnamed\n")
+        write(self.public, "site/sealed_answers.json", "{}")
+        write(self.public, "site/src/content/docs/handbook/path.md", "see E:/AI/rnd-data\n")
+
+        expected = {"HOME_PATH", "PRIVATE_TAG", "CONTENT_MARKER", "PRIVATE_NAME",
+                    "MACHINE_PATH", "OVERSIZE_GIT_FILE", "UNNAMED_FILE"}
+
+        with mock.patch.dict(os.environ, {}):
+            os.environ.pop("RND_DATA_STORE_D", None)
+            pub_probs = rawdata.verify(self.public, self.private, public_only=True)
+        pub_rules = {getattr(p, "rule", "") for p in pub_probs}
+        self.assertTrue(expected <= pub_rules, pub_rules)
+        self.assertNotIn("alice", " | ".join(pub_probs))
+
+        with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)}):
+            full_probs = rawdata.verify(self.public, self.private, public_only=False)
+        full_rules = {getattr(p, "rule", "") for p in full_probs}
+        self.assertTrue(expected <= full_rules, full_rules)
+        self.assertNotIn("alice", " | ".join(full_probs))
 
 
 class VerifyJsonTests(CliBase):

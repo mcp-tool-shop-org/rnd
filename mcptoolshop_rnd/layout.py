@@ -266,11 +266,13 @@ def private_root(root: Path) -> Path:
     return Path(os.environ["RND_DATA_PRIVATE"]) if os.environ.get("RND_DATA_PRIVATE") else Path(root).resolve().parent / "rnd-data-private"
 
 
-def private_manifest(root: Path) -> tuple[set[str], str | None]:
+def private_manifest(root: Path, *, require_private: bool = False) -> tuple[set[str], str | None]:
     """SHA-256s from rnd-data-private's manifest, when a checkout is present. A tagged file's source_sha256 (the
     original's hash) is included, since a leak of the untagged original would match it."""
     p = private_root(root) / "manifest.json"
     if not p.exists():
+        if require_private:
+            return set(), f"rnd-data-private's manifest missing ({p}); the exact private check did not run"
         return set(), None
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
@@ -289,7 +291,8 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def check(root: Path, files: list[str] | None = None, registry_ids: set[str] | None = None) -> list[tuple[str, str, str]]:
+def check(root: Path, files: list[str] | None = None, registry_ids: set[str] | None = None,
+          *, require_private: bool = False) -> list[tuple[str, str, str]]:
     """Every layout problem as (level, where, message)."""
     if files is None:
         try:
@@ -298,9 +301,9 @@ def check(root: Path, files: list[str] | None = None, registry_ids: set[str] | N
             return [("error", "git", str(exc))]
     base, base_problems = load_baseline(root)
     out = [("error", BASELINE, m) for m in base_problems]
-    hashes, manifest_problem = private_manifest(root)
+    hashes, manifest_problem = private_manifest(root, require_private=require_private)
     if manifest_problem:
-        out.append(("warning", "rnd-data", manifest_problem))
+        out.append(("error", "rnd-data", manifest_problem))
     tag = PRIVATE_TAG.encode()
     sizes = {}
     unreadable = set()

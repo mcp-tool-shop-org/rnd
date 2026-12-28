@@ -194,7 +194,23 @@ class PrivateTests(LayoutBase):
             self.assertIn(("entries/copied.json", "matches a file in rnd-data-private's manifest"), self.errors())
             self.assertNotIn("entries/empty.json", [w for w, _ in self.errors()])  # too short to mean anything
             write(companion, "manifest.json", "{broken")
-            self.assertTrue(any(l == "warning" and "did not run" in m for l, _, m in self.problems()))
+            self.assertTrue(any(l == "error" and "did not run" in m for l, _, m in self.problems()))
+
+    def test_require_private_fails_when_private_manifest_is_missing(self):
+        missing = self.root / "no-such-private"
+        with mock.patch.dict(os.environ, {"RND_DATA_PRIVATE": str(missing)}):
+            # Without require_private, absent companion is silently skipped
+            hashes, msg = layout.private_manifest(self.root)
+            self.assertEqual((hashes, msg), (set(), None))
+            self.assertEqual(self.errors(), [])
+
+            # With require_private=True, absent companion is reported as an error
+            hashes_req, msg_req = layout.private_manifest(self.root, require_private=True)
+            self.assertEqual(hashes_req, set())
+            self.assertIsNotNone(msg_req)
+            self.assertIn("missing", msg_req)
+            probs = layout.check(self.root, require_private=True)
+            self.assertTrue(any(l == "error" and "missing" in m for l, _, m in probs))
 
 
 class RecordTests(LayoutBase):

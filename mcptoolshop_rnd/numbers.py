@@ -64,22 +64,25 @@ def _read_raw_text(path: Path) -> str:
 def _plain_code_spans(seg: str) -> list[tuple[int, int]]:
     """Return [start, end) ranges in `seg` outside balanced inline-code backtick spans."""
     out: list[tuple[int, int]] = []
+    n = len(seg)
     idx = 0
     chunk_start = 0
-    while idx < len(seg):
-        if seg[idx] != "`":
-            idx += 1
-            continue
+    while idx < n:
+        tick = seg.find("`", idx)
+        if tick == -1:
+            break
+        idx = tick
         ticks = 1
-        while idx + ticks < len(seg) and seg[idx + ticks] == "`":
+        while idx + ticks < n and seg[idx + ticks] == "`":
             ticks += 1
-        close = seg.find("`" * ticks, idx + ticks)
-        while close != -1 and close + ticks < len(seg) and seg[close + ticks] == "`":
+        delim = "`" * ticks
+        close = seg.find(delim, idx + ticks)
+        while close != -1 and close + ticks < n and seg[close + ticks] == "`":
             # Skip longer backtick runs that do not close this inline code span.
             run_end = close + ticks
-            while run_end < len(seg) and seg[run_end] == "`":
+            while run_end < n and seg[run_end] == "`":
                 run_end += 1
-            close = seg.find("`" * ticks, run_end)
+            close = seg.find(delim, run_end)
         if close == -1:
             idx += ticks
             continue
@@ -87,8 +90,8 @@ def _plain_code_spans(seg: str) -> list[tuple[int, int]]:
             out.append((chunk_start, idx))
         idx = close + ticks
         chunk_start = idx
-    if chunk_start < len(seg):
-        out.append((chunk_start, len(seg)))
+    if chunk_start < n:
+        out.append((chunk_start, n))
     return out
 
 
@@ -235,6 +238,8 @@ def format_bound_value(data: dict, rel_file: str, key: str, fmt: str, md_path: s
 
 def find_bindings(text: str) -> list[dict]:
     """Find every `<!-- rnd:... -->` binding outside code spans, with offsets for its literal."""
+    if "<!--" not in text or "rnd:" not in text:
+        return []
     items = []
     for seg_start, seg_end in _non_code_ranges(text):
         seg = text[seg_start:seg_end]

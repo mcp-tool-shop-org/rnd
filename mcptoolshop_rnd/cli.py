@@ -1777,7 +1777,8 @@ def cmd_raw(args):
                 classify, licence_for = _classifier(reasons, True), None
             st = rawdata.ingest_tree(source, public, private, args.prefix, classify,
                                      exclude=tuple(args.exclude or ()), link=args.link, dry_run=args.dry_run,
-                                     commit=_git_head(), update=args.update, licence_for=licence_for)
+                                     commit=args.commit if args.commit is not None else _git_head(),
+                                     update=args.update, licence_for=licence_for)
         else:
             if not args.name:
                 return fail("RAW_USAGE", "private needs --as NAME (the folder under private/)",
@@ -2408,6 +2409,7 @@ def build_parser():
     s.add_argument("--update", action="store_true",
                    help="ingest: replace a run whose source changed since it was ingested (git keeps the old manifest)")
     s.add_argument("--dry-run", action="store_true", help="plan and count; write nothing")
+    s.add_argument("--commit", help="ingest: git commit SHA for rnd_commit (default: current library git HEAD)")
     s.add_argument("--public", help="the rnd-data checkout (default: $RND_DATA, else ../rnd-data)")
     s.add_argument("--private", help="the rnd-data-private checkout (default: $RND_DATA_PRIVATE, else ../rnd-data-private)")
     s.add_argument("--run", help="verify: one run id")

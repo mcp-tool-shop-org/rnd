@@ -270,7 +270,9 @@ def build(root, db_path=None):
     tmp = Path(tmp_str)
     try:
         with contextlib.closing(sqlite3.connect(tmp)) as con:
-            con.executescript(SCHEMA)
+            con.execute("PRAGMA journal_mode = MEMORY")
+            con.execute("PRAGMA synchronous = OFF")
+            con.executescript(f"BEGIN;\n{SCHEMA}\nCOMMIT;")
             for e in entries:
                 con.execute("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (
                     e.id, e.path, e.title, e.date, e.kind, e.relevance, e.status,

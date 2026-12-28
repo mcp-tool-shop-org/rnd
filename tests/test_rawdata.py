@@ -17,6 +17,8 @@ from .test_cli import CliBase
 from .test_rnd import write
 
 TAG = "T5-PRIVATE-" + "DO-NOT-PUBLISH"
+TEST_COMMIT = "abcdef1234567890abcdef1234567890abcdef12"
+DEFAULT_LICENCE = lambda _rel: "CC-BY-4.0"  # noqa: E731
 
 
 def rmtree_force(path):
@@ -67,13 +69,15 @@ class IngestTests(unittest.TestCase):
         self.classify = classify
 
     def ingest(self, **kw):
+        kw.setdefault("commit", TEST_COMMIT)
+        kw.setdefault("licence_for", DEFAULT_LICENCE)
         return rawdata.ingest_tree(self.src, self.public, self.private, "receipts", self.classify, **kw)
 
     def manifest(self, rid):
         return json.loads((self.public / "runs" / rid / "manifest.json").read_text(encoding="utf-8"))
 
     def test_groups_split_and_blobs(self):
-        st = self.ingest(link=False, commit="abc")
+        st = self.ingest(link=False, commit="abcdef1")
         ids = sorted(p.parent.name for p in (self.public / "runs").glob("*/manifest.json"))
         self.assertEqual(ids, ["receipts", "receipts--colab", "receipts--colab--window1-20261016",
                                "receipts--colab--window1-20261016--try1", "receipts--colab--window2-20261017",
@@ -84,7 +88,7 @@ class IngestTests(unittest.TestCase):
         self.assertIsNone(by_path["launch.out"]["sha256"])        # identity: listed, no hash
         self.assertNotIn("blind_key.json", by_path)               # content reason: counted, not listed
         self.assertEqual(m["private_files"], {"blind": 1})
-        self.assertEqual(m["rnd_commit"], "abc")
+        self.assertEqual(m["rnd_commit"], "abcdef1")
         self.assertTrue((self.public / "runs/receipts--colab--window1-20261016/files/job.log").is_file())
         self.assertFalse((self.public / "runs/receipts--colab--window1-20261016/files/launch.out").exists())
         self.assertTrue((self.private / "runs/receipts--colab--window1-20261016/launch.out").is_file())
@@ -233,14 +237,23 @@ class RawCommandTests(CliBase):
         self.addCleanup(env.stop)
 
     def test_ingest_private_verify_and_where(self):
+        from mcptoolshop_rnd import cli
         reasons = write(self.root, "reasons.json", json.dumps({"colab/window1-20261016/launch.out": "identity",
                                                                "commandui/": "unapproved"}))
-        code, out, err = self.run_cli("raw", "ingest", str(self.src), "--prefix", "receipts", "--reasons", str(reasons),
-                                      "--dry-run")
-        self.assertEqual(code, 0, err)
-        self.assertIn("would ingest: runs 6", out)
-        code, out, err = self.run_cli("raw", "ingest", str(self.src), "--prefix", "receipts", "--reasons", str(reasons))
-        self.assertEqual(code, 0, err)
+        rules_file = write(self.root, "rules.json", json.dumps({
+            "schema": rawdata.RULES_SCHEMA,
+            "default": "unapproved",
+            "public": [{"name": "*"}],
+            "licences": [{"name": "*", "licence": "CC-BY-4.0"}],
+        }))
+        with mock.patch.object(cli, "_git_head", return_value=TEST_COMMIT):
+            code, out, err = self.run_cli("raw", "ingest", str(self.src), "--prefix", "receipts",
+                                          "--reasons", str(reasons), "--rules", str(rules_file), "--dry-run")
+            self.assertEqual(code, 0, err)
+            self.assertIn("would ingest: runs 6", out)
+            code, out, err = self.run_cli("raw", "ingest", str(self.src), "--prefix", "receipts",
+                                          "--reasons", str(reasons), "--rules", str(rules_file))
+            self.assertEqual(code, 0, err)
         m = json.loads((self.public / "runs/receipts--commandui/manifest.json").read_text())
         self.assertEqual((m["files"], m["private_files"]), ([], {"unapproved": 1}))
         code, out, _ = self.run_cli("raw", "verify", "--deep")
@@ -330,7 +343,7 @@ class ReceiptRulesTests(unittest.TestCase):
         public, private, blobs = make_stores(self.base)
         with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(blobs)}):
             rawdata.ingest_tree(self.src, public, private, "receipts", self.classify, licence_for=self.licence_for,
-                                link=False)
+                                link=False, commit=TEST_COMMIT)
         kinds = {p.parent.name: json.loads(p.read_text())["kind"] for p in (public / "runs").glob("*/manifest.json")}
         self.assertEqual(kinds["receipts--colab--window14b-x-20261019"], "run")
         self.assertEqual(kinds["receipts--verifier-gold"], "collection")
@@ -370,7 +383,8 @@ class PublicOnlyAndRelicenseTests(unittest.TestCase):
         self.src = make_receipts(self.base)
         self.reasons = {"colab/window1-20261016/launch.out": "identity"}
         with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)}):
-            rawdata.ingest_tree(self.src, self.public, self.private, "receipts", self.classify)
+            rawdata.ingest_tree(self.src, self.public, self.private, "receipts", self.classify,
+                                commit=TEST_COMMIT, licence_for=lambda _rel: "MIT")
 
     def classify(self, rel):
         return self.reasons.get(rel) or ("blind" if layout.private_name(rel) else None)
@@ -449,7 +463,7 @@ class PublicOnlyAndRelicenseTests(unittest.TestCase):
         _, licence_for = rawdata.rules_classifier(rules, self.src, {})
         with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)}):
             st = rawdata.ingest_tree(self.src, self.public, self.private, "receipts", self.classify,
-                                     licence_for=licence_for)
+                                     licence_for=licence_for, commit=TEST_COMMIT)
         self.assertEqual(st["unchanged"], 6)
 
 
@@ -461,7 +475,8 @@ class RawPublicOnlyCommandTests(CliBase):
         with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)}):
             rawdata.ingest_tree(src, self.public, self.private, "receipts",
                                 lambda rel: "identity" if rel.endswith("launch.out")  # it holds a home path
-                                else ("blind" if layout.private_name(rel) else None))
+                                else ("blind" if layout.private_name(rel) else None),
+                                commit=TEST_COMMIT, licence_for=lambda _rel: "MIT")
         env = mock.patch.dict(os.environ, {"RND_DATA": str(self.public), "RND_DATA_PRIVATE": str(self.private)})
         env.start()
         self.addCleanup(env.stop)
@@ -492,7 +507,8 @@ class RawWithoutLibraryTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)}):
             rawdata.ingest_tree(src, self.public, self.private, "receipts",
                                 lambda rel: "identity" if rel.endswith("launch.out")  # it holds a home path
-                                else ("blind" if layout.private_name(rel) else None))
+                                else ("blind" if layout.private_name(rel) else None),
+                                commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
 
     def main(self, *argv, env=None):
         from mcptoolshop_rnd import cli
@@ -547,7 +563,8 @@ class ProtectionRoundOneTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)}):
             rawdata.ingest_tree(src, self.public, self.private, "receipts",
                                 lambda rel: "identity" if rel.endswith("launch.out")  # it holds a home path
-                                else ("blind" if layout.private_name(rel) else None))
+                                else ("blind" if layout.private_name(rel) else None),
+                                commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         self.run_dir = self.public / "runs/receipts--colab--window1-20261016"
 
     def problems(self):
@@ -564,7 +581,7 @@ class ProtectionRoundOneTests(unittest.TestCase):
         mp = self.run_dir / "manifest.json"
         m = json.loads(mp.read_text(encoding="utf-8"))
         sha = rawdata.sha256_file(p)
-        m["files"].append({"path": inner, "sha256": sha, "bytes": len(data), "tier": "T4", "licence": None,
+        m["files"].append({"path": inner, "sha256": sha, "bytes": len(data), "tier": "T4", "licence": "CC-BY-4.0",
                            "visibility": "public"})
         m["copies"].append({"sha256": sha, "store": "rnd-data", "location": f"runs/{m['id']}/files/{inner}"})
         mp.write_text(json.dumps(m), encoding="utf-8")
@@ -649,7 +666,8 @@ class VerifyJsonTests(CliBase):
         with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)}):
             rawdata.ingest_tree(src, self.public, self.private, "receipts",
                                 lambda rel: "identity" if rel.endswith("launch.out")
-                                else ("blind" if layout.private_name(rel) else None))
+                                else ("blind" if layout.private_name(rel) else None),
+                                commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         env = mock.patch.dict(os.environ, {"RND_DATA": str(self.public), "RND_DATA_PRIVATE": str(self.private)})
         env.start()
         self.addCleanup(env.stop)
@@ -748,14 +766,14 @@ class HardeningTests(unittest.TestCase):
         def classify(rel):
             return "blind" if rel.endswith("big_blind.bin") else None
 
-        rawdata.ingest_tree(src, self.public, self.private, "rec", classify)
+        rawdata.ingest_tree(src, self.public, self.private, "rec", classify, commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         pm1 = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(len(pm1["copies"]), 1)
 
         # Drop big_blind.bin and update: orphan copy in store 'd' must be removed
         big_priv.unlink()
         write(src, "run1/outcome.json", '{"w": 1, "v": 2}\n')
-        rawdata.ingest_tree(src, self.public, self.private, "rec", classify, update=True)
+        rawdata.ingest_tree(src, self.public, self.private, "rec", classify, update=True, commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         pm2 = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(pm2["files"], [])
         self.assertEqual(pm2["copies"], [])
@@ -765,7 +783,7 @@ class HardeningTests(unittest.TestCase):
         src2 = self.base / "src2"
         write(src2, "g1/a.txt", "a\n")
         write(src2, "g2/b.txt", "b\n")
-        rawdata.ingest_tree(src2, self.public, self.private, "stage", lambda r: None)
+        rawdata.ingest_tree(src2, self.public, self.private, "stage", lambda r: None, commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         write(src2, "g1/a.txt", "a2\n")
         write(src2, "g2/b.txt", "b2\n")
         m1_before = (self.public / "runs/stage--g1/manifest.json").read_bytes()
@@ -776,7 +794,7 @@ class HardeningTests(unittest.TestCase):
             # Ensure clean temp file for first call before second raises
             (self.public / "runs/stage--g1/files/a.txt.tmp").write_text("a2\n", encoding="utf-8")
             with self.assertRaises(rawdata.RawError) as ctx:
-                rawdata.ingest_tree(src2, self.public, self.private, "stage", lambda r: None, update=True)
+                rawdata.ingest_tree(src2, self.public, self.private, "stage", lambda r: None, update=True, commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
             self.assertEqual(ctx.exception.code, "COPY_HASH")
         self.assertEqual((self.public / "runs/stage--g1/manifest.json").read_bytes(), m1_before)
         self.assertFalse((self.public / "runs/stage--g1/files/a.txt.tmp").exists())
@@ -797,7 +815,8 @@ class HardeningTests(unittest.TestCase):
         blob_tmp.write_bytes(b"stale")
         os.chmod(blob_tmp, stat.S_IREAD)
 
-        rawdata.ingest_tree(src, self.public, self.private, "ro", lambda r: "blind" if "blind" in r else None)
+        rawdata.ingest_tree(src, self.public, self.private, "ro", lambda r: "blind" if "blind" in r else None,
+                            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         # Git copies must be writable even when source was read-only
         copied_pub = self.public / "runs/ro--r1/files/outcome.json"
         self.assertTrue(copied_pub.stat().st_mode & stat.S_IWRITE)
@@ -816,7 +835,8 @@ class HardeningTests(unittest.TestCase):
         (src / "r1/outcome.json").write_text('{"ok": 2}\n', encoding="utf-8")
         os.chmod(src / "r1/blind_ro.txt", stat.S_IREAD | stat.S_IWRITE)
         (src / "r1/blind_ro.txt").unlink()
-        rawdata.ingest_tree(src, self.public, self.private, "ro", lambda r: "blind" if "blind" in r else None, update=True)
+        rawdata.ingest_tree(src, self.public, self.private, "ro", lambda r: "blind" if "blind" in r else None,
+                            update=True, commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         self.assertFalse(priv_copy.exists())
 
     def test_path_traversal_and_bad_prefixes_are_refused(self):
@@ -863,7 +883,8 @@ class HardeningTests(unittest.TestCase):
         src = self.base / "src_priv"
         write(src, "run1/outcome.json", '{"v": 1}\n')
         write(src, "run1/blind_a.txt", "secret1\n")
-        rawdata.ingest_tree(src, self.public, self.private, "rec", lambda r: "blind" if "blind" in r else None)
+        rawdata.ingest_tree(src, self.public, self.private, "rec", lambda r: "blind" if "blind" in r else None,
+                            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
 
         outside = self.base / "victim.txt"
         outside.write_text("do not delete", encoding="utf-8")
@@ -875,7 +896,8 @@ class HardeningTests(unittest.TestCase):
         pm_path.write_text(json.dumps(pm), encoding="utf-8")
         write(src, "run1/outcome.json", '{"v": 2}\n')
         with self.assertRaises(rawdata.RawError) as ctx:
-            rawdata.ingest_tree(src, self.public, self.private, "rec", lambda r: "blind" if "blind" in r else None, update=True)
+            rawdata.ingest_tree(src, self.public, self.private, "rec", lambda r: "blind" if "blind" in r else None,
+                                update=True, commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         self.assertIn(ctx.exception.code, ("BAD_PATH", "BAD_MANIFEST"))
         self.assertTrue(outside.exists())
 
@@ -892,7 +914,8 @@ class HardeningTests(unittest.TestCase):
         except OSError:
             self.skipTest("directory symlinks require privileges on this Windows host")
         with self.assertRaises(rawdata.RawError) as ctx:
-            rawdata.ingest_tree(src, self.public, self.private, "rec", lambda r: "blind" if "blind" in r else None, update=True)
+            rawdata.ingest_tree(src, self.public, self.private, "rec", lambda r: "blind" if "blind" in r else None,
+                                update=True, commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         self.assertEqual(ctx.exception.code, "BAD_PATH")
         self.assertTrue((outside_dir / "victim.txt").exists())
         self.assertEqual((self.public / "runs/rec--run1/manifest.json").read_bytes(), pub_before)
@@ -937,7 +960,8 @@ class HardeningTests(unittest.TestCase):
         src = self.base / "src_store"
         write(src, "r1/outcome.json", '{"v": 1}\n')
         (src / "r1" / "big.bin").write_bytes(b"b" * (rawdata.SMALL_LIMIT + 1))
-        rawdata.ingest_tree(src, self.public, self.private, "st", lambda r: None)
+        rawdata.ingest_tree(src, self.public, self.private, "st", lambda r: None,
+                            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
 
         missing_root = self.base / "unmounted_drive"
         with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(missing_root)}):
@@ -1010,7 +1034,8 @@ class HardeningTests(unittest.TestCase):
         write(src_col, "a/b/outcome.json", '{"w": 1}\n')
         write(src_col, "a--b/outcome.json", '{"w": 2}\n')
         with self.assertRaises(rawdata.RawError) as ctx:
-            rawdata.ingest_tree(src_col, self.public, self.private, "col", lambda r: None)
+            rawdata.ingest_tree(src_col, self.public, self.private, "col", lambda r: None,
+                                commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         self.assertEqual(ctx.exception.code, "RUN_ID_COLLISION")
         self.assertFalse((self.public / "runs" / "col--a--b").exists())
 
@@ -1018,11 +1043,13 @@ class HardeningTests(unittest.TestCase):
         src_tmp = self.base / "src_tmp"
         write(src_tmp, "r1/outcome.json", '{"v": 1}\n')
         write(src_tmp, "r1/scratch.tmp", "temp data\n")
-        rawdata.ingest_tree(src_tmp, self.public, self.private, "tmp", lambda r: None)
+        rawdata.ingest_tree(src_tmp, self.public, self.private, "tmp", lambda r: None,
+                            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         self.assertTrue((self.public / "runs/tmp--r1/files/scratch.tmp").is_file())
         (src_tmp / "r1" / "scratch.tmp").unlink()
         write(src_tmp, "r1/outcome.json", '{"v": 2}\n')
-        rawdata.ingest_tree(src_tmp, self.public, self.private, "tmp", lambda r: None, update=True)
+        rawdata.ingest_tree(src_tmp, self.public, self.private, "tmp", lambda r: None,
+                            update=True, commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         self.assertFalse((self.public / "runs/tmp--r1/files/scratch.tmp").exists())
         self.assertEqual(rawdata.verify(self.public, self.private, public_only=True), [])
 
@@ -1053,7 +1080,8 @@ class HardeningTests(unittest.TestCase):
             rawdata.plan_runs(src_sym)
         self.assertEqual(ctx.exception.code, "BAD_PATH")
         with self.assertRaises(rawdata.RawError) as ctx:
-            rawdata.ingest_tree(src_sym, self.public, self.private, "sym", lambda r: None)
+            rawdata.ingest_tree(src_sym, self.public, self.private, "sym", lambda r: None,
+                                commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         self.assertEqual(ctx.exception.code, "BAD_PATH")
         with self.assertRaises(rawdata.RawError) as ctx:
             rawdata.ingest_private(src_sym, self.private, "sympriv", lambda r: "item-text")
@@ -1089,7 +1117,8 @@ class HardeningTests(unittest.TestCase):
         (src / "r1" / "big.bin").write_bytes(b"b" * (rawdata.SMALL_LIMIT + 1))
         write(src, "r2/outcome.json", '{"v": 2}\n')
         write(src, "r2/job.log", "ok\n")
-        rawdata.ingest_tree(src, self.public, self.private, "ver", lambda r: None)
+        rawdata.ingest_tree(src, self.public, self.private, "ver", lambda r: None,
+                            commit=TEST_COMMIT, licence_for=lambda _rel: "MIT")
 
         # F-218e91e1 (2): missing store_root records once and still checks later manifests' tampered git files
         (self.public / "runs/ver--r2/files/job.log").write_text("tampered\n", encoding="utf-8")
@@ -1197,7 +1226,8 @@ class HardeningTests(unittest.TestCase):
         # Unreadable source files during ingest_tree and ingest_private raise UNREADABLE_FILE with hint
         with mock.patch.object(rawdata, "sha256_file", side_effect=PermissionError("locked")):
             with self.assertRaises(rawdata.RawError) as ctx:
-                rawdata.ingest_tree(src, self.public, self.private, "unr", lambda r: None)
+                rawdata.ingest_tree(src, self.public, self.private, "unr", lambda r: None,
+                                    commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
             self.assertEqual(ctx.exception.code, "UNREADABLE_FILE")
             self.assertIn("permissions", ctx.exception.hint)
 
@@ -1290,7 +1320,8 @@ class HardeningTests(unittest.TestCase):
         def classify(rel):
             return "blind" if rel.endswith("shared_blind.bin") else None
 
-        rawdata.ingest_tree(src, self.public, self.private, "dd", classify)
+        rawdata.ingest_tree(src, self.public, self.private, "dd", classify,
+                            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(len(pm["files"]), 2)
         self.assertEqual(len(pm["copies"]), 1)
@@ -1311,7 +1342,8 @@ class HardeningTests(unittest.TestCase):
         # Remove shared_blind.bin from r1 with update=True -> remaining_refs > 0, so copy stays
         (src / "r1/shared_blind.bin").unlink()
         write(src, "r1/outcome.json", '{"v": 2}\n')
-        rawdata.ingest_tree(src, self.public, self.private, "dd", classify, update=True)
+        rawdata.ingest_tree(src, self.public, self.private, "dd", classify, update=True,
+                            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(len(pm["files"]), 3)
         self.assertEqual(len(pm["copies"]), 1)
@@ -1323,14 +1355,16 @@ class HardeningTests(unittest.TestCase):
         unique_payload = b"u" * (rawdata.SMALL_LIMIT + 7)
         (src_one / "s1/a_blind.bin").write_bytes(unique_payload)
         (src_one / "s1/b_blind.bin").write_bytes(unique_payload)
-        rawdata.ingest_tree(src_one, self.public, self.private, "u1", lambda r: "blind" if "blind" in r else None)
+        rawdata.ingest_tree(src_one, self.public, self.private, "u1", lambda r: "blind" if "blind" in r else None,
+                            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
         u_sha = rawdata.sha256_file(src_one / "s1/a_blind.bin")
         self.assertEqual(sum(1 for c in pm["copies"] if c["sha256"] == u_sha), 1)
         (src_one / "s1/a_blind.bin").unlink()
         (src_one / "s1/b_blind.bin").unlink()
         write(src_one, "s1/outcome.json", '{"v": 2}\n')
-        rawdata.ingest_tree(src_one, self.public, self.private, "u1", lambda r: "blind" if "blind" in r else None, update=True)
+        rawdata.ingest_tree(src_one, self.public, self.private, "u1", lambda r: "blind" if "blind" in r else None,
+                            update=True, commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
         pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(sum(1 for c in pm["copies"] if c["sha256"] == u_sha), 0)
         self.assertEqual(rawdata.verify(self.public, self.private, deep=True), [])
@@ -1367,4 +1401,222 @@ class HardeningTests(unittest.TestCase):
         joined = " | ".join(probs)
         self.assertIn("over 256 KB in git", joined)
         self.assertNotIn(orphan_sha, joined)
+
+
+class ContractParityTests(unittest.TestCase):
+    """Contract parity: licence/commit enforcement, vendored schema validation, blob_rel, and path safety."""
+
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp())
+        self.addCleanup(rmtree_force, self.base)
+        self.public, self.private, self.blobs = make_stores(self.base)
+        self.src = self.base / "src"
+        write(self.src, "r1/outcome.json", '{"ok": 1}\n')
+        env = mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_ingest_rejects_missing_or_empty_licence_without_writing_manifest(self):
+        for bad_lic in (None, lambda _rel: None, lambda _rel: "", lambda _rel: "   "):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.ingest_tree(self.src, self.public, self.private, "lic", lambda _rel: None,
+                                    commit=TEST_COMMIT, licence_for=bad_lic)
+            self.assertEqual(ctx.exception.code, "MISSING_LICENCE")
+            self.assertFalse((self.public / "runs").exists())
+
+    def test_ingest_rejects_missing_or_invalid_rnd_commit_without_writing_manifest(self):
+        for bad_commit in (None, "", "abc", "123456", "ABCDEF1", "g" * 7, "a" * 41, "abcdef1\n"):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.ingest_tree(self.src, self.public, self.private, "com", lambda _rel: None,
+                                    commit=bad_commit, licence_for=DEFAULT_LICENCE)
+            self.assertEqual(ctx.exception.code, "BAD_COMMIT")
+            self.assertFalse((self.public / "runs").exists())
+
+    def test_blob_rel_validates_64_hex_sha256(self):
+        valid = "0123456789abcdef" * 4
+        self.assertEqual(rawdata.blob_rel(valid), f"blobs/01/{valid}")
+        for bad in ("", "abc", "a" * 63, "a" * 65, "A" * 64, "g" * 64, valid + "\n", None, 123):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.blob_rel(bad)
+            self.assertEqual(ctx.exception.code, "BAD_SHA256")
+
+    def test_is_safe_relpath_rules(self):
+        for ok in ("outcome.json", "sub/dir/file.txt", "a-b_c.1/x.y", "..file", "file..txt", ".hidden", "sub/.hidden"):
+            self.assertTrue(rawdata._is_safe_relpath(ok), f"expected safe: {ok!r}")
+        for bad in (
+            "", None, 123,
+            "/etc/passwd", "/",
+            "a/", "a//b",
+            "sub\\file.txt", "\\\\server\\share",
+            "C:/file.txt", "C:file.txt", "a:b", "sub/file:1.txt",
+            ".", "./a", "a/./b", "a/.",
+            "..", "../a", "a/../b", "a/..",
+            "outcome.json\n", "foo\nbar", "foo\rbar", "foo\x00bar",
+        ):
+            self.assertFalse(rawdata._is_safe_relpath(bad), f"expected unsafe: {bad!r}")
+
+    def test_verify_catches_schema_violations_and_allows_legacy_rnd_watch(self):
+        rawdata.ingest_tree(self.src, self.public, self.private, "chk", lambda _rel: None,
+                            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
+        mp = self.public / "runs/chk--r1/manifest.json"
+        orig = json.loads(mp.read_text(encoding="utf-8"))
+        self.assertEqual(rawdata.verify(self.public, self.private), [])
+
+        # 1. Invalid schema value
+        m = json.loads(json.dumps(orig))
+        m["schema"] = "rnd-data-run/v99"
+        mp.write_text(json.dumps(m), encoding="utf-8")
+        probs = rawdata.verify(self.public, self.private)
+        self.assertTrue(any("schema" in p for p in probs), probs)
+
+        # 2. Mismatched id directory name
+        m = json.loads(json.dumps(orig))
+        m["id"] = "other-run-id"
+        mp.write_text(json.dumps(m), encoding="utf-8")
+        probs = rawdata.verify(self.public, self.private)
+        self.assertTrue(any("does not match directory" in p for p in probs), probs)
+
+        # 3. Null or empty public licence
+        for bad_lic in (None, ""):
+            m = json.loads(json.dumps(orig))
+            m["files"][0]["licence"] = bad_lic
+            mp.write_text(json.dumps(m), encoding="utf-8")
+            probs = rawdata.verify(self.public, self.private)
+            self.assertTrue(any("licence" in p for p in probs), probs)
+
+        # 4. Invalid private_why
+        m = json.loads(json.dumps(orig))
+        m["files"].append({
+            "path": "secret.log", "sha256": None, "bytes": 10, "tier": "T4",
+            "licence": None, "visibility": "private", "private_why": "unapproved",
+        })
+        mp.write_text(json.dumps(m), encoding="utf-8")
+        probs = rawdata.verify(self.public, self.private)
+        self.assertTrue(any("private_why" in p for p in probs), probs)
+
+        # Restore original valid manifest
+        mp.write_text(json.dumps(orig), encoding="utf-8")
+
+        # 5. Legacy rnd-watch manifest without `kind` remains valid
+        rw_dir = self.public / "runs" / "rnd-watch"
+        rw_dir.mkdir(parents=True)
+        write(rw_dir, "files/summary.json", "{}\n")
+        rw_sha = rawdata.sha256_file(rw_dir / "files/summary.json")
+        rw_manifest = {
+            "schema": rawdata.RUN_SCHEMA,
+            "id": "rnd-watch",
+            "source": "rnd-watch",
+            "models": [],
+            "licence_note": "legacy",
+            "files": [{
+                "path": "summary.json",
+                "sha256": rw_sha,
+                "bytes": (rw_dir / "files/summary.json").stat().st_size,
+                "tier": "T4",
+                "licence": "CC-BY-4.0",
+                "visibility": "public",
+            }],
+            "copies": [{
+                "sha256": rw_sha,
+                "store": "rnd-data",
+                "location": "runs/rnd-watch/files/summary.json",
+            }],
+            "private_files": {},
+            "ingested": "2026-10-19",
+            "rnd_commit": TEST_COMMIT,
+        }
+        (rw_dir / "manifest.json").write_text(json.dumps(rw_manifest), encoding="utf-8")
+        self.assertEqual(rawdata.verify(self.public, self.private), [])
+
+    def test_schema_validator_branches_and_redaction(self):
+        rawdata.ingest_tree(self.src, self.public, self.private, "sv", lambda _rel: None,
+                            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
+        mp = self.public / "runs/sv--r1/manifest.json"
+        orig = json.loads(mp.read_text(encoding="utf-8"))
+
+        # Direct helper edge cases: unknown schema type, non-local $ref, non-dict manifest,
+        # minItems, minProperties, non-kind if/then required key, and _validate_run_manifest_or_raise
+        self.assertFalse(rawdata._matches_schema_type(True, "boolean"))
+        with self.assertRaises(ValueError):
+            rawdata._resolve_schema_ref("https://example.invalid/schema.json", {})
+        non_dict_probs = rawdata._validate_run_manifest(["not-an-object"])
+        self.assertEqual([getattr(p, "rule", "") for p in non_dict_probs], ["BAD_MANIFEST"])
+        self.assertTrue(rawdata._validate_schema_node([], {"type": "array", "minItems": 1}, {}, "arr", "m"))
+        self.assertTrue(rawdata._validate_schema_node({}, {"type": "object", "minProperties": 1}, {}, "obj", "m"))
+        cond_probs = rawdata._validate_schema_node(
+            {"x": 1},
+            {"type": "object", "if": {"properties": {"x": {"const": 1}}}, "then": {"required": ["y"]}},
+            {},
+            "<root>",
+            "m",
+        )
+        self.assertTrue(any("missing required key 'y'" in p for p in cond_probs), cond_probs)
+        oneof_probs = rawdata._validate_schema_node(
+            {"a": 1},
+            {"type": "object", "oneOf": [{"required": ["b"]}, {"required": ["c"]}]},
+            {},
+            "item",
+            "m",
+        )
+        self.assertTrue(any("does not match any allowed file entry variant" in p for p in oneof_probs), oneof_probs)
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata._validate_run_manifest_or_raise({"schema": "wrong"})
+        self.assertEqual(ctx.exception.code, "BAD_MANIFEST")
+
+        # Private entry carrying a published sha256 (redacted) and non-null licence
+        leaked_sha = "a" * 64
+        m = json.loads(json.dumps(orig))
+        m["files"].append({
+            "path": "secret.log", "sha256": leaked_sha, "bytes": 10, "tier": "T4",
+            "licence": "MIT", "visibility": "private", "private_why": "identity",
+        })
+        probs = rawdata._validate_run_manifest(m, expected_id="sv--r1")
+        rules_seen = {getattr(p, "rule", "") for p in probs}
+        self.assertIn("PRIVATE_HASH", rules_seen)
+        self.assertTrue(any("private entry must have null licence" in p for p in probs), probs)
+        self.assertFalse(any(leaked_sha in p or "secret.log" in p for p in probs), probs)
+
+        # Enum violation, minimum violation, unknown top-level key,
+        # unsafe dot-segment path caught by _is_safe_relpath, and non-dict copy entry
+        m = json.loads(json.dumps(orig))
+        m["kind"] = "bogus-kind"
+        m["unexpected_extra_key"] = True
+        m["files"][0]["bytes"] = -1
+        m["files"][0]["path"] = "sub/./outcome.json"
+        m["copies"].append("not-a-copy-dict")
+        probs = rawdata._validate_run_manifest(m, expected_id="sv--r1")
+        joined = "\n".join(probs)
+        self.assertIn("must be one of", joined)
+        self.assertIn("unknown key 'unexpected_extra_key'", joined)
+        self.assertIn("must be >= 0", joined)
+        self.assertIn("BAD_PATH", {getattr(p, "rule", "") for p in probs})
+
+    def test_verify_private_manifest_malformed_shapes_and_relicense_missing_licence(self):
+        # Private manifest with non-list files, non-dict file entry, and non-list copies
+        pm_path = self.private / "manifest.json"
+        for bad_pm, needle in (
+            ({"files": "not-a-list", "copies": []}, "files must be a list"),
+            ({"files": ["not-a-dict"], "copies": "not-a-list"}, "files[0] must be an object"),
+        ):
+            pm_path.write_text(json.dumps(bad_pm), encoding="utf-8")
+            probs = rawdata.verify(self.public, self.private)
+            self.assertTrue(any(needle in p for p in probs), probs)
+            if bad_pm["copies"] == "not-a-list":
+                self.assertTrue(any("copies must be a list" in p for p in probs), probs)
+        pm_path.unlink()
+
+        # relicense() rejects empty/None licence rule result with MISSING_LICENCE
+        rawdata.ingest_tree(self.src, self.public, self.private, "rel", lambda _rel: None,
+                            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
+        empty_rules = {
+            "schema": rawdata.RULES_SCHEMA,
+            "default": "unapproved",
+            "public": [],
+            "private": [],
+            "content_markers": [],
+            "licences": [],
+        }
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.relicense(self.public, empty_rules, "rel")
+        self.assertEqual(ctx.exception.code, "MISSING_LICENCE")
 

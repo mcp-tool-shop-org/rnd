@@ -446,6 +446,90 @@ class StoreTests(unittest.TestCase):
             fp5 = store.fingerprint(self.root)
         self.assertTrue(fp5.startswith(store.SCHEMA_ID + ":"))
 
+    def test_fingerprint_matches_reference_for_regular_symlinks_dotdot_vanished_and_external(self):
+        import hashlib
+        import os
+        from unittest import mock
+        from mcptoolshop_rnd import datapack, questions, runs
+
+        def reference_fingerprint(root):
+            root_path = Path(root)
+            paths = list(model.entry_paths(root_path)) + list(questions.question_paths(root_path))
+            for d in catalog.catalog_dirs(root_path):
+                paths.extend(p for p in d.glob("*.json"))
+            paths.extend(runs.source_paths(root_path))
+            registry = root_path / "licences" / "registry.json"
+            if registry.exists():
+                paths.append(registry)
+            root_res = root_path.resolve()
+            entries = []
+            for p in paths:
+                try:
+                    st = p.stat()
+                except OSError:
+                    continue
+                try:
+                    rel = p.resolve().relative_to(root_res).as_posix()
+                except ValueError:
+                    rel = p.as_posix()
+                entries.append((rel, st.st_mtime_ns, st.st_size))
+            h = hashlib.sha256()
+            h.update(store.SCHEMA_ID.encode("ascii"))
+            for rel, mtime_ns, size in sorted(set(entries)):
+                h.update(f"\0{rel}\t{mtime_ns}\t{size}".encode("utf-8", "surrogateescape"))
+            return f"{store.SCHEMA_ID}:{h.hexdigest()[:24]}"
+
+        # External rnd-data directory outside self.root.
+        ext_root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, ext_root)
+        ext_manifest = write(ext_root, "runs/r1/manifest.json", json.dumps({"files": []}))
+        ext_target = write(ext_root, "outside.md", ENTRY)
+        reg_file = self.root / "entries/2026/2026-01-02-sample.md"
+        dotdot_path = self.root / "entries" / "2026" / ".." / "2026" / "2026-01-02-sample.md"
+        vanished = self.root / "entries/2026/ghost.md"
+
+        # Datapack + hosted.json sibling to verify runs.source_paths calls datapack.manifests once.
+        write(self.root, "datapacks/pack-a/datapack.json", json.dumps({"name": "pack-a"}))
+        write(self.root, "datapacks/pack-a/hosted.json", json.dumps({"revision": "rev1"}))
+
+        extra_entries = [reg_file, dotdot_path, vanished]
+        symlinks_supported = True
+        link_inside = self.root / "entries/2026/link-inside.md"
+        link_outside = self.root / "entries/2026/link-outside.md"
+        link_broken = self.root / "entries/2026/link-broken.md"
+        root_link = ext_root / "root-symlink"
+        try:
+            os.symlink(reg_file, link_inside)
+            os.symlink(ext_target, link_outside)
+            os.symlink(self.root / "entries/2026/does-not-exist.md", link_broken)
+            os.symlink(self.root, root_link, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            symlinks_supported = False
+        if symlinks_supported:
+            extra_entries.extend([link_inside, link_outside, link_broken])
+
+        with mock.patch.dict(os.environ, {"RND_DATA": str(ext_root)}):
+            # Verify runs.source_paths collects external manifest and calls datapack.manifests once.
+            with mock.patch.object(datapack, "manifests", wraps=datapack.manifests) as spy_manifests:
+                sp = runs.source_paths(self.root)
+            self.assertEqual(spy_manifests.call_count, 1)
+            self.assertIn(ext_manifest, sp)
+            self.assertIn(self.root / "datapacks/pack-a/hosted.json", sp)
+
+            # Compare against reference on regular, dotdot, vanished, external, and symlink paths.
+            with mock.patch.object(model, "entry_paths", return_value=extra_entries):
+                self.assertEqual(store.fingerprint(self.root), reference_fingerprint(self.root))
+                if symlinks_supported:
+                    self.assertEqual(store.fingerprint(root_link), reference_fingerprint(root_link))
+
+            # Compare when root is passed as relative ".".
+            cwd = os.getcwd()
+            try:
+                os.chdir(self.root)
+                self.assertEqual(store.fingerprint("."), reference_fingerprint("."))
+            finally:
+                os.chdir(cwd)
+
     def test_probe_db_reraises_locked_or_busy_without_clobbering_db(self):
         # F-c92222e8: locked/busy OperationalError must propagate instead of triggering store.build().
         from unittest import mock

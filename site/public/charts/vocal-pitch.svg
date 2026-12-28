@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 700" width="1140" height="700" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 700" width="1140" height="700" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" role="img">
+<title>Sung hymns: pitch per note, median cents from the score (published renders, 2026-10-08)</title>
 <rect width="1140" height="700" fill="#ffffff"/>
 <text x="24.0" y="34.0" font-size="17" fill="#1f2430" text-anchor="start" font-weight="600">Sung hymns: pitch per note, median cents from the score (published renders, 2026-10-08)</text>
 <text x="24.0" y="54.0" font-size="11.5" fill="#5b6272" text-anchor="start" font-weight="400">MEASURED. FCPE tracker with a pYIN recheck. Each dot is one sung note, judged on its steady middle; warn at ±25 cents, fail at ±50.</text>

@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 434" width="1140" height="434" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 434" width="1140" height="434" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" role="img">
+<title>Intel NPU vs CPU: median seconds per call, static shape 512 tokens (OpenVINO 2026.4.1)</title>
 <rect width="1140" height="434" fill="#ffffff"/>
 <text x="24.0" y="34.0" font-size="17" fill="#1f2430" text-anchor="start" font-weight="600">Intel NPU vs CPU: median seconds per call, static shape 512 tokens (OpenVINO 2026.4.1)</text>
 <text x="24.0" y="54.0" font-size="11.5" fill="#5b6272" text-anchor="start" font-weight="400">PRE-REGISTERED PROBE (2026-10-09) plus the health check run after switchyard E1&#x27;s device loss. Lower is faster. Parity is the NPU output against the CPU&#x27;s.</text>

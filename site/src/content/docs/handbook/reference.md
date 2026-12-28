@@ -206,6 +206,35 @@ Look up where a file's bytes live across `rnd.db` (`files`, `manifest_files`,
 `experiments/`. Reports byte size, tier, licence, manifest names, and store copy
 locations. Supports `--json`; exits `2` (`NOT_FOUND`) when nothing matches.
 
+### `bench export`
+
+Export the full Research Bench dataset (entries, claims, tiered sources,
+experiments, SHA-256 charts, instruments, and mirrored catalogue items) from
+`rnd.db` as JSON. Prints JSON to stdout by default, or writes atomically via a
+`.tmp` file beside `--out PATH` (refusing paths under `instruments/` with
+`INSTRUMENTS_PROTECTED`). Pair `--out` with `--json` for a structured summary.
+
+```bash
+python -m rnd bench export --out bench.json --json
+```
+
+### `serve`
+
+Start a zero-dependency, read-only local Research Bench HTTP server backed by
+live SQLite FTS5 (`/` self-contained UI, `/health`, `/api/bench.json`,
+`/api/search?q=…&limit=…`, `/api/entry/<id>`, and startup-enumerated
+`/charts/<name>`).
+
+| option | effect |
+|---|---|
+| `--host HOST` | loopback interface to bind (`127.0.0.1` default; only `127.0.0.1`, `localhost`, and `::1` are allowed — non-loopback hosts exit `2` with `BENCH_HOST_REFUSED`) |
+| `--port PORT` | TCP port `0..65535` (default `8765`; invalid ports exit `2` with `BENCH_BAD_PORT`, bind failures exit `3` with `BENCH_BIND`) |
+| `--no-open` | do not open the local URL in the default web browser on startup |
+
+```bash
+python -m rnd serve --port 8765 --no-open
+```
+
 ## Writing
 
 ### `new "<title>"`
@@ -415,3 +444,4 @@ error: NOT_FOUND: no entry 'cuda-graph'
 | `abmine` | `ABMINE_RECORD`, `ABMINE_EMPTY`, `ABMINE_LOG`, `ABMINE_ARM` |
 | experiments, `runs` & `collect` | `NEW_EXPERIMENT`, `BASELINE_INVALID`, `BASELINE_GROWS`, `RUNS_USAGE`, `OUTCOME_*`, `NO_RECORD`, `RECORD_INVALID`, `RUN_EXISTS`, `NO_EXPERIMENT`, `COLLECT_*` |
 | `datapack` & `raw` stores | `BAD_NAME`, `NO_SOURCE`, `NO_FILES`, `INVALID`, `RAW_*`, `REASONS_SHAPE`, `STORE_LOCAL`, `NO_STORE_ROOT`, `BLOB_CLASH`, `NO_HARDLINK`, `COPY_HASH`, `NOT_A_STORE`, `BAD_REASON`, `RUN_CHANGED`, `PRIVATE_EXISTS`, `NO_RUNS` |
+| `bench` & `serve` | `BENCH_HOST_REFUSED`, `BENCH_BAD_PORT`, `BENCH_BIND` |

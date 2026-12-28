@@ -1,6 +1,6 @@
 # rnd: how it works
 
-Mapped at 2026-12-28 from commit e5d332e by Atlas 1.28.0.
+Mapped at 2026-12-28 from commit c81d3d7 by Atlas 1.28.0.
 
 ## What this is
 
@@ -8,17 +8,9 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 
 18 parts, mostly Python (159 files), shell (30), TypeScript (9), Astro (6), JavaScript (5), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-21 (09c79af)
+## What changed since 2026-12-28 (e5d332e)
 
-- CI's pull request trigger now also names `.coveragerc`, `.gitattributes`, `.github/requirements-py310.txt`, `.github/workflows/**`, `atlas/**`, `catalogs/**`, `codecov.yml`, `entries/**`, `experiments/**`, `fuzz/**`, `instruments/**`, `licences/**`, `mcptoolshop_rnd/**`, `pyproject.toml`, `rnd.cmd`, `rnd.sh`, `rnd/**`, `scripts/**`, `site/public/charts/**`, `site/scripts/**`, `tests/**`, `uv.lock` and `verify.sh`.
-- CI's push trigger now also names `.gitattributes`, `.github/requirements-py310.txt` and `scripts/**`.
-- CI now also checks site/scripts/render_chart_pngs.py.
-- And 4 more changes to doors.
-- site/public/data is now written by site/scripts/export-bench.mjs.
-- site/public/data/bench.json is now written by site/scripts/export-bench.mjs.
-- site/src/generated is now written by site/scripts/export-bench.mjs.
-- And 14 more new writers and readers of places.
-- 38 files added and 95 changed content, across 9 parts.
+Nothing structural changed since 2026-12-28; 4 files removed and 5 changed content.
 
 ## What comes in
 
@@ -68,15 +60,16 @@ the repository root holds only shell files, which this map does not read, so wha
 ## What tends to change together
 
 - **experiments/atlas-mcp-utility/run.py** and **tests/test_atlas_mcp_utility_run.py** changed together in 15 of 15 commits.
-- **mcptoolshop_rnd/localbuilders/contain.py** and **tests/test_localbuilders.py** changed together in 5 of 6 commits, and the tests part imports the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/layout.py** and **tests/test_runs.py** changed together in 5 of 9 commits, and the tests part imports the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/localbuilders/proxy.py** and **tests/test_localbuilders.py** changed together in 4 of 8 commits, and the tests part imports the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/localbuilders/contain.py** and **mcptoolshop_rnd/localbuilders/runner.py** changed together in 6 of 8 commits, inside the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/localbuilders/contain.py** and **mcptoolshop_rnd/localbuilders/score.py** changed together in 5 of 7 commits, inside the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/localbuilders/contain.py** and **tests/test_localbuilders.py** changed together in 7 of 12 commits, and the tests part imports the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/localbuilders/runner.py** and **tests/test_localbuilders.py** changed together in 7 of 12 commits, and the tests part imports the mcptoolshop_rnd part.
 
-2 files changed together with their own tests, as expected.
+6 files changed together with their own tests, as expected.
 
 Confidence is low: fewer than 25 source files reach 10 revisions in the window.
 
-Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do.
+Window: 180 days; a pair counts from 3 shared commits, since 9 source files reach 10 revisions; the floor rises to 10 when 25 do.
 
 ## What no test touches
 

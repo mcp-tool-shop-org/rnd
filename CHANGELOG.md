@@ -11,6 +11,16 @@ NANO an ordinary library update (entries filed or revised, results added).
 
 ## [Unreleased]
 
+## [1.6.0.0.0] - 2026-12-28
+
+- Add zero-dependency Research Bench CLI commands: `rnd bench export [--out PATH] [--json]` and loopback-only `rnd serve [--host HOST] [--port PORT] [--no-open]` with live SQLite FTS5 `/api/search`, `/api/bench.json`, `/api/entry/<id>`, `/health`, and startup-enumerated `/charts/` serving
+- Add live interactive Research Bench on the Astro/Starlight site (`/#bench` and `/bench/`), upgrade `@mcptoolshop/site-theme` to `^2.4.0`, and add `pa11y@9.1.1` WCAG2AA gating to `pages.yml`
+- Archive 13 research entries and 2 weekly watch logs (2026-12-21, 2026-12-28) covering Facet 2027 Slices 1-5 & v0.14.0 GA, Charter Worlds v1.0.0 GA, World Forge v5.4.0, Armature v0.12.0, ai-rpg-engine v4.2.0 GA, and Google GNM Body v4 preview
+- Archive Armature procedural AI-mocap, stateless MCP v2, and RTMW3D/MotionAGFormer license audit decision
+- Archive cross-morphology semantic_binding_v1 and 478-point LiteRT face rigging architecture decision
+- Archive Charter Worlds post-1.0 multi-repo architecture and Kimi consult rulings (6 P0 blueprint rejections, 7 version contracts, Slice 0-7 sequence)
+- Fold Kimi architectural consult rulings, COCO-WholeBody non-commercial guard, and glb.py CUBICSPLINE audit into Armature procedural AI-mocap decision
+
 ## [1.5.0.0.0] - 2026-12-25
 
 - Add read-only `rnd --self-check [--json]`, `rnd search --since/--until/--tag/--relevance` with `question_tags` indexing, warm-DB `rnd similar` fast path + SQLite secondary indexes, stateless `rnd watch --since`, `rnd readouts --show <kb>:<slug>`, `rnd catalog sync --force` + snapshot diffs, top-level `--json` parity, and `weekly_watch_scout.py` / `collect_windows.py` CLI flags

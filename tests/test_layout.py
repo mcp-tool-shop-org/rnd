@@ -282,6 +282,41 @@ class RecordTests(LayoutBase):
             self.experiment("demo", record("demo", runs=[{**RUN, "pins": {"where": ok}}]))
             self.assertEqual(self.errors(), [], ok)
 
+    def test_path_prefilters_match_regex_exactness_and_mixed_case(self):
+        # Built in parts so this file carries no home path for the identity scan to flag.
+        u = "Users"
+        home_samples = [
+            "C:\\" + u + "\\Alice\\x",
+            "c:/" + u.lower() + "/bob/y",
+            "/mnt/c/" + u + "/carol/z",
+            "/" + "HOME/bob/run",
+            "/" + "home/alice/x",
+            "/" + u.upper() + "/dave/x",
+            "/u\u017fers/longs",
+            "plain line without keywords",
+            "https://github.com/" + "users/bob",
+            "see /" + "home/ alone",
+            "/root/workspace/out",
+        ]
+        for s in home_samples:
+            self.assertEqual(layout.has_home_path(s), bool(layout.HOME_PATH_RE.search(s)), s)
+
+        machine_samples = [
+            "E:/AI/rnd-local/x",
+            "D:\\backup\\y",
+            "see /" + "home/me/z",
+            "~/notes",
+            "\\\\server\\share\\f",
+            "/c/" + u + "/someone/run.sh",
+            "/mnt/c/" + u + "/someone/x",
+            "plain text without path delimiters",
+            "just words 12345",
+            "https://github.com/a/b/c",
+            "/root/llama.cpp/build",
+        ]
+        for s in machine_samples:
+            self.assertEqual(layout.has_machine_path(s), bool(layout.MACHINE_PATH_RE.search(s)), s)
+
     def test_registry_ids_are_read_from_the_library(self):
         self.assertIsNone(layout.registry_ids(self.root))
         write(self.root, "licences/registry.json", json.dumps({"entries": [{"id": "a"}, {"id": "b"}]}))

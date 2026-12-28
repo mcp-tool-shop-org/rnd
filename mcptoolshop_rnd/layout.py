@@ -83,6 +83,17 @@ MACHINE_PATH_RE = re.compile(
     r"(?i)(?:^|[\s\"'(=])(?:[a-z]:[\\/]|(?:/mnt)?/[a-z]/|\\\\[\w.$-]+\\|/home/|/users/|~[\\/])")
 
 
+def has_home_path(text: str) -> bool:
+    """Return True if `text` matches HOME_PATH_RE, using a fast literal prefilter."""
+    folded = text.casefold()
+    return ("users" in folded or "home" in folded) and bool(HOME_PATH_RE.search(text))
+
+
+def has_machine_path(text: str) -> bool:
+    """Return True if `text` matches MACHINE_PATH_RE, using a fast literal prefilter."""
+    return (":" in text or "/" in text or "\\" in text or "~" in text) and bool(MACHINE_PATH_RE.search(text))
+
+
 def _walk_library_files(root: Path) -> list[str]:
     def _keep(p: str) -> bool:
         return p != "rnd.db" and not p.endswith((".db.tmp", ".misses.jsonl"))
@@ -387,7 +398,7 @@ def check(root: Path, files: list[str] | None = None, registry_ids: set[str] | N
 
 def _machine_paths(value, where=""):
     if isinstance(value, str):
-        return [where] if MACHINE_PATH_RE.search(value) else []
+        return [where] if has_machine_path(value) else []
     if isinstance(value, dict):
         return [w for k, v in value.items() for w in _machine_paths(v, f"{where}.{k}" if where else k)]
     if isinstance(value, list):

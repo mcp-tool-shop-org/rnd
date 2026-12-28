@@ -1206,3 +1206,97 @@ class HardeningTests(unittest.TestCase):
                 rawdata.ingest_private(src, self.private, "unr_priv", lambda r: "item-text")
             self.assertEqual(ctx.exception.code, "UNREADABLE_FILE")
             self.assertIn("permissions", ctx.exception.hint)
+
+    def test_single_pass_public_tree_scan_preserves_order_lines_and_single_open(self):
+        # Built in parts so this file carries no home path or private tag for the identity scan to flag.
+        u = "Users"
+        src = self.base / "src_single_pass"
+        write(src, "r1/outcome.json", '{"v": 1}\n')
+        rawdata.ingest_tree(src, self.public, self.private, "sp", lambda r: None)
+
+        # Plant a raw run file carrying private tag, content marker, mixed-case home paths, and non-UTF-8 bytes.
+        raw_rel = "runs/sp--r1/files/mixed.log"
+        raw_path = self.public / raw_rel
+        raw_bytes = (
+            b"ok\r\n"
+            + b"\xffC:\\" + u.encode() + b"\\Alice\\x\r\n"
+            + b"prefix " + TAG.encode() + b" suffix\n"
+            + b"mid CALL_CHECKPOINT H4sI\r"
+            + b"/" + b"HOME/bob/run\n"
+            + b"/mnt/c/" + u.encode() + b"/carol/z"
+        )
+        raw_path.write_bytes(raw_bytes)
+        mp = self.public / "runs/sp--r1/manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        sha = rawdata.sha256_file(raw_path)
+        m["files"].append({"path": "mixed.log", "sha256": sha, "bytes": len(raw_bytes), "tier": "T4",
+                           "licence": None, "visibility": "public"})
+        m["copies"].append({"sha256": sha, "store": "rnd-data", "location": raw_rel})
+        mp.write_text(json.dumps(m), encoding="utf-8")
+
+        # Plant a doc file carrying private tag, home path, and machine path on distinct lines.
+        doc_rel = "site/src/content/docs/handbook/mixed.md"
+        doc_path = write(self.public, doc_rel, "")
+        doc_path.write_bytes(
+            b"# doc\r\n"
+            + b"see E:/AI/rnd-data\n"
+            + b"tag " + TAG.encode() + b"\r\n"
+            + b"cd /" + b"home/alice/x\n"
+        )
+
+        # Force tiny chunks so markers and CRLF straddle chunk boundaries, and count opens per file.
+        real_open = open
+        open_counts: dict[Path, int] = {}
+
+        def counting_open(file, *args, **kwargs):
+            p = Path(file)
+            open_counts[p] = open_counts.get(p, 0) + 1
+            return real_open(file, *args, **kwargs)
+
+        with mock.patch.object(layout, "SCAN_CHUNK_BYTES", 11), mock.patch("builtins.open", side_effect=counting_open):
+            probs = rawdata._public_tree_problems(self.public, [m])
+
+        self.assertEqual(open_counts.get(raw_path), 1)
+        self.assertEqual(open_counts.get(doc_path), 1)
+
+        raw_probs = [(p.rule, p.where) for p in probs if p.where == raw_rel or p.where.startswith(raw_rel + ":")]
+        self.assertEqual(raw_probs, [
+            ("PRIVATE_TAG", raw_rel),
+            ("CONTENT_MARKER", raw_rel),
+            ("HOME_PATH", f"{raw_rel}:2"),
+            ("HOME_PATH", f"{raw_rel}:5"),
+            ("HOME_PATH", f"{raw_rel}:6"),
+        ])
+
+        doc_probs = [(p.rule, p.where) for p in probs if p.where == doc_rel or p.where.startswith(doc_rel + ":")]
+        self.assertEqual(doc_probs, [
+            ("PRIVATE_TAG", doc_rel),
+            ("HOME_PATH", f"{doc_rel}:4"),
+            ("MACHINE_PATH", f"{doc_rel}:2"),
+            ("MACHINE_PATH", f"{doc_rel}:4"),
+        ])
+
+    def test_verify_hoists_invariant_base_path_resolves(self):
+        src = self.base / "src_hoist"
+        for i in range(4):
+            write(src, f"r1/small_{i}.txt", f"small {i}\n")
+        for i in range(3):
+            (src / "r1" / f"big_{i}.bin").write_bytes(bytes([i + 1]) * (rawdata.SMALL_LIMIT + 1))
+        rawdata.ingest_tree(src, self.public, self.private, "hoist", lambda r: None)
+
+        real_resolve = Path.resolve
+        base_resolve_counts: dict[Path, int] = {}
+        tracked = {self.public, self.private, self.blobs}
+
+        def counting_resolve(path_self, *args, **kwargs):
+            if path_self in tracked:
+                base_resolve_counts[path_self] = base_resolve_counts.get(path_self, 0) + 1
+            return real_resolve(path_self, *args, **kwargs)
+
+        with mock.patch.object(Path, "resolve", autospec=True, side_effect=counting_resolve):
+            probs = rawdata.verify(self.public, self.private)
+        self.assertEqual(probs, [])
+        self.assertEqual(base_resolve_counts.get(self.public), 1)
+        self.assertEqual(base_resolve_counts.get(self.private), 1)
+        self.assertEqual(base_resolve_counts.get(self.blobs), 1)
+

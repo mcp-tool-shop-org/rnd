@@ -115,6 +115,7 @@ def _open_probed_db(db_path):
     con = None
     try:
         con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
+        con.execute("PRAGMA query_only = ON")
         tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if not REQUIRED_TABLES <= tables:
             return False, None, None
@@ -433,6 +434,7 @@ def connect(root, db_path=None, rebuild=True):
         try:
             stale = not valid_existing or existing_fp != fingerprint(root)
             if not stale and probed_con is not None:
+                probed_con.execute("PRAGMA query_only = ON")
                 probed_con.row_factory = sqlite3.Row
                 ret = probed_con
                 probed_con = None

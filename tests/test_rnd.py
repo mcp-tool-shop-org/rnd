@@ -562,6 +562,7 @@ class StoreTests(unittest.TestCase):
             self.assertEqual(connect_spy.call_count, 1)
             mock_build.assert_not_called()
             self.assertIs(con.row_factory, sqlite3.Row)
+            self.assertEqual(con.execute("PRAGMA query_only").fetchone()[0], 1)
             self.assertFalse(any("quick_check" in sql.lower() for sql in traced_sql), traced_sql)
             row = con.execute("SELECT id FROM entries").fetchone()
             self.assertEqual(row["id"], "2026-01-02-sample")

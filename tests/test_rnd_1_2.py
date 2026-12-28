@@ -459,6 +459,47 @@ class BoundNumberTests(CliBase):
         self.assertIn("use 'experiments/<id>/results.json#<key>:<format>'", err)
         self.assertIn("<!-- rnd:experiments/<id>/results.json#<key>:<fmt> -->", err)
 
+    def test_plain_code_spans_edge_cases_and_find_bindings_early_exit(self):
+        # Empty segment, plain text without backticks, and unmatched backticks.
+        self.assertEqual(numbers._plain_code_spans(""), [])
+        self.assertEqual(numbers._plain_code_spans("plain text"), [(0, 10)])
+        self.assertEqual(numbers._plain_code_spans("unmatched ` backtick"), [(0, 20)])
+        self.assertEqual(numbers._plain_code_spans("trailing ticks ``"), [(0, 17)])
+        self.assertEqual(numbers._plain_code_spans("a `` b `code` c"), [(0, 7), (13, 15)])
+
+        # Multi-backtick spans containing shorter/longer runs and adjacent spans.
+        self.assertEqual(numbers._plain_code_spans("x ``a ` b`` y"), [(0, 2), (11, 13)])
+        self.assertEqual(numbers._plain_code_spans("`a``b`"), [])
+        self.assertEqual(numbers._plain_code_spans("`a` `b`"), [(3, 4)])
+        self.assertEqual(numbers._plain_code_spans("p ```a `` b``` q"), [(0, 2), (14, 16)])
+
+        # Early exit skips _non_code_ranges when either '<!--' or 'rnd:' is absent.
+        with mock.patch.object(numbers, "_non_code_ranges", wraps=numbers._non_code_ranges) as spy:
+            self.assertEqual(numbers.find_bindings("Plain markdown with `inline` and 42%."), [])
+            self.assertEqual(numbers.find_bindings("<!-- plain html comment -->"), [])
+            self.assertEqual(numbers.find_bindings("Mention rnd: without a comment marker"), [])
+            self.assertEqual(spy.call_count, 0)
+
+            # When both markers exist (separately or inside code), _non_code_ranges still runs.
+            self.assertEqual(numbers.find_bindings("<!-- comment --> and rnd: text"), [])
+            self.assertEqual(numbers.find_bindings("``10%<!-- rnd:experiments/demo/results.json#accuracy:.1% -->``"), [])
+            self.assertEqual(
+                numbers.find_bindings("~~~md\n10%<!-- rnd:experiments/demo/results.json#accuracy:.1% -->\n~~~\n"),
+                [],
+            )
+            self.assertEqual(spy.call_count, 3)
+
+        # Real binding adjacent to unmatched backticks and multi-backtick inline code is detected accurately.
+        sample = (
+            "Unmatched ` here and ``99%<!-- rnd:experiments/demo/results.json#ignored:.1% -->`` "
+            "real 84.2%<!-- rnd:experiments/demo/results.json#accuracy:.1% --> tail ``"
+        )
+        found = numbers.find_bindings(sample)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["literal"], "84.2%")
+        self.assertEqual(found[0]["raw_spec"], "experiments/demo/results.json#accuracy:.1%")
+        self.assertEqual(sample[found[0]["lit_start"]:found[0]["lit_end"]], "84.2%")
+
 
 class ClaimsAndReconcileTests(CliBase):
     def test_claims_assign_is_deterministic_idempotent_and_protects_instruments(self):

@@ -181,7 +181,7 @@ def main() -> None:
         row["peak_vram_gb"] = torch.cuda.max_memory_allocated() / 1e9
         report["forms"][form] = row
         print(form, "exact", exact["pass"], "outcome", outcome["pass"], "train x", row["speedup_train"], flush=True)
-        del x, m, cx, cm, stacked
+        x = m = cx = cm = stacked = None
         torch.cuda.empty_cache()
 
     args.out.parent.mkdir(parents=True, exist_ok=True)

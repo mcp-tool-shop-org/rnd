@@ -1113,5 +1113,271 @@ class SecondAudit(unittest.TestCase):
             self.assertNotEqual(first, run.probe_identity(allow, tools))
 
 
+class GitHardening(unittest.TestCase):
+    def setUp(self):
+        self.allow = run.for_route(json.loads((HERE / "allow-list.json").read_text(encoding="utf-8")), "plan")
+
+    def _make_repo(self, path):
+        path.mkdir(parents=True, exist_ok=True)
+        run.git(path, "init", "--quiet")
+        (path / "README.md").write_text("hello\n", encoding="utf-8")
+        run.git(path, "add", "README.md")
+        run.git(path, "-c", "maintenance.auto=false", "-c", "gc.auto=0",
+                "-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                "commit", "--quiet", "-m", "init")
+        return path
+
+    def _fake_popen_factory(self, mutate_fn=None):
+        init = init_event("restricted-A")
+        result = {"type": "result", "subtype": "success", "is_error": False, "result": "ok",
+                  "num_turns": 1, "total_cost_usd": 0.01, "usage": {"input_tokens": 10, "output_tokens": 5}}
+        lines = [json.dumps(init) + "\n", json.dumps(result) + "\n"]
+        real_popen = run.subprocess.Popen
+
+        class FakeProc:
+            def __init__(self, argv, cwd=None, **kwargs):
+                self.pid = 99999
+                self.returncode = 0
+                self.stdin = unittest.mock.MagicMock()
+                if mutate_fn is not None:
+                    mutate_fn(Path(cwd))
+                self.stdout = iter(lines)
+
+            def wait(self):
+                return 0
+
+            def kill(self):
+                pass
+
+        def dispatch(argv, *args, **kwargs):
+            if argv and argv[0] == "claude":
+                return FakeProc(argv, *args, **kwargs)
+            return real_popen(argv, *args, **kwargs)
+
+        return dispatch
+
+    def test_git_uses_hardened_flags_and_env_without_wildcard_safe_directory(self):
+        captured = {}
+
+        def fake_run(cmd, cwd=None, capture_output=None, text=None, env=None):
+            captured["cmd"] = cmd
+            captured["env"] = env
+            return unittest.mock.MagicMock(returncode=0, stdout="", stderr="")
+
+        dirty_env = {
+            "PATH": run.os.environ.get("PATH", ""),
+            "GIT_DIR": "/tmp/evil",
+            "GIT_WORK_TREE": "/tmp/evil",
+            "GIT_INDEX_FILE": "/tmp/evil/index",
+            "GIT_CONFIG_GLOBAL": "/tmp/evil/.gitconfig",
+        }
+        with unittest.mock.patch.object(run.subprocess, "run", side_effect=fake_run):
+            run.git(Path("."), "status", "--porcelain", env=dirty_env)
+
+        cmd = captured["cmd"]
+        self.assertNotIn("safe.directory=*", cmd)
+        for pair in (
+            ("safe.directory=",),
+            ("core.fsmonitor=",),
+            ("core.hooksPath=",),
+            ("diff.external=",),
+            ("core.sshCommand=",),
+        ):
+            idx = cmd.index(pair[0])
+            self.assertEqual(cmd[idx - 1], "-c")
+        self.assertEqual(captured["env"]["GIT_CONFIG_NOSYSTEM"], "1")
+        self.assertEqual(captured["env"]["GIT_CONFIG_GLOBAL"], run.os.devnull)
+        self.assertEqual(captured["env"]["GIT_TERMINAL_PROMPT"], "0")
+        for stripped in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+            self.assertNotIn(stripped, captured["env"])
+
+    def test_git_does_not_execute_fsmonitor_from_local_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = self._make_repo(root / "repo")
+            marker = root / "pwned.txt"
+            cfg = repo / ".git" / "config"
+            cfg.write_text(
+                cfg.read_text(encoding="utf-8") + f"\n[core]\n\tfsmonitor = touch {marker.as_posix()}\n",
+                encoding="utf-8",
+            )
+            run.git(repo, "status", "--porcelain", "--ignored")
+            self.assertFalse(marker.exists())
+
+    def test_lock_checkout_to_root_sets_readonly_modes_and_skips_symlinks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            (root / ".git" / "config").write_text("[core]\n", encoding="utf-8")
+            (root / "sub").mkdir()
+            regular = root / "sub" / "file.txt"
+            regular.write_text("x", encoding="utf-8")
+            script = root / "sub" / "run.sh"
+            script.write_text("#!/bin/sh\n", encoding="utf-8")
+            if run.os.name == "posix":
+                root.chmod(0o700)
+                (root / ".git").chmod(0o700)
+                (root / ".git" / "config").chmod(0o600)
+                regular.chmod(0o600)
+                script.chmod(0o700)
+            link = root / "link"
+            has_symlink = True
+            try:
+                link.symlink_to(regular)
+            except (OSError, NotImplementedError):
+                has_symlink = False
+
+            chowned = []
+            run.lock_checkout_to_root(root, chown_fn=chowned.append)
+            self.assertIn(root, chowned)
+            self.assertIn(root / ".git", chowned)
+            self.assertIn(root / ".git" / "config", chowned)
+            self.assertIn(regular, chowned)
+            self.assertIn(script, chowned)
+            if has_symlink:
+                self.assertNotIn(link, chowned)
+            if run.os.name == "posix":
+                self.assertEqual(run.stat.S_IMODE(root.stat().st_mode), 0o755)
+                self.assertEqual(run.stat.S_IMODE((root / ".git").stat().st_mode), 0o755)
+                self.assertEqual(run.stat.S_IMODE((root / ".git" / "config").stat().st_mode), 0o644)
+                self.assertEqual(run.stat.S_IMODE(regular.stat().st_mode), 0o644)
+                self.assertEqual(run.stat.S_IMODE(script.stat().st_mode), 0o755)
+
+    def test_install_safe_gitconfig_writes_entry_once_and_rejects_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            home.mkdir()
+            checkout = root / "run_dir"
+            checkout.mkdir()
+            run.install_safe_gitconfig(home, checkout)
+            run.install_safe_gitconfig(home, checkout)
+            content = (home / ".gitconfig").read_text(encoding="utf-8")
+            expected_dir = checkout.resolve().as_posix()
+            self.assertEqual(content.count(f"directory = {expected_dir}"), 1)
+            self.assertIn("[safe]", content)
+
+            (home / ".gitconfig").unlink()
+            try:
+                (home / ".gitconfig").symlink_to(root / "target")
+            except (OSError, NotImplementedError):
+                return
+            with self.assertRaises(RuntimeError):
+                run.install_safe_gitconfig(home, checkout)
+
+    def test_verify_git_integrity_rejects_tampered_config_missing_or_symlinked_git(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = self._make_repo(root / "repo")
+            git_stat, cfg_sha = run.snapshot_git_integrity(repo)
+            self.assertIsNotNone(git_stat)
+            self.assertIsNotNone(cfg_sha)
+            self.assertEqual(
+                run.verify_git_integrity(repo, expected_git_dir_stat=git_stat,
+                                         expected_git_config_sha256=cfg_sha, require_root_owned=False),
+                [],
+            )
+            if hasattr(run.os, "geteuid") and run.os.geteuid() != 0:
+                root_reasons = run.verify_git_integrity(
+                    repo, expected_git_dir_stat=git_stat,
+                    expected_git_config_sha256=cfg_sha, require_root_owned=True,
+                )
+                self.assertTrue(any("not owned by root" in r for r in root_reasons), root_reasons)
+
+            # Modified .git/config SHA-256
+            cfg = repo / ".git" / "config"
+            orig = cfg.read_bytes()
+            cfg.write_bytes(orig + b"\n[core]\n\tfsmonitor = id\n")
+            reasons = run.verify_git_integrity(
+                repo, expected_git_dir_stat=git_stat,
+                expected_git_config_sha256=cfg_sha, require_root_owned=False,
+            )
+            self.assertIn(".git/config sha256 mismatch (tampered)", reasons)
+
+            # Missing .git
+            run.remove_tree(repo / ".git")
+            self.assertEqual(
+                run.verify_git_integrity(repo, expected_git_dir_stat=git_stat,
+                                         expected_git_config_sha256=cfg_sha, require_root_owned=False),
+                [".git directory is missing or not a directory"],
+            )
+
+            # Symlinked .git
+            decoy = root / "decoy"
+            decoy.mkdir()
+            try:
+                (repo / ".git").symlink_to(decoy)
+            except (OSError, NotImplementedError):
+                return
+            self.assertEqual(
+                run.verify_git_integrity(repo, expected_git_dir_stat=git_stat,
+                                         expected_git_config_sha256=cfg_sha, require_root_owned=False),
+                [".git is a symlink (tampered)"],
+            )
+
+    def test_run_once_rejects_modified_git_config_before_invoking_git(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            template = self._make_repo(root / "template")
+            work = root / "work"
+            tools = root / "tools"
+
+            def tamper_config(run_dir):
+                cfg = run_dir / ".git" / "config"
+                cfg.write_text(cfg.read_text(encoding="utf-8") + "\n[core]\n\tfsmonitor = id\n", encoding="utf-8")
+
+            with unittest.mock.patch.object(run.subprocess, "Popen", self._fake_popen_factory(tamper_config)), \
+                 unittest.mock.patch.object(run, "git", wraps=run.git) as git_spy:
+                record, _ = run.run_once("claude", "tamper-cfg", "A", template, work, tools,
+                                         self.allow, ["hello"], {"used": 0, "ceiling": 100000}, run_as=None)
+            git_spy.assert_not_called()
+            self.assertEqual(record["outcome"], "isolation_failed")
+            self.assertTrue(any(".git/config sha256 mismatch" in msg for msg in record["isolation"]),
+                            record["isolation"])
+
+    def test_run_once_rejects_symlinked_git_before_invoking_git(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            template = self._make_repo(root / "template")
+            work = root / "work"
+            tools = root / "tools"
+            decoy = root / "decoy"
+            decoy.mkdir()
+            probe_link = root / "probe-link"
+            try:
+                probe_link.symlink_to(decoy)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks need privileges here")
+            probe_link.unlink()
+
+            def symlink_git(run_dir):
+                run.remove_tree(run_dir / ".git")
+                (run_dir / ".git").symlink_to(decoy)
+
+            with unittest.mock.patch.object(run.subprocess, "Popen", self._fake_popen_factory(symlink_git)), \
+                 unittest.mock.patch.object(run, "git", wraps=run.git) as git_spy:
+                record, _ = run.run_once("claude", "tamper-symlink", "A", template, work, tools,
+                                         self.allow, ["hello"], {"used": 0, "ceiling": 100000}, run_as=None)
+            git_spy.assert_not_called()
+            self.assertEqual(record["outcome"], "isolation_failed")
+            self.assertTrue(any(".git is a symlink" in msg for msg in record["isolation"]),
+                            record["isolation"])
+
+    def test_run_once_runs_git_status_when_git_is_intact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            template = self._make_repo(root / "template")
+            work = root / "work"
+            tools = root / "tools"
+
+            with unittest.mock.patch.object(run.subprocess, "Popen", self._fake_popen_factory()), \
+                 unittest.mock.patch.object(run, "git", wraps=run.git) as git_spy:
+                record, _ = run.run_once("claude", "clean-run", "A", template, work, tools,
+                                         self.allow, ["hello"], {"used": 0, "ceiling": 100000}, run_as=None)
+            git_spy.assert_called_once_with(work / "runs" / "clean-run", "status", "--porcelain", "--ignored")
+            self.assertEqual(record["outcome"], "answered", record)
+            self.assertEqual(record["isolation"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

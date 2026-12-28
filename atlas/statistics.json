@@ -131,7 +131,7 @@
       "confidence": "full",
       "highWater": null,
       "name": "experiments",
-      "qualifyingSourceCommits": 71,
+      "qualifyingSourceCommits": 72,
       "rebaseline": null
     },
     {
@@ -207,7 +207,7 @@
       "confidence": "full",
       "highWater": null,
       "name": "mcptoolshop_rnd",
-      "qualifyingSourceCommits": 628,
+      "qualifyingSourceCommits": 629,
       "rebaseline": null
     },
     {
@@ -310,7 +310,7 @@
       "confidence": "full",
       "highWater": null,
       "name": "tests",
-      "qualifyingSourceCommits": 77,
+      "qualifyingSourceCommits": 78,
       "rebaseline": null
     }
   ],
@@ -388,8 +388,8 @@
         "path": ".polyglot-terms.json"
       },
       {
-        "commits": 678,
-        "lines": 3903,
+        "commits": 679,
+        "lines": 3913,
         "path": "CHANGELOG.md"
       },
       {
@@ -428,8 +428,8 @@
         "path": "README.ja.md"
       },
       {
-        "commits": 21,
-        "lines": 703,
+        "commits": 22,
+        "lines": 717,
         "path": "README.md"
       },
       {
@@ -453,8 +453,8 @@
         "path": "SECURITY.md"
       },
       {
-        "commits": 11,
-        "lines": 218,
+        "commits": 12,
+        "lines": 230,
         "path": "SHIP_GATE.md"
       },
       {
@@ -543,8 +543,8 @@
         "path": "agent_ab_harness}/shakedown-2/RC03-B2.jsonl"
       },
       {
-        "commits": 102,
-        "lines": 1844,
+        "commits": 103,
+        "lines": 1869,
         "path": "atlas/README.md"
       },
       {
@@ -553,18 +553,18 @@
         "path": "atlas/boundaries.yaml"
       },
       {
-        "commits": 102,
-        "lines": 6296,
+        "commits": 103,
+        "lines": 6417,
         "path": "atlas/page.json"
       },
       {
-        "commits": 102,
-        "lines": 24227,
+        "commits": 103,
+        "lines": 25078,
         "path": "atlas/statistics.json"
       },
       {
-        "commits": 102,
-        "lines": 52978,
+        "commits": 103,
+        "lines": 53008,
         "path": "atlas/structure.json"
       },
       {
@@ -648,23 +648,23 @@
         "path": "changes/2026-11-21-ed340127-a-deep-research-harvest-filed-se.md"
       },
       {
-        "commits": 2,
-        "lines": 12,
+        "commits": 3,
+        "lines": 18,
         "path": "changes/2026-12-25-065937cf-archive-armature-procedural-ai-m.md"
       },
       {
-        "commits": 2,
-        "lines": 12,
+        "commits": 3,
+        "lines": 18,
         "path": "changes/2026-12-25-ab4624c2-archive-cross-morphology-semanti.md"
       },
       {
-        "commits": 2,
-        "lines": 12,
+        "commits": 3,
+        "lines": 18,
         "path": "changes/2026-12-25-bf49cfae-archive-charter-worlds-post-1-0-.md"
       },
       {
-        "commits": 2,
-        "lines": 12,
+        "commits": 3,
+        "lines": 18,
         "path": "changes/2026-12-25-c0739164-fold-kimi-architectural-consult-.md"
       },
       {
@@ -1963,8 +1963,8 @@
         "path": "experiments/charts/loop-repeats.svg"
       },
       {
-        "commits": 10,
-        "lines": 1526,
+        "commits": 11,
+        "lines": 1532,
         "path": "experiments/charts/make_charts.py"
       },
       {
@@ -2698,8 +2698,8 @@
         "path": "experiments/cuda-graphs/README.md"
       },
       {
-        "commits": 1,
-        "lines": 193,
+        "commits": 2,
+        "lines": 195,
         "path": "experiments/cuda-graphs/bench.py"
       },
       {
@@ -2728,8 +2728,8 @@
         "path": "experiments/cuda-graphs/results/2026-10-08-triton-probe.json"
       },
       {
-        "commits": 2,
-        "lines": 114,
+        "commits": 3,
+        "lines": 127,
         "path": "experiments/cuda-graphs/test_graphed_heads.py"
       },
       {
@@ -2803,8 +2803,8 @@
         "path": "experiments/data-designer/home/model_providers.yaml"
       },
       {
-        "commits": 1,
-        "lines": 275,
+        "commits": 2,
+        "lines": 276,
         "path": "experiments/data-designer/one_row.py"
       },
       {
@@ -2838,8 +2838,8 @@
         "path": "experiments/data-designer/studio_lock.py"
       },
       {
-        "commits": 1,
-        "lines": 210,
+        "commits": 2,
+        "lines": 232,
         "path": "experiments/data-designer/tests/test_lockdown.py"
       },
       {
@@ -3103,8 +3103,8 @@
         "path": "experiments/embeddinggemma-2/design.md"
       },
       {
-        "commits": 1,
-        "lines": 114,
+        "commits": 2,
+        "lines": 116,
         "path": "experiments/embeddinggemma-2/harness/build_corpus.py"
       },
       {
@@ -3558,8 +3558,8 @@
         "path": "experiments/interlock-relay/stage0/README.md"
       },
       {
-        "commits": 1,
-        "lines": 245,
+        "commits": 2,
+        "lines": 246,
         "path": "experiments/interlock-relay/stage0/cases.py"
       },
       {
@@ -3623,8 +3623,8 @@
         "path": "experiments/interlock-relay/stage1/coldbench.py"
       },
       {
-        "commits": 1,
-        "lines": 57,
+        "commits": 2,
+        "lines": 58,
         "path": "experiments/interlock-relay/stage1/hookbench.py"
       },
       {
@@ -3768,8 +3768,8 @@
         "path": "experiments/interlock-relay/stage1/simulation.json"
       },
       {
-        "commits": 2,
-        "lines": 142,
+        "commits": 3,
+        "lines": 149,
         "path": "experiments/interlock-relay/stage1/test_analyze.py"
       },
       {
@@ -4058,8 +4058,8 @@
         "path": "experiments/natural-errors/data/split.json"
       },
       {
-        "commits": 1,
-        "lines": 183,
+        "commits": 2,
+        "lines": 184,
         "path": "experiments/natural-errors/make_split.py"
       },
       {
@@ -4253,8 +4253,8 @@
         "path": "experiments/ollama-cuda-backend/diag/diag_test.py"
       },
       {
-        "commits": 2,
-        "lines": 450,
+        "commits": 3,
+        "lines": 458,
         "path": "experiments/ollama-cuda-backend/diag/test_diag_test.py"
       },
       {
@@ -4303,8 +4303,8 @@
         "path": "experiments/ollama-cuda-backend/sandbox_test-v2-to-v3.diff"
       },
       {
-        "commits": 1,
-        "lines": 328,
+        "commits": 2,
+        "lines": 330,
         "path": "experiments/ollama-cuda-backend/sandbox_test-v3.py"
       },
       {
@@ -4818,13 +4818,13 @@
         "path": "experiments/verifier-gold/calibration/error_lean_posthoc.py"
       },
       {
-        "commits": 1,
-        "lines": 27,
+        "commits": 2,
+        "lines": 29,
         "path": "experiments/verifier-gold/calibration/loop_repeats_posthoc.py"
       },
       {
-        "commits": 1,
-        "lines": 64,
+        "commits": 2,
+        "lines": 66,
         "path": "experiments/verifier-gold/calibration/quote_match_posthoc.py"
       },
       {
@@ -5488,8 +5488,8 @@
         "path": "experiments/verifier-gold/grounded.jsonl"
       },
       {
-        "commits": 3,
-        "lines": 189,
+        "commits": 4,
+        "lines": 193,
         "path": "experiments/verifier-gold/leakage_check.py"
       },
       {
@@ -5498,8 +5498,8 @@
         "path": "experiments/verifier-gold/math-ladder/README.md"
       },
       {
-        "commits": 1,
-        "lines": 43,
+        "commits": 2,
+        "lines": 47,
         "path": "experiments/verifier-gold/math-ladder/arith_floor_posthoc.py"
       },
       {
@@ -5878,8 +5878,8 @@
         "path": "licences/snapshot.py"
       },
       {
-        "commits": 647,
-        "lines": 1295,
+        "commits": 648,
+        "lines": 1297,
         "path": "mcptoolshop_rnd/__init__.py"
       },
       {
@@ -6078,8 +6078,8 @@
         "path": "mcptoolshop_rnd}/store.py"
       },
       {
-        "commits": 13,
-        "lines": 136,
+        "commits": 14,
+        "lines": 146,
         "path": "pyproject.toml"
       },
       {
@@ -7163,8 +7163,8 @@
         "path": "site/src/content/docs/handbook/outside-model-briefs.md"
       },
       {
-        "commits": 12,
-        "lines": 595,
+        "commits": 13,
+        "lines": 625,
         "path": "site/src/content/docs/handbook/reference.md"
       },
       {
@@ -7753,8 +7753,8 @@
         "path": "tests/test_datapack.py"
       },
       {
-        "commits": 7,
-        "lines": 149,
+        "commits": 8,
+        "lines": 194,
         "path": "tests/test_diag_harness.py"
       },
       {
@@ -7766,6 +7766,11 @@
         "commits": 3,
         "lines": 115,
         "path": "tests/test_e4b_charts.py"
+      },
+      {
+        "commits": 1,
+        "lines": 342,
+        "path": "tests/test_embeddinggemma2_harness.py"
       },
       {
         "commits": 8,
@@ -7796,6 +7801,11 @@
         "commits": 2,
         "lines": 140,
         "path": "tests/test_math_ladder_properties.py"
+      },
+      {
+        "commits": 1,
+        "lines": 172,
+        "path": "tests/test_natural_errors_harness.py"
       },
       {
         "commits": 4,
@@ -7853,6 +7863,11 @@
         "path": "tests/test_thinking_count.py"
       },
       {
+        "commits": 1,
+        "lines": 228,
+        "path": "tests/test_verifier_gold_harness.py"
+      },
+      {
         "commits": 12,
         "lines": 1414,
         "path": "tests/test_watch.py"
@@ -7868,8 +7883,8 @@
         "path": "uv.lock"
       },
       {
-        "commits": 9,
-        "lines": 330,
+        "commits": 10,
+        "lines": 340,
         "path": "verify.sh"
       }
     ]
@@ -7878,9 +7893,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2026-12-28T19:24:05.886Z",
+  "generatedAt": "2026-12-28T21:22:51.576Z",
   "generatedFrom": {
-    "commit": "c81d3d79b84f76100107abd38e273e702b60b335"
+    "commit": "051e2a46e46e227339f53a02ff7b6c1e6c3863f1"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -7901,9 +7916,9 @@
     {
       "a": "CHANGELOG.md",
       "b": "mcptoolshop_rnd/__init__.py",
-      "either": 636,
-      "shared": 605,
-      "strength": 0.951258
+      "either": 637,
+      "shared": 606,
+      "strength": 0.951334
     },
     {
       "a": "README.es.md",
@@ -8055,43 +8070,43 @@
     {
       "a": "atlas/README.md",
       "b": "atlas/page.json",
-      "either": 88,
-      "shared": 88,
+      "either": 89,
+      "shared": 89,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/statistics.json",
-      "either": 88,
-      "shared": 88,
+      "either": 89,
+      "shared": 89,
       "strength": 1
     },
     {
       "a": "atlas/README.md",
       "b": "atlas/structure.json",
-      "either": 88,
-      "shared": 88,
+      "either": 89,
+      "shared": 89,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/statistics.json",
-      "either": 88,
-      "shared": 88,
+      "either": 89,
+      "shared": 89,
       "strength": 1
     },
     {
       "a": "atlas/page.json",
       "b": "atlas/structure.json",
-      "either": 88,
-      "shared": 88,
+      "either": 89,
+      "shared": 89,
       "strength": 1
     },
     {
       "a": "atlas/statistics.json",
       "b": "atlas/structure.json",
-      "either": 88,
-      "shared": 88,
+      "either": 89,
+      "shared": 89,
       "strength": 1
     },
     {
@@ -8118,9 +8133,9 @@
     {
       "a": "experiments/charts/make_charts.py",
       "b": "experiments/charts/manifest.json",
-      "either": 6,
+      "either": 7,
       "shared": 5,
-      "strength": 0.833333
+      "strength": 0.714286
     },
     {
       "a": "mcptoolshop_rnd/abmine.py",
@@ -8252,16 +8267,16 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2026-12-28T14:13:59-05:00",
-    "inScopeFiles": 1325,
+    "headDate": "2026-12-28T21:09:02Z",
+    "inScopeFiles": 1327,
     "pinnedStart": null,
     "priorFloor": "fallen",
-    "qualifyingCommits": 818,
+    "qualifyingCommits": 820,
     "qualifyingMinimum": 30,
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-07-01T19:13:59.000Z",
+    "since": "2026-07-01T21:09:02.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",

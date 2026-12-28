@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -13,9 +14,27 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
 PYTHON = HERE / ".venv" / "Scripts" / "python.exe"
 if not PYTHON.exists():
     PYTHON = Path(sys.executable)
+
+
+def _has_data_designer() -> bool:
+    if PYTHON == Path(sys.executable):
+        return importlib.util.find_spec("data_designer") is not None
+    probe = subprocess.run(
+        [str(PYTHON), "-c", "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('data_designer') else 1)"],
+        cwd=HERE,
+        capture_output=True,
+        timeout=30,
+    )
+    return probe.returncode == 0
+
+
+_HAS_DATA_DESIGNER = _has_data_designer()
 
 
 def run_python(code: str, env: dict) -> subprocess.CompletedProcess:
@@ -51,6 +70,7 @@ class TelemetryTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    @unittest.skipUnless(_HAS_DATA_DESIGNER, "requires data_designer")
     def test_telemetry_is_off_when_armed_before_import(self):
         env = os.environ.copy()
         env.pop("NEMO_TELEMETRY_ENABLED", None)
@@ -73,6 +93,7 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("telemetry-off", result.stdout)
 
+    @unittest.skipUnless(_HAS_DATA_DESIGNER, "requires data_designer")
     def test_provider_file_and_resolved_list_are_ollama_local_only(self):
         env = os.environ.copy()
         env.pop("NEMO_TELEMETRY_ENABLED", None)
@@ -106,6 +127,7 @@ class TelemetryTests(unittest.TestCase):
 
 
 class EgressTests(unittest.TestCase):
+    @unittest.skipUnless(_HAS_DATA_DESIGNER, "requires data_designer")
     def test_stub_job_stays_on_localhost(self):
         body = json.dumps(
             {

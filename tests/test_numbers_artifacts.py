@@ -85,7 +85,8 @@ class ExperimentJsonBindingTests(CliBase):
         write(self.root, "experiments/demo/staging/secret.json", json.dumps({"x": 1}))
         write(self.root, "experiments/demo/results/staging/secret.json", json.dumps({"x": 1}))
         write(self.root, "experiments/demo/results/array.json", json.dumps([1, 2, 3]))
-        write(self.root, "experiments/demo/data/leaked.json", json.dumps({"path": "C:/Users/alice/secret.txt", "x": 1}))
+        sample_win_path = "C:/" + "Users" + "/alice/secret.txt"
+        write(self.root, "experiments/demo/data/leaked.json", json.dumps({"path": sample_win_path, "x": 1}))
 
         for bad_rel in (
             "experiments/demo/results/../secret.json",

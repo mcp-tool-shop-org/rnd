@@ -613,12 +613,20 @@ class RawStandaloneTests(unittest.TestCase):
         priv_src = base / "priv-src"
         write(priv_src, "secret.txt", "top secret\n")
 
+        rules_file = write(base, "rules.json", json.dumps({
+            "schema": "rnd-data-rules/v1",
+            "default": "unapproved",
+            "public": [{"name": "*"}],
+            "licences": [{"name": "*", "licence": "CC-BY-4.0"}],
+        }))
+
         with mock.patch.object(cli, "ROOT", None), \
                 mock.patch.dict("os.environ", {"RND_DATA_STORE_D": str(blobs)}):
             self.assertIsNone(cli._git_head())
             self.assertEqual(cli._pinned_text(), "")
             code, out, err = self.run_cli(
                 "raw", "ingest", str(src), "--prefix", "standalone",
+                "--rules", str(rules_file), "--commit", "abcdef1234567890",
                 "--public", str(public), "--private", str(private),
             )
             self.assertEqual(code, 0, err)

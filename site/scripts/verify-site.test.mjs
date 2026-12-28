@@ -232,7 +232,7 @@ describe('verifyChartsManifest and lfNormalizedSha256', () => {
   it('passes for matching SVG/PNG pairs and detects stale hashes, missing PNGs, and orphans', () => {
     const chartsDir = mkdtempSync(path.join(os.tmpdir(), 'rnd-verify-charts-'));
     tempDirs.push(chartsDir);
-    const svgBytes = Buffer.from('<svg viewBox="0 0 100 50"></svg>\r\n', 'utf8');
+    const svgBytes = Buffer.from('<svg role="img" viewBox="0 0 100 50"><title>Demo chart</title></svg>\r\n', 'utf8');
     const pngBytes = Buffer.from('fake-png-bytes', 'utf8');
     writeFileSync(path.join(chartsDir, 'demo.svg'), svgBytes);
     writeFileSync(path.join(chartsDir, 'demo.png'), pngBytes);

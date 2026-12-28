@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 503" width="1280" height="503" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 503" width="1280" height="503" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" role="img">
+<title>E4b verdict: change while the other device is busy</title>
 <rect width="1280" height="503" fill="#ffffff"/>
 <text x="24.0" y="34.0" font-size="17" fill="#1f2430" text-anchor="start" font-weight="600">E4b verdict: change while the other device is busy</text>
 <text x="24.0" y="56.0" font-size="12" fill="#1f2430" text-anchor="start" font-weight="400">PRE-REGISTERED. exact Wilcoxon interval at 0.916 coverage (achieved level; nominal target 90%).</text>

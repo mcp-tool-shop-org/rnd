@@ -11,11 +11,11 @@ g={}
 for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ladder.jsonl'), encoding='utf-8'):
     r=json.loads(l); g[r['id']]=r
 NUM=re.compile(r'(?<![\w.])-?\d[\d,]*(?:\.\d+)?')
-def nums(s): 
+def nums(s):
     out=[]
     for t in NUM.findall(s or ''):
         try: out.append(float(t.replace(',','')))
-        except: pass
+        except ValueError: pass
     return out
 def fmt(x): return int(x) if float(x).is_integer() else x
 for m in sys.argv[1:]:

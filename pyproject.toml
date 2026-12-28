@@ -61,7 +61,7 @@ rnd = "mcptoolshop_rnd.cli:main"
 include = ["mcptoolshop_rnd*", "rnd*"]
 
 [tool.setuptools.package-data]
-"mcptoolshop_rnd" = ["run_vocabulary.json"]
+"mcptoolshop_rnd" = ["run_vocabulary.json", "schemas/run-v1.schema.json"]
 "mcptoolshop_rnd.localbuilders" = ["*.sh"]
 
 [tool.setuptools.dynamic]
@@ -74,14 +74,18 @@ environments = ["python_full_version >= '3.11'"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
-testpaths = ["tests"]
-norecursedirs = [".*", ".hypothesis", ".venv", "fixtures", "experiments", "site", "atlas", "dist", "build", ".git"]
+testpaths = ["tests", "experiments"]
+python_files = ["test_*.py"]
+norecursedirs = [".*", ".hypothesis", ".venv", "fixtures", "site", "atlas", "dist", "build", ".git"]
 
 [tool.ruff]
 target-version = "py310"
 line-length = 120
-include = ["mcptoolshop_rnd/**/*.py", "rnd/**/*.py", "tests/**/*.py", "fuzz/**/*.py", "scripts/**/*.py", "licences/**/*.py", "site/scripts/**/*.py"]
+include = ["mcptoolshop_rnd/**/*.py", "rnd/**/*.py", "tests/**/*.py", "fuzz/**/*.py", "scripts/**/*.py", "licences/**/*.py", "experiments/**/*.py", "site/scripts/**/*.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W"]
 ignore = ["E501", "E741"]
+
+[tool.ruff.lint.per-file-ignores]
+"experiments/**/*.py" = ["E401", "E701", "E702", "E731"]

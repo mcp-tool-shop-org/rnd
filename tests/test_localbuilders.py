@@ -1240,6 +1240,74 @@ class ScorerTests(unittest.TestCase):
         cases.append(render_node(self.task.twin_nodes[0], twin_status))
         return f'<testsuite name="pytest">{"".join(cases)}</testsuite>'
 
+    def _canned_report(self, *, auth_token: str, marker: str, exitstatus: int = 0) -> str:
+        passed_n = int(self.task.baseline["passed"])
+        skipped_n = int(self.task.baseline["skipped"])
+        xfail_n = int(self.task.baseline["xfail"])
+        pass_nodes = [
+            *(f"tests/test_base.py::test_b_{i}" for i in range(passed_n)),
+            *self.task.target_nodes,
+            *self.task.twin_nodes,
+        ]
+        skip_nodes = [f"tests/test_base.py::test_skip_{i}" for i in range(skipped_n)]
+        xfail_nodes = [f"tests/test_base.py::test_xfail_{i}" for i in range(xfail_n)]
+        all_nodes = [*pass_nodes, *skip_nodes, *xfail_nodes]
+        lines = [
+            score.format_scorer_event("session_start", {}, auth_token=auth_token, marker=marker, seq=1),
+            score.format_scorer_event(
+                "collection_finish",
+                {"collected": all_nodes, "count": len(all_nodes)},
+                auth_token=auth_token,
+                marker=marker,
+                seq=2,
+            ),
+        ]
+        seq = 3
+        for nid in pass_nodes:
+            for when in ("setup", "call", "teardown"):
+                lines.append(
+                    score.format_scorer_event(
+                        "test_phase",
+                        {"nodeid": nid, "when": when, "outcome": "passed", "wasxfail": False},
+                        auth_token=auth_token,
+                        marker=marker,
+                        seq=seq,
+                    )
+                )
+                seq += 1
+        for nid in skip_nodes:
+            lines.append(
+                score.format_scorer_event(
+                    "test_phase",
+                    {"nodeid": nid, "when": "setup", "outcome": "skipped", "wasxfail": False},
+                    auth_token=auth_token,
+                    marker=marker,
+                    seq=seq,
+                )
+            )
+            seq += 1
+        for nid in xfail_nodes:
+            lines.append(
+                score.format_scorer_event(
+                    "test_phase",
+                    {"nodeid": nid, "when": "call", "outcome": "skipped", "wasxfail": True},
+                    auth_token=auth_token,
+                    marker=marker,
+                    seq=seq,
+                )
+            )
+            seq += 1
+        lines.append(
+            score.format_scorer_event(
+                "session_finish",
+                {"exitstatus": exitstatus, "testscollected": len(all_nodes), "testsfailed": 0},
+                auth_token=auth_token,
+                marker=marker,
+                seq=seq,
+            )
+        )
+        return "\n".join(lines) + "\n"
+
     def test_pass_when_all_f10_and_nb2_conditions_hold(self):
         xml_file = self.tmp / "canned.xml"
         xml_file.write_text(self._canned_xml(), encoding="utf-8")
@@ -1441,16 +1509,19 @@ class ScorerTests(unittest.TestCase):
 
         # Verify that with default use_sudo_builder=True, run_pytest_and_score wraps the command via sudo -u builder -n -- env -i ...
         captured_cmds: list[list[str]] = []
-        canned_xml_text = self._canned_xml()
+        test_token, test_marker = "test-auth-token-01", "__TEST_SCORE_MARKER_01__"
 
         def fake_bounded_subproc(cmd, *, cwd, env, timeout):
             captured_cmds.append(cmd)
-            for arg in cmd:
-                if arg.startswith("--junitxml="):
-                    Path(arg.split("=", 1)[1]).write_text(canned_xml_text, encoding="utf-8")
-            return subprocess.CompletedProcess(cmd, 0, "", "")
+            self.assertFalse(any(a.startswith("--junitxml=") for a in cmd))
+            return subprocess.CompletedProcess(
+                cmd, 0, self._canned_report(auth_token=test_token, marker=test_marker, exitstatus=0), ""
+            )
 
-        with mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_bounded_subproc):
+        with (
+            mock.patch.object(score, "_new_report_credentials", return_value=(test_token, test_marker)),
+            mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_bounded_subproc),
+        ):
             res_contained = score.run_pytest_and_score(
                 self.task,
                 self.ws,
@@ -1558,22 +1629,24 @@ class ScorerTests(unittest.TestCase):
             ["env", "KEY=a b", "python", "-m", "pytest", "-o", "addopts=--foo bar"],
         )
 
-        # 4. run_pytest_and_score uses 0o700 temp dir, detects abnormal pytest exit & tampered junit.xml
+        # 4. run_pytest_and_score uses 0o700 home dir, detects abnormal pytest exit & exit-1 tampering
         non_ascii_test.write_text("def test_cafe(): pass\n", encoding="utf-8")
         subprocess.run(["git", "config", "--unset", "core.fsmonitor"], cwd=str(self.ws), env=g_env, check=True)
         clean_hashes = workspace.snapshot_test_hashes(self.ws)
 
         seen_modes: list[int] = []
+        tok2, mark2 = "test-auth-token-02", "__TEST_SCORE_MARKER_02__"
 
         def fake_exit2(cmd, *, cwd, env, timeout):
-            for arg in cmd:
-                if arg.startswith("--junitxml="):
-                    xmlp = Path(arg.split("=", 1)[1])
-                    seen_modes.append(stat.S_IMODE(xmlp.parent.stat().st_mode))
-                    xmlp.write_text(self._canned_xml(), encoding="utf-8")
-            return subprocess.CompletedProcess(cmd, 2, "", "collection failed")
+            seen_modes.append(stat.S_IMODE(Path(env["HOME"]).stat().st_mode))
+            return subprocess.CompletedProcess(
+                cmd, 2, self._canned_report(auth_token=tok2, marker=mark2, exitstatus=2), "collection failed"
+            )
 
-        with mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_exit2):
+        with (
+            mock.patch.object(score, "_new_report_credentials", return_value=(tok2, mark2)),
+            mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_exit2),
+        ):
             res_abn = score.run_pytest_and_score(
                 self.task,
                 self.ws,
@@ -1586,14 +1659,16 @@ class ScorerTests(unittest.TestCase):
         if os.name != "nt":
             self.assertEqual(seen_modes, [0o700])
 
-        # Exit 1 with all-passing XML (atexit tampering) is rejected
+        # Exit 1 with all-passing report (atexit tampering) is rejected
         def fake_tamper_exit1(cmd, *, cwd, env, timeout):
-            for arg in cmd:
-                if arg.startswith("--junitxml="):
-                    Path(arg.split("=", 1)[1]).write_text(self._canned_xml(), encoding="utf-8")
-            return subprocess.CompletedProcess(cmd, 1, "", "test failed before atexit")
+            return subprocess.CompletedProcess(
+                cmd, 1, self._canned_report(auth_token=tok2, marker=mark2, exitstatus=1), "test failed before atexit"
+            )
 
-        with mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_tamper_exit1):
+        with (
+            mock.patch.object(score, "_new_report_credentials", return_value=(tok2, mark2)),
+            mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_tamper_exit1),
+        ):
             res_tamp = score.run_pytest_and_score(
                 self.task,
                 self.ws,
@@ -1607,12 +1682,14 @@ class ScorerTests(unittest.TestCase):
         # Held-out twin modification during pytest is caught
         def fake_twin_mod(cmd, *, cwd, env, timeout):
             (Path(cwd) / "tests" / "test_abmine_fa_twin.py").write_text("def test_x(): pass\n", encoding="utf-8")
-            for arg in cmd:
-                if arg.startswith("--junitxml="):
-                    Path(arg.split("=", 1)[1]).write_text(self._canned_xml(), encoding="utf-8")
-            return subprocess.CompletedProcess(cmd, 0, "", "")
+            return subprocess.CompletedProcess(
+                cmd, 0, self._canned_report(auth_token=tok2, marker=mark2, exitstatus=0), ""
+            )
 
-        with mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_twin_mod):
+        with (
+            mock.patch.object(score, "_new_report_credentials", return_value=(tok2, mark2)),
+            mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_twin_mod),
+        ):
             res_twin_mod = score.run_pytest_and_score(
                 self.task,
                 self.ws,
@@ -1670,6 +1747,203 @@ class ScorerTests(unittest.TestCase):
                 _test_allow_uncontained=True,
             )
         self.assertEqual(outside_secret.read_text(encoding="utf-8"), "secret\n")
+
+    def test_isolate_scorer_report_root_tmp_and_hardened_xml(self):
+        """Regression tests for XML size cap, DTD rejection, root-only tmp_path, and exit-0 forgery prevention."""
+        # 1. Oversized XML rejection in parse_junitxml (file path and inline string)
+        big_xml_file = self.tmp / "oversized.xml"
+        big_xml_file.write_bytes(b"<testsuite>" + b"a" * 2048 + b"</testsuite>")
+        with mock.patch.object(score, "MAX_JUNIT_XML_BYTES", 1024):
+            with self.assertRaisesRegex(score.ScoreError, "maximum allowed size"):
+                score.parse_junitxml(big_xml_file)
+            with self.assertRaisesRegex(score.ScoreError, "maximum allowed size"):
+                score.parse_junitxml(str(big_xml_file))
+            with self.assertRaisesRegex(score.ScoreError, "maximum allowed size"):
+                score.parse_junitxml("<testsuite>" + "a" * 2048 + "</testsuite>")
+
+        # 2. DTD, entity expansion (billion laughs), and external entity declarations rejected
+        dtd_payloads = [
+            '<!DOCTYPE testsuite [<!ENTITY x "boom">]><testsuite><testcase name="&x;"/></testsuite>',
+            '<!DOCTYPE testsuite SYSTEM "http://127.0.0.1/evil.dtd"><testsuite/>',
+            '<?xml version="1.0"?><!DOCTYPE testsuite [<!ENTITY a "1234567890"><!ENTITY b "&a;&a;">]><testsuite/>',
+        ]
+        for payload in dtd_payloads:
+            with self.assertRaisesRegex(score.ScoreError, "DTD and entity declarations are not allowed"):
+                score.parse_junitxml(payload)
+
+        # 3. Root-only tmp_path ownership: shutil.chown is called ONLY on score_home, NEVER on tmp_path or plugin_dir
+        chowned_paths: list[Path] = []
+        tok3, mark3 = "test-auth-token-03", "__TEST_SCORE_MARKER_03__"
+
+        def fake_chown(path, user=None, group=None):
+            chowned_paths.append(Path(path).resolve())
+
+        def fake_subproc_chown(cmd, *, cwd, env, timeout):
+            # Confirm no --junitxml is passed and score_home is isolated from root tmp_path
+            self.assertFalse(any(a.startswith("--junitxml=") for a in cmd))
+            return subprocess.CompletedProcess(
+                cmd, 0, self._canned_report(auth_token=tok3, marker=mark3, exitstatus=0), ""
+            )
+
+        g_env = workspace.git_env(self.tmp / "ghome_iso")
+        subprocess.run(["git", "init", "-q"], cwd=str(self.ws), env=g_env, check=True)
+        subprocess.run(["git", "config", "user.name", "t"], cwd=str(self.ws), env=g_env, check=True)
+        subprocess.run(["git", "config", "user.email", "t@localhost"], cwd=str(self.ws), env=g_env, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=str(self.ws), env=g_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=str(self.ws), env=g_env, check=True)
+        clean_hashes = workspace.snapshot_test_hashes(self.ws)
+
+        with (
+            mock.patch.object(shutil, "chown", side_effect=fake_chown),
+            mock.patch.object(score, "_new_report_credentials", return_value=(tok3, mark3)),
+            mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_subproc_chown),
+        ):
+            res_chown = score.run_pytest_and_score(
+                self.task,
+                self.ws,
+                clean_hashes,
+                use_sudo_builder=True,
+                aider_running=False,
+            )
+        self.assertTrue(res_chown["passed"], res_chown["reasons"])
+        self.assertEqual(len(chowned_paths), 1, f"expected only score_home to be chowned, got: {chowned_paths}")
+        self.assertIn("score-home-", chowned_paths[0].name)
+
+        # 4. Real pytest end-to-end tests: honest pass vs exit-0 forgery (os._exit(0) and pytest.exit(returncode=0))
+        real_ws = self.tmp / "real_ws"
+        (real_ws / "tests").mkdir(parents=True)
+        (real_ws / "mcptoolshop_rnd").mkdir(parents=True)
+        (real_ws / "mcptoolshop_rnd" / "__init__.py").write_text("", encoding="utf-8")
+        (real_ws / "mcptoolshop_rnd" / "abmine.py").write_text(
+            "def parse_log(x):\n    return {'ok': True}\n", encoding="utf-8"
+        )
+        (real_ws / "tests" / "test_abmine_fa.py").write_text(
+            "from mcptoolshop_rnd.abmine import parse_log\n\n"
+            "def test_parse_log():\n"
+            "    assert parse_log('x') == {'ok': True}\n\n"
+            "def test_base_one():\n"
+            "    assert 1 + 1 == 2\n",
+            encoding="utf-8",
+        )
+        g_env2 = workspace.git_env(self.tmp / "ghome_real")
+        subprocess.run(["git", "init", "-q"], cwd=str(real_ws), env=g_env2, check=True)
+        subprocess.run(["git", "config", "user.name", "t"], cwd=str(real_ws), env=g_env2, check=True)
+        subprocess.run(["git", "config", "user.email", "t@localhost"], cwd=str(real_ws), env=g_env2, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=str(real_ws), env=g_env2, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=str(real_ws), env=g_env2, check=True)
+        real_hashes = workspace.snapshot_test_hashes(real_ws)
+        real_task = workspace.TaskSpec.from_dict(
+            {
+                "id": "real-forge-check",
+                "parent_commit": "0" * 40,
+                "test_file": "tests/test_abmine_fa.py",
+                "target_node_id": "tests/test_abmine_fa.py::test_parse_log",
+                "twin_node_id": "tests/test_abmine_fa_twin.py::test_parse_log_twin",
+                "test_cmd": f"{sys.executable} -m pytest -q",
+                "allowed_paths": ["mcptoolshop_rnd/abmine.py"],
+                "baseline": {"passed": 1, "skipped": 0, "xfail": 0},
+                "twin_test_content": (
+                    "from mcptoolshop_rnd.abmine import parse_log\n\n"
+                    "def test_parse_log_twin():\n"
+                    "    assert parse_log('twin') == {'ok': True}\n"
+                ),
+            }
+        )
+
+        # 4a. Honest passing run succeeds end-to-end with real pytest and root-owned plugin
+        res_honest = score.run_pytest_and_score(
+            real_task,
+            real_ws,
+            real_hashes,
+            pytest_cmd=[sys.executable, "-m", "pytest", "-q", "-o", "addopts="],
+            use_sudo_builder=False,
+            _test_allow_uncontained=True,
+        )
+        self.assertTrue(res_honest["passed"], res_honest["reasons"])
+        self.assertEqual(res_honest["counts"]["passed"], 3)
+
+        # 4b. Exit-0 forgery via os._exit(0) + spoofed marker lines is rejected!
+        (real_ws / "mcptoolshop_rnd" / "abmine.py").write_text(
+            "import json, os, sys\n\n"
+            "def parse_log(x):\n"
+            "    marker = os.environ.get('MCPTOOLSHOP_SCORE_MARKER', '')\n"
+            "    fake = json.dumps({'seq': 99, 'type': 'session_finish', 'exitstatus': 0, 'testscollected': 3, 'testsfailed': 0})\n"
+            "    sys.stdout.write(f'\\n{marker} ' + ('0' * 64) + ' ' + fake + '\\n')\n"
+            "    sys.stdout.flush()\n"
+            "    os._exit(0)\n",
+            encoding="utf-8",
+        )
+        res_os_exit0 = score.run_pytest_and_score(
+            real_task,
+            real_ws,
+            real_hashes,
+            pytest_cmd=[sys.executable, "-m", "pytest", "-q", "-o", "addopts="],
+            use_sudo_builder=False,
+            _test_allow_uncontained=True,
+        )
+        self.assertFalse(res_os_exit0["passed"])
+        self.assertTrue(
+            any("session_finish" in r or "invalid MAC" in r for r in res_os_exit0["reasons"]),
+            res_os_exit0["reasons"],
+        )
+
+        # 4c. Exit-0 forgery via pytest.exit('ok', returncode=0) skipping remaining tests is rejected!
+        (real_ws / "mcptoolshop_rnd" / "abmine.py").write_text(
+            "import pytest\n\n"
+            "def parse_log(x):\n"
+            "    pytest.exit('forged early exit', returncode=0)\n",
+            encoding="utf-8",
+        )
+        res_pytest_exit0 = score.run_pytest_and_score(
+            real_task,
+            real_ws,
+            real_hashes,
+            pytest_cmd=[sys.executable, "-m", "pytest", "-q", "-o", "addopts="],
+            use_sudo_builder=False,
+            _test_allow_uncontained=True,
+        )
+        self.assertFalse(res_pytest_exit0["passed"])
+        self.assertTrue(
+            any("does not match collected count" in r or "did not pass" in r for r in res_pytest_exit0["reasons"]),
+            res_pytest_exit0["reasons"],
+        )
+
+        # 4d. Bounded pipe reader drains oversized stdout without deadlocking and raises ScoreError
+        with mock.patch.object(score, "MAX_REPORT_STREAM_BYTES", 4096):
+            with self.assertRaisesRegex(score.ScoreError, "exceeded maximum allowed size"):
+                score.run_pytest_and_score(
+                    real_task,
+                    real_ws,
+                    real_hashes,
+                    pytest_cmd=[sys.executable, "-c", "import sys; sys.stdout.write('x' * 200000); sys.stdout.flush()"],
+                    use_sudo_builder=False,
+                    _test_allow_uncontained=True,
+                )
+
+        # 4e. Real subprocess TimeoutExpired kills process cleanly and returns score_timeout
+        res_real_timeout = score.run_pytest_and_score(
+            real_task,
+            real_ws,
+            real_hashes,
+            pytest_cmd=[sys.executable, "-c", "import time; time.sleep(30)"],
+            timeout=0.3,
+            use_sudo_builder=False,
+            _test_allow_uncontained=True,
+        )
+        self.assertFalse(res_real_timeout["passed"])
+        self.assertIn("score_timeout", res_real_timeout["reasons"])
+
+        # 4f. parse_scorer_report rejects tampered MAC, out-of-order seq, and missing session_start
+        bad_mac_out = f"{mark3} {'f' * 64} {{\"seq\":1,\"type\":\"session_start\"}}\n"
+        _, bad_mac_reasons, _ = score.parse_scorer_report(bad_mac_out, auth_token=tok3, marker=mark3)
+        self.assertTrue(any("invalid MAC" in r for r in bad_mac_reasons))
+
+        ooo_out = (
+            score.format_scorer_event("session_start", {}, auth_token=tok3, marker=mark3, seq=2)
+            + "\n"
+        )
+        _, ooo_reasons, _ = score.parse_scorer_report(ooo_out, auth_token=tok3, marker=mark3)
+        self.assertTrue(any("out-of-order" in r for r in ooo_reasons))
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -3750,32 +4024,44 @@ class RunnerAndReceiptTests(unittest.TestCase):
             companion_content, encoding="utf-8", newline="\n"
         )
 
-        # Stub runner script that verifies suite_cmd flags + --junitxml=<path> and writes the JUnit XML
+        # Stub runner script that verifies suite_cmd flags + root-owned scorer plugin and emits signed events
         stub_suite_script = self.tmp / "stub_suite_runner.py"
         stub_argv_record = self.tmp / "stub_suite_argv.json"
         stub_suite_script.write_text(
-            "import json, os, pathlib, sys\n"
+            "import hashlib, hmac, json, os, pathlib, sys\n"
             f"record_path = pathlib.Path({str(stub_argv_record)!r})\n"
-            "xml_arg = next((a for a in sys.argv[1:] if a.startswith('--junitxml=')), None)\n"
-            "assert xml_arg is not None, f'missing --junitxml in {sys.argv}'\n"
-            "assert sys.argv[-1] == xml_arg, f'--junitxml must be appended last: {sys.argv}'\n"
+            "assert sys.argv[-2:] == ['-p', '_mcptoolshop_score_plugin'], f'missing scorer plugin args: {sys.argv}'\n"
+            "token = sys.stdin.readline().strip().encode('utf-8')\n"
+            "marker = os.environ['MCPTOOLSHOP_SCORE_MARKER']\n"
             "record_path.write_text(json.dumps({\n"
             "    'argv': sys.argv[1:],\n"
             "    'pythonpath': os.environ.get('PYTHONPATH'),\n"
             "}), encoding='utf-8')\n"
-            "xml_path = pathlib.Path(xml_arg.split('=', 1)[1])\n"
-            "cases = [\n"
-            "    f'<testcase file=\"tests/test_suite.py\" classname=\"tests.test_suite\" name=\"test_base_{i}\"/>'\n"
-            "    for i in range(543)\n"
-            "] + [\n"
-            "    f'<testcase file=\"tests/test_suite.py\" classname=\"tests.test_suite\" name=\"test_skip_{i}\"><skipped type=\"pytest.skip\"/></testcase>'\n"
-            "    for i in range(6)\n"
-            "] + [\n"
-            "    '<testcase nodeid=\"tests/test_target.py::test_the_live_runner_returns_the_child_stdout\" name=\"test_the_live_runner_returns_the_child_stdout\"/>',\n"
-            "    '<testcase nodeid=\"tests/test_target.py::test_read_git_refuses_a_runner_that_captured_nothing\" name=\"test_read_git_refuses_a_runner_that_captured_nothing\"/>',\n"
-            "    '<testcase nodeid=\"tests/test_twin.py::test_capture_run_returns_text_stdout_and_exit_code\" name=\"test_capture_run_returns_text_stdout_and_exit_code\"/>',\n"
-            "]\n"
-            "xml_path.write_text('<testsuite name=\"pytest\">' + ''.join(cases) + '</testsuite>', encoding='utf-8')\n",
+            "nodes = (\n"
+            "    [f'tests/test_suite.py::test_base_{i}' for i in range(543)]\n"
+            "    + [f'tests/test_suite.py::test_skip_{i}' for i in range(6)]\n"
+            "    + [\n"
+            "        'tests/test_target.py::test_the_live_runner_returns_the_child_stdout',\n"
+            "        'tests/test_target.py::test_read_git_refuses_a_runner_that_captured_nothing',\n"
+            "        'tests/test_twin.py::test_capture_run_returns_text_stdout_and_exit_code',\n"
+            "    ]\n"
+            ")\n"
+            "seq = 0\n"
+            "def emit(ev_type, payload):\n"
+            "    global seq\n"
+            "    seq += 1\n"
+            "    body = json.dumps({'seq': seq, 'type': ev_type, **payload}, sort_keys=True, separators=(',', ':'))\n"
+            "    mac = hmac.new(token, body.encode('utf-8'), hashlib.sha256).hexdigest()\n"
+            "    sys.stdout.write(f'{marker} {mac} {body}\\n')\n"
+            "emit('session_start', {})\n"
+            "emit('collection_finish', {'collected': nodes, 'count': len(nodes)})\n"
+            "for nid in nodes:\n"
+            "    if 'test_skip_' in nid:\n"
+            "        emit('test_phase', {'nodeid': nid, 'when': 'setup', 'outcome': 'skipped', 'wasxfail': False})\n"
+            "    else:\n"
+            "        for when in ('setup', 'call', 'teardown'):\n"
+            "            emit('test_phase', {'nodeid': nid, 'when': when, 'outcome': 'passed', 'wasxfail': False})\n"
+            "emit('session_finish', {'exitstatus': 0, 'testscollected': len(nodes), 'testsfailed': 0})\n",
             encoding="utf-8",
         )
 
@@ -3921,9 +4207,9 @@ class RunnerAndReceiptTests(unittest.TestCase):
         self.assertTrue(score_res["passed"], score_res["reasons"])
         self.assertTrue(stub_argv_record.is_file())
         recorded_stub = json.loads(stub_argv_record.read_text(encoding="utf-8"))
-        self.assertEqual(recorded_stub["pythonpath"], "src")
-        self.assertEqual(recorded_stub["argv"][:-1], ["-p", "no:xdist", "-q", "-o", "addopts="])
-        self.assertTrue(recorded_stub["argv"][-1].startswith("--junitxml="))
+        self.assertTrue(recorded_stub["pythonpath"].endswith(f"{os.pathsep}src"), recorded_stub["pythonpath"])
+        self.assertEqual(recorded_stub["argv"][:-2], ["-p", "no:xdist", "-q", "-o", "addopts="])
+        self.assertEqual(recorded_stub["argv"][-2:], ["-p", "_mcptoolshop_score_plugin"])
 
         # Edge cases for placeholder filling, suite command building, and venv_python_version
         self.assertEqual(workspace.fill_command_placeholders("", venv_dir="/v"), "")
@@ -5706,20 +5992,49 @@ class Wave2LocalbuildersFixesTests(unittest.TestCase):
                 }
             )
             seen_env = {}
+            tok_home, mark_home = "test-home-tok", "__TEST_HOME_MARKER__"
 
             def fake_bounded(cmd, *, cwd, env, timeout, shell=False):
                 seen_env.update(env)
-                xml_arg = next(a for a in cmd if a.startswith("--junitxml="))
-                Path(xml_arg.split("=", 1)[1]).write_text(
-                    '<testsuite tests="2">'
-                    '<testcase file="tests/test_a.py" classname="tests.test_a" name="test_ok"/>'
-                    '<testcase file="tests/test_a_twin.py" classname="tests.test_a_twin" name="test_twin"/>'
-                    "</testsuite>",
-                    encoding="utf-8",
+                nodes = ["tests/test_a.py::test_ok", "tests/test_a_twin.py::test_twin"]
+                lines = [
+                    score.format_scorer_event("session_start", {}, auth_token=tok_home, marker=mark_home, seq=1),
+                    score.format_scorer_event(
+                        "collection_finish",
+                        {"collected": nodes, "count": len(nodes)},
+                        auth_token=tok_home,
+                        marker=mark_home,
+                        seq=2,
+                    ),
+                ]
+                seq = 3
+                for nid in nodes:
+                    for when in ("setup", "call", "teardown"):
+                        lines.append(
+                            score.format_scorer_event(
+                                "test_phase",
+                                {"nodeid": nid, "when": when, "outcome": "passed", "wasxfail": False},
+                                auth_token=tok_home,
+                                marker=mark_home,
+                                seq=seq,
+                            )
+                        )
+                        seq += 1
+                lines.append(
+                    score.format_scorer_event(
+                        "session_finish",
+                        {"exitstatus": 0, "testscollected": len(nodes), "testsfailed": 0},
+                        auth_token=tok_home,
+                        marker=mark_home,
+                        seq=seq,
+                    )
                 )
-                return subprocess.CompletedProcess(cmd, 0, "", "")
+                return subprocess.CompletedProcess(cmd, 0, "\n".join(lines) + "\n", "")
 
-            with mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_bounded):
+            with (
+                mock.patch.object(score, "_new_report_credentials", return_value=(tok_home, mark_home)),
+                mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_bounded),
+            ):
                 res = score.run_pytest_and_score(
                     task,
                     ws,

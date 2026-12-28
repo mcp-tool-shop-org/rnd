@@ -663,6 +663,13 @@ def create_bench_server(
         )
     root_path = Path(root).resolve()
     charts_dir = (root_path / "site" / "public" / "charts").resolve()
+    allowed_charts: dict[str, tuple[str, Path]] = {}
+    if charts_dir.is_dir():
+        for chart_file in charts_dir.iterdir():
+            ext = chart_file.suffix.lower()
+            if chart_file.is_file() and ext in (".svg", ".png"):
+                ctype = "image/svg+xml" if ext == ".svg" else "image/png"
+                allowed_charts[chart_file.name] = (ctype, chart_file.resolve())
     # Ensure index is fresh once at startup; subsequent API calls open read-only per request.
     con, problems = store.connect(root_path, db_path, rebuild=True)
     if con is None:
@@ -746,19 +753,12 @@ def create_bench_server(
                 return
             if route.startswith("/charts/"):
                 raw_name = urllib.parse.unquote(route[len("/charts/") :])
-                if "/" in raw_name or "\\" in raw_name or raw_name.startswith("."):
+                item = allowed_charts.get(raw_name)
+                if item is None:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "NOT_FOUND"})
                     return
-                ext = Path(raw_name).suffix.lower()
-                if ext not in (".svg", ".png"):
-                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "NOT_FOUND"})
-                    return
-                target = (charts_dir / raw_name).resolve()
-                if target.parent != charts_dir or not target.is_file():
-                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "NOT_FOUND"})
-                    return
-                ctype = "image/svg+xml" if ext == ".svg" else "image/png"
-                self._send_bytes(HTTPStatus.OK, ctype, target.read_bytes())
+                ctype, safe_path = item
+                self._send_bytes(HTTPStatus.OK, ctype, safe_path.read_bytes())
                 return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "NOT_FOUND", "path": route})
 

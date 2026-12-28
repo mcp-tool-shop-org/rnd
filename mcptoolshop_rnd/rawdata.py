@@ -755,31 +755,58 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
                     _unlink_force(fp)
             pm["copies"] = [c for c in pm["copies"]
                             if not (isinstance(c, dict) and isinstance(c.get("location"), str) and c["location"].startswith(prefix_))]
-            for f in removed_entries:
-                f_sha = f.get("sha256")
-                f_bytes = f.get("bytes")
-                if isinstance(f_sha, str) and isinstance(f_bytes, int) and not isinstance(f_bytes, bool) and f_bytes > SMALL_LIMIT:
-                    loc = blob_rel(f_sha)
-                    remaining_refs = sum(
-                        1 for rf in pm["files"]
-                        if isinstance(rf, dict) and rf.get("sha256") == f_sha
-                        and isinstance(rf.get("bytes"), int) and not isinstance(rf.get("bytes"), bool)
-                        and rf["bytes"] > SMALL_LIMIT
-                    )
-                    matching_idx = [
-                        idx for idx, c in enumerate(pm["copies"])
-                        if isinstance(c, dict) and c.get("store") == "d" and c.get("location") == loc and c.get("sha256") == f_sha
-                    ]
-                    if len(matching_idx) > remaining_refs:
-                        pm["copies"].pop(matching_idx[-1])
+            removed_blob_shas = {
+                f["sha256"] for f in removed_entries
+                if isinstance(f.get("sha256"), str)
+                and isinstance(f.get("bytes"), int) and not isinstance(f.get("bytes"), bool)
+                and f["bytes"] > SMALL_LIMIT
+            }
+        else:
+            removed_blob_shas = set()
         for tmp, dst in group_replacements:
             if dst.exists():
                 _make_writable(dst)
             os.replace(tmp, dst)
+        existing_copy_keys = {
+            (c.get("store"), c.get("location"), c.get("sha256"))
+            for c in pm["copies"]
+            if isinstance(c, dict)
+        }
         for entry, copy in added_private:
             pm["files"].append(entry)
-            pm["copies"].append(copy)
+            key = (copy.get("store"), copy.get("location"), copy.get("sha256"))
+            if key not in existing_copy_keys:
+                pm["copies"].append(copy)
+                existing_copy_keys.add(key)
             known_private.add(entry["path"])
+        if removed_blob_shas:
+            active_blob_shas = {
+                rf["sha256"] for rf in pm["files"]
+                if isinstance(rf, dict) and isinstance(rf.get("sha256"), str)
+                and isinstance(rf.get("bytes"), int) and not isinstance(rf.get("bytes"), bool)
+                and rf["bytes"] > SMALL_LIMIT
+            }
+            prune_shas = removed_blob_shas - active_blob_shas
+            if prune_shas:
+                pm["copies"] = [
+                    c for c in pm["copies"]
+                    if not (
+                        isinstance(c, dict)
+                        and c.get("store") == "d"
+                        and c.get("sha256") in prune_shas
+                        and c.get("location") == blob_rel(c["sha256"])
+                    )
+                ]
+        deduped_copies = []
+        seen_copy_keys = set()
+        for c in pm["copies"]:
+            if isinstance(c, dict):
+                key = (c.get("store"), c.get("location"), c.get("sha256"))
+                if key in seen_copy_keys:
+                    continue
+                seen_copy_keys.add(key)
+            deduped_copies.append(c)
+        pm["copies"] = deduped_copies
         manifest["ingested"] = date.today().isoformat()
         if commit:
             manifest["rnd_commit"] = commit
@@ -1001,6 +1028,156 @@ def _public_copy_problems(m: dict) -> list[str]:
     return out
 
 
+HEX64_RE = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])")
+
+
+def _private_copy_problems(m: dict, mid: str) -> list[str]:
+    """Offline structural checks on rnd-data-private/manifest.json copies[] (runs before store-root lookup):
+    - any copy whose sha256 is absent from files[];
+    - any duplicate (store, location, sha256) tuple.
+    Redacted: never prints a hash or a private location."""
+    files = m.get("files") if isinstance(m.get("files"), list) else []
+    copies = m.get("copies") if isinstance(m.get("copies"), list) else []
+    file_hashes = {
+        f["sha256"] for f in files
+        if isinstance(f, dict) and isinstance(f.get("sha256"), str) and f["sha256"]
+    }
+    seen: set[tuple[str, str, str]] = set()
+    out: list[str] = []
+    for i, c in enumerate(copies):
+        if not isinstance(c, dict):
+            continue
+        store_name = c.get("store")
+        loc = c.get("location")
+        c_sha = c.get("sha256")
+        if not (isinstance(store_name, str) and store_name and isinstance(loc, str) and loc
+                and isinstance(c_sha, str) and c_sha):
+            continue
+        if c_sha not in file_hashes:
+            out.append(Problem("PRIVATE_ORPHAN_COPY", f"{mid}/copies[{i}]",
+                               f"{mid}: copies[{i}] has no matching entry in files[]"))
+        key = (store_name, loc, c_sha)
+        if key in seen:
+            out.append(Problem("PRIVATE_DUPLICATE_COPY", f"{mid}/copies[{i}]",
+                               f"{mid}: copies[{i}] duplicates an earlier copy entry"))
+        else:
+            seen.add(key)
+    return out
+
+
+def _cross_repo_problems(
+    public: Path,
+    public_manifests: list[tuple[str, dict]],
+    private_manifest: dict,
+    *,
+    run: str | None = None,
+) -> list[str]:
+    """Cross-repo privacy and parity checks between rnd-data and rnd-data-private:
+    - public manifest entries >= MIN_PRIVATE_MATCH_BYTES whose sha256 appears in rnd-data-private;
+    - 64-hex private-only SHA-256 tokens embedded in public text files under runs/*/files/;
+    - parity between public visibility=='private' placeholders / private_files counts and private runs/<id>/ entries.
+    Redacted: never prints matched hashes or content-private file names."""
+    p_files = private_manifest.get("files")
+    if not isinstance(p_files, list):
+        return []
+    private_hashes: set[str] = set()
+    priv_by_run: dict[str, list[dict]] = {}
+    for pf in p_files:
+        if not isinstance(pf, dict):
+            continue
+        for key in ("sha256", "source_sha256"):
+            h = pf.get(key)
+            if isinstance(h, str) and h:
+                private_hashes.add(h.lower())
+        ppath = pf.get("path")
+        if isinstance(ppath, str) and ppath.startswith("runs/"):
+            parts = ppath.split("/", 2)
+            if len(parts) == 3:
+                priv_by_run.setdefault(parts[1], []).append(pf)
+
+    problems: list[str] = []
+    public_hashes: set[str] = set()
+    public_ids: set[str] = set()
+
+    for mid, m in public_manifests:
+        public_ids.add(mid)
+        m_files = m.get("files") if isinstance(m.get("files"), list) else []
+        pub_listed: dict[str, tuple[object, object]] = {}
+        for i, e in enumerate(m_files):
+            if not isinstance(e, dict):
+                continue
+            vis = e.get("visibility")
+            if vis == "public":
+                sha = e.get("sha256")
+                sz = e.get("bytes")
+                if isinstance(sha, str) and sha:
+                    sha_low = sha.lower()
+                    public_hashes.add(sha_low)
+                    if (
+                        isinstance(sz, int)
+                        and not isinstance(sz, bool)
+                        and sz >= layout.MIN_PRIVATE_MATCH_BYTES
+                        and sha_low in private_hashes
+                    ):
+                        epath = e.get("path") if isinstance(e.get("path"), str) else f"files[{i}]"
+                        problems.append(Problem("PRIVATE_HASH_OVERLAP", f"{mid}/files[{i}]",
+                                                f"{mid}: {epath} matches a hash in rnd-data-private"))
+            elif vis == "private":
+                epath = e.get("path")
+                if isinstance(epath, str):
+                    pub_listed[epath] = (e.get("bytes"), e.get("private_why"))
+
+        actual_priv = priv_by_run.get(mid, [])
+        actual_listed: dict[str, tuple[object, object]] = {}
+        actual_counted: dict[str, int] = {}
+        prefix_len = len(f"runs/{mid}/")
+        for pf in actual_priv:
+            reason = pf.get("reason")
+            if reason in LISTED_REASONS:
+                inner = pf["path"][prefix_len:]
+                actual_listed[inner] = (pf.get("bytes"), reason)
+            elif isinstance(reason, str):
+                actual_counted[reason] = actual_counted.get(reason, 0) + 1
+        if pub_listed != actual_listed:
+            problems.append(Problem("PRIVATE_LIST_MISMATCH", f"{mid}/files",
+                                    f"{mid}: private file placeholders do not match rnd-data-private"))
+        raw_counted = m.get("private_files")
+        pub_counted = (
+            {k: v for k, v in raw_counted.items() if v}
+            if isinstance(raw_counted, dict)
+            else {}
+        )
+        if pub_counted != actual_counted:
+            problems.append(Problem("PRIVATE_COUNT_MISMATCH", f"{mid}/private_files",
+                                    f"{mid}: private_files counts do not match rnd-data-private"))
+
+    if run is None:
+        for rid in sorted(priv_by_run):
+            if rid not in public_ids:
+                problems.append(Problem("PRIVATE_ORPHAN_RUN", f"runs/{rid}",
+                                        f"runs/{rid}: present in rnd-data-private but has no public manifest"))
+
+    private_only_hashes = private_hashes - public_hashes
+    if private_only_hashes:
+        for mid, _m in public_manifests:
+            files_dir = public / "runs" / mid / "files"
+            if not files_dir.is_dir():
+                continue
+            for p in sorted(files_dir.rglob("*")):
+                if not p.is_file():
+                    continue
+                rel = p.relative_to(public).as_posix()
+                try:
+                    with open(p, "r", encoding="utf-8", errors="replace") as fh:
+                        for lineno, line in enumerate(fh, 1):
+                            if any(tok.lower() in private_only_hashes for tok in HEX64_RE.findall(line)):
+                                problems.append(Problem("PRIVATE_HASH_REF", f"{rel}:{lineno}",
+                                                        f"{rel}:{lineno}: references a private-only hash"))
+                except OSError as exc:
+                    problems.append(Problem("UNREADABLE_FILE", rel, f"{rel}: cannot read file ({exc})"))
+    return problems
+
+
 def verify(public: Path, private: Path | None = None, *, deep: bool = False, run: str | None = None,
            public_only: bool = False, skipped: dict | None = None, report: dict | None = None) -> list[str]:
     """Problems with the stores. Every git copy is re-hashed; a blob is checked by size, and re-hashed with `deep`.
@@ -1042,6 +1219,8 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
             problems += _public_tree_problems(public, loaded)
     if private is not None and not run and (private / "manifest.json").exists():
         targets.append((private / "manifest.json", private))
+    parsed_public: list[tuple[str, dict]] = []
+    parsed_private: dict | None = None
     for mpath, base in targets:
         try:
             m = json.loads(mpath.read_text(encoding="utf-8"))
@@ -1054,6 +1233,10 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
         if base == public:
             n_manifests += 1
         mid = m.get("id") if isinstance(m.get("id"), str) and m.get("id") else mpath.parent.name
+        if base == public:
+            parsed_public.append((mid, m))
+        elif base == private:
+            parsed_private = m
         m_files = m.get("files", [])
         if not isinstance(m_files, list):
             problems.append(Problem("BAD_MANIFEST", mid, f"{mid}: files must be a list"))
@@ -1075,6 +1258,8 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                 sizes[e["sha256"]] = e["bytes"]
         if base == public:
             problems += _public_copy_problems(m)
+        elif base == private:
+            problems += _private_copy_problems(m, mid)
         m_copies = m.get("copies", [])
         if not isinstance(m_copies, list):
             problems.append(Problem("BAD_MANIFEST", mid, f"{mid}: copies must be a list"))
@@ -1171,6 +1356,16 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                 else:
                     if actual_sha != c_sha:
                         problems.append(Problem("HASH_DIFFERS", loc, f"{where}: hash differs"))
+    if private is not None and not public_only:
+        if parsed_private is None and run and (private / "manifest.json").exists():
+            try:
+                pm_data = json.loads((private / "manifest.json").read_text(encoding="utf-8"))
+                if isinstance(pm_data, dict):
+                    parsed_private = pm_data
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                pass
+        if parsed_private is not None:
+            problems += _cross_repo_problems(public, parsed_public, parsed_private, run=run)
     report.update(_report(n_manifests, checked, blobs_checked))
     return problems
 

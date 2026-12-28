@@ -288,6 +288,13 @@ class ReceiptRulesTests(unittest.TestCase):
             f"{w}/out/pilot/lesson-T02-plan.json": "item-text",
             "colab/window13t-rescore-20261018/out/rescore/rescore.log": "item-text",
             "colab/window13t-rescore-20261018/rescore-out.tar": "item-text",
+            "colab/window13t-rescore-20261018/card-values.json": None,
+            "colab/window13t-rescore-20261018/vm_gate.py": None,
+            "colab/window13t-rescore-20261018/smoke_window.sh": None,
+            "colab/window13t-rescore-20261018/upload/llama-server.gz.part00": None,
+            "colab/window13v-rung-critic-eval-a-20261019/card-values.json": None,
+            "colab/window13v-rung-critic-eval-a-20261019/out/critic-eval/s0/critic-eval.log": "item-text",
+            "colab/window12g-20261017/resume/pilot-w0/granite-4.2-30b.jsonl.sha256": "item-text",
             f"{w}/critic-eval-out.json": "item-text",
             f"{w}/job-with-checkpoints.log": "item-text",
             # public by the Director's ruling (2026-10-19): R&D's benchmark data; held-out there is a calibration split
@@ -1206,3 +1213,204 @@ class HardeningTests(unittest.TestCase):
                 rawdata.ingest_private(src, self.private, "unr_priv", lambda r: "item-text")
             self.assertEqual(ctx.exception.code, "UNREADABLE_FILE")
             self.assertIn("permissions", ctx.exception.hint)
+
+
+class CrossRepoAndOfflineManifestTests(unittest.TestCase):
+    """Offline private manifest checks, cross-repo hash-leak verification, parity, redaction, and copy deduplication."""
+
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp())
+        self.addCleanup(rmtree_force, self.base)
+        self.public, self.private, self.blobs = make_stores(self.base)
+
+    def _ingest_basic(self):
+        src = self.base / "src"
+        write(src, "r1/outcome.json", '{"run": 1, "status": "ok"}\n')
+        write(src, "r1/notes.log", "ordinary public log line\n")
+        write(src, "r1/launch.out", "C:/" + "Users/someone/launch\n")
+        write(src, "r1/secret_items.jsonl", '{"prompt": "private item text payload"}\n')
+        write(src, "r1/tiny.txt", "{}")
+        write(src, "r1/tiny_priv.txt", "{}")
+        big_priv = src / "r1" / "big_priv.tar"
+        big_priv.write_bytes(b"P" * (rawdata.SMALL_LIMIT + 32))
+
+        def classify(rel):
+            if rel.endswith("launch.out"):
+                return "identity"
+            if rel.endswith(("secret_items.jsonl", "big_priv.tar", "tiny_priv.txt")):
+                return "item-text"
+            return None
+
+        with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)}):
+            rawdata.ingest_tree(src, self.public, self.private, "rec", classify)
+        return src
+
+    def _verify_offline(self, *, run=None, public_only=False):
+        with mock.patch.dict(os.environ, {}):
+            os.environ.pop("RND_DATA_STORE_D", None)
+            return rawdata.verify(self.public, self.private, run=run, public_only=public_only)
+
+    def test_offline_orphan_and_duplicate_private_copies_flagged_without_store_d(self):
+        self._ingest_basic()
+        pm_path = self.private / "manifest.json"
+        pm = json.loads(pm_path.read_text(encoding="utf-8"))
+        orphan_sha = "f" * 64
+        d_copy = next(c for c in pm["copies"] if c["store"] == "d")
+        pm["copies"].append({"sha256": orphan_sha, "store": "d", "location": rawdata.blob_rel(orphan_sha)})
+        pm["copies"].append(dict(d_copy))
+        pm_path.write_text(json.dumps(pm, indent=1) + "\n", encoding="utf-8")
+
+        problems = self._verify_offline()
+        rules = {p.rule for p in problems}
+        self.assertIn("NO_STORE_ROOT", rules)
+        self.assertIn("PRIVATE_ORPHAN_COPY", rules)
+        self.assertIn("PRIVATE_DUPLICATE_COPY", rules)
+        # Redacted: never prints hashes or blob paths
+        rendered = "\n".join(str(p) for p in problems) + json.dumps(rawdata.as_json(problems, {}, {}, public_only=False))
+        self.assertNotIn(orphan_sha, rendered)
+        self.assertNotIn(d_copy["sha256"], rendered)
+        self.assertNotIn(d_copy["location"], rendered)
+
+    def test_cross_repo_hash_overlap_respects_min_bytes_and_redacts(self):
+        self._ingest_basic()
+        # Clean store has a 2-byte "{}" in both public and private: must NOT trigger PRIVATE_HASH_OVERLAP
+        with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)}):
+            self.assertEqual(rawdata.verify(self.public, self.private), [])
+
+        # Plant a >= 16-byte public file whose bytes match a private file
+        secret_bytes = (self.private / "runs/rec--r1/secret_items.jsonl").read_bytes()
+        secret_sha = rawdata.sha256_file(self.private / "runs/rec--r1/secret_items.jsonl")
+        dup_path = self.public / "runs/rec--r1/files/leaked_copy.json"
+        dup_path.write_bytes(secret_bytes)
+        mp = self.public / "runs/rec--r1/manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        m["files"].append({
+            "path": "leaked_copy.json",
+            "sha256": secret_sha,
+            "bytes": len(secret_bytes),
+            "tier": "T4",
+            "licence": None,
+            "visibility": "public",
+        })
+        m["copies"].append({
+            "sha256": secret_sha,
+            "store": "rnd-data",
+            "location": "runs/rec--r1/files/leaked_copy.json",
+        })
+        mp.write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
+
+        problems = self._verify_offline()
+        overlaps = [p for p in problems if p.rule == "PRIVATE_HASH_OVERLAP"]
+        self.assertEqual(len(overlaps), 1)
+        self.assertEqual(overlaps[0].where, f"rec--r1/files[{len(m['files']) - 1}]")
+        rendered = str(overlaps[0]) + json.dumps(rawdata.as_json(overlaps, {}, {}, public_only=False))
+        self.assertNotIn(secret_sha, rendered)
+        self.assertNotIn("secret_items.jsonl", rendered)
+
+        # Public-only mode remains self-contained and does not run cross-repo checks
+        self.assertEqual(self._verify_offline(public_only=True), [])
+
+    def test_cross_repo_64_hex_text_reference_leak_and_redaction(self):
+        self._ingest_basic()
+        secret_sha = rawdata.sha256_file(self.private / "runs/rec--r1/secret_items.jsonl")
+        log_path = self.public / "runs/rec--r1/files/notes.log"
+        new_body = f"line 1 ok\nsha={secret_sha.upper()} verified\nline 3 ok\n"
+        log_path.write_text(new_body, encoding="utf-8")
+        new_sha = rawdata.sha256_file(log_path)
+        mp = self.public / "runs/rec--r1/manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        for e in m["files"]:
+            if e["path"] == "notes.log":
+                e["sha256"] = new_sha
+                e["bytes"] = len(new_body.encode())
+        for c in m["copies"]:
+            if c["location"] == "runs/rec--r1/files/notes.log":
+                c["sha256"] = new_sha
+        mp.write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
+
+        problems = self._verify_offline()
+        refs = [p for p in problems if p.rule == "PRIVATE_HASH_REF"]
+        self.assertEqual(len(refs), 1)
+        self.assertEqual(refs[0].where, "runs/rec--r1/files/notes.log:2")
+        payload = rawdata.as_json(refs, {}, {}, public_only=False)
+        rendered = str(refs[0]) + json.dumps(payload)
+        self.assertNotIn(secret_sha, rendered.lower())
+        self.assertNotIn("secret_items.jsonl", rendered)
+
+    def test_private_placeholder_and_reason_count_parity(self):
+        self._ingest_basic()
+        mp = self.public / "runs/rec--r1/manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        # Tamper with private_files count and listed private placeholder
+        m["private_files"]["item-text"] = 99
+        m["files"] = [f for f in m["files"] if f.get("visibility") != "private"]
+        mp.write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
+
+        # Also plant an orphan run in private manifest
+        pm_path = self.private / "manifest.json"
+        pm = json.loads(pm_path.read_text(encoding="utf-8"))
+        write(self.private, "runs/rec--ghost/secret.txt", "ghost private data\n")
+        g_sha = rawdata.sha256_file(self.private / "runs/rec--ghost/secret.txt")
+        pm["files"].append({
+            "path": "runs/rec--ghost/secret.txt",
+            "sha256": g_sha,
+            "bytes": 19,
+            "reason": "item-text",
+            "tagged": False,
+        })
+        pm["copies"].append({
+            "sha256": g_sha,
+            "store": "rnd-data-private",
+            "location": "runs/rec--ghost/secret.txt",
+        })
+        pm_path.write_text(json.dumps(pm, indent=1) + "\n", encoding="utf-8")
+
+        problems = self._verify_offline()
+        rules = {p.rule for p in problems}
+        self.assertIn("PRIVATE_LIST_MISMATCH", rules)
+        self.assertIn("PRIVATE_COUNT_MISMATCH", rules)
+        self.assertIn("PRIVATE_ORPHAN_RUN", rules)
+        rendered = "\n".join(str(p) for p in problems)
+        self.assertNotIn(g_sha, rendered)
+        self.assertNotIn("secret.txt", rendered)
+
+    def test_ingest_tree_deduplicates_and_prunes_shared_private_store_d_copies(self):
+        src = self.base / "shared_src"
+        shared_blob = b"S" * (rawdata.SMALL_LIMIT + 64)
+        write(src, "run1/outcome.json", '{"w": 1}\n')
+        (src / "run1/pack.tar").write_bytes(shared_blob)
+        write(src, "run2/outcome.json", '{"w": 2}\n')
+        (src / "run2/pack.tar").write_bytes(shared_blob)
+
+        def classify(rel):
+            return "item-text" if rel.endswith(".tar") else None
+
+        with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)}):
+            rawdata.ingest_tree(src, self.public, self.private, "rec", classify)
+            pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
+            d_copies = [c for c in pm["copies"] if c["store"] == "d"]
+            self.assertEqual(len(d_copies), 1)
+            self.assertEqual(rawdata.verify(self.public, self.private, deep=True), [])
+
+            # Updating run1 while keeping pack.tar must stay deduplicated (1 store d copy)
+            write(src, "run1/outcome.json", '{"w": 1, "rev": 2}\n')
+            rawdata.ingest_tree(src, self.public, self.private, "rec", classify, update=True)
+            pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(len([c for c in pm["copies"] if c["store"] == "d"]), 1)
+            self.assertEqual(rawdata.verify(self.public, self.private, deep=True), [])
+
+            # Dropping pack.tar from run1 keeps store d copy because run2 still references it
+            (src / "run1/pack.tar").unlink()
+            rawdata.ingest_tree(src, self.public, self.private, "rec", classify, update=True)
+            pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(len([c for c in pm["copies"] if c["store"] == "d"]), 1)
+            self.assertEqual(rawdata.verify(self.public, self.private, deep=True), [])
+
+            # Dropping pack.tar from run2 prunes the store d copy completely
+            (src / "run2/pack.tar").unlink()
+            rawdata.ingest_tree(src, self.public, self.private, "rec", classify, update=True)
+            pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(pm["files"], [])
+            self.assertEqual(pm["copies"], [])
+            self.assertEqual(rawdata.verify(self.public, self.private, deep=True), [])
+

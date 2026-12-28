@@ -578,6 +578,123 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.search_questions(con, "cuda", tag="missing"), [])
         self.assertEqual(store.search_questions(con, "cuda", since="2026-01-03"), [])
 
+    def test_instruments_guard_and_sqlite_recovery_probes(self):
+        from unittest import mock
+
+        # _guard_not_instruments blocks writes inside instruments/ (direct and via store.build).
+        inst_db = self.root / "instruments" / "rnd.db"
+        with self.assertRaises(ValueError) as ctx:
+            store._guard_not_instruments(self.root, inst_db)
+        self.assertIn("instruments/", str(ctx.exception))
+        with self.assertRaises(ValueError):
+            store.build(self.root, inst_db)
+
+        # Build a valid DB to exercise _probe_db, _is_outdated_schema_db, and inspect_db branches.
+        store.build(self.root, self.db)
+
+        class _FakeCursor:
+            def __init__(self, row):
+                self._row = row
+
+            def fetchone(self):
+                return self._row
+
+        class _FakeConn:
+            def __init__(self, qc_row):
+                self._qc_row = qc_row
+                self.closed = False
+
+            def execute(self, sql, *args, **kwargs):
+                if sql == "PRAGMA quick_check(1)":
+                    return _FakeCursor(self._qc_row)
+                raise AssertionError(f"unexpected SQL: {sql}")
+
+            def close(self):
+                self.closed = True
+
+        # _probe_db: failed PRAGMA quick_check(1) returns (False, None).
+        for bad_qc in (("corrupt page 2",), None):
+            fake = _FakeConn(bad_qc)
+            with mock.patch.object(store.sqlite3, "connect", return_value=fake):
+                self.assertEqual(store._probe_db(self.db), (False, None))
+            self.assertTrue(fake.closed)
+
+        # _probe_db: non-lock sqlite3.OperationalError returns (False, None).
+        with mock.patch.object(
+            store.sqlite3,
+            "connect",
+            side_effect=sqlite3.OperationalError("unable to open database file"),
+        ):
+            self.assertEqual(store._probe_db(self.db), (False, None))
+
+        # _is_outdated_schema_db: missing file returns False.
+        self.assertFalse(store._is_outdated_schema_db(self.root / "missing.db"))
+
+        # _is_outdated_schema_db: failed PRAGMA quick_check(1) returns False.
+        fake_qc = _FakeConn(("corrupt",))
+        with mock.patch.object(store.sqlite3, "connect", return_value=fake_qc):
+            self.assertFalse(store._is_outdated_schema_db(self.db))
+        self.assertTrue(fake_qc.closed)
+
+        # _is_outdated_schema_db: malformed fingerprint returns False, outdated SCHEMA_ID returns True.
+        old_schema_id = "000000000000" if store.SCHEMA_ID != "000000000000" else "ffffffffffff"
+        outdated_fp = f"{old_schema_id}:{'a' * 24}"
+        con = sqlite3.connect(self.db)
+        con.execute("UPDATE meta SET value = ? WHERE key = 'fingerprint'", ("malformed-fp",))
+        con.commit()
+        con.close()
+        self.assertFalse(store._is_outdated_schema_db(self.db))
+
+        con = sqlite3.connect(self.db)
+        con.execute("UPDATE meta SET value = ? WHERE key = 'fingerprint'", (outdated_fp,))
+        con.commit()
+        con.close()
+        self.assertTrue(store._is_outdated_schema_db(self.db))
+
+        # _is_outdated_schema_db: locked OperationalError re-raises; non-lock returns False.
+        with mock.patch.object(
+            store.sqlite3,
+            "connect",
+            side_effect=sqlite3.OperationalError("database is locked"),
+        ):
+            with self.assertRaises(sqlite3.OperationalError):
+                store._is_outdated_schema_db(self.db)
+
+        with mock.patch.object(
+            store.sqlite3,
+            "connect",
+            side_effect=sqlite3.OperationalError("unable to open database file"),
+        ):
+            self.assertFalse(store._is_outdated_schema_db(self.db))
+
+        # inspect_db: valid DB with outdated schema fingerprint reports schema_outdated=True, fresh=False.
+        info = store.inspect_db(self.root, self.db)
+        self.assertEqual(
+            (info["exists"], info["valid"], info["fresh"], info["locked"], info["schema_outdated"]),
+            (True, True, False, False, True),
+        )
+
+        # inspect_db: OSError from _probe_db reports valid=False, fresh=False, locked=False.
+        with mock.patch.object(store, "_probe_db", side_effect=OSError("disk error")):
+            info = store.inspect_db(self.root, self.db)
+        self.assertEqual(
+            (info["exists"], info["valid"], info["fresh"], info["locked"], info["schema_outdated"]),
+            (True, False, False, False, False),
+        )
+
+        # read_search_misses: skips blank lines and invalid JSON lines while counting valid rows.
+        mp = store.misses_path(self.root, self.db)
+        mp.write_text(
+            '\n   \n{not-json\n{"query": "cuda"}\n\n{"query": "cuda"}\n{"query": "triton"}\n',
+            encoding="utf-8",
+        )
+        rep = store.read_search_misses(self.root, self.db)
+        self.assertEqual(rep["misses"], 3)
+        self.assertEqual(
+            rep["top_misses"],
+            [{"query": "cuda", "count": 2}, {"query": "triton", "count": 1}],
+        )
+
 
 class ReadoutsTests(unittest.TestCase):
     def setUp(self):

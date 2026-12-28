@@ -5,6 +5,7 @@ import json
 import threading
 import urllib.error
 import urllib.request
+from unittest import mock
 
 from mcptoolshop_rnd import bench
 
@@ -94,6 +95,56 @@ class BenchTests(CliBase):
         code, _, err = self.run_cli("bench", "export", "--out", str(self.root / "instruments" / "bad.json"))
         self.assertEqual(code, 2)
         self.assertIn("INSTRUMENTS_PROTECTED", err)
+
+    def test_serve_bind_error_and_lifecycle(self):
+        # OSError during server bind returns BENCH_BIND with exit code 3.
+        with mock.patch.object(bench, "create_bench_server", side_effect=OSError("address already in use")):
+            code, _, err = self.run_cli("serve", "--port", "8765", "--no-open")
+        self.assertEqual(code, 3)
+        self.assertIn("BENCH_BIND", err)
+        self.assertIn("try another --port", err)
+
+        class _FakeServer:
+            def __init__(self):
+                self.server_address = ("127.0.0.1", 8765)
+                self.served = 0
+                self.closed = 0
+
+            def serve_forever(self):
+                self.served += 1
+                raise KeyboardInterrupt
+
+            def server_close(self):
+                self.closed += 1
+
+        # Default serve prints banner, opens browser, handles KeyboardInterrupt, and closes server.
+        fake = _FakeServer()
+        with mock.patch.object(bench, "create_bench_server", return_value=fake), \
+                mock.patch("webbrowser.open") as mock_open:
+            code, out, err = self.run_cli("serve", "--port", "8765")
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"rnd research bench serving {self.root} at http://127.0.0.1:8765/ (Ctrl+C to stop)", out)
+        mock_open.assert_called_once_with("http://127.0.0.1:8765/")
+        self.assertEqual((fake.served, fake.closed), (1, 1))
+
+        # --no-open skips webbrowser.open while still serving and closing cleanly.
+        fake_no_open = _FakeServer()
+        with mock.patch.object(bench, "create_bench_server", return_value=fake_no_open), \
+                mock.patch("webbrowser.open") as mock_open:
+            code, out, err = self.run_cli("serve", "--port", "8765", "--no-open")
+        self.assertEqual(code, 0, err)
+        self.assertIn("http://127.0.0.1:8765/", out)
+        mock_open.assert_not_called()
+        self.assertEqual((fake_no_open.served, fake_no_open.closed), (1, 1))
+
+        # webbrowser.open errors are suppressed without aborting serve.
+        fake_err_open = _FakeServer()
+        with mock.patch.object(bench, "create_bench_server", return_value=fake_err_open), \
+                mock.patch("webbrowser.open", side_effect=RuntimeError("no browser")) as mock_open:
+            code, _, err = self.run_cli("serve", "--port", "8765")
+        self.assertEqual(code, 0, err)
+        mock_open.assert_called_once_with("http://127.0.0.1:8765/")
+        self.assertEqual((fake_err_open.served, fake_err_open.closed), (1, 1))
 
     def test_summary_and_missing_assets_fallbacks(self):
         md = "# Title\n\n```python\nx = 1\n```\n\nFirst **prose** `line` via [Spec](https://example.com) and [[2026-01-02-sample]].\n\n## Details\nLater.\n"

@@ -1030,6 +1030,35 @@ class CheckAndQueryFilterTests(CliBase):
         self.assertNotIn("warning:", err)
         self.assertIn("1 warnings", out)
 
+    def test_check_require_private_and_corrupt_private_manifest(self):
+        missing = self.root / "missing-private"
+        with mock.patch.dict(os.environ, {"RND_DATA_PRIVATE": str(missing)}):
+            # Default public CI behavior: absent private manifest still exits 0
+            code, out, err = self.run_cli("check", "--json")
+            self.assertEqual(code, 0, err)
+            self.assertTrue(json.loads(out)["ok"])
+
+            # --require-private fails closed when manifest.json is absent
+            code, out, err = self.run_cli("check", "--require-private", "--json")
+            self.assertEqual(code, 1)
+            payload = json.loads(out)
+            self.assertFalse(payload["ok"])
+            self.assertGreaterEqual(payload["errors"], 1)
+            self.assertTrue(any(p["level"] == "error" and "missing" in p["message"] for p in payload["problems"]))
+
+        # Corrupt private manifest exits 1 even without --require-private
+        companion = self.root / "rnd-data-private"
+        write(companion, "manifest.json", "{not-valid-json")
+        with mock.patch.dict(os.environ, {"RND_DATA_PRIVATE": str(companion)}):
+            code, out, err = self.run_cli("check")
+            self.assertEqual(code, 1)
+            self.assertIn("unreadable", err)
+
+            # Valid private manifest passes both default and --require-private
+            write(companion, "manifest.json", json.dumps({"files": []}))
+            code, out, err = self.run_cli("check", "--require-private")
+            self.assertEqual(code, 0, err)
+
     def test_list_questions_and_claims_filters_and_validation(self):
         # Seed additional entries across dates, fields, and kinds
         write(

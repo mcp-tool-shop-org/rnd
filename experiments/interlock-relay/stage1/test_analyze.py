@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import json
 import random
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-import analyze as an
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+import analyze as an  # noqa: E402
 
 
 def _slot(arm_round, role, pair, latency, *, traced, hook_us=50.0, call_ids=()):

@@ -1206,3 +1206,126 @@ class HardeningTests(unittest.TestCase):
                 rawdata.ingest_private(src, self.private, "unr_priv", lambda r: "item-text")
             self.assertEqual(ctx.exception.code, "UNREADABLE_FILE")
             self.assertIn("permissions", ctx.exception.hint)
+
+
+class CrossRepoHashGateTests(unittest.TestCase):
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp())
+        self.addCleanup(rmtree_force, self.base)
+        self.public, self.private, self.blobs = make_stores(self.base)
+        env = mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def _seed_private(self):
+        priv_src = self.base / "priv_src"
+        secret_bytes = b'{"item": "sealed evaluation item text payload"}\n'
+        note_bytes = b"# private researcher note long enough\n"
+        tiny_bytes = b"{}"
+        write(priv_src, "sealed.jsonl", secret_bytes.decode("utf-8"))
+        write(priv_src, "note.md", note_bytes.decode("utf-8"))
+        write(priv_src, "tiny.json", tiny_bytes.decode("utf-8"))
+        rawdata.ingest_private(priv_src, self.private, "seed", lambda _r: "item-text")
+        pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
+        by_path = {f["path"]: f for f in pm["files"]}
+        return (
+            secret_bytes,
+            note_bytes,
+            tiny_bytes,
+            by_path["private/seed/sealed.jsonl"]["sha256"],
+            by_path["private/seed/note.md"]["source_sha256"],
+            by_path["private/seed/tiny.json"]["sha256"],
+        )
+
+    def test_verify_detects_cross_repo_manifest_copy_whole_file_and_text_collisions(self):
+        secret_bytes, _note_bytes, tiny_bytes, secret_sha, source_sha, tiny_sha = self._seed_private()
+        pub_src = self.base / "pub_src"
+        write(pub_src, "run1/outcome.json", '{"ok": true, "note": "clean public outcome"}\n')
+        rawdata.ingest_tree(pub_src, self.public, self.private, "p", lambda _r: None)
+
+        # 1. Inject whole-file overlap + manifest files[] and copies[] collision
+        (self.public / "runs/p--run1/files/leaked.jsonl").write_bytes(secret_bytes)
+        mp = self.public / "runs/p--run1/manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        m["files"].append({
+            "path": "leaked.jsonl",
+            "sha256": secret_sha,
+            "bytes": len(secret_bytes),
+            "tier": "T4",
+            "licence": "CC-BY-4.0",
+            "visibility": "public",
+        })
+        m["copies"].append({
+            "sha256": secret_sha,
+            "store": "rnd-data",
+            "location": "runs/p--run1/files/leaked.jsonl",
+        })
+        mp.write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
+
+        # 2. Inject embedded 64-hex text leak (both sha256 and source_sha256), plus trivial hash and binary file
+        write(self.public, "docs/report.txt", f"ok\nref={secret_sha}\nok\norig={source_sha}\ntiny={tiny_sha}\n")
+        (self.public / "docs/blob.bin").write_bytes(b"\xff\xfe\x00" + secret_sha.encode("ascii"))
+        write(self.public, "docs/empty-obj.json", tiny_bytes.decode("utf-8"))
+
+        report, skipped = {}, {}
+        problems = rawdata.verify(self.public, self.private, skipped=skipped, report=report)
+        rules = {(p.rule, p.where) for p in problems}
+        self.assertIn(("PRIVATE_HASH_IN_MANIFEST", "p--run1/files[1]"), rules)
+        self.assertIn(("PRIVATE_HASH_IN_COPY", "p--run1/copies[1]"), rules)
+        self.assertIn(("PRIVATE_FILE_IN_PUBLIC", "runs/p--run1/files/leaked.jsonl"), rules)
+        self.assertIn(("PRIVATE_HASH_IN_TEXT", "docs/report.txt:2"), rules)
+        self.assertIn(("PRIVATE_HASH_IN_TEXT", "docs/report.txt:4"), rules)
+        # Trivial hash line 5, trivial whole file, and binary file must not be flagged
+        self.assertNotIn(("PRIVATE_HASH_IN_TEXT", "docs/report.txt:5"), rules)
+        self.assertNotIn(("PRIVATE_FILE_IN_PUBLIC", "docs/empty-obj.json"), rules)
+        self.assertFalse(any(p.where.startswith("docs/blob.bin") for p in problems))
+
+        # Raw private hashes must never appear in problem text, where, or --json output
+        payload = rawdata.as_json(problems, report, skipped, public_only=False)
+        serialized = json.dumps(payload) + "\n" + "\n".join(str(p) for p in problems)
+        self.assertNotIn(secret_sha, serialized)
+        self.assertNotIn(source_sha, serialized)
+
+        # --public-only skips cross-repo checks so public CI passes without rnd-data-private
+        pub_only_problems = rawdata.verify(self.public, self.private, public_only=True)
+        cross_rules = {"PRIVATE_HASH_IN_MANIFEST", "PRIVATE_HASH_IN_COPY", "PRIVATE_FILE_IN_PUBLIC", "PRIVATE_HASH_IN_TEXT"}
+        self.assertFalse(any(p.rule in cross_rules for p in pub_only_problems))
+
+    def test_ingest_tree_rejects_public_file_matching_private_manifest(self):
+        secret_bytes, note_bytes, tiny_bytes, secret_sha, source_sha, _tiny_sha = self._seed_private()
+
+        # 1. Public file matching private sha256 is rejected before writing anything
+        src1 = self.base / "src_collide_sha"
+        write(src1, "r1/outcome.json", secret_bytes.decode("utf-8"))
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_tree(src1, self.public, self.private, "c1", lambda _r: None)
+        self.assertEqual(ctx.exception.code, "PRIVATE_HASH_COLLISION")
+        self.assertNotIn(secret_sha, f"{ctx.exception} {ctx.exception.hint}")
+        self.assertFalse((self.public / "runs").exists())
+
+        # 2. Public file matching private source_sha256 (untagged original) is rejected
+        src2 = self.base / "src_collide_src"
+        write(src2, "r1/note.md", note_bytes.decode("utf-8"))
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_tree(src2, self.public, self.private, "c2", lambda _r: None)
+        self.assertEqual(ctx.exception.code, "PRIVATE_HASH_COLLISION")
+        self.assertNotIn(source_sha, f"{ctx.exception} {ctx.exception.hint}")
+
+        # 3. Same-batch public/private collision is rejected
+        src3 = self.base / "src_same_batch"
+        shared = '{"shared": "non-trivial payload in same ingest"}\n'
+        write(src3, "r1/public.json", shared)
+        write(src3, "r1/blind_copy.json", shared)
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_tree(
+                src3, self.public, self.private, "c3",
+                lambda r: "blind" if "blind" in r else None,
+            )
+        self.assertEqual(ctx.exception.code, "PRIVATE_HASH_COLLISION")
+
+        # 4. Trivial (< 16 bytes) public file matching a trivial private entry is allowed
+        src4 = self.base / "src_trivial"
+        write(src4, "r1/empty.json", tiny_bytes.decode("utf-8"))
+        st = rawdata.ingest_tree(src4, self.public, self.private, "c4", lambda _r: None)
+        self.assertEqual(st["public"], 1)
+

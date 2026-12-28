@@ -136,7 +136,7 @@
        "thinking_tokens": 0,
        "output_tokens": 532,
        "wall_s": 0.0,
-       "sha256": "c44369d923057ba8ec6814daffe9b5221ce3d78abfd057cf6cb816ef82b36214"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,
@@ -249,7 +249,7 @@
        "thinking_tokens": 0,
        "output_tokens": 532,
        "wall_s": 0.0,
-       "sha256": "14d96c251c134ae6944025261d4ecf77f2d582d32b18732a0c65ac7e6fbb5f34"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,
@@ -356,7 +356,7 @@
        "thinking_tokens": 0,
        "output_tokens": 268,
        "wall_s": 0.0,
-       "sha256": "80d0712b702fa801702bad464fc026db376a948ff1d15500c2a7ee75241d0afe"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,
@@ -460,7 +460,7 @@
        "thinking_tokens": 0,
        "output_tokens": 532,
        "wall_s": 0.0,
-       "sha256": "336eee2c6c7c0893181c71e176fdea38b2b341eb2cb89f68ff9fa1228ffdc463"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,
@@ -573,7 +573,7 @@
        "thinking_tokens": 0,
        "output_tokens": 532,
        "wall_s": 0.0,
-       "sha256": "b406c438fcab130d5548641bab1c4e8ec01c1966b90e330fc440e9735256e1fd"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,

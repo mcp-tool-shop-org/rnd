@@ -196,6 +196,60 @@ class PrivateTests(LayoutBase):
             write(companion, "manifest.json", "{broken")
             self.assertTrue(any(l == "warning" and "did not run" in m for l, _, m in self.problems()))
 
+    def test_private_manifest_filters_trivial_entries(self):
+        companion = self.root / "rnd-data-private"
+        trivial_sha = "1" * 64
+        trivial_src = "2" * 64
+        real_sha = "a" * 64
+        real_src = "b" * 64
+        write(
+            companion,
+            "manifest.json",
+            json.dumps({
+                "files": [
+                    {"path": "tiny.json", "sha256": trivial_sha, "source_sha256": trivial_src, "bytes": 2},
+                    {"path": "border.json", "sha256": real_sha, "source_sha256": real_src, "bytes": layout.MIN_PRIVATE_MATCH_BYTES},
+                ]
+            }),
+        )
+        with mock.patch.dict(os.environ, {"RND_DATA_PRIVATE": str(companion)}):
+            hashes, problem = layout.private_manifest(self.root)
+        self.assertIsNone(problem)
+        self.assertEqual(hashes, {real_sha, real_src})
+
+    def test_embedded_private_hashes_in_utf8_text_fail_without_exposing_hash(self):
+        companion = self.root / "rnd-data-private"
+        secret_sha = "a1b2c3d4" * 8
+        source_sha = "e5f60718" * 8
+        trivial_sha = "090a0b0c" * 8
+        write(
+            companion,
+            "manifest.json",
+            json.dumps({
+                "files": [
+                    {"path": "private/sealed.jsonl", "sha256": secret_sha, "source_sha256": source_sha, "bytes": 128},
+                    {"path": "private/tiny.json", "sha256": trivial_sha, "bytes": 2},
+                ]
+            }),
+        )
+        write(
+            self.root,
+            "entries/leaked.txt",
+            f"header line\nsha256={secret_sha}\nok line\norig={source_sha}\n",
+        )
+        write(self.root, "entries/trivial-ref.txt", f"tiny={trivial_sha}\n")
+        (self.root / "entries" / "binary.bin").write_bytes(b"\xff\xfe\x00" + secret_sha.encode("ascii") + b"\n")
+        with mock.patch.dict(os.environ, {"RND_DATA_PRIVATE": str(companion)}), \
+                mock.patch.object(layout, "SCAN_CHUNK_BYTES", 32):
+            errs = self.errors()
+        self.assertIn(("entries/leaked.txt:2", "contains a SHA-256 hash from rnd-data-private's manifest"), errs)
+        self.assertIn(("entries/leaked.txt:4", "contains a SHA-256 hash from rnd-data-private's manifest"), errs)
+        self.assertFalse(any(w.startswith("entries/trivial-ref.txt") for w, _ in errs))
+        self.assertFalse(any(w.startswith("entries/binary.bin") for w, _ in errs))
+        combined = "\n".join(f"{w} {m}" for w, m in errs)
+        self.assertNotIn(secret_sha, combined)
+        self.assertNotIn(source_sha, combined)
+
 
 class RecordTests(LayoutBase):
     def test_a_good_record_with_runs_and_budgets_passes(self):

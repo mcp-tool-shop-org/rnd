@@ -180,7 +180,7 @@
        "thinking_tokens": 0,
        "output_tokens": 78110,
        "wall_s": 2352.3,
-       "sha256": "d09cc9418865421326aa95db1253165a6d8aabef6c4dd91dd9af5f59e21088e7"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,
@@ -240,14 +240,14 @@
        "thinking_tokens": 0,
        "output_tokens": 23468,
        "wall_s": 940.8,
-       "sha256": "4a3a086dfd7282cca8e215c7749a1bb0773ff3d7657292be923c285850dbd429"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,
        "out_dir": "w0",
        "wave": "write",
        "drafts": "wave-drafts.jsonl",
-       "drafts_sha256": "1069b242cdf2a666184ba7ac3753e20d0f15a798596703b46619ca6dca44c1cc",
+       "drafts_sha256": "<redacted-private-sha256>",
        "states": {
         "awaiting_critique": 7,
         "needs_rewrite": 0,
@@ -288,7 +288,7 @@
        "thinking_tokens": 0,
        "output_tokens": 67445,
        "wall_s": 2035.7,
-       "sha256": "cbce1cf40adbfbeb915bd4a32e472dfacaf89a85d17410955bdaafead81f9320"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,

@@ -8,7 +8,7 @@
  "track_a_slots_sha256": "3ce40c532025b7bb35e6fda8c654c11cce55487ae5e90b9b79cb01199d70dc0a",
  "pool_sha256": "51afb3cd4324232f2048e2734e041ebf9f9abc393abdc0d0e64f78cebaefedf3",
  "against_sha256": {
-  "window14a-c-confirm-write-20261019/pilot/pilot/gemma-4-31b-it/w0/wave-drafts.jsonl": "bd0a4fd82935ba3c64cda3789ff7ab0f0da293755f5548b72a64a4c5f66e0a9e",
+  "window14a-c-confirm-write-20261019/pilot/pilot/gemma-4-31b-it/w0/wave-drafts.jsonl": "<redacted-private-sha256>",
   "window15e-ta-write-20261021/pilot/pilot/gemma-4-31b-it/w0/wave-drafts.jsonl": "60735e60c2e4ec0bdd7aecc83dec027519c8f074d4997d0f6c45429182f59860"
  },
  "per_lesson_plan_sha256": {

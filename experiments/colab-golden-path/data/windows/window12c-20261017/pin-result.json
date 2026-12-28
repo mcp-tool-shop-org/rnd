@@ -1040,7 +1040,7 @@
        "out_dir": "w0",
        "wave": "write",
        "drafts": "wave-drafts.jsonl",
-       "drafts_sha256": "dffd69dc6f6fce6ad3dc9c9c887ff436d50a5793e38f2fd7745d68b32ff68b12",
+       "drafts_sha256": "<redacted-private-sha256>",
        "states": {
         "awaiting_critique": 7,
         "needs_rewrite": 0,

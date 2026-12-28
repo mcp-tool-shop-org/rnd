@@ -520,6 +520,46 @@ def _load_private(private: Path) -> dict:
     return {"schema": PRIVATE_SCHEMA, "files": [], "copies": []}
 
 
+def _private_hashes_from_data(data: dict, *, exclude_prefix: str | None = None) -> set[str]:
+    """Extract non-trivial SHA-256 and source_sha256 digests from a private manifest dict."""
+    hashes: set[str] = set()
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, list):
+        return hashes
+    for f in files:
+        if not isinstance(f, dict):
+            continue
+        if exclude_prefix and isinstance(f.get("path"), str) and f["path"].startswith(exclude_prefix):
+            continue
+        size = f.get("bytes")
+        if isinstance(size, int) and not isinstance(size, bool) and size < layout.MIN_PRIVATE_MATCH_BYTES:
+            continue
+        for h in (f.get("sha256"), f.get("source_sha256")):
+            if isinstance(h, str) and h:
+                hashes.add(h)
+    return hashes
+
+
+def _text_hash_lines(path: Path, private_hashes: set[str], *, raise_on_error: bool = False) -> list[int]:
+    """1-indexed line numbers in a UTF-8 text file containing a 64-hex digest from `private_hashes`.
+    Binary (non-UTF-8) files return an empty list. Never returns the matched hash."""
+    if not private_hashes:
+        return []
+    hits: list[int] = []
+    try:
+        with open(path, "r", encoding="utf-8", errors="strict") as fh:
+            for line_no, line in enumerate(fh, 1):
+                if any(m.group(0) in private_hashes for m in layout.SHA256_HEX_RE.finditer(line)):
+                    hits.append(line_no)
+    except UnicodeDecodeError:
+        return []
+    except OSError:
+        if raise_on_error:
+            raise
+        return []
+    return hits
+
+
 def _save_private(private: Path, m: dict) -> None:
     m["files"].sort(key=lambda f: f["path"])
     m["copies"] = sorted(m["copies"], key=lambda c: (c["location"], c["store"]))
@@ -583,6 +623,9 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
     root = None if dry_run else store_root(public, "d")
     pm = _load_private(private)
     known_private = {f["path"] for f in pm["files"] if isinstance(f, dict) and isinstance(f.get("path"), str)}
+    all_private_hashes = _private_hashes_from_data(pm)
+    batch_private_hashes: set[str] = set()
+    staged_public_hashes: list[tuple[str, str, int]] = []
     stats = {"runs": 0, "unchanged": 0, "public": 0, "private": 0, "blobs_linked": 0, "blobs_copied": 0,
              "blobs_present": 0, "bytes": 0}
     groups = plan_runs(source, exclude)
@@ -613,6 +656,9 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
             raise RawError("BAD_NAME", f"run id {rid!r} escapes runs directory",
                            "rename the source group directory so its run id stays inside runs/")
         entries, copies, counted, private_rows = [], [], {}, []
+        run_private_hashes = (
+            _private_hashes_from_data(pm, exclude_prefix=f"runs/{rid}/") if update else all_private_hashes
+        )
         for rel in files:
             src = source / rel
             try:
@@ -632,6 +678,13 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
                 raise RawError("BAD_REASON", f"{rel}: {reason!r} is not one of {', '.join(REASONS)}",
                                f"use one of the allowed reasons: {', '.join(REASONS)}")
             if reason is None:
+                if size >= layout.MIN_PRIVATE_MATCH_BYTES and sha in run_private_hashes:
+                    raise RawError(
+                        "PRIVATE_HASH_COLLISION",
+                        f"{rel}: classified as public, but matches a file in rnd-data-private's manifest",
+                        "classify the file as private, or remove the conflicting entry from rnd-data-private if it was misclassified",
+                    )
+                staged_public_hashes.append((rel, sha, size))
                 entries.append({"path": inner, "sha256": sha, "bytes": size, "tier": "T4",
                                 "licence": licence_for(rel), "visibility": "public"})
                 store_, loc = ("rnd-data", f"runs/{rid}/files/{inner}") if size <= SMALL_LIMIT else ("d", blob_rel(sha))
@@ -640,6 +693,8 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
                                    "ensure destination paths stay inside the public store directory")
                 copies.append({"sha256": sha, "store": store_, "location": loc})
             else:
+                if size >= layout.MIN_PRIVATE_MATCH_BYTES:
+                    batch_private_hashes.add(sha)
                 if reason in LISTED_REASONS:
                     entries.append({"path": inner, "sha256": None, "bytes": size, "tier": "T4", "licence": None,
                                     "visibility": "private", "private_why": reason})
@@ -679,6 +734,14 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
         stats["private"] += len(private_rows)
         stats["bytes"] += sum(r[3] for r in private_rows) + sum(e["bytes"] for e in entries if e["visibility"] == "public")
         staged.append((rid, group, mpath, manifest, updating, entries, copies, private_rows))
+
+    for rel, sha, size in staged_public_hashes:
+        if size >= layout.MIN_PRIVATE_MATCH_BYTES and sha in batch_private_hashes:
+            raise RawError(
+                "PRIVATE_HASH_COLLISION",
+                f"{rel}: classified as public, but matches a private file in the same ingest",
+                "classify both copies as private, or reclassify the private copy if it is confirmed public",
+            )
 
     if dry_run or not staged:
         return stats
@@ -1040,6 +1103,15 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                 pass  # reported below, with the other manifest problems
         if not run:
             problems += _public_tree_problems(public, loaded)
+    private_hashes: set[str] = set()
+    if private is not None and not public_only and (private / "manifest.json").exists():
+        try:
+            priv_data = json.loads((private / "manifest.json").read_text(encoding="utf-8"))
+            if isinstance(priv_data, dict):
+                private_hashes = _private_hashes_from_data(priv_data)
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            if run:
+                problems.append(Problem("BAD_MANIFEST", "private", f"manifest.json: not valid JSON ({exc})"))
     if private is not None and not run and (private / "manifest.json").exists():
         targets.append((private / "manifest.json", private))
     for mpath, base in targets:
@@ -1067,6 +1139,14 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                 epath = e.get("path") if isinstance(e.get("path"), str) else f"files[{i}]"
                 problems.append(Problem("PRIVATE_HASH", f"{mid}/files[{i}]",
                                         f"{mid}: {epath} is private but its hash is published"))
+            elif (
+                base == public
+                and private_hashes
+                and isinstance(e.get("sha256"), str)
+                and e["sha256"] in private_hashes
+            ):
+                problems.append(Problem("PRIVATE_HASH_IN_MANIFEST", f"{mid}/files[{i}]",
+                                        f"{mid}: files[{i}] hash matches a file in rnd-data-private's manifest"))
             if (
                 isinstance(e.get("sha256"), str)
                 and isinstance(e.get("bytes"), int)
@@ -1099,6 +1179,9 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
             if not isinstance(c_sha, str) or not c_sha:
                 problems.append(Problem("BAD_MANIFEST", f"{mid}/copies[{i}]", f"{mid}: copies[{i}] missing sha256"))
                 continue
+            if base == public and private_hashes and c_sha in private_hashes:
+                problems.append(Problem("PRIVATE_HASH_IN_COPY", f"{mid}/copies[{i}]",
+                                        f"{mid}: copies[{i}] hash matches a file in rnd-data-private's manifest"))
             if public_only and store_name != "rnd-data":
                 skipped[store_name] = skipped.get(store_name, 0) + 1
                 continue
@@ -1171,6 +1254,22 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                 else:
                     if actual_sha != c_sha:
                         problems.append(Problem("HASH_DIFFERS", loc, f"{where}: hash differs"))
+    if private_hashes:
+        run_prefix = f"runs/{run}/" if run else None
+        for rel in layout.library_files(public):
+            if run_prefix and not rel.startswith(run_prefix):
+                continue
+            p = public / rel
+            try:
+                st_size = p.stat().st_size
+                if st_size >= layout.MIN_PRIVATE_MATCH_BYTES and sha256_file(p) in private_hashes:
+                    problems.append(Problem("PRIVATE_FILE_IN_PUBLIC", rel,
+                                            f"{rel}: matches a file in rnd-data-private's manifest"))
+                for line_no in _text_hash_lines(p, private_hashes, raise_on_error=True):
+                    problems.append(Problem("PRIVATE_HASH_IN_TEXT", f"{rel}:{line_no}",
+                                            f"{rel}:{line_no}: contains a SHA-256 hash from rnd-data-private's manifest"))
+            except OSError as exc:
+                problems.append(Problem("UNREADABLE_FILE", rel, f"{rel}: cannot read file ({exc})"))
     report.update(_report(n_manifests, checked, blobs_checked))
     return problems
 

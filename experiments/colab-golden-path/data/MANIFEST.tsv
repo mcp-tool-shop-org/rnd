@@ -1,33 +1,33 @@
 relative_path	bytes	sha256	copied	reason
-argon-gate-gguf-reply-2026-10-18.md	4037	87ecbee040fe618f92aa372e42d2f1abc29bf1f09e8a98d58f2cbdb5da43a6aa	no	top-level file, hash only
-argon-v2-round4-reply-2026-10-18.md	3425	3dbe836f29ca6939632be45dd7d1a8ed9decb1fe47e1108e7debacffb4b37810	no	top-level file, hash only
+argon-gate-gguf-reply-2026-10-18.md	4037	<redacted-private-sha256>	no	top-level file, hash only
+argon-v2-round4-reply-2026-10-18.md	3425	<redacted-private-sha256>	no	top-level file, hash only
 check_rung.py	1856	318da65c6e1ede82a41a45edd409397e523c72e5feab7ab8ccbc3b97eb6ae94b	no	top-level file, hash only
 fake-colab-cli.sh	1455	b79a9c4be1c7b86564e940ee2ee1356dd837577e5814cc983eb0416e6133b9dc	no	top-level file, hash only
-fake-colab-tests-192d1a8-plus.txt	1290	4cd71217f2353d8b2ecc3f5005bb192bb458738905991641f4fd6ff1561044c1	no	top-level file, hash only
+fake-colab-tests-192d1a8-plus.txt	1290	<redacted-private-sha256>	no	top-level file, hash only
 highmem-rate-probe.sh	511	f2d062727872db74b2ea45b4451eb7cbceb0f2b5a20e4036924f2201eebb9e49	no	top-level file, hash only
-highmem-rate-probe.txt	291	be9e7faf347acc22c41df13af5194990158b638652012654a502127220776f9e	yes	top-level small record
+highmem-rate-probe.txt	291	<redacted-private-sha256>	yes	top-level small record
 prebuild_chain.log	164	f3d177eea63e6b0fd427f981488dc36ffadacf8fd11c86b34db7a2211bf6b534	no	top-level file, hash only
 prebuild_chain.sh	2673	21786ec78a4fccf6e3329ac379b430e1fe681dfb5fcc6df97f960e59cd342b76	no	top-level file, hash only
 prebuild_chain2.log	826	9bc278142443d99b7466b98ac58a72e68936975a0219d140bbfe64343822c748	no	top-level file, hash only
 prebuild_chain2.sh	3215	11156df3ebeb506b78987262438b553e0abcfb1c3944dbfa4e4019b8dd10d357	no	top-level file, hash only
 prebuild_chain3.log	764	e4eef14a32f73ed1e54da72454207ca138e46729357e5ebee14b91cf90ea6b85	no	top-level file, hash only
 prebuild_chain3.sh	3234	e80256b583c70278d4a75a39bcbab04a07b3802cc72f8774acbe785885938def	no	top-level file, hash only
-stub-rung-5b-README.md	15708	aa24dc4be730cbd9664702c63826fcf9ef1dcb8221c6f96777e37909d4b2e437	no	top-level file, hash only
+stub-rung-5b-README.md	15708	<redacted-private-sha256>	no	top-level file, hash only
 stub_rung.sh	2715	42181f47315abcd8ab3ade26d8c398fb63146f0dfda3dec51dded9d6c249a7b4	no	top-level file, hash only
 stub_rung_launch.sh	1899	fec89031df1f8ae77fad293a924567798a8dd4b9d86c0824aa32842f7472e393	no	top-level file, hash only
 units-ledger.md	11983	02c20b79a11ff6aded6c6b2174de4e431869fccd26eace50d164fc7feedea99c	yes	scrubbed copy at units-ledger.md
-cpu-measure-20261018/cores.txt	188	fc5f6579161ee3113dae585cdf4608d585b08d76fcc119d1355e494d395fd07c	no	not on copy list
+cpu-measure-20261018/cores.txt	188	<redacted-private-sha256>	no	not on copy list
 cpu-measure-20261018/gate.jsonl	730	03d1fb3d36da32797a2fa44f1395976d93b18a3454de147ab6ba64b4d018a132	yes	small text record
 cpu-measure-20261018/outcome.json	219	7f20771a71d4e54b849b8123e87d3b9b970f33db0a5ad9c330c83454bf19e872	yes	small text record
 scripts-430285a/COMMIT	41	d237028b878d631aa6be37e767110f3d66a06cebcadd2db0ea1aed107dbabdf8	no	not on copy list
-scripts-430285a/apache-2.0.txt	11358	cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30	no	not on copy list
-scripts-430285a/pin_window.py	119384	3b6dbb5b477fc48963bdbbb842b80ab68a1004c073ad6294bdb15be84ab738bc	no	not on copy list
+scripts-430285a/apache-2.0.txt	11358	<redacted-private-sha256>	no	not on copy list
+scripts-430285a/pin_window.py	119384	<redacted-private-sha256>	no	not on copy list
 scripts-430285a/smoke_window.sh	16009	4ed04741ce13677379921347e48a0f4a8338e2c327d9e0ce6b551ef1dfc32ca2	no	not on copy list
 scripts-430285a/vm_gate.py	6116	2c5a02b7de78929de12312d2dcb10ef11505a06a1bc38c5f29f699a5622858c0	no	not on copy list
-token-scope-check/result-scopes.json	673	993bf46b43337a1955cb1e5b075018f9c7b7592f47c7fa955df2407677876b60	no	token-scope-check: hash only
-token-scope-check/result.json	1013	a1cbcb254b167c73093b8f6fb4e1114a9662723677aa16d65d8fbc21ff376082	no	token-scope-check: hash only
+token-scope-check/result-scopes.json	673	<redacted-private-sha256>	no	token-scope-check: hash only
+token-scope-check/result.json	1013	<redacted-private-sha256>	no	token-scope-check: hash only
 token-scope-check/run.sh	895	cf8c0e11a0a2d61ca46f6e55e9fb048cf683abca073f2e3a9b04fd891884d72c	no	token-scope-check: hash only
-token-scope-check/token_scope_check.py	2993	d627d54cdbb61a880ac2aef82abde5980d67478909a186a0310dad7469d5944d	no	token-scope-check: hash only
+token-scope-check/token_scope_check.py	2993	<redacted-private-sha256>	no	token-scope-check: hash only
 window1-20261016/build2.out	137	176d8679a220444ee864b983cb4181260c691e770d43e7b215a864f44741047a	no	not on copy list
 window1-20261016/build3.out	137	b374136d27abf8d672ca14ca67e93b81a026233d57bc8224257b2e73adf0323d	no	not on copy list
 window1-20261016/build4.out	137	53c7ed7cec6eeddabdc5f9b7f96ccc21ba8091684003e77b1d4261b91aeff860	no	not on copy list
@@ -49,7 +49,7 @@ window1-20261016/convert/pin-result.json	21076	d3b501dd6444190028d0e34d37464378d
 window1-20261016/convert/pin-window.log	18974	755006aec4ab4e620e8991b0c92566be01c8a8c020ff5a457bd558523a64b4ff	no	under convert/
 window10-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
 window10-20261017/outcome.json	188	6c122dc3e802a3c01c5efb3bd36f587d13b0a84def4c84ddfe7dca7651f3a8d5	yes	small text record
-window10-20261017/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
+window10-20261017/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
 window10-20261017/pin-result.json	2781	8f3d875f27287c987180b2c42ba02ea816822c87814a8a1a2d09434b0b096773	yes	small text record
 window10-20261017/pin_window.py	62324	c8de28e89ce1010653dca53f0d9c177e212a6715debf4a715c376808993a5503	no	not on copy list
 window10-20261017/rig.log	1498	46e38c98ba9e8065be3e78ced5e8cc0f883eb236708099bf7a0c3b97de55c8f1	no	log, hash only
@@ -62,7 +62,7 @@ window10-20261017/upload/llama-server.gz.part02	41943040	57797381332d24aee754d1c
 window10-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9be839e11c7e05d4f9bb6fa3d69fe7e552e26d59ca8	no	under upload/
 window10b-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
 window10b-20261017/outcome.json	185	5bca60065cb9b648f2ca339fccc44daeeac94148f6ead336b138e3e53f358ad1	yes	small text record
-window10b-20261017/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
+window10b-20261017/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
 window10b-20261017/pin_window.py	64895	71ad1b9d7a46a7ab3d54f3bb9c29e7357a8639806e1d99fa7c832c7beadbecac	no	not on copy list
 window10b-20261017/rig.log	780	bfb2c7075cb29d5e54a9f41d1c323fd4bdeaa137f3adbeeff8f6f7809f0eeab0	no	log, hash only
 window10b-20261017/smoke-window.log	1190	353d487d7c6c0ade7fba265b921c0a37d84186e04bdeff4d0de21ce6de10fbd2	no	log, hash only
@@ -75,7 +75,7 @@ window10b-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9b
 window10c-20261017/.exec.pid	4	1a468c076a2a0ff75141e1f0de7673c5b535639a213c64f35913b07852c86e10	no	not on copy list
 window10c-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
 window10c-20261017/outcome.json	216	81b1876981bcf42d2f6c1c9bbd0468285f74e081028fe7c7e237b0c72b282660	yes	small text record
-window10c-20261017/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
+window10c-20261017/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
 window10c-20261017/pin-result.json	26530	5dc975116722fdd835844cc704b8233cd23447e1dc45d80fc0670af25fc7b12b	yes	small text record
 window10c-20261017/pin_window.py	64895	71ad1b9d7a46a7ab3d54f3bb9c29e7357a8639806e1d99fa7c832c7beadbecac	no	not on copy list
 window10c-20261017/rig.log	1503	843f4ec678e9abe8469778acd6962476eb57d157d9c96a12e53a8b6d52ee83af	no	log, hash only
@@ -88,21 +88,21 @@ window10c-20261017/upload/llama-server.gz.part02	41943040	57797381332d24aee754d1
 window10c-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9be839e11c7e05d4f9bb6fa3d69fe7e552e26d59ca8	no	under upload/
 window10d-20261017/.exec.pid	4	08314544a10f517cc1ccc6e5162613c05b7f2109d41c6a298ce7ff278e91e5bf	no	not on copy list
 window10d-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
-window10d-20261017/colab-history.jsonl	2917	f89b3781528cef830e183bd8a32872a3b58539b760c9ee6e2e367906d72b6636	no	draft jsonl
+window10d-20261017/colab-history.jsonl	2917	<redacted-private-sha256>	no	draft jsonl
 window10d-20261017/outcome.json	285	8e9fa27db362d323e9e3355319ff17575f89c1b449b9edc319011b0acd4f6ed1	yes	small text record
-window10d-20261017/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
+window10d-20261017/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
 window10d-20261017/pin_window.py	66761	89235993519b9cd684a18be78307abc85acb24615dcef9eaad166df956bab512	no	not on copy list
 window10d-20261017/rig.log	844	84c29aa3b45f396217205282f9e6225ecabb38c8f56630a1865b200296defaa7	no	log, hash only
-window10d-20261017/smoke-window.log	20384	91386887ab4c1978a1bcd24baf68371faad7dc215afc3e0f0bd70e05d31c1cf1	no	log, hash only
+window10d-20261017/smoke-window.log	20384	<redacted-private-sha256>	no	log, hash only
 window10d-20261017/smoke_window.sh	4763	960e6baa1c3e2f8904b9e0c80afd1e233340e8f6eba2b772b4e97b702b781643	no	not on copy list
-window10d-20261017/midpoint/generations-w0.jsonl	117315429	14aa34ad3332f0afbec345b6f813c442c5d9127cc9be763b1afe013cc87e5472	no	subdirectory
+window10d-20261017/midpoint/generations-w0.jsonl	117315429	<redacted-private-sha256>	no	subdirectory
 window10d-20261017/upload/llama-server.gz	127456485	b35cb0bb3d0a5c28d31d5b4cd88c1068e72d8ad0571d8d87b3fdcf3adf4a0729	no	under upload/
 window10d-20261017/upload/llama-server.gz.part00	41943040	0746213cc44db5388bae3827fee0fab0defcb5ceb2983d8614c9ddf3b364a2b2	no	under upload/
 window10d-20261017/upload/llama-server.gz.part01	41943040	78b51dbe9cb1dd574cffbbb8f4d3582624a96d3d0a06a6a5b462c0c20d8e4ece	no	under upload/
 window10d-20261017/upload/llama-server.gz.part02	41943040	57797381332d24aee754d1cf6e34316ba673b0e276fffe11e372cda6fd271036	no	under upload/
 window10d-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9be839e11c7e05d4f9bb6fa3d69fe7e552e26d59ca8	no	under upload/
 window11a-20261017/.exec.pid	4	04e0e75067e564d696d0d38be18b52aca9e015c750ce94153f0f97edac76bcc9	no	not on copy list
-window11a-20261017/cards-kwargs.json	732	37e71d7c7fce9c06680908b97d9c84db4a9c51b066db621508908812ef1c1889	no	not on copy list
+window11a-20261017/cards-kwargs.json	732	<redacted-private-sha256>	no	not on copy list
 window11a-20261017/outcome.json	266	8ec437ae673137e5be2c3789fe6dc5676ff35f82d04e2c5696302e99591f16d6	yes	small text record
 window11a-20261017/pin_window.py	69767	71d4b66290d6269dc02bdec0869a81af762478315f238696e86def74d2287bf3	no	not on copy list
 window11a-20261017/rig.log	1181	a3429e5cdd67f60e806f4c46915c4bf46b22ab49017a3ab4d5f285a484027ccd	no	log, hash only
@@ -114,7 +114,7 @@ window11a-20261017/upload/llama-server.gz.part01	41943040	78b51dbe9cb1dd574cffbb
 window11a-20261017/upload/llama-server.gz.part02	41943040	57797381332d24aee754d1cf6e34316ba673b0e276fffe11e372cda6fd271036	no	under upload/
 window11a-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9be839e11c7e05d4f9bb6fa3d69fe7e552e26d59ca8	no	under upload/
 window11b-20261017/.exec.pid	4	f65c3b5412f433d25f9e09f18af2027c07650b7493014ba4242167e104f8f849	no	not on copy list
-window11b-20261017/cards-kwargs.json	732	37e71d7c7fce9c06680908b97d9c84db4a9c51b066db621508908812ef1c1889	no	not on copy list
+window11b-20261017/cards-kwargs.json	732	<redacted-private-sha256>	no	not on copy list
 window11b-20261017/outcome.json	238	35d9299c30e7261300dff6f3191446331e8ea10732f11e4856fcaa71286036d2	yes	small text record
 window11b-20261017/pin-result.json	48512	9a6b0e8bf4e63ecf32ea1a0412f8a74d5e7954799568dddf400ce1aefc4cc808	yes	small text record
 window11b-20261017/pin_window.py	69767	71d4b66290d6269dc02bdec0869a81af762478315f238696e86def74d2287bf3	no	not on copy list
@@ -127,11 +127,11 @@ window11b-20261017/upload/llama-server.gz.part01	41943040	78b51dbe9cb1dd574cffbb
 window11b-20261017/upload/llama-server.gz.part02	41943040	57797381332d24aee754d1cf6e34316ba673b0e276fffe11e372cda6fd271036	no	under upload/
 window11b-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9be839e11c7e05d4f9bb6fa3d69fe7e552e26d59ca8	no	under upload/
 window11c-20261017/.exec.pid	5	b7db4daf5ca5f5da2327e7ec9433ab166f856de0cc7eca4f6db0555bb0eb78d4	no	not on copy list
-window11c-20261017/cards-kwargs.json	732	37e71d7c7fce9c06680908b97d9c84db4a9c51b066db621508908812ef1c1889	no	not on copy list
+window11c-20261017/cards-kwargs.json	732	<redacted-private-sha256>	no	not on copy list
 window11c-20261017/outcome.json	262	e163ecd0b898b2c0130311237753185b73ab0c8f9edfa440b206694d5d717fb8	yes	small text record
 window11c-20261017/pin_window.py	69767	71d4b66290d6269dc02bdec0869a81af762478315f238696e86def74d2287bf3	no	not on copy list
 window11c-20261017/rig.log	915	2d456165087992e0b521bcb2767501fad6f04f6509d4b368cfc80c51042a8e43	no	log, hash only
-window11c-20261017/smoke-window.log	8658	f5181b8878c1667767b70e2058ccc64571972cb6f7e6367f520fc64afa320860	no	log, hash only
+window11c-20261017/smoke-window.log	8658	<redacted-private-sha256>	no	log, hash only
 window11c-20261017/smoke_window.sh	5049	9ad4b629faf3c0d6e54b68ea7a8630ecbbd8caebf573e99b184d360d054c9648	no	not on copy list
 window11c-20261017/upload/llama-server.gz	127456485	b35cb0bb3d0a5c28d31d5b4cd88c1068e72d8ad0571d8d87b3fdcf3adf4a0729	no	under upload/
 window11c-20261017/upload/llama-server.gz.part00	41943040	0746213cc44db5388bae3827fee0fab0defcb5ceb2983d8614c9ddf3b364a2b2	no	under upload/
@@ -139,9 +139,9 @@ window11c-20261017/upload/llama-server.gz.part01	41943040	78b51dbe9cb1dd574cffbb
 window11c-20261017/upload/llama-server.gz.part02	41943040	57797381332d24aee754d1cf6e34316ba673b0e276fffe11e372cda6fd271036	no	under upload/
 window11c-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9be839e11c7e05d4f9bb6fa3d69fe7e552e26d59ca8	no	under upload/
 window11d-20261017/.exec.pid	5	d1506f9b33d16a9d93f8b6aa03d6b12739f1b4a2fcb7403546b53e8c03fcff26	no	not on copy list
-window11d-20261017/cards-kwargs.json	732	37e71d7c7fce9c06680908b97d9c84db4a9c51b066db621508908812ef1c1889	no	not on copy list
-window11d-20261017/generations.jsonl	53318	d1ea36b4bb5dbe35a1d5e621278593becd96ea57edd33e886e4e82b53b5867c6	no	draft jsonl
-window11d-20261017/lib.tar	603934720	7e4b8a513f80fe24de0f44f40e84c804002b97a79d4ef968108a9caddd4f3306	no	archive/binary
+window11d-20261017/cards-kwargs.json	732	<redacted-private-sha256>	no	not on copy list
+window11d-20261017/generations.jsonl	53318	<redacted-private-sha256>	no	draft jsonl
+window11d-20261017/lib.tar	603934720	<redacted-private-sha256>	no	archive/binary
 window11d-20261017/outcome.json	174	d7e23e570eb0cb44e543bfd40e1aa5a1e50d122380146877d173aa8978927e31	yes	small text record
 window11d-20261017/pin-result.json	16506	795d0757678ac58d0d4b111c3cc41bf3b895089d7f7d15f3b833bd21ae2f0ebc	yes	small text record
 window11d-20261017/pin_window.py	69767	71d4b66290d6269dc02bdec0869a81af762478315f238696e86def74d2287bf3	no	not on copy list
@@ -155,10 +155,10 @@ window11d-20261017/upload/llama-server.gz.part02	41943040	57797381332d24aee754d1
 window11d-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9be839e11c7e05d4f9bb6fa3d69fe7e552e26d59ca8	no	under upload/
 window12a-20261017/.exec.pid	5	f6f47a668d6b5908907ee2cf48aca633226f45d6e68ec6ee5233ca358285bcab	no	not on copy list
 window12a-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
-window12a-20261017/colab-history.jsonl	1690	d2a6927a420eb4298b730a10c1180693e24e03874c06fa6613955d9d73e0f033	no	draft jsonl
+window12a-20261017/colab-history.jsonl	1690	<redacted-private-sha256>	no	draft jsonl
 window12a-20261017/outcome.json	268	3160fdc49abc323ba1ead61a1a1293f04fb6cfec7edf9da3ccec2b3715dd383d	yes	small text record
-window12a-20261017/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window12a-20261017/pin_window.py	74077	fca87ae66d050e56e9c81e12d4f3ae654d7b06b215ad5c0554db24f148b89e52	no	not on copy list
+window12a-20261017/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window12a-20261017/pin_window.py	74077	<redacted-private-sha256>	no	not on copy list
 window12a-20261017/rig.log	814	02635fefbad387dacc0fca7707de4a919212ca4ceb96ccb8b67a44afafb807bc	no	log, hash only
 window12a-20261017/smoke-window.log	2941	5e2136726330d5480c204e2896066bdd1b03131561a8eeea0ccb988bdd3963d2	no	log, hash only
 window12a-20261017/smoke_window.sh	5049	9ad4b629faf3c0d6e54b68ea7a8630ecbbd8caebf573e99b184d360d054c9648	no	not on copy list
@@ -171,14 +171,14 @@ window12b-20261017/.end	5	bac650d34a7638bb0aeb5342646d24e3b9ad6b44c9b383621faa48
 window12b-20261017/.exec.pid	6	9dff7b77afda8cf32d124c41206363c8bb036f5999355c4a68b74615facdce34	no	not on copy list
 window12b-20261017/.fetch.out	120	54ef1873710b3528ece9e06681bc5f6b251d624ab602daf15a245c8809651319	no	not on copy list
 window12b-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
-window12b-20261017/job.log	86766	33e39674a538d253d07523a5e1b4f5cd9811f42568d84f519f6f373d6a6e0dd2	no	log, hash only
+window12b-20261017/job.log	86766	<redacted-private-sha256>	no	log, hash only
 window12b-20261017/outcome.json	236	60545194c2ec66f025ce1829a72e62244ff46c638c588ba397630fe72d44fab0	yes	small text record
-window12b-20261017/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window12b-20261017/pilot-out.tar	178196480	0fd1d2e265bd6403a379d0e0733a57a693ecae303e4d532e3960ab7d6da80bed	no	archive/binary
+window12b-20261017/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window12b-20261017/pilot-out.tar	178196480	<redacted-private-sha256>	no	archive/binary
 window12b-20261017/pin-result.json	30076	149b82d2735e4ed4fe070a3f0c9347848c425a4313941104bd1cb336bfdcc463	yes	small text record
-window12b-20261017/pin_window.py	75439	255f86beaef33781e8c8bffcdde3ebca5c1f60342ae54317154aa093639cad4b	no	not on copy list
+window12b-20261017/pin_window.py	75439	<redacted-private-sha256>	no	not on copy list
 window12b-20261017/rig.log	1747	386f2d7ea6bd66b4506700894a9c45ed32e2ae88ab08ed00efea80a90e2fc920	no	log, hash only
-window12b-20261017/smoke-window.log	87607	b403fb5e454226ba3c719fd2db6f2a11e800040464da68f8f97c4cfbfc92bfc0	no	log, hash only
+window12b-20261017/smoke-window.log	87607	<redacted-private-sha256>	no	log, hash only
 window12b-20261017/smoke_window.sh	9502	a55ceddaf6c6db2c54fa389d4736bd44d3ef48ac9996e0496eb21f9e856293c7	no	not on copy list
 window12b-20261017/status.log	16665	d65c9f42f583e45e0c7f129e40a6dbbae198a0bf8b2459c829de3ba0ce4cef4f	no	log, hash only
 window12b-20261017/upload/llama-server.gz	127456485	b35cb0bb3d0a5c28d31d5b4cd88c1068e72d8ad0571d8d87b3fdcf3adf4a0729	no	under upload/
@@ -190,14 +190,14 @@ window12c-20261017/.end	5	bac650d34a7638bb0aeb5342646d24e3b9ad6b44c9b383621faa48
 window12c-20261017/.exec.pid	6	c5c38fd802f9de1f5b9f3fc36c4ad387d12288fdb7a6c98207b6395b12998e27	no	not on copy list
 window12c-20261017/.fetch.out	120	6b5aac18e3921c20459a76d5c443c545257edba00c296f799fae7a72fac5e439	no	not on copy list
 window12c-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
-window12c-20261017/job.log	175838	b6b6b9329fda5a06e35b9cbb6927ee6364accb914f7495c650886ae9fcf9c731	no	log, hash only
+window12c-20261017/job.log	175838	<redacted-private-sha256>	no	log, hash only
 window12c-20261017/outcome.json	220	6410f888d2aeb1846f79c64a6634ccc4f71b28b69e823e46d68e829740b4cb10	yes	small text record
-window12c-20261017/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window12c-20261017/pilot-out.tar	403507200	d037ff2bb3114d9ee8876d537753e6450fb7ad70e91d50fccfc177cb769ff653	no	archive/binary
+window12c-20261017/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window12c-20261017/pilot-out.tar	403507200	<redacted-private-sha256>	no	archive/binary
 window12c-20261017/pin-result.json	32890	379d25ab51b07114a4e1cf34edb64997bc712e47ac815ec1b04fa6448cf9a6f3	yes	small text record
-window12c-20261017/pin_window.py	75439	255f86beaef33781e8c8bffcdde3ebca5c1f60342ae54317154aa093639cad4b	no	not on copy list
+window12c-20261017/pin_window.py	75439	<redacted-private-sha256>	no	not on copy list
 window12c-20261017/rig.log	1741	e6b0cedbe4ce1a41e9285af10e9f34a49895c983c2a10de0375c2eb0e423e2f6	no	log, hash only
-window12c-20261017/smoke-window.log	176889	a37a07e2e51fe35e26bec84f1ffb33fd9e0bd7d35faaa03d8a35a7af875518b3	no	log, hash only
+window12c-20261017/smoke-window.log	176889	<redacted-private-sha256>	no	log, hash only
 window12c-20261017/smoke_window.sh	9502	a55ceddaf6c6db2c54fa389d4736bd44d3ef48ac9996e0496eb21f9e856293c7	no	not on copy list
 window12c-20261017/status.log	17516	6d9519d1e77f785a029ccea4effda43a6be47c534bf765d287612f6636d16c6e	no	log, hash only
 window12c-20261017/upload/llama-server.gz	127456485	b35cb0bb3d0a5c28d31d5b4cd88c1068e72d8ad0571d8d87b3fdcf3adf4a0729	no	under upload/
@@ -209,14 +209,14 @@ window12d-20261017/.end	5	bac650d34a7638bb0aeb5342646d24e3b9ad6b44c9b383621faa48
 window12d-20261017/.exec.pid	6	d5182f2afce8b734d147119724fb0bf16ee9a0870cb8d2bb36e801cb3a74b670	no	not on copy list
 window12d-20261017/.fetch.out	120	03e520770e686e57b87a03b108f76aeb23a84e5e439f33a8757159233cfa037e	no	not on copy list
 window12d-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
-window12d-20261017/job.log	148375	d7c81424ace60efa1581e5cbf7fa43d0a318fbd80643bc17a992082766fdb8a4	no	log, hash only
+window12d-20261017/job.log	148375	<redacted-private-sha256>	no	log, hash only
 window12d-20261017/outcome.json	220	332f7a015892dc56df7b7648545a4d98728f3601bf7bdd7c93d9f77a8639af3f	yes	small text record
-window12d-20261017/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window12d-20261017/pilot-out.tar	290856960	e977aa0e88d6fd474897abf35ef6fd35aa6d5efbf67cc30d6a87844d21228c1c	no	archive/binary
+window12d-20261017/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window12d-20261017/pilot-out.tar	290856960	<redacted-private-sha256>	no	archive/binary
 window12d-20261017/pin-result.json	33220	43a86000509facc786890c1ba7a84b40b915e06785e8ba21c37b80270d1fce87	yes	small text record
-window12d-20261017/pin_window.py	77982	954707857bc9d7cc69a3c78a24ec0100b9bdfc7dda5e75309ba3367212d0505e	no	not on copy list
+window12d-20261017/pin_window.py	77982	<redacted-private-sha256>	no	not on copy list
 window12d-20261017/rig.log	1836	805f8d28b8461ee0cbbc2545ce69e35f556cfa9d8de97ff9f672e8a9d20972f1	no	log, hash only
-window12d-20261017/smoke-window.log	149216	608ebb843474cb1a776dfaaa3b5f1ea2939fe259a3fa9d5072fac3d95f6272b0	no	log, hash only
+window12d-20261017/smoke-window.log	149216	<redacted-private-sha256>	no	log, hash only
 window12d-20261017/smoke_window.sh	9502	a55ceddaf6c6db2c54fa389d4736bd44d3ef48ac9996e0496eb21f9e856293c7	no	not on copy list
 window12d-20261017/status.log	13635	907a90734bcc8f8f7e15b2eba378bfc4d6d2740eac0c5415af345c2703da1ca2	no	log, hash only
 window12d-20261017/upload/llama-server.gz	127456485	b35cb0bb3d0a5c28d31d5b4cd88c1068e72d8ad0571d8d87b3fdcf3adf4a0729	no	under upload/
@@ -229,12 +229,12 @@ window12e-20261017/.exec.pid	6	f131b37cd0923cfacfa9b378d22c7eea22b0542baa98cebb0
 window12e-20261017/.fetch.out	75	d4f3935bbad35fc5619d9f57ad726ed6b204244fd62fa01c0e69ae844e302b1b	no	not on copy list
 window12e-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
 window12e-20261017/outcome.json	225	c6ae624ee1985ea6044ce11091012c2183aa96405bd9e95d216561bad7708117	yes	small text record
-window12e-20261017/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window12e-20261017/pin_window.py	78432	e7332de8459db32b605ba67bd1d82e656f73a9aac9cec20963459d84e3a005cb	no	not on copy list
+window12e-20261017/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window12e-20261017/pin_window.py	78432	<redacted-private-sha256>	no	not on copy list
 window12e-20261017/rig.log	1245	e669ec1209ba6998666195b22bc27b1831bafa127ff5117950d3cc5cab4f3696	no	log, hash only
-window12e-20261017/smoke-window.log	8658	f5181b8878c1667767b70e2058ccc64571972cb6f7e6367f520fc64afa320860	no	log, hash only
+window12e-20261017/smoke-window.log	8658	<redacted-private-sha256>	no	log, hash only
 window12e-20261017/smoke_window.sh	9502	a55ceddaf6c6db2c54fa389d4736bd44d3ef48ac9996e0496eb21f9e856293c7	no	not on copy list
-window12e-20261017/stall.txt	74	b31876d3013deaf0139ad0132fa1b28ae400e846b62bb467d6976745853d3d1e	no	not on copy list
+window12e-20261017/stall.txt	74	<redacted-private-sha256>	no	not on copy list
 window12e-20261017/status.log	714	fca484739825df533e5c59d1f744e15c33321d9c9c268c6861f1ad5576c869fc	no	log, hash only
 window12e-20261017/upload/llama-server.gz	127456485	b35cb0bb3d0a5c28d31d5b4cd88c1068e72d8ad0571d8d87b3fdcf3adf4a0729	no	under upload/
 window12e-20261017/upload/llama-server.gz.part00	41943040	0746213cc44db5388bae3827fee0fab0defcb5ceb2983d8614c9ddf3b364a2b2	no	under upload/
@@ -245,14 +245,14 @@ window12f-20261017/.end	5	bac650d34a7638bb0aeb5342646d24e3b9ad6b44c9b383621faa48
 window12f-20261017/.exec.pid	6	449530c836b056eb246ff81d2e7e31a9eb2efb4ea2186e735e7f27b750b36bd5	no	not on copy list
 window12f-20261017/.fetch.out	120	274d11afb1fd22026c1a9c366bb1c67a524f0f6b860f786992602c0aeca6a173	no	not on copy list
 window12f-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
-window12f-20261017/job.log	414656	a9de366d4335be46bfa091dfa779365a7f54fe0df1af0395fb6a6ab257739cba	no	log, hash only
+window12f-20261017/job.log	414656	<redacted-private-sha256>	no	log, hash only
 window12f-20261017/outcome.json	199	b652ca4665edf4b3e09b7dc1ac42be8ed7cc07feca485cdeec00464a556bba45	yes	small text record
-window12f-20261017/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window12f-20261017/pilot-out.tar	370257920	c28543f0557dbaee6c31f289834ddcf3890f71b9f8be3c8c83138c886bdd8dc5	no	archive/binary
+window12f-20261017/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window12f-20261017/pilot-out.tar	370257920	<redacted-private-sha256>	no	archive/binary
 window12f-20261017/pin-result.json	36383	5845acb5034b4cb1403354aba11734ce1ecf7d878f304d63deda2b57c90fde0c	yes	small text record
-window12f-20261017/pin_window.py	78432	e7332de8459db32b605ba67bd1d82e656f73a9aac9cec20963459d84e3a005cb	no	not on copy list
+window12f-20261017/pin_window.py	78432	<redacted-private-sha256>	no	not on copy list
 window12f-20261017/rig.log	1658	0819e97b390415a84d8cb36813289cddc545585e9ac560efcb4b8e51f0cc3e40	no	log, hash only
-window12f-20261017/smoke-window.log	415682	9145eb7fcb47841529fa0f60fd25b3d5a8d7e1a297b98a0408111f88b17d6bf5	no	log, hash only
+window12f-20261017/smoke-window.log	415682	<redacted-private-sha256>	no	log, hash only
 window12f-20261017/smoke_window.sh	9502	a55ceddaf6c6db2c54fa389d4736bd44d3ef48ac9996e0496eb21f9e856293c7	no	not on copy list
 window12f-20261017/status.log	29488	0814d5bab381bcf09b68381704c48817bf6b28ead235635c256021ffa45f2d43	no	log, hash only
 window12f-20261017/upload/llama-server.gz	127456485	b35cb0bb3d0a5c28d31d5b4cd88c1068e72d8ad0571d8d87b3fdcf3adf4a0729	no	under upload/
@@ -264,23 +264,23 @@ window12g-20261017/.end	4	ab185873c38b37f4b8c1e3f924d6594ba01c22dbfe44e07a30fe39
 window12g-20261017/.exec.pid	6	dc774891ba0043cde320fe77e39867eb2a9fa83a45a95ba966a39fc23599cd05	no	not on copy list
 window12g-20261017/.fetch.out	120	0d24352b38206fb7d58277dfcee411d4ffb053f582e82649a22721eed0798596	no	not on copy list
 window12g-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
-window12g-20261017/job.log	259374	35570fd14978013b08da2de5f305eb66498fcc4f1e4c96ea038cfee977e97ce8	no	log, hash only
+window12g-20261017/job.log	259374	<redacted-private-sha256>	no	log, hash only
 window12g-20261017/outcome.json	239	9ef0a9c0b7c8eebcab98f95fab469baf2590316b81dfca4ea71faf54c2d69341	yes	small text record
-window12g-20261017/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window12g-20261017/pin_window.py	80897	582149a815db3dd6118ce8f61ccb743c2e114790da724fe705edf84898e94f01	no	not on copy list
-window12g-20261017/resume.tar	1003520	de6c6b1ed47e0067e9b7409302e04bbf4d33cc10cd63623f577ece2cca1402fb	no	archive/binary
+window12g-20261017/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window12g-20261017/pin_window.py	80897	<redacted-private-sha256>	no	not on copy list
+window12g-20261017/resume.tar	1003520	<redacted-private-sha256>	no	archive/binary
 window12g-20261017/rig.log	1175	bad44e4fd0e52a030a70af925f271b3eb2869838d2e566116ed84fc037bc6048	no	log, hash only
-window12g-20261017/smoke-window.log	140804	fd32bcd467cd07e48e04a2bd7ced8d18980eedc991b946738c582c8ae6b17ce4	no	log, hash only
+window12g-20261017/smoke-window.log	140804	<redacted-private-sha256>	no	log, hash only
 window12g-20261017/smoke_window.sh	9858	b03a9508aced9c90bf6512d29d3b3b148aa8fbd6c147965ad05c4c338c269a4b	no	not on copy list
 window12g-20261017/status.log	10640	8e455f9f1f728b6ac37e0e4bfbcd1999d189f02a57191726e0a4d1dd0f1713c5	no	log, hash only
-window12g-20261017/resume/pilot-w0/granite-4.2-30b.jsonl	246706	0af1694547a4f1e2dd935a960d6c8c1913f156933b560531fd49f05266fbf122	no	subdirectory
-window12g-20261017/resume/pilot-w0/granite-4.2-30b.jsonl.sha256	88	0443eee9f314d78713ce00cecf33c470de630d0405b936e513b1f70a98af9eba	no	subdirectory
-window12g-20261017/resume/pilot-w0/muse-glimmer-30b.jsonl	247636	01dbd3f5027fd1e2bcd9d743317f1876d13833cedb56ddfe11e533f738e79c25	no	subdirectory
-window12g-20261017/resume/pilot-w0/muse-glimmer-30b.jsonl.sha256	89	c0cd4a29c9687c0bc78a700ccb7bca397daa8a6790a8deeac735ec38f535ad98	no	subdirectory
-window12g-20261017/resume/pilot-w0/nemotron-3.5-bolt-74b-a9b.jsonl	254320	dffd69dc6f6fce6ad3dc9c9c887ff436d50a5793e38f2fd7745d68b32ff68b12	no	subdirectory
-window12g-20261017/resume/pilot-w0/nemotron-3.5-bolt-74b-a9b.jsonl.sha256	98	c9d874d673de2a18d80a87557e69e9761b450611a34ea59968c7a89c101bafbe	no	subdirectory
-window12g-20261017/resume/pilot-w0/nemotron-3.5-lightning-30b-a3b.jsonl	246211	4e69c04ef99230e8cdb18a57478a53ffadc4df3fc49b5c0d4d10f4e57f1d14c7	no	subdirectory
-window12g-20261017/resume/pilot-w0/nemotron-3.5-lightning-30b-a3b.jsonl.sha256	103	635259c1f05cc3a09de02b6878798e6554f17777ddfecde1432b4e3bebfd47fc	no	subdirectory
+window12g-20261017/resume/pilot-w0/granite-4.2-30b.jsonl	246706	<redacted-private-sha256>	no	subdirectory
+window12g-20261017/resume/pilot-w0/granite-4.2-30b.jsonl.sha256	88	<redacted-private-sha256>	no	subdirectory
+window12g-20261017/resume/pilot-w0/muse-glimmer-30b.jsonl	247636	<redacted-private-sha256>	no	subdirectory
+window12g-20261017/resume/pilot-w0/muse-glimmer-30b.jsonl.sha256	89	<redacted-private-sha256>	no	subdirectory
+window12g-20261017/resume/pilot-w0/nemotron-3.5-bolt-74b-a9b.jsonl	254320	<redacted-private-sha256>	no	subdirectory
+window12g-20261017/resume/pilot-w0/nemotron-3.5-bolt-74b-a9b.jsonl.sha256	98	<redacted-private-sha256>	no	subdirectory
+window12g-20261017/resume/pilot-w0/nemotron-3.5-lightning-30b-a3b.jsonl	246211	<redacted-private-sha256>	no	subdirectory
+window12g-20261017/resume/pilot-w0/nemotron-3.5-lightning-30b-a3b.jsonl.sha256	103	<redacted-private-sha256>	no	subdirectory
 window12g-20261017/upload/llama-server.gz	127456485	b35cb0bb3d0a5c28d31d5b4cd88c1068e72d8ad0571d8d87b3fdcf3adf4a0729	no	under upload/
 window12g-20261017/upload/llama-server.gz.part00	41943040	0746213cc44db5388bae3827fee0fab0defcb5ceb2983d8614c9ddf3b364a2b2	no	under upload/
 window12g-20261017/upload/llama-server.gz.part01	41943040	78b51dbe9cb1dd574cffbbb8f4d3582624a96d3d0a06a6a5b462c0c20d8e4ece	no	under upload/
@@ -290,21 +290,21 @@ window12h-20261017/.end	5	bac650d34a7638bb0aeb5342646d24e3b9ad6b44c9b383621faa48
 window12h-20261017/.exec.pid	6	2b5f4c9f6f61855e36c2f65a50b8c9c49aeb7cc6af961f41798e803f85707639	no	not on copy list
 window12h-20261017/.fetch.out	120	e1122149cd9316ca088afb456913aeb6b230b9d17aad15d2ee208a2336763b75	no	not on copy list
 window12h-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
-window12h-20261017/job.log	266136	5d80dcc5ac04a88161f6f1b73bba636c4d8cfafc15eed3e78a8b62f649bd47a6	no	log, hash only
+window12h-20261017/job.log	266136	<redacted-private-sha256>	no	log, hash only
 window12h-20261017/outcome.json	199	c190721c203bdb08832025cabcda357ad4394adf02f59ab61ebe1817fe86b51f	yes	small text record
-window12h-20261017/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window12h-20261017/pilot-out.tar	320860160	a422c036972b315c445b318627c062700e31de0f9030731201ff7e5dd43b8154	no	archive/binary
+window12h-20261017/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window12h-20261017/pilot-out.tar	320860160	<redacted-private-sha256>	no	archive/binary
 window12h-20261017/pin-result.json	31563	d97e8afd364e6d93dd1e63f52927618dee97a49b43a6edcc35f085a20e265df1	yes	small text record
-window12h-20261017/pin_window.py	80897	582149a815db3dd6118ce8f61ccb743c2e114790da724fe705edf84898e94f01	no	not on copy list
-window12h-20261017/resume.tar	501760	076c3af21754b0c7197e0d65e5300c12201674b885b8128480e5fbf08a27ee72	no	archive/binary
+window12h-20261017/pin_window.py	80897	<redacted-private-sha256>	no	not on copy list
+window12h-20261017/resume.tar	501760	<redacted-private-sha256>	no	archive/binary
 window12h-20261017/rig.log	1641	f6e619de42047cd06c5b556c15d938b6c282929ea3d51829cdcfd9bb09b132fc	no	log, hash only
-window12h-20261017/smoke-window.log	266977	c4e2265be22f06ea255b7c3da46657e7954f9305e82ab15d3d56183ef9db1e52	no	log, hash only
+window12h-20261017/smoke-window.log	266977	<redacted-private-sha256>	no	log, hash only
 window12h-20261017/smoke_window.sh	9858	b03a9508aced9c90bf6512d29d3b3b148aa8fbd6c147965ad05c4c338c269a4b	no	not on copy list
 window12h-20261017/status.log	13984	6774477fc353b02ca08e960fcc19f4161b00d03c948bbebab4e0195fa8600d86	no	log, hash only
-window12h-20261017/resume/pilot-w0/muse-glimmer-30b.jsonl	247636	01dbd3f5027fd1e2bcd9d743317f1876d13833cedb56ddfe11e533f738e79c25	no	subdirectory
-window12h-20261017/resume/pilot-w0/muse-glimmer-30b.jsonl.sha256	89	c0cd4a29c9687c0bc78a700ccb7bca397daa8a6790a8deeac735ec38f535ad98	no	subdirectory
-window12h-20261017/resume/pilot-w0/nemotron-3.5-lightning-30b-a3b.jsonl	246211	4e69c04ef99230e8cdb18a57478a53ffadc4df3fc49b5c0d4d10f4e57f1d14c7	no	subdirectory
-window12h-20261017/resume/pilot-w0/nemotron-3.5-lightning-30b-a3b.jsonl.sha256	103	635259c1f05cc3a09de02b6878798e6554f17777ddfecde1432b4e3bebfd47fc	no	subdirectory
+window12h-20261017/resume/pilot-w0/muse-glimmer-30b.jsonl	247636	<redacted-private-sha256>	no	subdirectory
+window12h-20261017/resume/pilot-w0/muse-glimmer-30b.jsonl.sha256	89	<redacted-private-sha256>	no	subdirectory
+window12h-20261017/resume/pilot-w0/nemotron-3.5-lightning-30b-a3b.jsonl	246211	<redacted-private-sha256>	no	subdirectory
+window12h-20261017/resume/pilot-w0/nemotron-3.5-lightning-30b-a3b.jsonl.sha256	103	<redacted-private-sha256>	no	subdirectory
 window12h-20261017/upload/llama-server.gz	127456485	b35cb0bb3d0a5c28d31d5b4cd88c1068e72d8ad0571d8d87b3fdcf3adf4a0729	no	under upload/
 window12h-20261017/upload/llama-server.gz.part00	41943040	0746213cc44db5388bae3827fee0fab0defcb5ceb2983d8614c9ddf3b364a2b2	no	under upload/
 window12h-20261017/upload/llama-server.gz.part01	41943040	78b51dbe9cb1dd574cffbbb8f4d3582624a96d3d0a06a6a5b462c0c20d8e4ece	no	under upload/
@@ -316,7 +316,7 @@ window12p-20261017/.fetch.out	120	344fb3affd8334519f6d0f7bfef3dc54333ab40404fa91
 window12p-20261017/job.log	794	8749f77087b8b944717f3467786c7696c0123be3462fc7902c1521694d712713	no	log, hash only
 window12p-20261017/mock_job.py	1503	c318b0ba94c445678881b937a6a7b1cffb55b7f7fee83696bc252b00439bf160	no	not on copy list
 window12p-20261017/pin-result.json	78	57b20e6dda2aa7203898c5c2ca151252fbc216173089deae2f4df3b5e9bf9ab4	yes	small text record
-window12p-20261017/pin_window.py	75439	255f86beaef33781e8c8bffcdde3ebca5c1f60342ae54317154aa093639cad4b	no	not on copy list
+window12p-20261017/pin_window.py	75439	<redacted-private-sha256>	no	not on copy list
 window12p-20261017/rig.log	735	2f8589a9d22819759b79a9c1fc4ce10782152c7bb89ce09bbd19e9acab79b293	no	log, hash only
 window12p-20261017/smoke-window.log	0	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	no	log, hash only
 window12p-20261017/smoke_window.sh	9367	934a1dc636b195fc31f722109628236c934c1ac2b991dbf7501877ab7b2b296b	no	not on copy list
@@ -327,7 +327,7 @@ window12q-20261017/.fetch.out	120	e83ed8465ccb10064ba7a6fbf65791ba32053927fb2b87
 window12q-20261017/job.log	314	1610266dd089c9d11344b9b8b9d400d0add17adf92a4f3064ee8ccbfe29fff53	no	log, hash only
 window12q-20261017/mock_job.py	1727	cc1ba3f7cb1aff005354b595bfe05d1e1ccae8e986fa79a97074b57e6be9011e	no	not on copy list
 window12q-20261017/pin-result.json	78	8e752b23da516faf231c4b0f318d95cabecf95875791e4c94142e30b01f8df91	yes	small text record
-window12q-20261017/pin_window.py	75439	255f86beaef33781e8c8bffcdde3ebca5c1f60342ae54317154aa093639cad4b	no	not on copy list
+window12q-20261017/pin_window.py	75439	<redacted-private-sha256>	no	not on copy list
 window12q-20261017/rig.log	798	6a023442e4720a87c7c1f208e2b49ee2ab0eb2867a9d8121f5ed8d1c32d57f26	no	log, hash only
 window12q-20261017/smoke-window.log	0	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	no	log, hash only
 window12q-20261017/smoke_window.sh	9502	a55ceddaf6c6db2c54fa389d4736bd44d3ef48ac9996e0496eb21f9e856293c7	no	not on copy list
@@ -337,9 +337,9 @@ window12s-20261017/.exec.pid	6	862733d18e98add908a54b0e45721cb3c788284bf5e2520f5
 window12s-20261017/.fetch.out	120	234a68d392b44940236d0adfa5d4858b30966756178e0e4f31af0b9d5cb6ba18	no	not on copy list
 window12s-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
 window12s-20261017/job.log	1149	9f94d92397077d56f3a08922dde6660dcd2ff3f58913ff86951e5ef0886d5e17	no	log, hash only
-window12s-20261017/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
+window12s-20261017/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
 window12s-20261017/pin-result.json	844	dd0833c5b7f6df1a944e9efbaba7e2895260059007572cde8edddf2a35d17278	yes	small text record
-window12s-20261017/pin_window.py	94844	2d712355877efbbde0e92afe1e9196fe361c0042d7b479d7300fc76aff024cce	no	not on copy list
+window12s-20261017/pin_window.py	94844	<redacted-private-sha256>	no	not on copy list
 window12s-20261017/rig.log	1666	b581cd9a7d6cd8b96006836f129419ce429cf874c20a1697634fcc17f835f816	no	log, hash only
 window12s-20261017/smoke-window.log	1444	5d13dcbb356216fdb3c09f6a56503e8bcbfdc8a8de18f67c5696af64f91d9459	no	log, hash only
 window12s-20261017/smoke_window.sh	11160	868a655cef8ed0838bdb7a7c86488bf8777d06518e13143886ea85110cdee8a1	no	not on copy list
@@ -348,10 +348,10 @@ window12s2-20261017/.exec.pid	6	4a52cfae1dd9ff88989f3ec2a1866bd4cbcfd65fadbafc83
 window12s2-20261017/.fetch.out	121	363d93b7e15ef9c75c8be35b70db093c3c55bf19cf878a30cf1502e4634559a9	no	not on copy list
 window12s2-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
 window12s2-20261017/job.log	2539	c506e20bc92b42b2de82878a5fcb11dd053f5ac415934dd5e153536550374893	no	log, hash only
-window12s2-20261017/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window12s2-20261017/pilot-out.tar	10240	2d1fafc1417e15bd7e979731788f019b44c1936f4175605f14ccdeb9dd098113	no	archive/binary
+window12s2-20261017/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window12s2-20261017/pilot-out.tar	10240	<redacted-private-sha256>	no	archive/binary
 window12s2-20261017/pin-result.json	2383	9b4fa617875ba16d0a03d534bdc64363aa55e56329a8fe974434a4803e7cc0e1	yes	small text record
-window12s2-20261017/pin_window.py	95188	a2df45b7ff5a06c8b929a5945deca4ec93c31cb832b12cf9344418bf59cdf01f	no	not on copy list
+window12s2-20261017/pin_window.py	95188	<redacted-private-sha256>	no	not on copy list
 window12s2-20261017/rig.log	1710	bf3dd1565c8f402e7a11343346eaa8c8eb9f65b46d09dee2e12325a83e20299d	no	log, hash only
 window12s2-20261017/smoke-window.log	2834	7e2d704b5f3aba403c1e50394b0e90eb6d06aad786d24bb4bf2720ae104499fc	no	log, hash only
 window12s2-20261017/smoke_window.sh	11420	81787ff9993470919f9782f2416462f23d55867dda130a9ea02720bb8532c175	no	not on copy list
@@ -359,98 +359,98 @@ window12s3-20261017/.end	5	bac650d34a7638bb0aeb5342646d24e3b9ad6b44c9b383621faa4
 window12s3-20261017/.exec.pid	6	81cefc93f919492f3f64e7cad7950454980221534f84c96330d3f29f5ed92200	no	not on copy list
 window12s3-20261017/.fetch.out	121	1fcee48db5069d8050b0b653679093e765fac6133646946de2f374ef8545cf1f	no	not on copy list
 window12s3-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
-window12s3-20261017/job.log	292954	9211dbfeac8d90762a0bcad03a8fa0cbdaaee72a4e95ae259c8bd1b2c7448a08	no	log, hash only
-window12s3-20261017/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window12s3-20261017/pilot-out.tar	1658880	09ff4a75081ed4d4a8c5143c4e2a1918f8333eb91cbedfca553002fb62d501ec	no	archive/binary
+window12s3-20261017/job.log	292954	<redacted-private-sha256>	no	log, hash only
+window12s3-20261017/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window12s3-20261017/pilot-out.tar	1658880	<redacted-private-sha256>	no	archive/binary
 window12s3-20261017/pin-result.json	10700	6dcc436cf096c0b19703c4d5beb5d571ab0c4ff85aab9c461e460b6157f2e675	yes	small text record
-window12s3-20261017/pin_window.py	95483	1fd7143445a82c3c43ba888b2fd25b907b05b1ca6f3c2f40075abac7e4e7511f	no	not on copy list
+window12s3-20261017/pin_window.py	95483	<redacted-private-sha256>	no	not on copy list
 window12s3-20261017/rig.log	1712	c5720f053501705c0f8354c9c86dace62d87602a3d7cb3196152c1482d14ffeb	no	log, hash only
-window12s3-20261017/smoke-window.log	293249	9c58a0e033cfb2f16ca198003b78f7354f95a448a5117c9168d53186d3ef6b2b	no	log, hash only
+window12s3-20261017/smoke-window.log	293249	<redacted-private-sha256>	no	log, hash only
 window12s3-20261017/smoke_window.sh	11420	81787ff9993470919f9782f2416462f23d55867dda130a9ea02720bb8532c175	no	not on copy list
 window12s4-20261017/.end	5	bac650d34a7638bb0aeb5342646d24e3b9ad6b44c9b383621faa482b990a367d	no	not on copy list
 window12s4-20261017/.exec.pid	6	6a045d9279d2fd06631e331b6e47171922728dc5b0a455772b7b61a80b0b92e9	no	not on copy list
 window12s4-20261017/.fetch.out	121	2cbaaea8beeeb645c2ed751453cbc00e31ef277157f704210fdafca050f3c798	no	not on copy list
 window12s4-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
-window12s4-20261017/job.log	292974	b7c5ed8677a6bcccdea2ebf210ac94abf50fc4c93f6705d95357659877ab9377	no	log, hash only
-window12s4-20261017/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window12s4-20261017/pilot-out.tar	1658880	9b29b6df7f23577574d4804e7e6f420cc5e2e67cf740ed8295062be93b5f3255	no	archive/binary
+window12s4-20261017/job.log	292974	<redacted-private-sha256>	no	log, hash only
+window12s4-20261017/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window12s4-20261017/pilot-out.tar	1658880	<redacted-private-sha256>	no	archive/binary
 window12s4-20261017/pin-result.json	10737	6a3de837d16c3e55d1a6272765482f673a91118b6d76ff421a9e1dbf90bd38ad	yes	small text record
-window12s4-20261017/pin_window.py	98496	f918813c6411d74ebed7a1366f283d81886a1b625b1dee1b772cce1e40e3f962	no	not on copy list
+window12s4-20261017/pin_window.py	98496	<redacted-private-sha256>	no	not on copy list
 window12s4-20261017/rig.log	1712	71c2ad218bc9a3ec41bd6db60e21e39c9d9cbd71dcbd633bd5a4d98c520ff714	no	log, hash only
-window12s4-20261017/smoke-window.log	293269	26731a5d0a8e5e747249cdb360c479eed79f3a3de842a75a089be35ab1048107	no	log, hash only
+window12s4-20261017/smoke-window.log	293269	<redacted-private-sha256>	no	log, hash only
 window12s4-20261017/smoke_window.sh	11571	d25f88b615cbf269d7615ba0568d1681dd6d8da799b6a4ba3f1f0255c8885815	no	not on copy list
 window12s5a-20261018/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
-window12s5a-20261018/exec-A.log	190875	d353fc2bdb1d18b6a2f9090f72c6935d26ceef37eb7881282ab858a7cd7e2272	no	log, hash only
+window12s5a-20261018/exec-A.log	190875	<redacted-private-sha256>	no	log, hash only
 window12s5a-20261018/exec-B.log	99	d0fd6040e418e49c4e0c9acc7d64a02d594288b725832b7dc9738399053ab960	no	log, hash only
 window12s5a-20261018/exec-C.log	99	d0fd6040e418e49c4e0c9acc7d64a02d594288b725832b7dc9738399053ab960	no	log, hash only
-window12s5a-20261018/job.log	190732	75e1c207bb05ba048e93a7f5e70d5c7a47929d85d692039bdb0d77e75d29c874	no	log, hash only
+window12s5a-20261018/job.log	190732	<redacted-private-sha256>	no	log, hash only
 window12s5a-20261018/outcome.json	215	ce9eeb8ae83157c0fff92b34342f297d150a9f8e51e031c11133f46687fb14b1	yes	small text record
-window12s5a-20261018/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window12s5a-20261018/pilot-out.tar	1781760	8a6d09b45acce470060ad866e0468d62a346cc2b99386c83628d979aad327c0e	no	archive/binary
+window12s5a-20261018/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window12s5a-20261018/pilot-out.tar	1781760	<redacted-private-sha256>	no	archive/binary
 window12s5a-20261018/pin-result.json	16697	76bd9913c3445aab4a4217cd9dc9405a6bf052920b84106e0785f01f2d7ed58c	yes	small text record
-window12s5a-20261018/pin_window.py	100433	cb14ca286318d41f91336e7d4a118eeebbb2da9d066b9d9e1ef33af6b387fdac	no	not on copy list
-window12s5a-20261018/prior.tar	512000	ed8263776dc09b7e64688b37bcd097b415740895aafdc83beb2abc6bf23efc50	no	archive/binary
-window12s5a-20261018/resume.tar	1208320	3d8b7ed583a3d23ace92c9263a7d59e006f06dc246adabf27e5d66dbdd7f15c1	no	archive/binary
+window12s5a-20261018/pin_window.py	100433	<redacted-private-sha256>	no	not on copy list
+window12s5a-20261018/prior.tar	512000	<redacted-private-sha256>	no	archive/binary
+window12s5a-20261018/resume.tar	1208320	<redacted-private-sha256>	no	archive/binary
 window12s5a-20261018/rig.log	917	43df3be20eea9ca22b4a1948535f3a9ce5bb5252e7165eb78d3a9b340842daa3	no	log, hash only
 window12s5a-20261018/stub_rung.sh	2715	42181f47315abcd8ab3ade26d8c398fb63146f0dfda3dec51dded9d6c249a7b4	no	not on copy list
 window12s5b-20261018/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
-window12s5b-20261018/exec-A.log	66793	8694863ab62c0843296b6e96eb134f9dbbd3834c901e3fc4df60c23bd19ee392	no	log, hash only
+window12s5b-20261018/exec-A.log	66793	<redacted-private-sha256>	no	log, hash only
 window12s5b-20261018/exec-B.log	99	d0fd6040e418e49c4e0c9acc7d64a02d594288b725832b7dc9738399053ab960	no	log, hash only
 window12s5b-20261018/exec-C.log	99	d0fd6040e418e49c4e0c9acc7d64a02d594288b725832b7dc9738399053ab960	no	log, hash only
-window12s5b-20261018/job.log	66650	b22125074d5c82bae655ae0af83af238b9943cf3997a4b2485e8fe23051eb9d7	no	log, hash only
+window12s5b-20261018/job.log	66650	<redacted-private-sha256>	no	log, hash only
 window12s5b-20261018/outcome.json	184	331d87bb0efe02051f7ce579b0c9ae8be832a2ddd18d912ff1090f11cea50f92	yes	small text record
-window12s5b-20261018/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window12s5b-20261018/pilot-out.tar	583680	17f77fb3930216d36df2f9b42dc9ea879ff58c31335a8799b70570311693fb18	no	archive/binary
+window12s5b-20261018/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window12s5b-20261018/pilot-out.tar	583680	<redacted-private-sha256>	no	archive/binary
 window12s5b-20261018/pin-result.json	8135	a896f7d73bb8cad180160eeed98dd1922c5f6b20836b2769ab4f930f7bba4e23	yes	small text record
-window12s5b-20261018/pin_window.py	100433	cb14ca286318d41f91336e7d4a118eeebbb2da9d066b9d9e1ef33af6b387fdac	no	not on copy list
-window12s5b-20261018/prior.tar	501760	2b49f6ac54e967a81342ff60cac76ed545ae047275ada2036d5d2ecb9d8aba5e	no	archive/binary
-window12s5b-20261018/resume.tar	593920	1f5348940987c7facfb64b564a87c936c86d187f58603853d7e3b2ff0d4eec45	no	archive/binary
+window12s5b-20261018/pin_window.py	100433	<redacted-private-sha256>	no	not on copy list
+window12s5b-20261018/prior.tar	501760	<redacted-private-sha256>	no	archive/binary
+window12s5b-20261018/resume.tar	593920	<redacted-private-sha256>	no	archive/binary
 window12s5b-20261018/rig.log	916	78055dc3b429d0cacc30317efaad61bbbd86227f5c40f69fedb1f603525879a7	no	log, hash only
 window12s5b-20261018/stub_rung.sh	2715	42181f47315abcd8ab3ade26d8c398fb63146f0dfda3dec51dded9d6c249a7b4	no	not on copy list
 window12s6a-20261018/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
-window12s6a-20261018/exec-A.log	503137	22d14f68555f4a4ea5005da44bcf60f2d99733539d2044c287d1f76b73c928eb	no	log, hash only
+window12s6a-20261018/exec-A.log	503137	<redacted-private-sha256>	no	log, hash only
 window12s6a-20261018/exec-B.log	99	d0fd6040e418e49c4e0c9acc7d64a02d594288b725832b7dc9738399053ab960	no	log, hash only
 window12s6a-20261018/exec-C.log	99	d0fd6040e418e49c4e0c9acc7d64a02d594288b725832b7dc9738399053ab960	no	log, hash only
-window12s6a-20261018/job.log	502994	51e6e996faf5c8e7af04c4998086b4684272f70aad2924bd7e19caa34986466d	no	log, hash only
+window12s6a-20261018/job.log	502994	<redacted-private-sha256>	no	log, hash only
 window12s6a-20261018/outcome.json	182	ae1435cfaae8168afdabf799478eca023cab3d686448806e3807572e8db7fda2	yes	small text record
-window12s6a-20261018/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window12s6a-20261018/pilot-out.tar	2734080	4181cea97260e35e22d2587f906d3bbc5db940837c5883c0c5257929fdc318f8	no	archive/binary
+window12s6a-20261018/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window12s6a-20261018/pilot-out.tar	2734080	<redacted-private-sha256>	no	archive/binary
 window12s6a-20261018/pin-result.json	22192	9c7c1dede6364e195a5f595088c88c18d318b41b2ddeceedda432535415bee9f	yes	small text record
-window12s6a-20261018/pin_window.py	102848	7fee00ff08a6084ac3fb565582c41b83b2aa086c89fe3a496eedbf962e4ae640	no	not on copy list
-window12s6a-20261018/prior.tar	512000	ed8263776dc09b7e64688b37bcd097b415740895aafdc83beb2abc6bf23efc50	no	archive/binary
-window12s6a-20261018/resume.tar	1208320	3d8b7ed583a3d23ace92c9263a7d59e006f06dc246adabf27e5d66dbdd7f15c1	no	archive/binary
+window12s6a-20261018/pin_window.py	102848	<redacted-private-sha256>	no	not on copy list
+window12s6a-20261018/prior.tar	512000	<redacted-private-sha256>	no	archive/binary
+window12s6a-20261018/resume.tar	1208320	<redacted-private-sha256>	no	archive/binary
 window12s6a-20261018/rig.log	952	3c59e30397066257fb950b2941c7bb12e2cfe323958f5f5d493aaa59ca8a9491	no	log, hash only
 window12s6a-20261018/stub_rung.sh	2715	42181f47315abcd8ab3ade26d8c398fb63146f0dfda3dec51dded9d6c249a7b4	no	not on copy list
 window12s6b-20261018/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
-window12s6b-20261018/exec-A.log	393393	565a381caa13039530e2e5e7b288761647b2484198c299fc9f02b3ef0a648ffa	no	log, hash only
+window12s6b-20261018/exec-A.log	393393	<redacted-private-sha256>	no	log, hash only
 window12s6b-20261018/exec-B.log	99	d0fd6040e418e49c4e0c9acc7d64a02d594288b725832b7dc9738399053ab960	no	log, hash only
 window12s6b-20261018/exec-C.log	99	d0fd6040e418e49c4e0c9acc7d64a02d594288b725832b7dc9738399053ab960	no	log, hash only
-window12s6b-20261018/job.log	393250	dcdb3d708582d7c86563eed57a0b7e576dc89f3313af165b0fd1a858a112eec2	no	log, hash only
+window12s6b-20261018/job.log	393250	<redacted-private-sha256>	no	log, hash only
 window12s6b-20261018/outcome.json	179	d94d1b604efffd695afcd2fb9e760089e0c4b181dfb4dee3ff9caab29979bb04	yes	small text record
-window12s6b-20261018/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window12s6b-20261018/pilot-out.tar	1536000	a25a62745556fea1bd1be97c2454f4215bcc4469f0e3e4c2e84a97e9be01dd49	no	archive/binary
+window12s6b-20261018/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window12s6b-20261018/pilot-out.tar	1536000	<redacted-private-sha256>	no	archive/binary
 window12s6b-20261018/pin-result.json	13696	b3c952c2e599828a8fd5828c7c56b44efe2fd99eb0d34c1ef2b2285e431c3a44	yes	small text record
-window12s6b-20261018/pin_window.py	102848	7fee00ff08a6084ac3fb565582c41b83b2aa086c89fe3a496eedbf962e4ae640	no	not on copy list
-window12s6b-20261018/prior.tar	501760	2b49f6ac54e967a81342ff60cac76ed545ae047275ada2036d5d2ecb9d8aba5e	no	archive/binary
-window12s6b-20261018/resume.tar	593920	1f5348940987c7facfb64b564a87c936c86d187f58603853d7e3b2ff0d4eec45	no	archive/binary
+window12s6b-20261018/pin_window.py	102848	<redacted-private-sha256>	no	not on copy list
+window12s6b-20261018/prior.tar	501760	<redacted-private-sha256>	no	archive/binary
+window12s6b-20261018/resume.tar	593920	<redacted-private-sha256>	no	archive/binary
 window12s6b-20261018/rig.log	953	f66c966033c8922d4ac0c3aeb4f3555d88d38f500495ee3456a857e6c7d21fb6	no	log, hash only
 window12s6b-20261018/stub_rung.sh	2715	42181f47315abcd8ab3ade26d8c398fb63146f0dfda3dec51dded9d6c249a7b4	no	not on copy list
 window13b-20261018/.end	5	bac650d34a7638bb0aeb5342646d24e3b9ad6b44c9b383621faa482b990a367d	no	not on copy list
 window13b-20261018/.exec.pid	4	ab8e9a58c47abe1aeff8ae620a0ed614ee77d507ef52799d4c103d69ff35d85c	no	not on copy list
 window13b-20261018/.fetch.out	120	73e504f8a636d80da57fc4f88f8fef61589f0b07c966a88c5bbe7bff4125123b	no	not on copy list
 window13b-20261018/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
-window13b-20261018/job.log	397429	70936b9a86d2f29ec54c52c1efcdc2e9a11de579a7e6afd8b34804e8c291d42c	no	log, hash only
+window13b-20261018/job.log	397429	<redacted-private-sha256>	no	log, hash only
 window13b-20261018/launch.sh	2022	079989cb1e4fc343444f40cc8f64f3706967efdcbadcc201dbf487feb22a8e2d	yes	small text record
-window13b-20261018/lib.tar	596490240	d5f9ed7cca185f42fd5028e7f280f99ea4da909c01d7c8a0f6045702a8cdca0b	no	archive/binary
+window13b-20261018/lib.tar	596490240	<redacted-private-sha256>	no	archive/binary
 window13b-20261018/outcome.json	280	9c222bbaff109fd9c4c9726abe15b773da7cc3e799cab15dd0b7f25b72796a53	yes	small text record
-window13b-20261018/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window13b-20261018/pilot-out.tar	234844160	d51e16cb0a09ab0c43e99e54f68ee7ae39f7ab48e82381e63e303ff6bc09eade	no	archive/binary
+window13b-20261018/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window13b-20261018/pilot-out.tar	234844160	<redacted-private-sha256>	no	archive/binary
 window13b-20261018/pin-result.json	37790	453f1e6c0baa14c8787646802e4da78eeb9abacc4c20380678354f15ddfb52e8	yes	small text record
-window13b-20261018/pin_window.py	102848	7fee00ff08a6084ac3fb565582c41b83b2aa086c89fe3a496eedbf962e4ae640	no	not on copy list
-window13b-20261018/prior.tar	501760	2b49f6ac54e967a81342ff60cac76ed545ae047275ada2036d5d2ecb9d8aba5e	no	archive/binary
-window13b-20261018/resume.tar	593920	1f5348940987c7facfb64b564a87c936c86d187f58603853d7e3b2ff0d4eec45	no	archive/binary
+window13b-20261018/pin_window.py	102848	<redacted-private-sha256>	no	not on copy list
+window13b-20261018/prior.tar	501760	<redacted-private-sha256>	no	archive/binary
+window13b-20261018/resume.tar	593920	<redacted-private-sha256>	no	archive/binary
 window13b-20261018/rig.log	1870	3cf517f7f6096f00ed1e93ec6ca05ec5b7ce50c57d756befb6ae2d82d0fda966	no	log, hash only
-window13b-20261018/smoke-window.log	398270	441286f016700f2bc76e57bea12d76b0f13724e637fde8f5717dedbd5d86615e	no	log, hash only
+window13b-20261018/smoke-window.log	398270	<redacted-private-sha256>	no	log, hash only
 window13b-20261018/smoke_window.sh	11571	d25f88b615cbf269d7615ba0568d1681dd6d8da799b6a4ba3f1f0255c8885815	no	not on copy list
 window13b-20261018/status.log	13029	bca4a06691092ff6eeb7796a284c75dab56c6c0ebe93df8483745322c460fca2	no	log, hash only
 window13b-20261018/upload/llama-server.gz	127456485	b35cb0bb3d0a5c28d31d5b4cd88c1068e72d8ad0571d8d87b3fdcf3adf4a0729	no	under upload/
@@ -482,23 +482,23 @@ window13d-cpusmoke-20261018/mock_job.py	6542	f5b445e4b559568f3ccdf20d9ac635f1b0e
 window13d-cpusmoke-20261018/outcome.json	262	638ee15502813c5532b3da68ef56a07e148cdd5fdf9ba637e58e04b7de712eeb	yes	small text record
 window13d-cpusmoke-20261018/pin-result.json	114	7d8b079fd13325df1133f91d911546eb6e7b15b1c93c0120c0cdb0fad363b308	yes	small text record
 window13d-cpusmoke-20261018/rig.log	866	c85f3f0dd939b5e542470cf6516543b582b618e99d3b2aa0ef2e273174656234	no	log, hash only
-window13d-cpusmoke-20261018/smoke-report.txt	1118	1b6bccfdda31ffa3d2cce52782850a3da4b9d6b21af2ee4f15a99399edf1c33a	yes	small text record
+window13d-cpusmoke-20261018/smoke-report.txt	1118	<redacted-private-sha256>	yes	small text record
 window13d-cpusmoke-20261018/smoke-window.log	256	23d7cb4350b08dd544851756933014893a6955590e706b33d854221cbf3e31f8	no	log, hash only
 window13d-cpusmoke-20261018/smoke_window.sh	15792	1e9b36d9f065b51a508ae914d1153e217229cfc5ace6190c0c2a27dc9887e324	no	not on copy list
 window13d-cpusmoke-20261018/vm_gate.py	6116	2c5a02b7de78929de12312d2dcb10ef11505a06a1bc38c5f29f699a5622858c0	no	not on copy list
 window13e-prebuild-muse-20261018/.end	5	bac650d34a7638bb0aeb5342646d24e3b9ad6b44c9b383621faa482b990a367d	no	not on copy list
 window13e-prebuild-muse-20261018/.exec.pid	6	c936262ea9a6b17e89d27b7d81671d410ae60a8d30e07ced0c443490a91da3be	no	not on copy list
 window13e-prebuild-muse-20261018/.fetch.out	134	5a4b20a6f33a775f07d5c0d2debad7ddf54627eff6a1e1f96b7768d3f29a0a52	no	not on copy list
-window13e-prebuild-muse-20261018/apache-2.0.txt	11358	cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30	no	not on copy list
+window13e-prebuild-muse-20261018/apache-2.0.txt	11358	<redacted-private-sha256>	no	not on copy list
 window13e-prebuild-muse-20261018/gate.jsonl	367	e7734c5cc7cf1c6cabd741bfab5e16da793b3b3445dadc8942f80e4a6d8f2b0f	yes	small text record
-window13e-prebuild-muse-20261018/job.log	6525	0f9a92337034ed4c115e51276e63b79aba996f43a31aaedb698e94b38dac705c	no	log, hash only
-window13e-prebuild-muse-20261018/launch.sh	1266	bfe9af8de8b4c48afc999dbffb38a1479f4b8f8d1d11accc2b21a7295647434f	yes	small text record
+window13e-prebuild-muse-20261018/job.log	6525	<redacted-private-sha256>	no	log, hash only
+window13e-prebuild-muse-20261018/launch.sh	1266	<redacted-private-sha256>	yes	small text record
 window13e-prebuild-muse-20261018/outcome.json	312	b42b9434cce6c27a9ea7c161059bfbd55b256e373718106381bf0d2f6b8a0aac	yes	small text record
-window13e-prebuild-muse-20261018/pin-result.json	6656	4c2dd82600c3b737a04171dcb12a40d4bd4c9bb6872adc0df8ec0e7d342c58ac	yes	small text record
-window13e-prebuild-muse-20261018/pin_window.py	117022	059e3ec9b0ce70225456f746a6a89859456338434d4a7cbac246f99f4d014505	no	not on copy list
+window13e-prebuild-muse-20261018/pin-result.json	6656	<redacted-private-sha256>	yes	small text record
+window13e-prebuild-muse-20261018/pin_window.py	117022	<redacted-private-sha256>	no	not on copy list
 window13e-prebuild-muse-20261018/rig.log	1395	dc65a689af6819f408cc2080a595e45926a23744301b6f6cb561530d1236f81c	no	log, hash only
 window13e-prebuild-muse-20261018/run.sh	471	46c820e2a449e513bb53a679309c00f03b16d7c624d24ec1947a526afa5da2bc	yes	small text record
-window13e-prebuild-muse-20261018/smoke-window.log	7287	2fdc14ffc99cb8d2b7235ac8d34b332304f66f323ef69a255551308c0ef5d3f2	no	log, hash only
+window13e-prebuild-muse-20261018/smoke-window.log	7287	<redacted-private-sha256>	no	log, hash only
 window13e-prebuild-muse-20261018/smoke_window.sh	16009	4ed04741ce13677379921347e48a0f4a8338e2c327d9e0ce6b551ef1dfc32ca2	no	not on copy list
 window13e-prebuild-muse-20261018/status.log	1860	6ea60d033bebf7abe760b1547f67b0b5554bf11e0e64fa17d618ee2f8da68b4b	no	log, hash only
 window13e-prebuild-muse-20261018/vm_gate.py	6116	2c5a02b7de78929de12312d2dcb10ef11505a06a1bc38c5f29f699a5622858c0	no	not on copy list
@@ -506,14 +506,14 @@ window13f-prebuild-qwen3.8-20261018/.end	5	bac650d34a7638bb0aeb5342646d24e3b9ad6
 window13f-prebuild-qwen3.8-20261018/.exec.pid	6	31345b0d17130aeadc48e657e25fa9c5519802db06c593430ec911dcae7d1d7d	no	not on copy list
 window13f-prebuild-qwen3.8-20261018/.fetch.out	137	8634b4b298652da7cc9e48da455d49979974f3974eab59d0cec8dee78f225184	no	not on copy list
 window13f-prebuild-qwen3.8-20261018/README.md	1293	421d0d476e3f5410e152d31f63df0e1119dc8dd7786c38eb32daab584a696719	yes	small text record
-window13f-prebuild-qwen3.8-20261018/apache-2.0.txt	11358	cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30	no	not on copy list
+window13f-prebuild-qwen3.8-20261018/apache-2.0.txt	11358	<redacted-private-sha256>	no	not on copy list
 window13f-prebuild-qwen3.8-20261018/argon-reply-torch-gguf-2026-10-18.md	4362	3f9d922e23acfdd9ba39b97e447cd900a83e073be7c03be7f790508c877c368d	yes	small text record
 window13f-prebuild-qwen3.8-20261018/gate.jsonl	369	cdef8630c26d5f79e2661217b0efd337e1a541f7ae7c466801c0690dac29d7e5	yes	small text record
 window13f-prebuild-qwen3.8-20261018/job.log	19805	cf09bbf583ed558b025abf0245a9b5430d477ef0ce5a316e66fd970b99a32600	no	log, hash only
-window13f-prebuild-qwen3.8-20261018/launch.sh	1271	e72d6c8f4f7972797736121fe09c97f3122e43376c9452000a24817fa5bcc8c9	yes	small text record
+window13f-prebuild-qwen3.8-20261018/launch.sh	1271	<redacted-private-sha256>	yes	small text record
 window13f-prebuild-qwen3.8-20261018/outcome.json	383	df8e67e14892cf64d773f14354e782a8fc9ce424881c0d69727b726581d11485	yes	small text record
 window13f-prebuild-qwen3.8-20261018/pin-result.json	23392	cf3d875b186b4578a298f30cd63568d4ef350e058b94bf77efe3a5447d46d0f2	yes	small text record
-window13f-prebuild-qwen3.8-20261018/pin_window.py	117022	059e3ec9b0ce70225456f746a6a89859456338434d4a7cbac246f99f4d014505	no	not on copy list
+window13f-prebuild-qwen3.8-20261018/pin_window.py	117022	<redacted-private-sha256>	no	not on copy list
 window13f-prebuild-qwen3.8-20261018/rig.log	1405	9ddce28750b6a0bc2ef77ac8d1192fb27dd5b5fe9d05b492557409f0180096d0	no	log, hash only
 window13f-prebuild-qwen3.8-20261018/smoke-window.log	20461	7d3bbad38e6cc67bc7d370d017840498c2f3c681f70b89ccb4b03ec12a7b3546	no	log, hash only
 window13f-prebuild-qwen3.8-20261018/smoke_window.sh	16009	4ed04741ce13677379921347e48a0f4a8338e2c327d9e0ce6b551ef1dfc32ca2	no	not on copy list
@@ -522,28 +522,28 @@ window13f-prebuild-qwen3.8-20261018/vm_gate.py	6116	2c5a02b7de78929de12312d2dcb1
 window13g-prebuild-gemma-20261018/.end	5	bac650d34a7638bb0aeb5342646d24e3b9ad6b44c9b383621faa482b990a367d	no	not on copy list
 window13g-prebuild-gemma-20261018/.exec.pid	6	4b97032db133b375bdac72b18387b77f7ae9c792d83b5000e795f1c445e1a198	no	not on copy list
 window13g-prebuild-gemma-20261018/.fetch.out	135	13d8250b0100aeebb1c04093795784e6cc34909dfc68b818b7115fe4714f5f91	no	not on copy list
-window13g-prebuild-gemma-20261018/apache-2.0.txt	11358	cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30	no	not on copy list
+window13g-prebuild-gemma-20261018/apache-2.0.txt	11358	<redacted-private-sha256>	no	not on copy list
 window13g-prebuild-gemma-20261018/gate.jsonl	774	30315d34026259c1ff43af0c07c92bdc86e08dc0ac827e30d1a4572ed3d6aef0	yes	small text record
-window13g-prebuild-gemma-20261018/job.log	7106	345f987aeec37d64848163ddf5ab5d5b9fe4a4556375da11d8ef141e89ecb5ac	no	log, hash only
-window13g-prebuild-gemma-20261018/launch.sh	1282	556d2ad34de61973622f7d12eaca6709d96837b03ba9efb90b0dd1c62e1a71fd	yes	small text record
+window13g-prebuild-gemma-20261018/job.log	7106	<redacted-private-sha256>	no	log, hash only
+window13g-prebuild-gemma-20261018/launch.sh	1282	<redacted-private-sha256>	yes	small text record
 window13g-prebuild-gemma-20261018/outcome.json	297	849f703b577177ae69b58d8e5462f901ea29c86dff72759391d7262546b0a3f7	yes	small text record
-window13g-prebuild-gemma-20261018/pin-result.json	7468	f1e4f289893e4da8d8ebe34db64d72fe28212a4225016024f3b9e84b6d985f72	yes	small text record
-window13g-prebuild-gemma-20261018/pin_window.py	117022	059e3ec9b0ce70225456f746a6a89859456338434d4a7cbac246f99f4d014505	no	not on copy list
+window13g-prebuild-gemma-20261018/pin-result.json	7468	<redacted-private-sha256>	yes	small text record
+window13g-prebuild-gemma-20261018/pin_window.py	117022	<redacted-private-sha256>	no	not on copy list
 window13g-prebuild-gemma-20261018/rig.log	1565	7c111c64ed76fe7b4ebf890a76c3d56394d55c6f978a1fbc9a127a6a2d8d9ead	no	log, hash only
-window13g-prebuild-gemma-20261018/smoke-window.log	7815	ba303bb5016c05b74e516c92c94bee356ecaf3354b88b5b702b83548bec526fe	no	log, hash only
+window13g-prebuild-gemma-20261018/smoke-window.log	7815	<redacted-private-sha256>	no	log, hash only
 window13g-prebuild-gemma-20261018/smoke_window.sh	16009	4ed04741ce13677379921347e48a0f4a8338e2c327d9e0ce6b551ef1dfc32ca2	no	not on copy list
 window13g-prebuild-gemma-20261018/status.log	2170	2e5f28e46de874d36d27f37bb2c970e2f07d375c8c4ae45e9d5584ac39a5fb43	no	log, hash only
 window13g-prebuild-gemma-20261018/vm_gate.py	6116	2c5a02b7de78929de12312d2dcb10ef11505a06a1bc38c5f29f699a5622858c0	no	not on copy list
 window13i-prebuild-qwen3.8-a100-20261018/.end	5	bac650d34a7638bb0aeb5342646d24e3b9ad6b44c9b383621faa482b990a367d	no	not on copy list
 window13i-prebuild-qwen3.8-a100-20261018/.exec.pid	6	bda8f51e707f1a284e4bae22d334ee8cadc126b5032e72eb16ad639f2ec1cdba	no	not on copy list
 window13i-prebuild-qwen3.8-a100-20261018/.fetch.out	142	a44f9979f3dd7c48557f0c7899f260b091209246a92e7d3c40aa80d84a4ec10c	no	not on copy list
-window13i-prebuild-qwen3.8-a100-20261018/apache-2.0.txt	11358	cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30	no	not on copy list
+window13i-prebuild-qwen3.8-a100-20261018/apache-2.0.txt	11358	<redacted-private-sha256>	no	not on copy list
 window13i-prebuild-qwen3.8-a100-20261018/gate.jsonl	467	6340eef15443f2348b449a249296ca55b0d26bc6536d2c342fe8e60cdd960134	yes	small text record
 window13i-prebuild-qwen3.8-a100-20261018/job.log	2626	e016eaddcddd940a6f381af479c37b7202abb09b7bf747f741f3857c5fbd2a45	no	log, hash only
-window13i-prebuild-qwen3.8-a100-20261018/launch.sh	1295	d15c52aa750a71815393c243722cdf124cc05c7c6954453bbca9026a4632ae51	yes	small text record
+window13i-prebuild-qwen3.8-a100-20261018/launch.sh	1295	<redacted-private-sha256>	yes	small text record
 window13i-prebuild-qwen3.8-a100-20261018/outcome.json	411	128dfd1c58a8d61ad06c06fbdbd505335f0c63702be9603e2c5b9c67eae89599	yes	small text record
 window13i-prebuild-qwen3.8-a100-20261018/pin-result.json	1138	29c946af1f4f137354c02a65f98feab56c5e2e984bb16e593ec18371de9695b9	yes	small text record
-window13i-prebuild-qwen3.8-a100-20261018/pin_window.py	117022	059e3ec9b0ce70225456f746a6a89859456338434d4a7cbac246f99f4d014505	no	not on copy list
+window13i-prebuild-qwen3.8-a100-20261018/pin_window.py	117022	<redacted-private-sha256>	no	not on copy list
 window13i-prebuild-qwen3.8-a100-20261018/rig.log	1418	058ac6d009b28626c5d2d419092b00f49e3efdbd23e4639aae1f9445d91a8b2f	no	log, hash only
 window13i-prebuild-qwen3.8-a100-20261018/smoke-window.log	3390	eecb77fad477fd4c9c49483af84a33a0b6412c25e76fb08ca95e42316ddbfe85	no	log, hash only
 window13i-prebuild-qwen3.8-a100-20261018/smoke_window.sh	16009	4ed04741ce13677379921347e48a0f4a8338e2c327d9e0ce6b551ef1dfc32ca2	no	not on copy list
@@ -552,30 +552,30 @@ window13i-prebuild-qwen3.8-a100-20261018/vm_gate.py	6116	2c5a02b7de78929de12312d
 window13j-prebuild-qwen3.8-a100-20261018/.end	5	bac650d34a7638bb0aeb5342646d24e3b9ad6b44c9b383621faa482b990a367d	no	not on copy list
 window13j-prebuild-qwen3.8-a100-20261018/.exec.pid	7	be65458cd5911f564f862402585bb106db2865a6c058684868d4bc69d6744326	no	not on copy list
 window13j-prebuild-qwen3.8-a100-20261018/.fetch.out	142	61845ec1d0103fa00e31fe82cf5437fc270d993471ecbc7fa10dda41f7b1dd6a	no	not on copy list
-window13j-prebuild-qwen3.8-a100-20261018/apache-2.0.txt	11358	cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30	no	not on copy list
+window13j-prebuild-qwen3.8-a100-20261018/apache-2.0.txt	11358	<redacted-private-sha256>	no	not on copy list
 window13j-prebuild-qwen3.8-a100-20261018/gate.jsonl	578	8f60939771f9144e4aea86bb0718d0781c5193a6f1e3b98635a029f1c4092d83	yes	small text record
-window13j-prebuild-qwen3.8-a100-20261018/job.log	21772	a6635764b6ff4a99afce5223d1e3551df2c6d9d65b1e6896e80120d2e7aad4ea	no	log, hash only
-window13j-prebuild-qwen3.8-a100-20261018/launch.sh	1295	4ad04bd4b249aa939116f48b870092413eb28aa4ba0a91facc574a8ef84ac252	yes	small text record
+window13j-prebuild-qwen3.8-a100-20261018/job.log	21772	<redacted-private-sha256>	no	log, hash only
+window13j-prebuild-qwen3.8-a100-20261018/launch.sh	1295	<redacted-private-sha256>	yes	small text record
 window13j-prebuild-qwen3.8-a100-20261018/outcome.json	421	8c382c7416b9c4c7ccd12e98ba12539d64b91a8f55f098b037e8a0da97456a30	yes	small text record
-window13j-prebuild-qwen3.8-a100-20261018/pin-result.json	25735	a69e9f3198c8403947bd5333ee044ea572bc314ac98d147fa5d49e82f6a54b79	yes	small text record
-window13j-prebuild-qwen3.8-a100-20261018/pin_window.py	119384	3b6dbb5b477fc48963bdbbb842b80ab68a1004c073ad6294bdb15be84ab738bc	no	not on copy list
+window13j-prebuild-qwen3.8-a100-20261018/pin-result.json	25735	<redacted-private-sha256>	yes	small text record
+window13j-prebuild-qwen3.8-a100-20261018/pin_window.py	119384	<redacted-private-sha256>	no	not on copy list
 window13j-prebuild-qwen3.8-a100-20261018/rig.log	1602	c57a40b6c2b736ea7eb3fcb76182b005a52809f9cc0a5accf8c716614b7f503d	no	log, hash only
-window13j-prebuild-qwen3.8-a100-20261018/smoke-window.log	22428	0dd2363181a603f3d053c8a1d153ee9e9a10d191cb7a0fe85681cd12fcd7b56b	no	log, hash only
+window13j-prebuild-qwen3.8-a100-20261018/smoke-window.log	22428	<redacted-private-sha256>	no	log, hash only
 window13j-prebuild-qwen3.8-a100-20261018/smoke_window.sh	16009	4ed04741ce13677379921347e48a0f4a8338e2c327d9e0ce6b551ef1dfc32ca2	no	not on copy list
 window13j-prebuild-qwen3.8-a100-20261018/status.log	2790	732da0ae7819606d5642d3891d342a6a661c628d41948ed75b41cf7e661c451e	no	log, hash only
 window13j-prebuild-qwen3.8-a100-20261018/vm_gate.py	6116	2c5a02b7de78929de12312d2dcb10ef11505a06a1bc38c5f29f699a5622858c0	no	not on copy list
 window13k-prebuild-granite-a100-20261018/.end	5	bac650d34a7638bb0aeb5342646d24e3b9ad6b44c9b383621faa482b990a367d	no	not on copy list
 window13k-prebuild-granite-a100-20261018/.exec.pid	7	9bdb4e34580088bd3098fa737e12b270f8fff0ff5e9e754be366d7d9339ff7ba	no	not on copy list
 window13k-prebuild-granite-a100-20261018/.fetch.out	142	182c7c03303b433cfa5c80e7c4477e989be1742e9ae7febb181b1c920781acd7	no	not on copy list
-window13k-prebuild-granite-a100-20261018/apache-2.0.txt	11358	cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30	no	not on copy list
+window13k-prebuild-granite-a100-20261018/apache-2.0.txt	11358	<redacted-private-sha256>	no	not on copy list
 window13k-prebuild-granite-a100-20261018/gate.jsonl	467	a9bd6ba911304b226dd43af2a4cf19413605a82f20b22281805f0001450e7172	yes	small text record
-window13k-prebuild-granite-a100-20261018/job.log	22035	cca11a003fe3f28f6780273ce12fad393aecc8f0c1e1c8b670e8cb7e14192a6c	no	log, hash only
-window13k-prebuild-granite-a100-20261018/launch.sh	1303	31963670c0c15eff9c468e64ea5dd20a10c272fdd25aa152c095d0021ddf81e0	yes	small text record
+window13k-prebuild-granite-a100-20261018/job.log	22035	<redacted-private-sha256>	no	log, hash only
+window13k-prebuild-granite-a100-20261018/launch.sh	1303	<redacted-private-sha256>	yes	small text record
 window13k-prebuild-granite-a100-20261018/outcome.json	368	85dadfb430e093c958fbbd1c7a1491c7b31178bdbec7934c16b1f22049cd3f68	yes	small text record
-window13k-prebuild-granite-a100-20261018/pin-result.json	26089	b3b3c59f7d8d1dcb02e62c6d9ae4ae8b45c1e08345ded1270fd339c8161333ad	yes	small text record
-window13k-prebuild-granite-a100-20261018/pin_window.py	119384	3b6dbb5b477fc48963bdbbb842b80ab68a1004c073ad6294bdb15be84ab738bc	no	not on copy list
+window13k-prebuild-granite-a100-20261018/pin-result.json	26089	<redacted-private-sha256>	yes	small text record
+window13k-prebuild-granite-a100-20261018/pin_window.py	119384	<redacted-private-sha256>	no	not on copy list
 window13k-prebuild-granite-a100-20261018/rig.log	1420	c2e891a7244e58503a86dd55e859788c03113287747e0c89f19671a8b36453c2	no	log, hash only
-window13k-prebuild-granite-a100-20261018/smoke-window.log	22691	d9f5f327232bea89f64c5c4a14643a0f6cc1d058656ec8ba19e2c10efd3c926f	no	log, hash only
+window13k-prebuild-granite-a100-20261018/smoke-window.log	22691	<redacted-private-sha256>	no	log, hash only
 window13k-prebuild-granite-a100-20261018/smoke_window.sh	16009	4ed04741ce13677379921347e48a0f4a8338e2c327d9e0ce6b551ef1dfc32ca2	no	not on copy list
 window13k-prebuild-granite-a100-20261018/status.log	3100	b5985647c1f0f3748f8810c73ecb71d0ba581aa49660b2ae3f5e589ee69e70fe	no	log, hash only
 window13k-prebuild-granite-a100-20261018/vm_gate.py	6116	2c5a02b7de78929de12312d2dcb10ef11505a06a1bc38c5f29f699a5622858c0	no	not on copy list
@@ -585,19 +585,19 @@ window13l-20261018/.fetch.out	120	ac57fbf3faf7b5be3de19cb25522baee2f2243515ec45f
 window13l-20261018/README.md	4458	1ca8dda6101fd455c08733813371efa9cebafe5648f9cdef23c44ca1bf7ef027	yes	small text record
 window13l-20261018/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
 window13l-20261018/gate.jsonl	467	69d177caa60aeafce27a168ddf5e2cfe9bbd39fc284f8129aa7973d1d030dbd9	yes	small text record
-window13l-20261018/job.log	575188	67b2bb36c9548b74e900b3758c5e495433aeb382c5fc058856578d4d766559d4	no	log, hash only
+window13l-20261018/job.log	575188	<redacted-private-sha256>	no	log, hash only
 window13l-20261018/launch.out	1951	15f0e01722714a6816b7847a214156b5af49577a69aef5542fbb9ea7b36cc8d0	no	not on copy list
-window13l-20261018/launch.sh	3739	dbd7d54071ab55a104fde293a61de5bd53344eab80d54f60091880fb536ddf7c	yes	small text record
-window13l-20261018/lib.tar	603934720	80572a5c377930bf69affd0523b29947ea7aa4897639953b32abd464a824ba32	no	archive/binary
+window13l-20261018/launch.sh	3739	<redacted-private-sha256>	yes	small text record
+window13l-20261018/lib.tar	603934720	<redacted-private-sha256>	no	archive/binary
 window13l-20261018/outcome.json	496	57ce55ba8aacf30a3a7a3e30d389c13ee581bf94009c88cb2f0294ef64502c68	yes	small text record
-window13l-20261018/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window13l-20261018/pilot-out.tar	407080960	2f3c1bfa6f5851e990672ca8507c61960523fb416bca419d79a1854ca7ffbd72	no	archive/binary
-window13l-20261018/pin-result.json	26210	cf6ac6d72505d0400d3a19d7b856eb6fff8a8e86a683f2fa71f2550a2c524d7d	yes	small text record
-window13l-20261018/pin_window.py	119384	3b6dbb5b477fc48963bdbbb842b80ab68a1004c073ad6294bdb15be84ab738bc	no	not on copy list
-window13l-20261018/prior.tar	512000	ed8263776dc09b7e64688b37bcd097b415740895aafdc83beb2abc6bf23efc50	no	archive/binary
-window13l-20261018/resume.tar	1208320	3d8b7ed583a3d23ace92c9263a7d59e006f06dc246adabf27e5d66dbdd7f15c1	no	archive/binary
+window13l-20261018/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window13l-20261018/pilot-out.tar	407080960	<redacted-private-sha256>	no	archive/binary
+window13l-20261018/pin-result.json	26210	<redacted-private-sha256>	yes	small text record
+window13l-20261018/pin_window.py	119384	<redacted-private-sha256>	no	not on copy list
+window13l-20261018/prior.tar	512000	<redacted-private-sha256>	no	archive/binary
+window13l-20261018/resume.tar	1208320	<redacted-private-sha256>	no	archive/binary
 window13l-20261018/rig.log	1951	15f0e01722714a6816b7847a214156b5af49577a69aef5542fbb9ea7b36cc8d0	no	log, hash only
-window13l-20261018/smoke-window.log	576671	9958f812fa049b2ed596a975154bd3eab4b39bc6324d71933ee0ab95df6dc665	no	log, hash only
+window13l-20261018/smoke-window.log	576671	<redacted-private-sha256>	no	log, hash only
 window13l-20261018/smoke_window.sh	16009	4ed04741ce13677379921347e48a0f4a8338e2c327d9e0ce6b551ef1dfc32ca2	no	not on copy list
 window13l-20261018/status.log	29088	074ab85d1e69eba2332718dcf58222fc647f345821133cfb2e2a17f04206affa	no	log, hash only
 window13l-20261018/vm_gate.py	6116	2c5a02b7de78929de12312d2dcb10ef11505a06a1bc38c5f29f699a5622858c0	no	not on copy list
@@ -611,23 +611,23 @@ window13m-rung-wa-20261018/.exec.pid	4	09251a7129c487da904b002c20337dd8550166f96
 window13m-rung-wa-20261018/.fetch.out	128	22455787e7e3a17e8a155dcff53f51b43821d333d1d9de39793a8f53e2c7643a	no	not on copy list
 window13m-rung-wa-20261018/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
 window13m-rung-wa-20261018/gate.jsonl	369	d1fb680eb93b7e291123717bab4a23a09aedd549bfa4aefb0b097ad8634e5efe	yes	small text record
-window13m-rung-wa-20261018/job.log	505189	d6483b5b97379604d6cb20130355f833bb5cc7b83ce8065e84fdbfe9c5fc0a44	no	log, hash only
+window13m-rung-wa-20261018/job.log	505189	<redacted-private-sha256>	no	log, hash only
 window13m-rung-wa-20261018/launch.out	1743	a1511edd4e58fda43fe3d818bd9ef6418cbcaef0cd435cae3ad062b8188d9711	no	not on copy list
-window13m-rung-wa-20261018/launch.sh	3192	a280895034eaba44d2d1deb06bf69f68df8bedb4b77d59aa07198329e6add0bc	yes	small text record
+window13m-rung-wa-20261018/launch.sh	3192	<redacted-private-sha256>	yes	small text record
 window13m-rung-wa-20261018/outcome.json	431	5bd0599e412ea194cf02038168a34fdd3ca45de04af04178801c0a6b7a96a8d7	yes	small text record
-window13m-rung-wa-20261018/pack.tar	163840	aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb	no	archive/binary
-window13m-rung-wa-20261018/pilot-out.tar	2734080	4965cde5ad630b8e4323313607acb73d1b0c1635c76df41f778b53e85b8c70a3	no	archive/binary
-window13m-rung-wa-20261018/pin-result.json	23561	7fb55457828b1cb5b31838bc55c997415631c10b70c6f218355b5d62cddda927	yes	small text record
-window13m-rung-wa-20261018/pin_window.py	119384	3b6dbb5b477fc48963bdbbb842b80ab68a1004c073ad6294bdb15be84ab738bc	no	not on copy list
-window13m-rung-wa-20261018/prior.tar	512000	ed8263776dc09b7e64688b37bcd097b415740895aafdc83beb2abc6bf23efc50	no	archive/binary
-window13m-rung-wa-20261018/resume.tar	1208320	3d8b7ed583a3d23ace92c9263a7d59e006f06dc246adabf27e5d66dbdd7f15c1	no	archive/binary
+window13m-rung-wa-20261018/pack.tar	163840	<redacted-private-sha256>	no	archive/binary
+window13m-rung-wa-20261018/pilot-out.tar	2734080	<redacted-private-sha256>	no	archive/binary
+window13m-rung-wa-20261018/pin-result.json	23561	<redacted-private-sha256>	yes	small text record
+window13m-rung-wa-20261018/pin_window.py	119384	<redacted-private-sha256>	no	not on copy list
+window13m-rung-wa-20261018/prior.tar	512000	<redacted-private-sha256>	no	archive/binary
+window13m-rung-wa-20261018/resume.tar	1208320	<redacted-private-sha256>	no	archive/binary
 window13m-rung-wa-20261018/rig.log	1743	a1511edd4e58fda43fe3d818bd9ef6418cbcaef0cd435cae3ad062b8188d9711	no	log, hash only
-window13m-rung-wa-20261018/smoke-window.log	506288	7c0ddc58bfe3b667b373a5ef3650cc8362680420df083108041956477817f9d1	no	log, hash only
+window13m-rung-wa-20261018/smoke-window.log	506288	<redacted-private-sha256>	no	log, hash only
 window13m-rung-wa-20261018/smoke_window.sh	16009	4ed04741ce13677379921347e48a0f4a8338e2c327d9e0ce6b551ef1dfc32ca2	no	not on copy list
 window13m-rung-wa-20261018/status.log	2170	5b55ab05d3a9faf976e22b226943a050091b4c4839e9c8b34c71a46cbfbf08c2	no	log, hash only
 window13m-rung-wa-20261018/vm_gate.py	6116	2c5a02b7de78929de12312d2dcb10ef11505a06a1bc38c5f29f699a5622858c0	no	not on copy list
-window2-20261017/generations.jsonl	43379	457a42f2da9a18a855f8ab478bef24dc9952113a99b097c513e87e28f0c1969a	no	draft jsonl
-window2-20261017/lib.tar	700211200	a0837e6a640e05664fa459e2a1e4ca39bec252d3cc71d1ee15ccc3c080877528	no	archive/binary
+window2-20261017/generations.jsonl	43379	<redacted-private-sha256>	no	draft jsonl
+window2-20261017/lib.tar	700211200	<redacted-private-sha256>	no	archive/binary
 window2-20261017/outcome.json	279	c1c3706606ed772b185755c787c59f5bf53f8fa6f1cc6114fd23ca898e76774a	yes	small text record
 window2-20261017/pin-result-attempt1.json	477	6c665ddac0fba78898085082a790b5c94759b3e7c612a96c0691e70e40210203	yes	small text record
 window2-20261017/pin-result.json	25329	e91f004e06aa62401549832cd9f164c3327bf93db68e35bf0e55d53ea408989e	yes	small text record
@@ -639,8 +639,8 @@ window2-20261017/upload/llama-server.gz.part00	41943040	0746213cc44db5388bae3827
 window2-20261017/upload/llama-server.gz.part01	41943040	78b51dbe9cb1dd574cffbbb8f4d3582624a96d3d0a06a6a5b462c0c20d8e4ece	no	under upload/
 window2-20261017/upload/llama-server.gz.part02	41943040	57797381332d24aee754d1cf6e34316ba673b0e276fffe11e372cda6fd271036	no	under upload/
 window2-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9be839e11c7e05d4f9bb6fa3d69fe7e552e26d59ca8	no	under upload/
-window3-20261017/generations.jsonl	78404	69a30e3688bfba66dad73c546bc8000d09a1d1d394b03b5bf59a0eda73a7bf87	no	draft jsonl
-window3-20261017/lib.tar	603934720	33db14016d698f88a952505c1219e332d82aa80c32c88c979656a92bf1f9ebf4	no	archive/binary
+window3-20261017/generations.jsonl	78404	<redacted-private-sha256>	no	draft jsonl
+window3-20261017/lib.tar	603934720	<redacted-private-sha256>	no	archive/binary
 window3-20261017/outcome.json	253	085b642d9edafc06239d954fe5528d38623699b8cc1bfa8e74c30b6e3c9687ce	yes	small text record
 window3-20261017/pin-result.json	24041	234611040504fcba9532058ca550c16af89e1de7be2fbb024e7dbfe4d286e9a7	yes	small text record
 window3-20261017/rig.log	1534	148a0a291115881bdedebd50dbf37249cb0c348dbb2fcccd01cbabaac74f3957	no	log, hash only
@@ -659,10 +659,10 @@ window4-20261017/upload/llama-server.gz.part00	41943040	0746213cc44db5388bae3827
 window4-20261017/upload/llama-server.gz.part01	41943040	78b51dbe9cb1dd574cffbbb8f4d3582624a96d3d0a06a6a5b462c0c20d8e4ece	no	under upload/
 window4-20261017/upload/llama-server.gz.part02	41943040	57797381332d24aee754d1cf6e34316ba673b0e276fffe11e372cda6fd271036	no	under upload/
 window4-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9be839e11c7e05d4f9bb6fa3d69fe7e552e26d59ca8	no	under upload/
-window5-20261017/card-values.sha256	188	22041124a5164c3509385639459f8f5cb96f058abeb0b8302d49961dfa3a9806	no	not on copy list
-window5-20261017/cards-kwargs.json	732	37e71d7c7fce9c06680908b97d9c84db4a9c51b066db621508908812ef1c1889	no	not on copy list
-window5-20261017/generations.jsonl	183761	1e95842f1e9c88408e847145e9dea7df60c56b34fafc371297d78bc4c4966c10	no	draft jsonl
-window5-20261017/lib.tar	603934720	2864b84c95f1de1e19e26515110e9de0ace292252c80c49c9a9194f1d5c59f39	no	archive/binary
+window5-20261017/card-values.sha256	188	<redacted-private-sha256>	no	not on copy list
+window5-20261017/cards-kwargs.json	732	<redacted-private-sha256>	no	not on copy list
+window5-20261017/generations.jsonl	183761	<redacted-private-sha256>	no	draft jsonl
+window5-20261017/lib.tar	603934720	<redacted-private-sha256>	no	archive/binary
 window5-20261017/outcome.json	178	a289fb941c845c0c9bbfa38fd722378748cd2cfeb4967118b6c8d62b2b8c2795	yes	small text record
 window5-20261017/pin-result.json	105903	5560dc269134d38c6c98717facceff5df4f0fb32d07bf9d5c1962ee9ba5dae80	yes	small text record
 window5-20261017/pin_window.py	29341	91224b691eeb3e1e5746a8c3cadbebc195b91eb5297d559c465d5b1ad2305eee	no	not on copy list
@@ -674,8 +674,8 @@ window5-20261017/upload/llama-server.gz.part00	41943040	0746213cc44db5388bae3827
 window5-20261017/upload/llama-server.gz.part01	41943040	78b51dbe9cb1dd574cffbbb8f4d3582624a96d3d0a06a6a5b462c0c20d8e4ece	no	under upload/
 window5-20261017/upload/llama-server.gz.part02	41943040	57797381332d24aee754d1cf6e34316ba673b0e276fffe11e372cda6fd271036	no	under upload/
 window5-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9be839e11c7e05d4f9bb6fa3d69fe7e552e26d59ca8	no	under upload/
-window6-20261017/card-values.sha256	188	22041124a5164c3509385639459f8f5cb96f058abeb0b8302d49961dfa3a9806	no	not on copy list
-window6-20261017/cards-kwargs.json	732	37e71d7c7fce9c06680908b97d9c84db4a9c51b066db621508908812ef1c1889	no	not on copy list
+window6-20261017/card-values.sha256	188	<redacted-private-sha256>	no	not on copy list
+window6-20261017/cards-kwargs.json	732	<redacted-private-sha256>	no	not on copy list
 window6-20261017/outcome.json	152	e6b67df9380b950ff9c4761c2bdee599f16295b6279185592b6355a95ca2003a	yes	small text record
 window6-20261017/pin_window.py	31714	6cfe767d3d204a4c7b7457f88b80401c997b0910dee227dcaf4f76b2c39113ed	no	not on copy list
 window6-20261017/rig.log	821	b96e6eafb9e7d2948c3952c86a0344989548d5752c9f6d5d9da99b7e67e4bafb	no	log, hash only
@@ -686,7 +686,7 @@ window6-20261017/upload/llama-server.gz.part00	41943040	0746213cc44db5388bae3827
 window6-20261017/upload/llama-server.gz.part01	41943040	78b51dbe9cb1dd574cffbbb8f4d3582624a96d3d0a06a6a5b462c0c20d8e4ece	no	under upload/
 window6-20261017/upload/llama-server.gz.part02	41943040	57797381332d24aee754d1cf6e34316ba673b0e276fffe11e372cda6fd271036	no	under upload/
 window6-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9be839e11c7e05d4f9bb6fa3d69fe7e552e26d59ca8	no	under upload/
-window6b-20261017/cards-kwargs.json	732	37e71d7c7fce9c06680908b97d9c84db4a9c51b066db621508908812ef1c1889	no	not on copy list
+window6b-20261017/cards-kwargs.json	732	<redacted-private-sha256>	no	not on copy list
 window6b-20261017/outcome.json	153	630be8f7ae910c25b01efb4727264f4c1305529d9a17b1a4a5539d030effd2b6	yes	small text record
 window6b-20261017/pin_window.py	43450	60b08a542de860888da66310537e9237809557718e29f6a7672bd9dbb3f10cb9	no	not on copy list
 window6b-20261017/rig.log	876	aa2550b99abc8a48e126ab9dff6be551da4d6f6b153e8c0aab726580c0d865af	no	log, hash only
@@ -697,7 +697,7 @@ window6b-20261017/upload/llama-server.gz.part00	41943040	0746213cc44db5388bae382
 window6b-20261017/upload/llama-server.gz.part01	41943040	78b51dbe9cb1dd574cffbbb8f4d3582624a96d3d0a06a6a5b462c0c20d8e4ece	no	under upload/
 window6b-20261017/upload/llama-server.gz.part02	41943040	57797381332d24aee754d1cf6e34316ba673b0e276fffe11e372cda6fd271036	no	under upload/
 window6b-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9be839e11c7e05d4f9bb6fa3d69fe7e552e26d59ca8	no	under upload/
-window6c-20261017/cards-kwargs.json	732	37e71d7c7fce9c06680908b97d9c84db4a9c51b066db621508908812ef1c1889	no	not on copy list
+window6c-20261017/cards-kwargs.json	732	<redacted-private-sha256>	no	not on copy list
 window6c-20261017/outcome.json	153	6fa5be830dbde1603f8fb2a01a8b2fd5393afbb4bd1a316a7457a2a03fb498b1	yes	small text record
 window6c-20261017/pin_window.py	48268	67762764521dba9862069544469b0d53e3d0b28faa8c24959871cb670c2d42d6	no	not on copy list
 window6c-20261017/rig.log	971	aa270a4e1aa3ddcfadeb3aac235c786e8dad5b515c1a5d062af472487112d53d	no	log, hash only
@@ -708,10 +708,10 @@ window6c-20261017/upload/llama-server.gz.part00	41943040	0746213cc44db5388bae382
 window6c-20261017/upload/llama-server.gz.part01	41943040	78b51dbe9cb1dd574cffbbb8f4d3582624a96d3d0a06a6a5b462c0c20d8e4ece	no	under upload/
 window6c-20261017/upload/llama-server.gz.part02	41943040	57797381332d24aee754d1cf6e34316ba673b0e276fffe11e372cda6fd271036	no	under upload/
 window6c-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9be839e11c7e05d4f9bb6fa3d69fe7e552e26d59ca8	no	under upload/
-window7-20261017/brief-strings.json	439665	a1e052c2cca2ccc2d368e4561c19dd60ee8db35ec8720ca002fe4d12f0499da6	no	not on copy list
+window7-20261017/brief-strings.json	439665	<redacted-private-sha256>	no	not on copy list
 window7-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
 window7-20261017/known-answer-v1.jsonl	27810	09ddc3e608599dee24441f4a6ede448fe4de6da02b5376c9369b6945cc257b7a	no	draft jsonl
-window7-20261017/lib.tar	596490240	cf4a87ffa974dff992d3d4665787f620f6f0d17a73040852d510730348275f86	no	archive/binary
+window7-20261017/lib.tar	596490240	<redacted-private-sha256>	no	archive/binary
 window7-20261017/outcome.json	235	589a981bdc0708f7ae89ca9adb3bea9febaad5c01c2a70ad4647e84c48b55a30	yes	small text record
 window7-20261017/pin-result.json	25922	a1b0736722aaf86aea6a07e33a4f3b714bcd24b52f6bde14fd6fb266cdb7c51d	yes	small text record
 window7-20261017/pin_window.py	43450	60b08a542de860888da66310537e9237809557718e29f6a7672bd9dbb3f10cb9	no	not on copy list
@@ -723,11 +723,11 @@ window7-20261017/upload/llama-server.gz.part00	41943040	0746213cc44db5388bae3827
 window7-20261017/upload/llama-server.gz.part01	41943040	78b51dbe9cb1dd574cffbbb8f4d3582624a96d3d0a06a6a5b462c0c20d8e4ece	no	under upload/
 window7-20261017/upload/llama-server.gz.part02	41943040	57797381332d24aee754d1cf6e34316ba673b0e276fffe11e372cda6fd271036	no	under upload/
 window7-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9be839e11c7e05d4f9bb6fa3d69fe7e552e26d59ca8	no	under upload/
-window7b-20261017/brief-strings.json	439665	a1e052c2cca2ccc2d368e4561c19dd60ee8db35ec8720ca002fe4d12f0499da6	no	not on copy list
+window7b-20261017/brief-strings.json	439665	<redacted-private-sha256>	no	not on copy list
 window7b-20261017/card-values.json	11011	36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207	no	not on copy list
-window7b-20261017/generations.jsonl	49589	1383806b2bcfe2ed18f5818dc8c634207cd590567be8c032b32e54192a6ebb40	no	draft jsonl
+window7b-20261017/generations.jsonl	49589	<redacted-private-sha256>	no	draft jsonl
 window7b-20261017/known-answer-v1.jsonl	27810	09ddc3e608599dee24441f4a6ede448fe4de6da02b5376c9369b6945cc257b7a	no	draft jsonl
-window7b-20261017/lib.tar	596490240	c0228e4486d716bd2537af9980bdbb4125bbe34a1cb845ae9f4ae40c62ad8b0e	no	archive/binary
+window7b-20261017/lib.tar	596490240	<redacted-private-sha256>	no	archive/binary
 window7b-20261017/outcome.json	233	46b4351fcbd4bba8c65bb53facf8ddf6e8324bb08cb80a2984ead3f3a8cd4f06	yes	small text record
 window7b-20261017/pin-result.json	91142	46ba7cb5ba81a2df308564d7e6eb9a9c6f370f59bc43f7c4c81142f69c733091	yes	small text record
 window7b-20261017/pin_window.py	48268	67762764521dba9862069544469b0d53e3d0b28faa8c24959871cb670c2d42d6	no	not on copy list
@@ -739,7 +739,7 @@ window7b-20261017/upload/llama-server.gz.part00	41943040	0746213cc44db5388bae382
 window7b-20261017/upload/llama-server.gz.part01	41943040	78b51dbe9cb1dd574cffbbb8f4d3582624a96d3d0a06a6a5b462c0c20d8e4ece	no	under upload/
 window7b-20261017/upload/llama-server.gz.part02	41943040	57797381332d24aee754d1cf6e34316ba673b0e276fffe11e372cda6fd271036	no	under upload/
 window7b-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9be839e11c7e05d4f9bb6fa3d69fe7e552e26d59ca8	no	under upload/
-window8-20261017/cards-kwargs.json	732	37e71d7c7fce9c06680908b97d9c84db4a9c51b066db621508908812ef1c1889	no	not on copy list
+window8-20261017/cards-kwargs.json	732	<redacted-private-sha256>	no	not on copy list
 window8-20261017/outcome.json	218	ee293245c2ebfaf0d1c62a16c4e1a0e17af155970d6909ea2d63ffb4d5d1cd1b	yes	small text record
 window8-20261017/pin-result.json	0	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	yes	small text record
 window8-20261017/pin_window.py	48268	67762764521dba9862069544469b0d53e3d0b28faa8c24959871cb670c2d42d6	no	not on copy list
@@ -751,9 +751,9 @@ window8-20261017/upload/llama-server.gz.part00	41943040	0746213cc44db5388bae3827
 window8-20261017/upload/llama-server.gz.part01	41943040	78b51dbe9cb1dd574cffbbb8f4d3582624a96d3d0a06a6a5b462c0c20d8e4ece	no	under upload/
 window8-20261017/upload/llama-server.gz.part02	41943040	57797381332d24aee754d1cf6e34316ba673b0e276fffe11e372cda6fd271036	no	under upload/
 window8-20261017/upload/llama-server.gz.part03	1627365	1325ab9fb19e58aaf882c9be839e11c7e05d4f9bb6fa3d69fe7e552e26d59ca8	no	under upload/
-window9-20261017/cards-kwargs.json	732	37e71d7c7fce9c06680908b97d9c84db4a9c51b066db621508908812ef1c1889	no	not on copy list
-window9-20261017/generations.jsonl	222122	3e93bbfe8dcbb72e426c34f1ec8c0b6e7bcb4557afdc99a5483343b355fd4acd	no	draft jsonl
-window9-20261017/lib.tar	596490240	ea154326aa4b0e8ab9b1d45e76d7fb08ca726eea2cb950f88d427309cb7076ba	no	archive/binary
+window9-20261017/cards-kwargs.json	732	<redacted-private-sha256>	no	not on copy list
+window9-20261017/generations.jsonl	222122	<redacted-private-sha256>	no	draft jsonl
+window9-20261017/lib.tar	596490240	<redacted-private-sha256>	no	archive/binary
 window9-20261017/outcome.json	171	5b82ecb5b8faa48fb9420f9493268456a4a627e8d7f5edeeb98ff71044c15eb1	yes	small text record
 window9-20261017/pin-result.json	72461	e13501acad88fef317e701be39626a87c278d0b01a7a2b4adc83e0cb1e55a415	yes	small text record
 window9-20261017/pin_window.py	48804	64262f80f7bf1ade2ccb212da5b7557bcfd288060bb9126b18c68dd8037c514c	no	not on copy list

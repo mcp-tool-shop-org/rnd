@@ -134,7 +134,7 @@
        "thinking_tokens": 0,
        "output_tokens": 532,
        "wall_s": 0.0,
-       "sha256": "1de8a3e503b6b784c1dca9db0efc5ec316b5696bfd6f1d282493d2977f741f1a"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,
@@ -193,7 +193,7 @@
        "thinking_tokens": 0,
        "output_tokens": 72,
        "wall_s": 0.0,
-       "sha256": "f497a8c7531d7ca8a73218fa38d8d5f3960c4530ae67ad441b702c8ffd0d68bf"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,
@@ -297,7 +297,7 @@
        "thinking_tokens": 0,
        "output_tokens": 231,
        "wall_s": 0.0,
-       "sha256": "8a8d0daa75bcde1ccdcb296e1c2481b831a13b9f81bb085116ad59c57522d7fb"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,

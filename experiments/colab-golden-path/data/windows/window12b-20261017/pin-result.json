@@ -960,7 +960,7 @@
        "out_dir": "w0",
        "wave": "write",
        "drafts": "wave-drafts.jsonl",
-       "drafts_sha256": "0af1694547a4f1e2dd935a960d6c8c1913f156933b560531fd49f05266fbf122",
+       "drafts_sha256": "<redacted-private-sha256>",
        "states": {
         "awaiting_critique": 8,
         "needs_rewrite": 0,

@@ -13,6 +13,7 @@ Three rules, all run by `rnd check`:
   folders the baseline lists as made before the rule.
 """
 
+import codecs
 import fnmatch
 import hashlib
 import json
@@ -35,6 +36,7 @@ SCAN_CHUNK_BYTES = 65536
 # The exact private match skips files shorter than this: an empty file, `[]` or `{}` hashes the same everywhere, so
 # a match says nothing about where it came from (measured 2026-10-19: 3 such false hits, all 0 or 2 bytes).
 MIN_PRIVATE_MATCH_BYTES = 16
+SHA256_HEX_RE = re.compile(r"(?<![0-9a-fA-F])[0-9a-f]{64}(?![0-9a-fA-F])")
 
 
 class LayoutError(RuntimeError):
@@ -138,11 +140,13 @@ def _scan_file(
     check_tag: bool = False,
     tag: bytes = b"",
     compute_hash: bool = False,
-) -> tuple[int, bool, str | None]:
-    """Read `path` in bounded chunks, returning (crlf_normalized_size, has_tag, sha256_or_None)."""
+    private_hashes: set[str] | frozenset[str] | None = None,
+) -> tuple[int, bool, str | None, list[int]]:
+    """Read `path` in bounded chunks, returning (crlf_normalized_size, has_tag, sha256_or_None, hash_lines)."""
     n = path.stat().st_size
-    if n > TAG_SCAN_LIMIT and not (check_tag and tag) and not compute_hash:
-        return n, False, None
+    scan_text = bool(private_hashes)
+    if n > TAG_SCAN_LIMIT and not (check_tag and tag) and not compute_hash and not scan_text:
+        return n, False, None, []
     h = hashlib.sha256() if (compute_hash and n >= MIN_PRIVATE_MATCH_BYTES) else None
     crlf = 0
     prev_cr = False
@@ -150,6 +154,10 @@ def _scan_file(
     tail = b""
     keep_tail = max(len(tag) - 1, 0)
     total = 0
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="strict") if scan_text else None
+    line_buf = ""
+    line_no = 0
+    hash_lines: list[int] = []
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(SCAN_CHUNK_BYTES), b""):
             total += len(chunk)
@@ -166,9 +174,39 @@ def _scan_file(
                     has_tag = True
                 elif keep_tail:
                     tail = window[-keep_tail:]
+            if decoder is not None:
+                try:
+                    decoded = decoder.decode(chunk, final=False)
+                except UnicodeDecodeError:
+                    decoder = None
+                    line_buf = ""
+                    hash_lines = []
+                else:
+                    if decoded:
+                        line_buf += decoded
+                        if "\n" in line_buf:
+                            parts = line_buf.split("\n")
+                            line_buf = parts.pop()
+                            for raw_line in parts:
+                                line_no += 1
+                                line = raw_line.rstrip("\r")
+                                if any(m.group(0) in private_hashes for m in SHA256_HEX_RE.finditer(line)):
+                                    hash_lines.append(line_no)
+    if decoder is not None:
+        try:
+            final_text = decoder.decode(b"", final=True)
+        except UnicodeDecodeError:
+            hash_lines = []
+        else:
+            line_buf += final_text
+            if line_buf:
+                line_no += 1
+                line = line_buf.rstrip("\r")
+                if any(m.group(0) in private_hashes for m in SHA256_HEX_RE.finditer(line)):
+                    hash_lines.append(line_no)
     if total > TAG_SCAN_LIMIT:
-        return total, has_tag, (h.hexdigest() if h is not None else None)
-    return total - crlf, has_tag, (h.hexdigest() if h is not None else None)
+        return total, has_tag, (h.hexdigest() if h is not None else None), hash_lines
+    return total - crlf, has_tag, (h.hexdigest() if h is not None else None), hash_lines
 
 
 def size_of(path: Path) -> int:
@@ -266,17 +304,31 @@ def private_root(root: Path) -> Path:
     return Path(os.environ["RND_DATA_PRIVATE"]) if os.environ.get("RND_DATA_PRIVATE") else Path(root).resolve().parent / "rnd-data-private"
 
 
+def private_hashes_from_manifest(data: dict) -> set[str]:
+    """Extract non-trivial SHA-256 and source_sha256 digests (bytes >= MIN_PRIVATE_MATCH_BYTES) from a private manifest."""
+    if not isinstance(data, dict) or not isinstance(data["files"], list):
+        raise TypeError("manifest must contain a 'files' list")
+    hashes: set[str] = set()
+    for f in data["files"]:
+        size = f.get("bytes")
+        if isinstance(size, int) and not isinstance(size, bool) and size < MIN_PRIVATE_MATCH_BYTES:
+            continue
+        for h in (f["sha256"], f.get("source_sha256")):
+            if isinstance(h, str) and h:
+                hashes.add(h)
+    return hashes
+
+
 def private_manifest(root: Path) -> tuple[set[str], str | None]:
     """SHA-256s from rnd-data-private's manifest, when a checkout is present. A tagged file's source_sha256 (the
-    original's hash) is included, since a leak of the untagged original would match it."""
+    original's hash) is included, since a leak of the untagged original would match it. Entries smaller than
+    MIN_PRIVATE_MATCH_BYTES are ignored so trivial files such as `{}` do not cause false positives."""
     p = private_root(root) / "manifest.json"
     if not p.exists():
         return set(), None
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or not isinstance(data["files"], list):
-            raise TypeError("manifest must contain a 'files' list")
-        return {h for f in data["files"] for h in (f["sha256"], f.get("source_sha256")) if h}, None
+        return private_hashes_from_manifest(data), None
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError, AttributeError) as exc:
         return set(), f"rnd-data-private's manifest unreadable ({type(exc).__name__}); the exact private check did not run"
 
@@ -312,18 +364,19 @@ def check(root: Path, files: list[str] | None = None, registry_ids: set[str] | N
         priv_name = False if allowed else private_name(p)
         need_scan = not allowed and not priv_name
         try:
-            norm_size, has_tag, digest = _scan_file(
+            norm_size, has_tag, digest, hash_lines = _scan_file(
                 root / p,
                 check_tag=need_scan,
                 tag=tag,
                 compute_hash=need_scan and bool(hashes),
+                private_hashes=hashes if need_scan and hashes else None,
             )
         except OSError as exc:
             unreadable.add(p)
             out.append(("error", p, f"could not read file ({exc})"))
             continue
         sizes[p] = norm_size
-        private_flags[p] = (allowed, priv_name, has_tag, digest)
+        private_flags[p] = (allowed, priv_name, has_tag, digest, hash_lines)
 
     # Size.
     per_exp = {}
@@ -357,7 +410,7 @@ def check(root: Path, files: list[str] | None = None, registry_ids: set[str] | N
     for p in files:
         if p in unreadable:
             continue
-        allowed, priv_name, has_tag, digest = private_flags[p]
+        allowed, priv_name, has_tag, digest, hash_lines = private_flags[p]
         if allowed:
             continue
         if priv_name:
@@ -370,6 +423,8 @@ def check(root: Path, files: list[str] | None = None, registry_ids: set[str] | N
             continue
         if hashes and sizes[p] >= MIN_PRIVATE_MATCH_BYTES and digest in hashes:
             out.append(("error", p, "matches a file in rnd-data-private's manifest"))
+        for line_no in hash_lines:
+            out.append(("error", f"{p}:{line_no}", "contains a SHA-256 hash from rnd-data-private's manifest"))
 
     # Experiment records.
     exps = sorted({experiment_of(p) for p in files if experiment_of(p)})

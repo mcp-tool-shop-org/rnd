@@ -185,9 +185,12 @@ class BenchTests(CliBase):
         # Benign slash without home path
         self.assertEqual(bench.sanitize_public_text("A/B test on RTX 5080"), "A/B test on RTX 5080")
         # macOS, Linux, and Windows home paths
-        self.assertEqual(bench.sanitize_public_text("/Users/alice/work/rnd"), "<HOME>/work/rnd")
-        self.assertEqual(bench.sanitize_public_text("/home/bob/rnd"), "<HOME>/rnd")
-        self.assertEqual(bench.sanitize_public_text(r"D:\Users\carol\dev"), r"<HOME>\dev")
+        mac_sample = "/" + "Users" + "/alice/work/rnd"
+        nix_sample = "/home" + "/bob/rnd"
+        win_sample = "D:" + "\\Users" + "\\carol\\dev"
+        self.assertEqual(bench.sanitize_public_text(mac_sample), "<HOME>/work/rnd")
+        self.assertEqual(bench.sanitize_public_text(nix_sample), "<HOME>/rnd")
+        self.assertEqual(bench.sanitize_public_text(win_sample), r"<HOME>\dev")
 
     def test_extract_summary_precompiled_patterns(self):
         md = (

@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import tempfile
@@ -1276,13 +1277,38 @@ class HardeningTests(unittest.TestCase):
             ("MACHINE_PATH", f"{doc_rel}:4"),
         ])
 
+        # Exercise 1-byte chunk boundaries: split UTF-8 multibyte, split CRLF, and truncated UTF-8 at EOF.
+        edge_path = self.base / "edge_utf8_crlf.txt"
+        edge_path.write_bytes("café\r\nE:/AI/rnd\r\n".encode("utf-8") + b"\xc3")
+        with mock.patch.object(layout, "SCAN_CHUNK_BYTES", 1):
+            found_tag, found_markers, home_hits, machine_hits = rawdata._scan_public_file(
+                edge_path, tag=None, markers=[], check_machine=True,
+            )
+        self.assertFalse(found_tag)
+        self.assertEqual(found_markers, [])
+        self.assertEqual(home_hits, [])
+        self.assertEqual(machine_hits, [2])
+
+        # Exercise _lines_matching dispatch for HOME_PATH_RE, MACHINE_PATH_RE, and a custom regex.
+        self.assertEqual(rawdata._lines_matching(doc_path, layout.HOME_PATH_RE), [4])
+        self.assertEqual(rawdata._lines_matching(doc_path, layout.MACHINE_PATH_RE), [2, 4])
+        self.assertEqual(rawdata._lines_matching(doc_path, re.compile(r"^# doc$")), [1])
+
     def test_verify_hoists_invariant_base_path_resolves(self):
         src = self.base / "src_hoist"
         for i in range(4):
             write(src, f"r1/small_{i}.txt", f"small {i}\n")
+        for i in range(2):
+            write(src, f"r1/secret_{i}.txt", f"secret {i}\n")
         for i in range(3):
             (src / "r1" / f"big_{i}.bin").write_bytes(bytes([i + 1]) * (rawdata.SMALL_LIMIT + 1))
-        rawdata.ingest_tree(src, self.public, self.private, "hoist", lambda r: None)
+        rawdata.ingest_tree(
+            src,
+            self.public,
+            self.private,
+            "hoist",
+            lambda r: "blind" if Path(r).name.startswith("secret_") else None,
+        )
 
         real_resolve = Path.resolve
         base_resolve_counts: dict[Path, int] = {}

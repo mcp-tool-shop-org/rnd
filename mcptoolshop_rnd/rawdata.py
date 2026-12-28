@@ -933,11 +933,10 @@ def _scan_public_file(
     """Scan `path` once in binary chunks for exact byte markers and prefiltered line regex matches."""
     check_tag = bool(tag)
     pending_markers = [(mk, name) for mk, name in markers if mk]
-    max_marker_len = max([len(tag)] if check_tag else [0], default=0)
-    for mk, _ in pending_markers:
-        if len(mk) > max_marker_len:
-            max_marker_len = len(mk)
-    keep_tail = max(max_marker_len - 1, 0)
+    marker_lens = [len(mk) for mk, _ in pending_markers]
+    if check_tag:
+        marker_lens.append(len(tag))
+    keep_tail = max(max(marker_lens, default=0) - 1, 0)
     tail = b""
     found_tag = False
     found_marker_names: set[str] = set()
@@ -965,6 +964,22 @@ def _scan_public_file(
             if check_machine and layout.has_machine_path(line):
                 machine_hits.append(line_no)
 
+    def _feed_text(text: str) -> None:
+        nonlocal pending, prev_cr
+        if not text:
+            return
+        if prev_cr and text.startswith("\n"):
+            text = text[1:]
+            prev_cr = False
+            if not text:
+                return
+        prev_cr = text.endswith("\r")
+        norm = text.replace("\r\n", "\n").replace("\r", "\n")
+        block = pending + norm
+        parts = block.split("\n")
+        pending = parts.pop()
+        _scan_lines(block, parts)
+
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(chunk_bytes), b""):
             if (check_tag and not found_tag) or pending_markers:
@@ -984,31 +999,9 @@ def _scan_public_file(
                 else:
                     tail = b""
 
-            text = decoder.decode(chunk, final=False)
-            if not text:
-                continue
-            if prev_cr and text.startswith("\n"):
-                text = text[1:]
-                prev_cr = False
-                if not text:
-                    continue
-            prev_cr = text.endswith("\r")
-            norm = text.replace("\r\n", "\n").replace("\r", "\n")
-            block = pending + norm
-            parts = block.split("\n")
-            pending = parts.pop()
-            _scan_lines(block, parts)
+            _feed_text(decoder.decode(chunk, final=False))
 
-    tail_text = decoder.decode(b"", final=True)
-    if tail_text:
-        if prev_cr and tail_text.startswith("\n"):
-            tail_text = tail_text[1:]
-        if tail_text:
-            norm = tail_text.replace("\r\n", "\n").replace("\r", "\n")
-            block = pending + norm
-            parts = block.split("\n")
-            pending = parts.pop()
-            _scan_lines(block, parts)
+    _feed_text(decoder.decode(b"", final=True))
     if pending:
         _scan_lines(pending, [pending])
 
@@ -1149,12 +1142,13 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
     if private is not None and not run and (private / "manifest.json").exists():
         targets.append((private / "manifest.json", private))
     resolved_bases: dict[Path, Path] = {}
-    for _base in (public, private):
-        if _base is not None:
-            try:
-                resolved_bases[_base] = _base.resolve()
-            except OSError:
-                pass
+
+    def _resolve_base(base_path: Path) -> Path:
+        cached = resolved_bases.get(base_path)
+        if cached is None:
+            cached = base_path.resolve()
+            resolved_bases[base_path] = cached
+        return cached
     for mpath, base in targets:
         try:
             m = json.loads(mpath.read_text(encoding="utf-8"))
@@ -1220,10 +1214,7 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                 p = target_base / loc
                 try:
                     p_res = p.resolve()
-                    base_res = resolved_bases.get(target_base)
-                    if base_res is None:
-                        base_res = target_base.resolve()
-                        resolved_bases[target_base] = base_res
+                    base_res = _resolve_base(target_base)
                 except OSError as exc:
                     problems.append(Problem("BAD_PATH", f"{mid}/copies[{i}]", f"{where}: {exc}"))
                     continue
@@ -1254,18 +1245,11 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                     problems.append(Problem(exc.code, store_name, msg))
                     continue
                 roots[store_name] = root_path
-                try:
-                    resolved_bases[root_path] = root_path.resolve()
-                except OSError:
-                    pass
             target_base = roots[store_name]
             p = target_base / loc
             try:
                 p_res = p.resolve()
-                base_res = resolved_bases.get(target_base)
-                if base_res is None:
-                    base_res = target_base.resolve()
-                    resolved_bases[target_base] = base_res
+                base_res = _resolve_base(target_base)
             except OSError as exc:
                 problems.append(Problem("BAD_PATH", f"{mid}/copies[{i}]", f"{where}: {exc}"))
                 continue

@@ -4,16 +4,17 @@
   "private": true,
   "version": "0.0.1",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
+    "export-bench": "node scripts/export-bench.mjs",
+    "dev": "node scripts/export-bench.mjs && astro dev",
+    "build": "node scripts/export-bench.mjs && astro build",
     "preview": "astro preview",
-    "check": "astro sync && tsc --noEmit",
+    "check": "node scripts/export-bench.mjs && astro sync && tsc --noEmit",
     "test": "node --test scripts/highlight.test.mjs",
     "verify": "node scripts/verify-site.mjs"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.42.0",
-    "@mcptoolshop/site-theme": "^2.2.0",
+    "@mcptoolshop/site-theme": "^2.4.0",
     "@tailwindcss/vite": "^4.2.0",
     "astro": "^7.4.14",
     "tailwindcss": "^4.2.0"

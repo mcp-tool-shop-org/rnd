@@ -21,7 +21,7 @@ import traceback
 from datetime import date
 from pathlib import Path
 
-from . import __version__, abmine, catalog, collect, datapack, digest, frontmatter, layout, model, numbers, probe, questions, rawdata, readouts, release, runs, similar, store, watch
+from . import __version__, abmine, bench, catalog, collect, datapack, digest, frontmatter, layout, model, numbers, probe, questions, rawdata, readouts, release, runs, similar, store, watch
 
 SOURCE_ROOT = Path(__file__).resolve().parent.parent
 SQL_DEFAULT_LIMIT = 1000
@@ -2067,12 +2067,72 @@ def cmd_abmine(args):
     return 0
 
 
+def cmd_bench(args):
+    with open_db(args) as con:
+        payload = bench.export_bench_data(ROOT, con)
+    if args.out:
+        out_path = Path(args.out).resolve()
+        if _in_instruments(out_path):
+            return fail(
+                "INSTRUMENTS_PROTECTED",
+                f"refusing to write bench export under instruments/: {out_path}",
+                "choose an output path outside instruments/",
+            )
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out_path.with_suffix(out_path.suffix + ".tmp")
+        try:
+            tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+            tmp.replace(out_path)
+        finally:
+            if tmp.exists():
+                with contextlib.suppress(OSError):
+                    tmp.unlink()
+        summary = {"out": str(out_path), "stats": payload["stats"]}
+        emit(
+            args,
+            summary,
+            lambda d: print(
+                f"bench export: {d['stats']['entries_total']} entries, {d['stats']['claims_total']} claims, "
+                f"{d['stats']['experiments_total']} experiments, {d['stats']['charts_total']} charts -> {d['out']}"
+            ),
+        )
+        return 0
+    print(json.dumps(payload, indent=1, ensure_ascii=False))
+    return 0
+
+
+def cmd_serve(args):
+    import webbrowser
+
+    if args.port < 0 or args.port > 65535:
+        return fail("BENCH_BAD_PORT", f"port must be between 0 and 65535, got {args.port}", "pass --port 8765")
+    try:
+        server = bench.create_bench_server(ROOT, args.db, host=args.host, port=args.port)
+    except bench.BenchError as exc:
+        return fail(exc.code, str(exc), exc.hint, exc.exit_code)
+    except OSError as exc:
+        return fail("BENCH_BIND", f"cannot bind {args.host}:{args.port}: {exc}", "try another --port", 3)
+    host, actual_port = server.server_address[:2]
+    url = f"http://{host}:{actual_port}/"
+    print(f"rnd research bench serving {ROOT} at {url} (Ctrl+C to stop)", flush=True)
+    if not args.no_open:
+        with contextlib.suppress(Exception):
+            webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
 # ---------------------------------------------------------------- parser
 
 def build_parser():
     epilog = (
         "command groups:\n"
-        "  library             build, check, search, show, list, stats, sql, new, tools\n"
+        "  library             build, check, search, show, list, stats, sql, new, tools, bench, serve\n"
         "  claims & questions  claims, reconcile, similar, digest, new-question, questions\n"
         "  experiments & runs  new-experiment, runs, ledger, sync, collect, layout, abmine\n"
         "  catalogues & data   catalog, datapack, raw, where, probe, watch, readouts\n"
@@ -2367,6 +2427,15 @@ def build_parser():
                    help=f"maximum rows to fetch (default: {SQL_DEFAULT_LIMIT}, max: {SQL_MAX_LIMIT})")
     s.add_argument("--header", action="store_true",
                    help="print column names as the first row in text output")
+
+    s = add("bench", cmd_bench, "export the structured Research Bench JSON dataset from the index")
+    s.add_argument("action", choices=("export",), help="bench action: export")
+    s.add_argument("--out", metavar="PATH", help="write JSON payload to PATH (atomic); omit to print JSON to stdout")
+
+    s = add("serve", cmd_serve, "start the local loopback Research Bench web app backed by SQLite FTS5", json_flag=False)
+    s.add_argument("--host", default="127.0.0.1", help="loopback bind address (default: 127.0.0.1)")
+    s.add_argument("--port", type=int, default=8765, help="TCP port to listen on (default: 8765; 0 for ephemeral)")
+    s.add_argument("--no-open", action="store_true", help="do not open a browser window automatically")
     return p
 
 

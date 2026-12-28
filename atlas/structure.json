@@ -44,7 +44,7 @@
           "path": ".github/workflows/ci.yml"
         },
         {
-          "hash": "4372c69f5defc2e5e34c2d85e970138062d216b6a8fafa0d1c43b42238ae3c6a",
+          "hash": "2704d84495a24fb6a55554b6186de2743adfdfe8a929363c03c5817b27766541",
           "path": ".github/workflows/pages.yml"
         },
         {
@@ -6061,7 +6061,7 @@
       "testRunners": [
         "pytest"
       ],
-      "testedBy": 7,
+      "testedBy": 8,
       "unresolvedNamed": [
         {
           "path": "experiments/data-designer/tests/test_lockdown.py",
@@ -6405,7 +6405,7 @@
       "dynamicReads": 21,
       "dynamicSpawns": 0,
       "dynamicSpawnsInTests": 0,
-      "dynamicWrites": 20,
+      "dynamicWrites": 21,
       "entryPoints": [
         "mcptoolshop_rnd/cli.py"
       ],
@@ -6681,6 +6681,55 @@
         },
         {
           "exports": [
+            "create_bench_server",
+            "export_bench_data",
+            "get_entry_detail",
+            "is_loopback_host",
+            "sanitize_public_text",
+            "search_bench"
+          ],
+          "failurePaths": [
+            {
+              "in": "_scan_brief_chart_links",
+              "kind": "except",
+              "line": 122
+            },
+            {
+              "in": "_collect_charts",
+              "kind": "except",
+              "line": 143
+            },
+            {
+              "in": "_collect_experiments",
+              "kind": "except",
+              "line": 200
+            },
+            {
+              "in": "create_bench_server",
+              "kind": "raise",
+              "line": 658
+            },
+            {
+              "in": "create_bench_server",
+              "kind": "raise",
+              "line": 670
+            },
+            {
+              "in": "do_GET",
+              "kind": "except",
+              "line": 725
+            }
+          ],
+          "hash": "97638f11dd35fd9f2f07c5357a351e30dd23f63242c081d97859d0b6e93752f7",
+          "importsFiles": [
+            "mcptoolshop_rnd/__init__.py",
+            "mcptoolshop_rnd/model.py",
+            "mcptoolshop_rnd/store.py"
+          ],
+          "path": "mcptoolshop_rnd/bench.py"
+        },
+        {
+          "exports": [
             "catalog_dirs",
             "diff_snapshots",
             "family_of",
@@ -6888,6 +6937,7 @@
           "exports": [
             "build_parser",
             "cmd_abmine",
+            "cmd_bench",
             "cmd_build",
             "cmd_bump",
             "cmd_catalog",
@@ -6911,6 +6961,7 @@
             "cmd_runs",
             "cmd_search",
             "cmd_self_check",
+            "cmd_serve",
             "cmd_show",
             "cmd_similar",
             "cmd_sql",
@@ -7152,35 +7203,51 @@
               "line": 2059
             },
             {
-              "in": "main",
+              "in": "cmd_serve",
               "kind": "except",
-              "line": 2384
+              "line": 2111
+            },
+            {
+              "in": "cmd_serve",
+              "kind": "except",
+              "line": 2113
+            },
+            {
+              "in": "cmd_serve",
+              "kind": "except",
+              "line": 2123
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 2386
+              "line": 2453
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 2409
+              "line": 2455
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 2411
+              "line": 2478
             },
             {
               "in": "main",
               "kind": "except",
-              "line": 2413
+              "line": 2480
+            },
+            {
+              "in": "main",
+              "kind": "except",
+              "line": 2482
             }
           ],
-          "hash": "26e81d52801dde62693db4ab3101b3f4045b8db643ebcd2b4b92f3121c10873e",
+          "hash": "aa807d4ee264ee6d5cef9ae5e768fee3da7ec40283dda6c70556a8e525b5a5a8",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/abmine.py",
+            "mcptoolshop_rnd/bench.py",
             "mcptoolshop_rnd/catalog.py",
             "mcptoolshop_rnd/collect.py",
             "mcptoolshop_rnd/datapack.py",
@@ -8709,6 +8776,60 @@
               "invokedAtTopLevel": false,
               "isDefaultExport": false,
               "name": "cmd_abmine"
+            },
+            {
+              "calls": [
+                {
+                  "line": 163,
+                  "name": "default_db",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  },
+                  "via": "open_db"
+                },
+                {
+                  "line": 168,
+                  "name": "connect",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  },
+                  "via": "open_db"
+                },
+                {
+                  "line": 139,
+                  "name": "is_locked_error",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  },
+                  "via": "_fail_db_error"
+                },
+                {
+                  "line": 2072,
+                  "name": "export_bench_data",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  }
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "cmd_bench"
+            },
+            {
+              "calls": [
+                {
+                  "line": 2110,
+                  "name": "create_bench_server",
+                  "target": {
+                    "file": "mcptoolshop_rnd/__init__.py"
+                  }
+                }
+              ],
+              "exported": true,
+              "invokedAtTopLevel": false,
+              "isDefaultExport": false,
+              "name": "cmd_serve"
             },
             {
               "calls": [
@@ -13451,7 +13572,7 @@
       "origin": "authored",
       "outsidePlaces": [
         {
-          "reads": 83,
+          "reads": 86,
           "where": [
             "caller"
           ],
@@ -13522,13 +13643,13 @@
           "writes": 0
         }
       ],
-      "outsideReads": 106,
+      "outsideReads": 109,
       "outsideWrites": 22,
       "role": "code",
       "testRunners": [
         "pytest"
       ],
-      "testedBy": 25,
+      "testedBy": 26,
       "unresolvedNamed": [
         {
           "path": "mcptoolshop_rnd/cli.py",
@@ -13606,7 +13727,7 @@
       "testRunners": [
         "pytest"
       ],
-      "testedBy": 9,
+      "testedBy": 10,
       "unresolvedNamed": [
         {
           "path": "rnd/__init__.py",
@@ -13633,7 +13754,7 @@
           "path": ".gitattributes"
         },
         {
-          "hash": "f538b91d56e0ad25a4d0202c82f54450c3417d092026183fbcd37ba8bac902f5",
+          "hash": "d7be19cbb04284858846431c2e995fa41a648e45b38f956593a1e2c323511d30",
           "path": ".gitignore"
         },
         {
@@ -14014,8 +14135,8 @@
       "unresolvedSites": 0
     },
     {
-      "dynamicReads": 1,
-      "dynamicSpawns": 0,
+      "dynamicReads": 2,
+      "dynamicSpawns": 1,
       "dynamicSpawnsInTests": 0,
       "dynamicWrites": 0,
       "entryPoints": [],
@@ -14078,11 +14199,11 @@
           "path": "site/astro.config.mjs"
         },
         {
-          "hash": "a542bf801ca2c5c66615777f2fec7c2b825490ecb4f6d6a7754350a2a0aba95e",
+          "hash": "788ae085567a9440c0bf4e908863d1e2fac3961d409d48603bac2190685ac721",
           "path": "site/package-lock.json"
         },
         {
-          "hash": "d7d8abd63a96c4c131e270cf605041333111782fa0b67f7b1d28a0fa39cfe665",
+          "hash": "71b0a0124985e7b9bf81c58db8e1f2f612e4a56b3eca6057ec9c35ab3f392af3",
           "path": "site/package.json"
         },
         {
@@ -14310,6 +14431,20 @@
           "path": "site/public/scripts/scroll-regions.js"
         },
         {
+          "entry": "findPython",
+          "entryRule": 1,
+          "failurePaths": [
+            {
+              "in": "findPython",
+              "kind": "throw",
+              "line": 37
+            }
+          ],
+          "hash": "c8aff0d275f2a46f7dc2113f5246ac6e037d3122e8f8fb38a254e283dd8d005e",
+          "path": "site/scripts/export-bench.mjs",
+          "sequences": []
+        },
+        {
           "hash": "f8edfac38b2d423bba4937a858cc0cdf059c5cbe2ff69dd74daac3d7d7ae88bb",
           "importsFiles": [
             "site/src/lib/highlight.ts"
@@ -14460,6 +14595,13 @@
             "site/src/lib/highlight.ts"
           ],
           "path": "site/src/components/HighlightNodes.astro"
+        },
+        {
+          "hash": "8da85c1728e8875fbb1f2ff548f5cd34bdfcb3cf59cbb553c0e1811f893a2bc4",
+          "importsFiles": [
+            "site/src/lib/bench.ts"
+          ],
+          "path": "site/src/components/ResearchBench.astro"
         },
         {
           "constantOnly": true,
@@ -14766,6 +14908,13 @@
         },
         {
           "exports": [
+            "loadBenchDataset"
+          ],
+          "hash": "370bd191fa06e9de64e596efe75df69825bdebdb19b8fe0b0026816e71f50915",
+          "path": "site/src/lib/bench.ts"
+        },
+        {
+          "exports": [
             "buildFeedData",
             "escapeXml",
             "getBriefEntries",
@@ -14833,6 +14982,40 @@
           "path": "site/src/pages/404.astro"
         },
         {
+          "hash": "3c57b35d4572594e76205f002d7b05a5ee77e7fc8b99bb05daeed9e4034a2809",
+          "importNames": [
+            {
+              "form": "import",
+              "line": 3,
+              "names": [
+                {
+                  "name": "default"
+                }
+              ],
+              "purl": "pkg:npm/%40mcptoolshop/site-theme",
+              "specifier": "@mcptoolshop/site-theme/components/BaseLayout.astro",
+              "typeOnly": false
+            }
+          ],
+          "importOrder": [
+            "site/src/styles/global.css",
+            "site/src/components/ResearchBench.astro",
+            "site/src/site-config.ts"
+          ],
+          "importsFiles": [
+            "site/src/components/ResearchBench.astro",
+            "site/src/site-config.ts",
+            "site/src/styles/global.css"
+          ],
+          "packages": [
+            {
+              "manifest": "site/package.json",
+              "purl": "pkg:npm/%40mcptoolshop/site-theme"
+            }
+          ],
+          "path": "site/src/pages/bench.astro"
+        },
+        {
           "exports": [
             "GET"
           ],
@@ -14895,7 +15078,7 @@
           "path": "site/src/pages/feed.json.ts"
         },
         {
-          "hash": "a2dd7938627d37df86961f1486cd48c5bb1c099dc600eb156a897b8529babd93",
+          "hash": "b85db34b4644aa194fa037bb1c2f04ab2fc322a1eab3294f816cbce55fc37f57",
           "importNames": [
             {
               "form": "import",
@@ -14938,13 +15121,17 @@
             "site/src/styles/global.css",
             "site/src/components/BriefDirectory.astro",
             "site/src/components/HighlightNodes.astro",
+            "site/src/components/ResearchBench.astro",
             "site/src/lib/feeds.ts",
+            "site/src/lib/bench.ts",
             "site/src/lib/highlight.ts",
             "site/src/site-config.ts"
           ],
           "importsFiles": [
             "site/src/components/BriefDirectory.astro",
             "site/src/components/HighlightNodes.astro",
+            "site/src/components/ResearchBench.astro",
+            "site/src/lib/bench.ts",
             "site/src/lib/feeds.ts",
             "site/src/lib/highlight.ts",
             "site/src/site-config.ts",
@@ -15021,7 +15208,7 @@
           "path": "site/src/pages/watch/rss.xml.ts"
         },
         {
-          "hash": "8049798754ddc6bcf412950f4d371b6019978de13d1052569bcb40876a8df141",
+          "hash": "a35d922c248db01a36ed473249b10d0968238af77925999c7c4e58e1e0b12fc4",
           "importNames": [
             {
               "form": "import",
@@ -15075,9 +15262,16 @@
             "caller"
           ],
           "writes": 1
+        },
+        {
+          "reads": 1,
+          "where": [
+            "cwd:src/"
+          ],
+          "writes": 0
         }
       ],
-      "outsideReads": 24,
+      "outsideReads": 25,
       "outsideWrites": 1,
       "role": "docs",
       "testRunners": [
@@ -15299,6 +15493,17 @@
           "path": "tests/test_agent_ab_harness_run.py",
           "pytestStyle": true,
           "testFramework": "unittest"
+        },
+        {
+          "hash": "7c290899f318c81a7396c1f06328b1f93e478d4115dc52a18bd67f6b11ec2df1",
+          "importsFiles": [
+            "mcptoolshop_rnd/__init__.py",
+            "mcptoolshop_rnd/bench.py",
+            "tests/test_cli.py",
+            "tests/test_rnd.py"
+          ],
+          "path": "tests/test_bench.py",
+          "pytestStyle": true
         },
         {
           "exports": [
@@ -16023,7 +16228,7 @@
         {
           "boundary": "mcptoolshop_rnd",
           "depth": 0,
-          "files": 30
+          "files": 31
         },
         {
           "boundary": "rnd",
@@ -16048,10 +16253,22 @@
         {
           "boundary": "tests",
           "depth": 0,
-          "files": 33
+          "files": 34
         }
       ],
       "readers": [
+        {
+          "by": "mcptoolshop_rnd/bench.py",
+          "call": "literal",
+          "confidence": "ast",
+          "target": "site/public/charts"
+        },
+        {
+          "by": "mcptoolshop_rnd/bench.py",
+          "call": "read_bytes",
+          "confidence": "ast",
+          "target": "site/public/charts"
+        },
         {
           "by": "site/public/charts/png-manifest.json",
           "call": "configuration",
@@ -16093,6 +16310,13 @@
           "by": "site/scripts/verify-site.mjs",
           "call": "literal",
           "confidence": "ast",
+          "target": "site/public/charts"
+        },
+        {
+          "by": "tests/test_bench.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true,
           "target": "site/public/charts"
         }
       ],
@@ -16201,7 +16425,7 @@
       "tests": [
         {
           "config": "pyproject.toml",
-          "files": 33,
+          "files": 34,
           "job": "ci",
           "runner": "pytest",
           "step": "Pytest (-W error)"
@@ -16220,14 +16444,14 @@
         {
           "config": "pyproject.toml",
           "coverage": true,
-          "files": 33,
+          "files": 34,
           "job": "ci",
           "runner": "pytest",
           "step": "Coverage"
         },
         {
           "config": "pyproject.toml",
-          "files": 33,
+          "files": 34,
           "job": "windows-smoke",
           "runner": "pytest",
           "step": "Unit tests, library check, and rnd.cmd smoke"
@@ -16409,9 +16633,30 @@
           "dir": "",
           "job": "deploy",
           "programs": [
+            "curl",
+            "echo",
+            "sleep"
+          ],
+          "step": "Verify deployed Research Bench, briefs, watch, feeds & JSON index return 200"
+        },
+        {
+          "dir": "",
+          "job": "deploy",
+          "programs": [
             "echo"
           ],
           "step": "Write deploy summary"
+        },
+        {
+          "dir": "",
+          "job": "a11y",
+          "programs": [
+            "cat",
+            "echo",
+            "npx",
+            "sleep"
+          ],
+          "step": "pa11y accessibility audit (WCAG2AA across landing, Research Bench & docs)"
         }
       ],
       "elsewhere": [],
@@ -16419,6 +16664,7 @@
       "gated": [
         {
           "jobs": [
+            "a11y",
             "build",
             "deploy"
           ],
@@ -16456,11 +16702,22 @@
             {
               "ranges": [
                 {
+                  "from": "3.12",
+                  "range": ">=3.12.0 <3.13.0-0"
+                }
+              ],
+              "step": "1",
+              "uses": "actions/setup-python",
+              "version": "3.12"
+            },
+            {
+              "ranges": [
+                {
                   "from": "22",
                   "range": ">=22.0.0 <23.0.0-0"
                 }
               ],
-              "step": "1",
+              "step": "2",
               "uses": "actions/setup-node",
               "version": "22"
             }
@@ -16484,6 +16741,35 @@
               }
             }
           ]
+        },
+        {
+          "basis": "declared",
+          "name": "a11y",
+          "runsOn": [
+            {
+              "labels": [
+                "ubuntu-latest"
+              ],
+              "platform": {
+                "cpu": "x64",
+                "libc": "glibc",
+                "os": "linux"
+              }
+            }
+          ],
+          "setup": [
+            {
+              "ranges": [
+                {
+                  "from": "22",
+                  "range": ">=22.0.0 <23.0.0-0"
+                }
+              ],
+              "step": "0",
+              "uses": "actions/setup-node",
+              "version": "22"
+            }
+          ]
         }
       ],
       "landings": [],
@@ -16502,19 +16788,35 @@
       "pushes": false,
       "reach": [
         {
+          "boundary": "mcptoolshop_rnd",
+          "depth": 0,
+          "files": 22
+        },
+        {
           "boundary": "site",
           "depth": 0,
-          "files": 16
+          "files": 20
         }
       ],
       "readers": [],
       "runs": [
         {
           "job": "build",
+          "path": "mcptoolshop_rnd/__main__.py",
+          "runKind": "executes",
+          "via": "site/scripts/export-bench.mjs"
+        },
+        {
+          "job": "build",
           "matched": true,
           "path": "site/astro.config.mjs",
           "runKind": "executes",
           "via": "astro build"
+        },
+        {
+          "job": "build",
+          "path": "site/scripts/export-bench.mjs",
+          "runKind": "executes"
         },
         {
           "job": "build",
@@ -16535,7 +16837,7 @@
           "via": "astro build"
         }
       ],
-      "runsCount": 4,
+      "runsCount": 6,
       "secrets": [],
       "sends": {
         "deploysPages": false,
@@ -16568,6 +16870,11 @@
           "event": "pull_request",
           "paths": [
             ".github/workflows/pages.yml",
+            "catalogs/**",
+            "entries/**",
+            "experiments/**",
+            "instruments/**",
+            "mcptoolshop_rnd/**",
             "site/**"
           ]
         },
@@ -16578,6 +16885,11 @@
           "event": "push",
           "paths": [
             ".github/workflows/pages.yml",
+            "catalogs/**",
+            "entries/**",
+            "experiments/**",
+            "instruments/**",
+            "mcptoolshop_rnd/**",
             "site/**"
           ]
         },
@@ -16597,10 +16909,16 @@
           "step": "Write deploy summary"
         }
       ],
+      "untrackedLandings": [
+        "site/public/data/",
+        "site/public/data/bench.json",
+        "site/src/generated/"
+      ],
       "uses": [
         "actions/checkout",
         "actions/deploy-pages",
         "actions/setup-node",
+        "actions/setup-python",
         "actions/upload-pages-artifact"
       ],
       "usesWorkflowToken": false
@@ -16861,7 +17179,7 @@
         {
           "boundary": "mcptoolshop_rnd",
           "depth": 0,
-          "files": 30
+          "files": 31
         },
         {
           "boundary": "root",
@@ -17211,7 +17529,7 @@
         {
           "boundary": "mcptoolshop_rnd",
           "depth": 0,
-          "files": 20
+          "files": 21
         }
       ],
       "readers": [],
@@ -17261,6 +17579,11 @@
       "to": "mcptoolshop_rnd"
     },
     {
+      "from": "site",
+      "kind": "spawns",
+      "to": "mcptoolshop_rnd"
+    },
+    {
       "from": "tests",
       "fromTests": true,
       "kind": "file",
@@ -17299,8 +17622,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "a35315d2174d03755380d75ade7938046bab9ed1",
-    "tracked": 1317
+    "commit": "e411bd228df2fbcf747aafa162caf097dc67e105",
+    "tracked": 1323
   },
   "landings": [
     {
@@ -21107,6 +21430,16 @@
       ],
       "readers": [
         {
+          "by": "mcptoolshop_rnd/bench.py",
+          "call": "literal",
+          "confidence": "ast"
+        },
+        {
+          "by": "mcptoolshop_rnd/bench.py",
+          "call": "read_bytes",
+          "confidence": "ast"
+        },
+        {
           "by": "site/scripts/render_chart_pngs.py",
           "call": "glob",
           "confidence": "ast"
@@ -21345,6 +21678,12 @@
           "by": "site/public/charts/png-manifest.json",
           "call": "configuration",
           "confidence": "config"
+        },
+        {
+          "by": "tests/test_bench.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
         }
       ],
       "target": "site/public/charts/cuda-probe.svg",
@@ -21586,6 +21925,12 @@
           "by": "site/scripts/render_chart_pngs.py",
           "call": "read_text",
           "confidence": "ast"
+        },
+        {
+          "by": "tests/test_bench.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
         }
       ],
       "target": "site/public/charts/png-manifest.json",
@@ -21686,6 +22031,38 @@
       "writers": []
     },
     {
+      "readers": [],
+      "target": "site/public/data",
+      "tracked": false,
+      "writers": [
+        {
+          "by": "site/scripts/export-bench.mjs",
+          "confidence": "ast"
+        }
+      ]
+    },
+    {
+      "mayReaders": [
+        {
+          "by": "experiments/embeddinggemma-2/harness/score.py",
+          "pattern": "*.json"
+        },
+        {
+          "by": "mcptoolshop_rnd/store.py",
+          "pattern": "*.json"
+        }
+      ],
+      "readers": [],
+      "target": "site/public/data/bench.json",
+      "tracked": false,
+      "writers": [
+        {
+          "by": "site/scripts/export-bench.mjs",
+          "confidence": "ast"
+        }
+      ]
+    },
+    {
       "readers": [
         {
           "by": "site/astro.config.mjs",
@@ -21699,12 +22076,28 @@
     {
       "readers": [
         {
+          "by": "mcptoolshop_rnd/bench.py",
+          "call": "glob",
+          "confidence": "ast"
+        },
+        {
           "by": "site/astro.config.mjs",
           "call": "autogenerate",
           "confidence": "ast"
         }
       ],
       "target": "site/src/content/docs/briefs",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
+          "by": "mcptoolshop_rnd/bench.py",
+          "call": "read_text",
+          "confidence": "ast"
+        }
+      ],
+      "target": "site/src/content/docs/briefs/*.md",
       "writers": []
     },
     {
@@ -21750,6 +22143,28 @@
         }
       ],
       "target": "site/src/content/docs/watch",
+      "writers": []
+    },
+    {
+      "readers": [],
+      "target": "site/src/generated",
+      "tracked": false,
+      "writers": [
+        {
+          "by": "site/scripts/export-bench.mjs",
+          "confidence": "ast"
+        }
+      ]
+    },
+    {
+      "readers": [
+        {
+          "by": "site/scripts/export-bench.mjs",
+          "call": "readFileSync",
+          "confidence": "ast"
+        }
+      ],
+      "target": "site/src/generated/bench-data.json",
       "writers": []
     },
     {
@@ -21952,8 +22367,8 @@
       "manifest": "site/package.json",
       "name": "@mcptoolshop/site-theme",
       "purl": "pkg:npm/%40mcptoolshop/site-theme",
-      "range": "^2.2.0",
-      "version": "2.2.0",
+      "range": "^2.4.0",
+      "version": "2.4.0",
       "versionFrom": "site/package-lock.json"
     },
     {
@@ -22001,7 +22416,7 @@
   "packagesPublished": [],
   "submodules": [],
   "symlinks": [],
-  "testFiles": 67,
+  "testFiles": 68,
   "testsNotRun": [
     "experiments/cuda-graphs/test_graphed_heads.py",
     "experiments/data-designer/tests/test_lockdown.py",

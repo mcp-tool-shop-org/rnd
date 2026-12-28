@@ -1220,17 +1220,17 @@ class CrossRepoHashGateTests(unittest.TestCase):
     def _seed_private(self):
         priv_src = self.base / "priv_src"
         priv_src.mkdir(parents=True, exist_ok=True)
-        secret_bytes = b'{"item": "sealed evaluation item text payload"}\n'
+        sealed_bytes = b'{"item": "sealed evaluation item text payload"}\n'
         note_bytes = b"# private researcher note long enough\n"
         tiny_bytes = b"{}"
-        (priv_src / "sealed.jsonl").write_bytes(secret_bytes)
+        (priv_src / "sealed.jsonl").write_bytes(sealed_bytes)
         (priv_src / "note.md").write_bytes(note_bytes)
         (priv_src / "tiny.json").write_bytes(tiny_bytes)
         rawdata.ingest_private(priv_src, self.private, "seed", lambda _r: "item-text")
         pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
         by_path = {f["path"]: f for f in pm["files"]}
         return (
-            secret_bytes,
+            sealed_bytes,
             note_bytes,
             tiny_bytes,
             by_path["private/seed/sealed.jsonl"]["sha256"],
@@ -1239,33 +1239,33 @@ class CrossRepoHashGateTests(unittest.TestCase):
         )
 
     def test_verify_detects_cross_repo_manifest_copy_whole_file_and_text_collisions(self):
-        secret_bytes, _note_bytes, tiny_bytes, secret_sha, source_sha, tiny_sha = self._seed_private()
+        sealed_bytes, _note_bytes, tiny_bytes, sealed_sha, source_sha, tiny_sha = self._seed_private()
         pub_src = self.base / "pub_src"
         write(pub_src, "run1/outcome.json", '{"ok": true, "note": "clean public outcome"}\n')
         rawdata.ingest_tree(pub_src, self.public, self.private, "p", lambda _r: None)
 
         # 1. Inject whole-file overlap + manifest files[] and copies[] collision
-        (self.public / "runs/p--run1/files/leaked.jsonl").write_bytes(secret_bytes)
+        (self.public / "runs/p--run1/files/leaked.jsonl").write_bytes(sealed_bytes)
         mp = self.public / "runs/p--run1/manifest.json"
         m = json.loads(mp.read_text(encoding="utf-8"))
         m["files"].append({
             "path": "leaked.jsonl",
-            "sha256": secret_sha,
-            "bytes": len(secret_bytes),
+            "sha256": sealed_sha,
+            "bytes": len(sealed_bytes),
             "tier": "T4",
             "licence": "CC-BY-4.0",
             "visibility": "public",
         })
         m["copies"].append({
-            "sha256": secret_sha,
+            "sha256": sealed_sha,
             "store": "rnd-data",
             "location": "runs/p--run1/files/leaked.jsonl",
         })
         mp.write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
 
         # 2. Inject embedded 64-hex text leak (both sha256 and source_sha256), plus trivial hash and binary file
-        write(self.public, "docs/report.txt", f"ok\nref={secret_sha}\nok\norig={source_sha}\ntiny={tiny_sha}\n")
-        (self.public / "docs/blob.bin").write_bytes(b"\xff\xfe\x00" + secret_sha.encode("ascii"))
+        write(self.public, "docs/report.txt", f"ok\nref={sealed_sha}\nok\norig={source_sha}\ntiny={tiny_sha}\n")
+        (self.public / "docs/blob.bin").write_bytes(b"\xff\xfe\x00" + sealed_sha.encode("ascii"))
         write(self.public, "docs/empty-obj.json", tiny_bytes.decode("utf-8"))
 
         report, skipped = {}, {}
@@ -1284,7 +1284,7 @@ class CrossRepoHashGateTests(unittest.TestCase):
         # Raw private hashes must never appear in problem text, where, or --json output
         payload = rawdata.as_json(problems, report, skipped, public_only=False)
         serialized = json.dumps(payload) + "\n" + "\n".join(str(p) for p in problems)
-        self.assertNotIn(secret_sha, serialized)
+        self.assertNotIn(sealed_sha, serialized)
         self.assertNotIn(source_sha, serialized)
 
         # --public-only skips cross-repo checks so public CI passes without rnd-data-private
@@ -1293,16 +1293,16 @@ class CrossRepoHashGateTests(unittest.TestCase):
         self.assertFalse(any(p.rule in cross_rules for p in pub_only_problems))
 
     def test_ingest_tree_rejects_public_file_matching_private_manifest(self):
-        secret_bytes, note_bytes, tiny_bytes, secret_sha, source_sha, _tiny_sha = self._seed_private()
+        sealed_bytes, note_bytes, tiny_bytes, sealed_sha, source_sha, _tiny_sha = self._seed_private()
 
         # 1. Public file matching private sha256 is rejected before writing anything
         src1 = self.base / "src_collide_sha"
         (src1 / "r1").mkdir(parents=True, exist_ok=True)
-        (src1 / "r1/outcome.json").write_bytes(secret_bytes)
+        (src1 / "r1/outcome.json").write_bytes(sealed_bytes)
         with self.assertRaises(rawdata.RawError) as ctx:
             rawdata.ingest_tree(src1, self.public, self.private, "c1", lambda _r: None)
         self.assertEqual(ctx.exception.code, "PRIVATE_HASH_COLLISION")
-        self.assertNotIn(secret_sha, f"{ctx.exception} {ctx.exception.hint}")
+        self.assertNotIn(sealed_sha, f"{ctx.exception} {ctx.exception.hint}")
         self.assertFalse((self.public / "runs").exists())
 
         # 2. Public file matching private source_sha256 (untagged original) is rejected

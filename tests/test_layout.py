@@ -219,7 +219,7 @@ class PrivateTests(LayoutBase):
 
     def test_embedded_private_hashes_in_utf8_text_fail_without_exposing_hash(self):
         companion = self.root / "rnd-data-private"
-        secret_sha = "a1b2c3d4" * 8
+        sealed_sha = "a1b2c3d4" * 8
         source_sha = "e5f60718" * 8
         trivial_sha = "090a0b0c" * 8
         write(
@@ -227,7 +227,7 @@ class PrivateTests(LayoutBase):
             "manifest.json",
             json.dumps({
                 "files": [
-                    {"path": "private/sealed.jsonl", "sha256": secret_sha, "source_sha256": source_sha, "bytes": 128},
+                    {"path": "private/sealed.jsonl", "sha256": sealed_sha, "source_sha256": source_sha, "bytes": 128},
                     {"path": "private/tiny.json", "sha256": trivial_sha, "bytes": 2},
                 ]
             }),
@@ -235,10 +235,10 @@ class PrivateTests(LayoutBase):
         write(
             self.root,
             "entries/leaked.txt",
-            f"header line\nsha256={secret_sha}\nok line\norig={source_sha}\n",
+            f"header line\nsha256={sealed_sha}\nok line\norig={source_sha}\n",
         )
         write(self.root, "entries/trivial-ref.txt", f"tiny={trivial_sha}\n")
-        (self.root / "entries" / "binary.bin").write_bytes(b"\xff\xfe\x00" + secret_sha.encode("ascii") + b"\n")
+        (self.root / "entries" / "binary.bin").write_bytes(b"\xff\xfe\x00" + sealed_sha.encode("ascii") + b"\n")
         with mock.patch.dict(os.environ, {"RND_DATA_PRIVATE": str(companion)}), \
                 mock.patch.object(layout, "SCAN_CHUNK_BYTES", 32):
             errs = self.errors()
@@ -247,7 +247,7 @@ class PrivateTests(LayoutBase):
         self.assertFalse(any(w.startswith("entries/trivial-ref.txt") for w, _ in errs))
         self.assertFalse(any(w.startswith("entries/binary.bin") for w, _ in errs))
         combined = "\n".join(f"{w} {m}" for w, m in errs)
-        self.assertNotIn(secret_sha, combined)
+        self.assertNotIn(sealed_sha, combined)
         self.assertNotIn(source_sha, combined)
 
 

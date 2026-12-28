@@ -1455,6 +1455,7 @@ def cmd_sql(args):
         return fail("USAGE", f"--limit must be between 1 and {SQL_MAX_LIMIT}",
                     f"pass a positive integer up to {SQL_MAX_LIMIT}, e.g. --limit {SQL_DEFAULT_LIMIT}")
     with open_db(args) as con:
+        store.install_readonly_authorizer(con)
         try:
             cur = con.execute(args.query)
             cols = [c[0] for c in cur.description or []]

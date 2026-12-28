@@ -342,6 +342,40 @@ def build(root, db_path=None):
             "files": len(record_rows["files"])}, problems
 
 
+_READONLY_AUTHORIZER_OPCODES = frozenset({
+    sqlite3.SQLITE_SELECT,
+    sqlite3.SQLITE_READ,
+    sqlite3.SQLITE_FUNCTION,
+    getattr(sqlite3, "SQLITE_RECURSIVE", 33),
+})
+
+
+def install_readonly_authorizer(con):
+    """Restrict a SQLite connection to read-only SELECT queries via set_authorizer."""
+    saw_select = False
+
+    def _authorizer(action, arg1, arg2, dbname, _source):
+        nonlocal saw_select
+        if action == sqlite3.SQLITE_SELECT:
+            saw_select = True
+            return sqlite3.SQLITE_OK
+        if action in _READONLY_AUTHORIZER_OPCODES:
+            return sqlite3.SQLITE_OK
+        # FTS5 virtual tables internally execute `PRAGMA main.data_version` on first query.
+        if (
+            saw_select
+            and action == sqlite3.SQLITE_PRAGMA
+            and arg1 == "data_version"
+            and arg2 is None
+            and dbname == "main"
+        ):
+            return sqlite3.SQLITE_OK
+        return sqlite3.SQLITE_DENY
+
+    if hasattr(con, "set_authorizer"):
+        con.set_authorizer(_authorizer)
+
+
 def connect(root, db_path=None, rebuild=True):
     """Open the index, rebuilding first when any source file changed or the DB is invalid."""
     db_path = Path(db_path or default_db(root))
@@ -358,6 +392,7 @@ def connect(root, db_path=None, rebuild=True):
                 return None, problems
     con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     try:
+        con.execute("PRAGMA query_only = ON")
         con.row_factory = sqlite3.Row
         return con, problems
     except BaseException:

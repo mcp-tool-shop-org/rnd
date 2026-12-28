@@ -1362,3 +1362,96 @@ class ContractParityTests(unittest.TestCase):
         }
         (rw_dir / "manifest.json").write_text(json.dumps(rw_manifest), encoding="utf-8")
         self.assertEqual(rawdata.verify(self.public, self.private), [])
+
+    def test_schema_validator_branches_and_redaction(self):
+        rawdata.ingest_tree(self.src, self.public, self.private, "sv", lambda _rel: None,
+                            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
+        mp = self.public / "runs/sv--r1/manifest.json"
+        orig = json.loads(mp.read_text(encoding="utf-8"))
+
+        # Direct helper edge cases: unknown schema type, non-local $ref, non-dict manifest,
+        # minItems, minProperties, non-kind if/then required key, and _validate_run_manifest_or_raise
+        self.assertFalse(rawdata._matches_schema_type(True, "boolean"))
+        with self.assertRaises(ValueError):
+            rawdata._resolve_schema_ref("https://example.invalid/schema.json", {})
+        non_dict_probs = rawdata._validate_run_manifest(["not-an-object"])
+        self.assertEqual([getattr(p, "rule", "") for p in non_dict_probs], ["BAD_MANIFEST"])
+        self.assertTrue(rawdata._validate_schema_node([], {"type": "array", "minItems": 1}, {}, "arr", "m"))
+        self.assertTrue(rawdata._validate_schema_node({}, {"type": "object", "minProperties": 1}, {}, "obj", "m"))
+        cond_probs = rawdata._validate_schema_node(
+            {"x": 1},
+            {"type": "object", "if": {"properties": {"x": {"const": 1}}}, "then": {"required": ["y"]}},
+            {},
+            "<root>",
+            "m",
+        )
+        self.assertTrue(any("missing required key 'y'" in p for p in cond_probs), cond_probs)
+        oneof_probs = rawdata._validate_schema_node(
+            {"a": 1},
+            {"type": "object", "oneOf": [{"required": ["b"]}, {"required": ["c"]}]},
+            {},
+            "item",
+            "m",
+        )
+        self.assertTrue(any("does not match any allowed file entry variant" in p for p in oneof_probs), oneof_probs)
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata._validate_run_manifest_or_raise({"schema": "wrong"})
+        self.assertEqual(ctx.exception.code, "BAD_MANIFEST")
+
+        # Private entry carrying a published sha256 (redacted) and non-null licence
+        leaked_sha = "a" * 64
+        m = json.loads(json.dumps(orig))
+        m["files"].append({
+            "path": "secret.log", "sha256": leaked_sha, "bytes": 10, "tier": "T4",
+            "licence": "MIT", "visibility": "private", "private_why": "identity",
+        })
+        probs = rawdata._validate_run_manifest(m, expected_id="sv--r1")
+        rules_seen = {getattr(p, "rule", "") for p in probs}
+        self.assertIn("PRIVATE_HASH", rules_seen)
+        self.assertTrue(any("private entry must have null licence" in p for p in probs), probs)
+        self.assertFalse(any(leaked_sha in p or "secret.log" in p for p in probs), probs)
+
+        # Enum violation, minimum violation, unknown top-level key,
+        # unsafe dot-segment path caught by _is_safe_relpath, and non-dict copy entry
+        m = json.loads(json.dumps(orig))
+        m["kind"] = "bogus-kind"
+        m["unexpected_extra_key"] = True
+        m["files"][0]["bytes"] = -1
+        m["files"][0]["path"] = "sub/./outcome.json"
+        m["copies"].append("not-a-copy-dict")
+        probs = rawdata._validate_run_manifest(m, expected_id="sv--r1")
+        joined = "\n".join(probs)
+        self.assertIn("must be one of", joined)
+        self.assertIn("unknown key 'unexpected_extra_key'", joined)
+        self.assertIn("must be >= 0", joined)
+        self.assertIn("BAD_PATH", {getattr(p, "rule", "") for p in probs})
+
+    def test_verify_private_manifest_malformed_shapes_and_relicense_missing_licence(self):
+        # Private manifest with non-list files, non-dict file entry, and non-list copies
+        pm_path = self.private / "manifest.json"
+        for bad_pm, needle in (
+            ({"files": "not-a-list", "copies": []}, "files must be a list"),
+            ({"files": ["not-a-dict"], "copies": "not-a-list"}, "files[0] must be an object"),
+        ):
+            pm_path.write_text(json.dumps(bad_pm), encoding="utf-8")
+            probs = rawdata.verify(self.public, self.private)
+            self.assertTrue(any(needle in p for p in probs), probs)
+            if bad_pm["copies"] == "not-a-list":
+                self.assertTrue(any("copies must be a list" in p for p in probs), probs)
+        pm_path.unlink()
+
+        # relicense() rejects empty/None licence rule result with MISSING_LICENCE
+        rawdata.ingest_tree(self.src, self.public, self.private, "rel", lambda _rel: None,
+                            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
+        empty_rules = {
+            "schema": rawdata.RULES_SCHEMA,
+            "default": "unapproved",
+            "public": [],
+            "private": [],
+            "content_markers": [],
+            "licences": [],
+        }
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.relicense(self.public, empty_rules, "rel")
+        self.assertEqual(ctx.exception.code, "MISSING_LICENCE")
+

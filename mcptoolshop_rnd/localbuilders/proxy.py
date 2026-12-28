@@ -732,6 +732,8 @@ class ProxyState:
                     "wall_cap_refusals": self.wall_cap_hits,
                 },
                 "thinking_tokens": thinking_tokens_val,
+                "thinking_tokens_known_total": self.thinking_tokens_total,
+                "thinking_tokens_unknown_calls": self.thinking_tokens_unknown_calls,
                 "thinking_words_estimate": thinking_words_val,
                 "output_tokens": self.output_tokens_total,
                 "prompt_tokens": self.prompt_tokens_total,
@@ -947,51 +949,80 @@ class ProxyState:
 
         call_wall_s = self.clock() - call_t0
         with self._lock:
+            try:
+                raw_choices = upstream_json.get("choices")
+                if raw_choices is not None and not isinstance(raw_choices, list):
+                    raise ValueError(f"upstream choices must be a list, got {type(raw_choices).__name__}")
+                choices = raw_choices or []
+
+                tokens, top = extract_abmine_logprobs(upstream_json)
+                content, reasoning_content = _extract_reasoning_and_content(upstream_json)
+
+                prompt_tokens, thinking_tokens, thinking_words_estimate, output_tokens = _count_tokens(
+                    upstream_json, tokens, reasoning_content
+                )
+                thinking_tokens_source = _thinking_count(
+                    upstream_json, tokens, reasoning_content, output_tokens
+                )[1]
+                finish_reason = (
+                    choices[0].get("finish_reason")
+                    if choices and isinstance(choices[0], dict)
+                    else upstream_json.get("done_reason")
+                )
+                truncated = finish_reason == "length"
+
+                timings = upstream_json.get("timings") if isinstance(upstream_json.get("timings"), dict) else {}
+                pred_ms = timings.get("predicted_ms")
+                prompt_ms = timings.get("prompt_ms")
+                if pred_ms is not None:
+                    if isinstance(pred_ms, bool):
+                        raise ValueError("timings.predicted_ms must be numeric, not bool")
+                    eval_duration_ns = int(float(pred_ms) * 1_000_000)
+                else:
+                    eval_duration_ns = upstream_json.get("eval_duration_ns")
+                if prompt_ms is not None:
+                    if isinstance(prompt_ms, bool):
+                        raise ValueError("timings.prompt_ms must be numeric, not bool")
+                    prompt_eval_duration_ns = int(float(prompt_ms) * 1_000_000)
+                else:
+                    prompt_eval_duration_ns = upstream_json.get("prompt_eval_duration_ns")
+
+                raw_logprobs = (
+                    choices[0].get("logprobs")
+                    if choices and isinstance(choices[0], dict) and "logprobs" in choices[0]
+                    else upstream_json.get("logprobs")
+                )
+                aider_reply = strip_for_aider(upstream_json)
+            except (TypeError, ValueError, KeyError, IndexError, AttributeError) as exc:
+                if (self.clock() - self.start_time) >= self.wall_limit_s:
+                    return self._record_wall_cap(prompt_idx, call_number, call_wall_s)
+                return self._record_upstream_error(
+                    prompt_idx,
+                    call_number,
+                    call_wall_s,
+                    f"malformed upstream response: {exc}",
+                )
+
             self.reattach_reattached_total += int(transform_stats.get("reattached", 0))
             self.reattach_synthetic_total += int(transform_stats.get("synthetic", 0))
             self.reattach_mismatch_total += int(transform_stats.get("mismatch", 0))
 
-            tokens, top = extract_abmine_logprobs(upstream_json)
-            content, reasoning_content = _extract_reasoning_and_content(upstream_json)
             if reasoning_content is not None:
                 raw_h = sha256_text(content)
                 strip_h = sha256_text(content.strip())
                 self._logged_replies.append((raw_h, strip_h, reasoning_content))
                 self.reasoning_by_hash.setdefault(raw_h, []).append(reasoning_content)
 
-            prompt_tokens, thinking_tokens, thinking_words_estimate, output_tokens = _count_tokens(
-                upstream_json, tokens, reasoning_content
-            )
-            choices = upstream_json.get("choices") or []
-            finish_reason = (
-                choices[0].get("finish_reason")
-                if choices and isinstance(choices[0], dict)
-                else upstream_json.get("done_reason")
-            )
-            truncated = finish_reason == "length"
             if truncated:
                 self.truncated_calls += 1
             self.prompt_tokens_total += prompt_tokens
+            if isinstance(reasoning_content, str) and reasoning_content.strip():
+                self.thinking_words_estimate_total += len(reasoning_content.split())
             if thinking_tokens is not None:
                 self.thinking_tokens_total += thinking_tokens
             else:
                 self.thinking_tokens_unknown_calls += 1
-                self.thinking_words_estimate_total += int(thinking_words_estimate or 0)
             self.output_tokens_total += output_tokens
-
-            timings = upstream_json.get("timings") if isinstance(upstream_json.get("timings"), dict) else {}
-            pred_ms = timings.get("predicted_ms")
-            prompt_ms = timings.get("prompt_ms")
-            eval_duration_ns = int(pred_ms * 1_000_000) if pred_ms is not None else upstream_json.get("eval_duration_ns")
-            prompt_eval_duration_ns = (
-                int(prompt_ms * 1_000_000) if prompt_ms is not None else upstream_json.get("prompt_eval_duration_ns")
-            )
-
-            raw_logprobs = (
-                choices[0].get("logprobs")
-                if choices and isinstance(choices[0], dict) and "logprobs" in choices[0]
-                else upstream_json.get("logprobs")
-            )
 
             # Always log the completed result row FIRST so the dataminer never loses generated tokens (item 7).
             record = {
@@ -1012,7 +1043,7 @@ class ProxyState:
                 "usage": upstream_json.get("usage"),
                 "wall_time_s": round(call_wall_s, 6),
                 "thinking_tokens": thinking_tokens,
-                "thinking_tokens_source": _thinking_count(upstream_json, tokens, reasoning_content, output_tokens)[1],
+                "thinking_tokens_source": thinking_tokens_source,
                 "thinking_words_estimate": thinking_words_estimate,
                 "output_tokens": output_tokens,
                 "prompt_tokens": prompt_tokens,
@@ -1052,7 +1083,6 @@ class ProxyState:
                     }
                 }
 
-            aider_reply = strip_for_aider(upstream_json)
             return status, aider_reply
 
 

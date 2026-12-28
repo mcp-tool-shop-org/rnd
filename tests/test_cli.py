@@ -1091,6 +1091,654 @@ class CheckAndQueryFilterTests(CliBase):
                 self.assertIn("BAD_LIMIT", err, (cmd, bad_lim))
                 self.assertIn("hint:", err, (cmd, bad_lim))
 
+    def test_wave2_cli_regressions(self):
+        # F-107fe0fd: catalog lanes and list --lane escape SQL LIKE wildcards (%, _, \).
+        write(self.root, "catalogs/demo/catalog.json", json.dumps({
+            "upstream": "https://github.com/x/y",
+            "ref": "abc123",
+            "synced_at": "2026-01-02",
+            "license": "MIT",
+            "lanes": [
+                {"title": "100% GPU_Ops", "description": "", "count": 1},
+                {"title": "1000 GPUXOps", "description": "", "count": 1},
+            ],
+            "items": [
+                {"name": "item-pct", "family": "tilegym", "lanes": ["100% GPU_Ops"],
+                 "description": "Pct lane item", "license": "", "path": "p1", "url": "u1"},
+                {"name": "item-other", "family": "nemo-rl", "lanes": ["1000 GPUXOps"],
+                 "description": "Other lane item", "license": "", "path": "p2", "url": "u2"},
+            ],
+        }))
+        write(self.root, "catalogs/demo/review.json", json.dumps({
+            "families": {"tilegym": {"fit": "adjacent", "note": "k"}},
+            "items": {"item-other": {"fit": "general", "note": "g"}},
+        }))
+        code, out, err = self.run_cli("catalog", "list", "demo", "--lane", "%", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out), [])
+        code, out, err = self.run_cli("catalog", "list", "demo", "--lane", "100% GPU_Ops", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["name"] for r in json.loads(out)], ["item-pct"])
+        code, out, err = self.run_cli("catalog", "lanes", "demo", "--json")
+        self.assertEqual(code, 0, err)
+        lanes_by_title = {r["title"]: r["fits"] for r in json.loads(out)}
+        self.assertEqual(lanes_by_title["100% GPU_Ops"], {"adjacent": 1})
+        self.assertEqual(lanes_by_title["1000 GPUXOps"], {"general": 1})
+
+        # F-27cf4f4f: cmd_sql preserves duplicate column names in text (--header/plain) and --json.
+        code, out, err = self.run_cli(
+            "sql",
+            "SELECT 'a' AS id, 'b' AS id, 'c' AS id_2",
+            "--header",
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.splitlines(), ["id | id | id_2", "a | b | c"])
+        code, out, err = self.run_cli(
+            "sql",
+            "SELECT 'a' AS id, 'b' AS id, 'c' AS id_2",
+            "--json",
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out), [{"id": "a", "id_3": "b", "id_2": "c"}])
+        code, out, err = self.run_cli("sql", "SELECT 'x' AS id, 'y' AS id", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out), [{"id": "x", "id_2": "y"}])
+
+        # F-2e3e277c: cmd_datapack rejects traversal and absolute target names before reading JSON.
+        outside_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, outside_dir, True)
+        (outside_dir / "spec.json").write_text('{"title": "leaked"}', encoding="utf-8")
+        (outside_dir / "datapack.json").write_text('{"name": "leaked", "files": []}', encoding="utf-8")
+        for bad_target in ("../outside", "..", str(outside_dir), "a/b"):
+            code, _, err = self.run_cli("datapack", "build", bad_target, "--source", "entries")
+            self.assertEqual(code, 2, (bad_target, err))
+            self.assertIn("BAD_NAME", err)
+            code, _, err = self.run_cli("datapack", "verify", bad_target, "--copy", str(outside_dir))
+            self.assertEqual(code, 2, (bad_target, err))
+            self.assertIn("BAD_NAME", err)
+
+        # F-d0227167: rnd new round-trips titles with trailing and doubled backslashes.
+        for idx, title in enumerate((
+            "Path: ends with \\",
+            "Win: C:\\\\dir\\\\file",
+            "Mix: 'single' and \"double\" \\",
+        )):
+            eid = f"2026-02-06-bs-{idx}"
+            code, out, err = self.run_cli("new", title, "--date", "2026-02-06", "--id", eid, "--field", "gpu-computing")
+            self.assertEqual(code, 0, (title, err))
+            meta, _ = frontmatter.read((self.root / out.strip()).read_text(encoding="utf-8"))
+            self.assertEqual(meta["title"], title)
+
+        # F-d87630a2: zero-hit search in read-only env (OSError on miss log) still prints 'no matches' and exits 0.
+        self.assertEqual(self.run_cli("build")[0], 0)
+        with mock.patch("builtins.open", side_effect=PermissionError(13, "read-only")):
+            code, out, err = self.run_cli("search", "nonexistenttermxyz")
+        self.assertEqual(code, 0, err)
+        self.assertIn("no matches", out)
+        self.assertNotIn("INTERNAL", err)
+
+    def test_wave7_search_raw_db_errors_and_lookup_hints(self):
+        self.assertEqual(self.run_cli("build")[0], 0)
+
+        # F-59281a15: FTS5 `no such column` under --raw is QUERY_INVALID (exit 2), not INDEX_INVALID.
+        for bad_raw in ("cuda-graphs", "foo:bar"):
+            code, _, err = self.run_cli("search", "--raw", bad_raw)
+            self.assertEqual(code, 2, (bad_raw, err))
+            self.assertIn("QUERY_INVALID", err, (bad_raw, err))
+            self.assertNotIn("INDEX_INVALID", err, (bad_raw, err))
+            self.assertIn("quote", err.lower())
+            self.assertIn("--raw", err)
+
+        for corrupt_msg in ("no such table: entries_fts", "no such module: fts5"):
+            with mock.patch("mcptoolshop_rnd.store.search", side_effect=sqlite3.OperationalError(corrupt_msg)):
+                code, _, err = self.run_cli("search", "--raw", "cuda")
+            self.assertEqual(code, 1, (corrupt_msg, err))
+            self.assertIn("INDEX_INVALID", err)
+
+        # F-c92222e8: lock/busy, mid-query corruption, and I/O errors give actionable hints (never INTERNAL).
+        with mock.patch("mcptoolshop_rnd.store.connect", side_effect=sqlite3.OperationalError("database is locked")):
+            code, _, err = self.run_cli("list")
+        self.assertEqual(code, 3)
+        self.assertIn("DB_LOCKED", err)
+        self.assertIn("--db", err)
+        self.assertNotIn("INTERNAL", err)
+
+        class FailingCon:
+            def __init__(self, exc):
+                self._exc = exc
+                self.closed = False
+
+            def execute(self, *args, **kwargs):
+                raise self._exc
+
+            def close(self):
+                self.closed = True
+
+        for exc, expected_code, expected_tag, hint_needle in (
+            (sqlite3.OperationalError("database is busy"), 3, "DB_LOCKED", "--db"),
+            (sqlite3.DatabaseError("database disk image is malformed"), 1, "INDEX_INVALID", "rnd build"),
+            (sqlite3.OperationalError("disk I/O error"), 2, "DB_ERROR", "rnd build"),
+        ):
+            fake = FailingCon(exc)
+            with mock.patch("mcptoolshop_rnd.store.connect", return_value=(fake, [])):
+                code, _, err = self.run_cli("list")
+            self.assertTrue(fake.closed)
+            self.assertEqual(code, expected_code, (exc, err))
+            self.assertIn(expected_tag, err)
+            self.assertIn(hint_needle, err)
+            self.assertNotIn("INTERNAL", err)
+
+        # Lock error inside search and sql escalates cleanly to DB_LOCKED (not QUERY_INVALID / SQL_ERROR).
+        for cmd in (("search", "--raw", "cuda"), ("sql", "SELECT 1")):
+            fake = FailingCon(sqlite3.OperationalError("database is locked"))
+            with mock.patch("mcptoolshop_rnd.store.connect", return_value=(fake, [])):
+                code, _, err = self.run_cli(*cmd)
+            self.assertTrue(fake.closed)
+            self.assertEqual(code, 3, (cmd, err))
+            self.assertIn("DB_LOCKED", err)
+
+        # F-f72352b6: cmd_show suggests catalog items and fuzzy close matches; cmd_ledger suggests new-experiment when empty.
+        code, _, err = self.run_cli("show", "demo:tilegym-cutile-pythn")
+        self.assertEqual(code, 2)
+        self.assertIn("no catalogue item", err)
+        self.assertIn("did you mean: demo:tilegym-cutile-python", err)
+
+        code, _, err = self.run_cli("show", "demo:cutile")
+        self.assertEqual(code, 2)
+        self.assertIn("no catalogue item", err)
+        self.assertIn("did you mean: demo:tilegym-cutile-python", err)
+
+        code, _, err = self.run_cli("show", "demo:zzzzzz")
+        self.assertEqual(code, 2)
+        self.assertIn("no catalogue item", err)
+        self.assertIn("rnd catalog list demo", err)
+
+        code, _, err = self.run_cli("show", "2026-01-02-samplx")
+        self.assertEqual(code, 2)
+        self.assertIn("did you mean: 2026-01-02-sample", err)
+
+        code, _, err = self.run_cli("show", "tilegym")
+        self.assertEqual(code, 2)
+        self.assertIn("did you mean: demo:tilegym-cutile-python", err)
+
+        code, _, err = self.run_cli("ledger", "missing-exp")
+        self.assertEqual(code, 2)
+        self.assertIn("NO_EXPERIMENT", err)
+        self.assertIn("rnd new-experiment", err)
+        self.assertNotIn("SELECT name FROM experiments", err)
+
+    def test_wave10_search_raw_exact_and_claims_assign_list_flags(self):
+        # F-31037ac7: reject --raw and --exact together with USAGE error (exit 2) and document in --help.
+        code, _, err = self.run_cli("search", "--raw", "--exact", "cuda")
+        self.assertEqual(code, 2, err)
+        self.assertIn("USAGE", err)
+        self.assertIn("--exact and --raw cannot be used together", err)
+        self.assertIn("drop --raw", err)
+        self.assertIn("drop --exact", err)
+        _, help_out, _ = self.run_cli("search", "--help")
+        self.assertIn("incompatible with --raw", " ".join(help_out.split()))
+
+        # F-8b8f1a61: reject list-only filter flags on `rnd claims assign` without modifying the entry.
+        entry_path = self.root / "entries/2026/2026-01-02-sample.md"
+        before = entry_path.read_text(encoding="utf-8")
+        for flag_args, flag_name in (
+            (("--state", "unverified"), "--state"),
+            (("--field", "gpu-computing"), "--field"),
+            (("--unlinked",), "--unlinked"),
+            (("--since", "2026-01-01"), "--since"),
+            (("--until", "2026-12-31"), "--until"),
+            (("--limit", "0"), "--limit"),
+        ):
+            code, _, err = self.run_cli("claims", "assign", "2026-01-02-sample", *flag_args)
+            self.assertEqual(code, 2, (flag_args, err))
+            self.assertIn("USAGE", err)
+            self.assertIn(flag_name, err)
+            self.assertIn("rnd claims list", err)
+            self.assertIn("all unassigned claims", err)
+            self.assertEqual(entry_path.read_text(encoding="utf-8"), before)
+
+        code, _, err = self.run_cli("claims", "assign", "--state", "unverified", "--unlinked")
+        self.assertEqual(code, 2, err)
+        self.assertIn("USAGE", err)
+        self.assertIn("--state, --unlinked", err)
+        self.assertIn("only apply to `rnd claims list`", err)
+
+    def test_wave13_list_questions_and_claims_column_alignment(self):
+        # F-ebe423ff: IDs longer than 72 chars stay aligned and untruncated in `list` and `questions`.
+        over72_entry_id = "2026-12-18-wave21-motif-scale-lock-pat024-hold-restraint-and-mix-forensics-ext"
+        self.assertGreater(len(over72_entry_id), 72)
+        write(self.root, f"entries/2026/{over72_entry_id}.md",
+              "---\n"
+              f"id: {over72_entry_id}\n"
+              "title: Over 72 entry\n"
+              "date: 2026-12-18\n"
+              "kind: finding\n"
+              "relevance: act\n"
+              "fields: [gpu-computing]\n"
+              "---\n\n## Summary\n\nBody.\n\n"
+              "## Claims\n\n"
+              "- [wrong] [c-wrg00001] Short state claim. (via: bench, 2026-12-18)\n"
+              "- [verified] [c-ver00001] Mid state claim. (via: bench, 2026-12-18)\n"
+              "- [unverified] [c-unv00001] Long state claim.\n")
+        over72_q_id = "2026-12-18-" + ("question-slug-" * 5) + "tail"
+        self.assertGreater(len(over72_q_id), 72)
+        write(self.root, "questions/q-short.md",
+              "---\nid: q-short\ntitle: Short Q?\ndate: 2026-12-17\nstatus: open\nfields: [gpu-computing]\n---\n\nQ\n")
+        write(self.root, f"questions/{over72_q_id}.md",
+              f"---\nid: {over72_q_id}\ntitle: Over 72 Q?\ndate: 2026-12-18\nstatus: open\nfields: [gpu-computing]\n---\n\nQ\n")
+
+        code, list_out, err = self.run_cli("list")
+        self.assertEqual(code, 0, err)
+        e_long = next(ln for ln in list_out.splitlines() if over72_entry_id in ln)
+        e_short = next(ln for ln in list_out.splitlines() if "2026-01-02-sample" in ln)
+        self.assertEqual(e_long.index("[finding/"), e_short.index("[finding/"))
+
+        code, q_out, err = self.run_cli("questions")
+        self.assertEqual(code, 0, err)
+        q_long = next(ln for ln in q_out.splitlines() if over72_q_id in ln)
+        q_short = next(ln for ln in q_out.splitlines() if "q-short" in ln)
+        self.assertEqual(q_long.index("[open]"), q_short.index("[open]"))
+
+        # F-c02e47df: `claims` pads `[state]` so `entry_id` aligns vertically across mixed states; `--json` unchanged.
+        code, claims_out, err = self.run_cli("claims", "--entry", over72_entry_id)
+        self.assertEqual(code, 0, err)
+        row_lines = [ln for ln in claims_out.splitlines() if over72_entry_id in ln]
+        self.assertEqual(len(row_lines), 3)
+        entry_cols = {ln.index(over72_entry_id) for ln in row_lines}
+        self.assertEqual(len(entry_cols), 1, row_lines)
+        self.assertIn("[wrong]      " + over72_entry_id, row_lines[0])
+        self.assertIn("[verified]   " + over72_entry_id, row_lines[1])
+        self.assertIn("[unverified] " + over72_entry_id, row_lines[2])
+
+        code, claims_json, err = self.run_cli("claims", "--entry", over72_entry_id, "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["state"] for r in json.loads(claims_json)], ["wrong", "verified", "unverified"])
+
+
+class Wave16SelfCheckSearchAndHooksTests(CliBase):
+    def test_self_check_text_json_states_and_zero_write(self):
+        from mcptoolshop_rnd import store
+
+        db_file = self.root / "rnd.db"
+        self.assertFalse(db_file.exists())
+
+        # 1. Missing DB: ok=True, exit 0, zero writes.
+        code, out, err = self.run_cli("--self-check")
+        self.assertEqual(code, 0, err)
+        self.assertIn("self-check: OK", out)
+        self.assertIn("missing (not built yet)", out)
+        self.assertFalse(db_file.exists(), "--self-check must never create rnd.db")
+
+        code, out_j, err = self.run_cli("--self-check", "--json")
+        self.assertEqual(code, 0, err)
+        rep = json.loads(out_j)
+        for key in ("tool", "version", "python_version", "sqlite_version", "fts5_available",
+                    "git_available", "git_version", "library", "index", "siblings", "env", "ok"):
+            self.assertIn(key, rep)
+        self.assertEqual(rep["tool"], "rnd")
+        self.assertTrue(rep["ok"])
+        self.assertTrue(rep["fts5_available"])
+        self.assertTrue(rep["library"]["valid"])
+        self.assertFalse(rep["index"]["exists"])
+        self.assertFalse(rep["index"]["valid"])
+        self.assertFalse(rep["index"]["locked"])
+        self.assertFalse(db_file.exists())
+
+        # 2. Fresh DB: valid=True, fresh=True, ok=True, exit 0, bytes untouched.
+        self.assertEqual(self.run_cli("build")[0], 0)
+        db_bytes = db_file.read_bytes()
+        code, out_j, err = self.run_cli("--self-check", "--json")
+        self.assertEqual(code, 0, err)
+        rep = json.loads(out_j)
+        self.assertTrue(rep["ok"])
+        self.assertTrue(rep["index"]["exists"])
+        self.assertTrue(rep["index"]["valid"])
+        self.assertTrue(rep["index"]["fresh"])
+        self.assertFalse(rep["index"]["locked"])
+        self.assertEqual(db_file.read_bytes(), db_bytes)
+
+        # 3. Stale DB: valid=True, fresh=False, ok=True, exit 0, no auto-rebuild.
+        sample_p = self.root / "entries/2026/2026-01-02-sample.md"
+        sample_p.write_text(sample_p.read_text(encoding="utf-8") + "\nExtra note.\n", encoding="utf-8")
+        code, out, err = self.run_cli("--self-check")
+        self.assertEqual(code, 0, err)
+        self.assertIn("valid, stale", out)
+        code, out_j, err = self.run_cli("--self-check", "--json")
+        self.assertEqual(code, 0, err)
+        rep = json.loads(out_j)
+        self.assertTrue(rep["ok"])
+        self.assertTrue(rep["index"]["valid"])
+        self.assertFalse(rep["index"]["fresh"])
+        self.assertEqual(db_file.read_bytes(), db_bytes)
+
+        # 4. Corrupt DB: exists=True, valid=False, ok=False, exit 1, bytes untouched.
+        db_file.write_bytes(b"corrupt-bytes")
+        corrupt_bytes = db_file.read_bytes()
+        code, out_j, err = self.run_cli("--self-check", "--json")
+        self.assertEqual(code, 1, err)
+        rep = json.loads(out_j)
+        self.assertFalse(rep["ok"])
+        self.assertTrue(rep["index"]["exists"])
+        self.assertFalse(rep["index"]["valid"])
+        self.assertFalse(rep["index"]["locked"])
+        self.assertEqual(db_file.read_bytes(), corrupt_bytes)
+
+        # 5. Locked DB: locked=True, ok=False, exit 1.
+        with mock.patch.object(store, "_probe_db", side_effect=sqlite3.OperationalError("database is locked")):
+            code, out_j, err = self.run_cli("--self-check", "--json")
+        self.assertEqual(code, 1, err)
+        rep = json.loads(out_j)
+        self.assertFalse(rep["ok"])
+        self.assertTrue(rep["index"]["locked"])
+
+        # 6. Missing FTS5: ok=False, exit 1.
+        db_file.unlink()
+        with mock.patch.object(store, "probe_fts5", return_value=False):
+            code, out_j, err = self.run_cli("--self-check", "--json")
+        self.assertEqual(code, 1, err)
+        rep = json.loads(out_j)
+        self.assertFalse(rep["ok"])
+        self.assertFalse(rep["fts5_available"])
+
+        # 7. Outside library (no --library, no RND_ROOT, ROOT=None): ok=True, exit 0.
+        with mock.patch.object(cli, "ROOT", None), mock.patch.dict("os.environ", {}, clear=False):
+            os.environ.pop("RND_ROOT", None)
+            os.environ.pop("RND_DB", None)
+            code, out_j, err = self.run_cli("--self-check", "--json")
+        self.assertEqual(code, 0, err)
+        rep = json.loads(out_j)
+        self.assertTrue(rep["ok"])
+        self.assertIsNone(rep["library"]["path"])
+        self.assertFalse(rep["library"]["valid"])
+
+        # 8. Invalid explicit --library or $RND_ROOT: ok=False, exit 1.
+        empty = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, empty, True)
+        code, out_j, _ = self.run_cli("--library", str(empty), "--self-check", "--json")
+        self.assertEqual(code, 1)
+        self.assertFalse(json.loads(out_j)["ok"])
+        with mock.patch.dict("os.environ", {"RND_ROOT": str(empty)}, clear=False):
+            code, out_j, _ = self.run_cli("--self-check", "--json")
+        self.assertEqual(code, 1)
+        self.assertFalse(json.loads(out_j)["ok"])
+
+        # 9. --self-check combined with a subcommand fails with USAGE exit 2.
+        code, _, err = self.run_cli("--self-check", "list")
+        self.assertEqual(code, 2)
+        self.assertIn("USAGE", err)
+
+    def test_search_filter_parity_and_questions_tag_sql(self):
+        write(
+            self.root,
+            "questions/2026-01-02-q-early.md",
+            "---\nid: 2026-01-02-q-early\ntitle: Early CUDA graphs question?\ndate: 2026-01-02\n"
+            "status: open\nfields: [gpu-computing]\ntags: [cuda, early-tag]\n---\n\n"
+            "Does CUDA graphs cut launch overhead early?\n",
+        )
+        write(
+            self.root,
+            "questions/2026-01-05-q-late.md",
+            "---\nid: 2026-01-05-q-late\ntitle: Late CUDA graphs question?\ndate: 2026-01-05\n"
+            "status: open\nfields: [gpu-computing]\ntags: [cuda, late-tag]\n---\n\n"
+            "Does CUDA graphs cut launch overhead late?\n",
+        )
+        write(
+            self.root,
+            "entries/2026/2026-01-04-extra.md",
+            ENTRY.replace("2026-01-02-sample", "2026-01-04-extra")
+            .replace("date: 2026-01-02", "date: 2026-01-04")
+            .replace("relevance: watch", "relevance: reference")
+            .replace("  - graphs", "  - special-tag"),
+        )
+
+        # --since / --until filter entries and questions, and skip catalogues.
+        code, out, err = self.run_cli("search", "cuda", "--since", "2026-01-03", "--until", "2026-01-04", "--json")
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertEqual([r["id"] for r in data["entries"]], ["2026-01-04-extra"])
+        self.assertEqual(data["questions"], [])
+        self.assertEqual(data["catalog_items"], [])
+
+        code, out, err = self.run_cli("search", "cuda", "--since", "2026-01-04", "--until", "2026-01-05", "--json")
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertEqual([r["id"] for r in data["entries"]], ["2026-01-04-extra"])
+        self.assertEqual([q["id"] for q in data["questions"]], ["2026-01-05-q-late"])
+        self.assertEqual(data["catalog_items"], [])
+
+        # --tag filters entries and questions via entry_tags / question_tags.
+        code, out, err = self.run_cli("search", "cuda", "--tag", "early-tag", "--json")
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertEqual(data["entries"], [])
+        self.assertEqual([q["id"] for q in data["questions"]], ["2026-01-02-q-early"])
+        self.assertEqual(data["catalog_items"], [])
+
+        code, out, err = self.run_cli("search", "cuda", "--tag", "special-tag", "--json")
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertEqual([r["id"] for r in data["entries"]], ["2026-01-04-extra"])
+        self.assertEqual(data["questions"], [])
+
+        # --relevance filters entries and skips questions and catalogues.
+        code, out, err = self.run_cli("search", "cuda", "--relevance", "act", "--json")
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertEqual([r["id"] for r in data["entries"]], ["2026-01-03-other"])
+        self.assertEqual(data["questions"], [])
+        self.assertEqual(data["catalog_items"], [])
+
+        # Incompatible --catalog-only combinations return USAGE exit 2 without logging a miss.
+        miss_file = self.root / "rnd.misses.jsonl"
+        for flag_args in (
+            ("--since", "2026-01-01"),
+            ("--until", "2026-01-10"),
+            ("--tag", "cuda"),
+            ("--relevance", "act"),
+        ):
+            code, _, err = self.run_cli("search", "cuda", "--catalog-only", *flag_args)
+            self.assertEqual(code, 2, (flag_args, err))
+            self.assertIn("USAGE", err)
+        self.assertFalse(miss_file.exists())
+
+        # Invalid dates rejected with BAD_DATE exit 2.
+        for bad_args in (
+            ("--since", "2026-02-30"),
+            ("--until", "not-a-date"),
+            ("--since", "2026-01-10", "--until", "2026-01-01"),
+        ):
+            code, _, err = self.run_cli("search", "cuda", *bad_args)
+            self.assertEqual(code, 2, (bad_args, err))
+            self.assertIn("BAD_DATE", err)
+
+        # `rnd questions --tag` queries question_tags and respects --limit.
+        code, out, err = self.run_cli("questions", "--tag", "late-tag", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([q["id"] for q in json.loads(out)], ["2026-01-05-q-late"])
+        code, out, err = self.run_cli("questions", "--tag", "cuda", "--limit", "1", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([q["id"] for q in json.loads(out)], ["2026-01-05-q-late"])
+
+    def test_sibling_cli_hooks_watch_readouts_and_catalog(self):
+        from mcptoolshop_rnd import readouts, watch
+
+        # 1. `watch --since` forwards `since=` when watch.check accepts it, and handles WatchError cleanly.
+        wl = write(self.root, "docs/watchlist.json", json.dumps({
+            "sources": [{"id": "s1", "kind": "page", "url": "https://example.com", "pattern": "v([0-9]+)"}],
+        }))
+        seen_kwargs = {}
+
+        def fake_check_with_since(sources, state, only=(), since=None):
+            seen_kwargs["since"] = since
+            return {"sources": [], "new_total": 0, "unknown": []}, state
+
+        with mock.patch.object(watch, "check", side_effect=fake_check_with_since):
+            # Preserve signature on mock so inspect.signature sees `since`.
+            watch.check.__signature__ = __import__("inspect").signature(fake_check_with_since)
+            code, out, err = self.run_cli("watch", "--list", str(wl), "--no-save", "--since", "2026-01-01", "--json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(seen_kwargs.get("since"), "2026-01-01")
+
+        # 2. `readouts --show KB:SLUG` validates format and delegates to readouts.show when present.
+        ro = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, ro, True)
+        make_readouts(ro)
+
+        for bad_show in ("noslash", ":slug", "kb:"):
+            code, _, err = self.run_cli("readouts", "--root", str(ro), "--show", bad_show)
+            self.assertEqual(code, 2, (bad_show, err))
+            self.assertIn("USAGE", err)
+        code, _, err = self.run_cli("readouts", "--root", str(ro), "--show", "vocology-knowledge:mushra", "--list")
+        self.assertEqual(code, 2)
+        self.assertIn("USAGE", err)
+
+        fake_item = {
+            "kb": "vocology-knowledge",
+            "noun": "findings",
+            "db": "vocology-knowledge/findings.db",
+            "slug": "mushra",
+            "name": "MUSHRA",
+            "fields": {"slug": "mushra", "name": "MUSHRA", "claim": "Post-screen listeners."},
+        }
+        with mock.patch.object(readouts, "show", return_value=fake_item, create=True) as mock_show:
+            code, out, err = self.run_cli("readouts", "--root", str(ro), "--show", "vocology-knowledge:mushra")
+            self.assertEqual(code, 0, err)
+            self.assertIn("MUSHRA", out)
+            self.assertIn("vocology-knowledge:mushra (findings)", out)
+            self.assertIn("Post-screen listeners.", out)
+            mock_show.assert_called_once_with(ro, "vocology-knowledge", "mushra")
+
+            code_j, out_j, err_j = self.run_cli(
+                "readouts", "--root", str(ro), "--show", "vocology-knowledge:mushra", "--json"
+            )
+            self.assertEqual(code_j, 0, err_j)
+            self.assertEqual(json.loads(out_j)["slug"], "mushra")
+
+        # 3. `catalog sync --force` forwards `force=True` when supported and surfaces diff summary.
+        sync_seen = {}
+
+        def fake_sync_with_force(root, name, log=print, *, force=False):
+            sync_seen["force"] = force
+            return {
+                "ref": "1234567890abcdef",
+                "items": [],
+                "unparsed": [],
+                "diff": {
+                    "old_ref": "abc123",
+                    "new_ref": "1234567890abcdef",
+                    "unchanged": False,
+                    "added": ["new-item"],
+                    "removed": [],
+                    "changed": ["tilegym-cutile-python"],
+                    "stale_reviews": ["old-reviewed"],
+                },
+            }
+
+        with mock.patch.object(catalog, "sync", side_effect=fake_sync_with_force):
+            catalog.sync.__signature__ = __import__("inspect").signature(fake_sync_with_force)
+            code, out, err = self.run_cli("catalog", "sync", "demo", "--force")
+            self.assertEqual(code, 0, err)
+            self.assertTrue(sync_seen.get("force"))
+            self.assertIn("+1 / -0 / ~1", out)
+            self.assertIn("stale reviews: old-reviewed", out)
+
+            code_j, out_j, err_j = self.run_cli("catalog", "sync", "demo", "--force", "--json")
+            self.assertEqual(code_j, 0, err_j)
+            payload = json.loads(out_j)
+            self.assertEqual(payload["diff"]["added"], ["new-item"])
+
+    def test_wave18_top_level_json_and_outdated_schema_self_check(self):
+        from mcptoolshop_rnd import store
+
+        # F-43ad4834: top-level `rnd --json catalog sync` routes logs to stderr and emits pure JSON.
+        write(self.root, "catalogs/demo/source.json", json.dumps({
+            "repo": "x/y", "families": ["nemo-rl"], "groupings_file": "lanes.json", "prefer_prefix": "skills/"}))
+
+        def fake_sync_logs(root, name, log=print):
+            log(f"wrote catalogs/{name}/catalog.json (up to date)")
+            return {"ref": "abcdef123456", "items": [{"name": "a"}], "unparsed": []}
+
+        with mock.patch.object(catalog, "sync", side_effect=fake_sync_logs):
+            code, out, err = self.run_cli("--json", "catalog", "sync", "demo")
+        self.assertEqual(code, 0, err)
+        sync_payload = json.loads(out)
+        self.assertEqual(sync_payload["catalog"], "demo")
+        self.assertEqual(sync_payload["items"], 1)
+        self.assertIn("wrote catalogs/demo/catalog.json", err)
+
+        # F-43ad4834: top-level `rnd --json raw verify` emits JSON instead of plain text.
+        pub = self.root / "rnd-data-pub"
+        write(pub, "store.json", json.dumps({"schema": "rnd-data-store/v1"}))
+        code, out, err = self.run_cli("--json", "raw", "verify", "--public", str(pub), "--public-only")
+        self.assertEqual(code, 0, err)
+        raw_payload = json.loads(out)
+        self.assertIn("problems", raw_payload)
+        self.assertEqual(raw_payload["problems"], [])
+
+        # F-a4701b19: healthy pre-upgrade DB (missing `question_tags`) is stale/outdated, NOT corrupt
+        # across both legacy v1.4 3-segment (<schema>:<count>:<mtime_ns>) and v1.5 2-segment fingerprints.
+        db_file = self.root / "rnd.db"
+        self.assertEqual(self.run_cli("build")[0], 0)
+        for old_fp in ("ad69365c4e21:13494:1798081539406677900", "000000000000:" + ("a" * 24)):
+            self.assertNotEqual(old_fp.partition(":")[0], store.SCHEMA_ID)
+            con = sqlite3.connect(db_file)
+            con.execute("DROP TABLE IF EXISTS question_tags")
+            con.execute("UPDATE meta SET value=? WHERE key='fingerprint'", (old_fp,))
+            con.commit()
+            con.close()
+            old_bytes = db_file.read_bytes()
+
+            code, out, err = self.run_cli("--self-check")
+            self.assertEqual(code, 0, (old_fp, err))
+            self.assertIn("self-check: OK", out)
+            self.assertIn("stale (schema outdated; run `rnd build`)", out)
+            self.assertNotIn("CORRUPT", out)
+            self.assertEqual(db_file.read_bytes(), old_bytes)
+
+            code, out_j, err = self.run_cli("--self-check", "--json")
+            self.assertEqual(code, 0, (old_fp, err))
+            rep = json.loads(out_j)
+            self.assertTrue(rep["ok"])
+            self.assertTrue(rep["index"]["valid"])
+            self.assertFalse(rep["index"]["fresh"])
+            self.assertTrue(rep["index"]["schema_outdated"])
+            self.assertEqual(rep["issues"], [])
+            self.assertEqual(db_file.read_bytes(), old_bytes)
+
+        # Strictness preserved for connect(): _probe_db rejects outdated schema so connect() auto-rebuilds.
+        self.assertEqual(store._probe_db(db_file), (False, None))
+        con_rebuilt, _ = store.connect(self.root, db_file)
+        self.assertIsNotNone(con_rebuilt)
+        con_rebuilt.close()
+        self.assertTrue(store.inspect_db(self.root, db_file)["fresh"])
+        self.assertFalse(store.inspect_db(self.root, db_file)["schema_outdated"])
+
+        # Genuinely non-rnd SQLite file (even with meta table) and missing-table current-schema DB stay CORRUPT.
+        other_db = self.root / "other.db"
+        con = sqlite3.connect(other_db)
+        con.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+        con.execute("INSERT INTO meta VALUES ('fingerprint', 'not-a-rnd-fp')")
+        con.commit()
+        con.close()
+        code, out_j, _ = self.run_cli("--db", str(other_db), "--self-check", "--json")
+        self.assertEqual(code, 1)
+        rep_other = json.loads(out_j)
+        self.assertFalse(rep_other["ok"])
+        self.assertFalse(rep_other["index"]["valid"])
+        self.assertFalse(rep_other["index"]["schema_outdated"])
+
+        cur_missing = self.root / "cur_missing.db"
+        self.assertEqual(self.run_cli("--db", str(cur_missing), "build")[0], 0)
+        con = sqlite3.connect(cur_missing)
+        con.execute("DROP TABLE question_tags")
+        con.commit()
+        con.close()
+        code, out_j, _ = self.run_cli("--db", str(cur_missing), "--self-check", "--json")
+        self.assertEqual(code, 1)
+        rep_cur = json.loads(out_j)
+        self.assertFalse(rep_cur["ok"])
+        self.assertFalse(rep_cur["index"]["valid"])
+
 
 if __name__ == "__main__":
     unittest.main()

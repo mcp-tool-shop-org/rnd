@@ -13,7 +13,7 @@ from . import model, questions
 
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 GIT_TIMEOUT_SECONDS = 60
-_PARSE_ERR_PREFIXES = ("unreadable:", "missing frontmatter", "duplicate id", "unclosed code fence")
+_PARSE_ERR_PREFIXES = ("unreadable:", "missing frontmatter", "duplicate id")
 
 
 class DigestError(Exception):
@@ -122,7 +122,11 @@ def resolve_since(root: Path, spec: str) -> tuple[str, str]:
 
 
 def _load_snapshot_at_commit(
-    root: Path, sha: str, skipped: list[dict] | None = None, side: str = "since"
+    root: Path,
+    sha: str,
+    skipped: list[dict] | None = None,
+    side: str = "since",
+    warnings: list[str] | None = None,
 ) -> tuple[list[model.Entry], list[questions.Question]]:
     """Load entries and questions from `sha` in memory from git objects without writing to disk."""
     tree_proc = _run_git(root, "ls-tree", "-r", "-z", sha, "--", "entries", "instruments", "questions")
@@ -198,6 +202,10 @@ def _load_snapshot_at_commit(
                         skipped.append({"side": side, "path": rel_path, "reason": f"duplicate id {item.id!r}"})
                     continue
                 seen.add(item.id)
+                if warnings is not None:
+                    for prob in probs:
+                        if prob.level == "error" and prob.message.startswith("unclosed code fence"):
+                            warnings.append(f"{side} {rel_path}: {prob.message}")
                 items.append(item)
         return items
 
@@ -234,10 +242,15 @@ def compute_digest(
     root_path = Path(root)
     sha, since_date = resolve_since(root_path, since_spec)
     skipped: list[dict] = []
-    old_all_entries, old_qs = _load_snapshot_at_commit(root_path, sha, skipped=skipped, side="since")
+    extra_warnings: list[str] = []
+    old_all_entries, old_qs = _load_snapshot_at_commit(
+        root_path, sha, skipped=skipped, side="since", warnings=extra_warnings
+    )
     if until_spec is not None:
         until_sha, until_date = resolve_since(root_path, until_spec)
-        new_all_entries, new_qs = _load_snapshot_at_commit(root_path, until_sha, skipped=skipped, side="until")
+        new_all_entries, new_qs = _load_snapshot_at_commit(
+            root_path, until_sha, skipped=skipped, side="until", warnings=extra_warnings
+        )
     else:
         until_sha, until_date = None, None
         new_all_entries, entry_probs = model.load_all(root_path)
@@ -246,7 +259,9 @@ def compute_digest(
         for prob in (*entry_probs, *q_probs):
             if prob.level == "error" and prob.message.startswith(_PARSE_ERR_PREFIXES):
                 skipped.append({"side": "worktree", "path": prob.path, "reason": prob.message})
-    warnings = [f"{s['side']} {s['path']}: {s['reason']}" for s in skipped]
+            elif prob.level == "error" and prob.message.startswith("unclosed code fence"):
+                extra_warnings.append(f"worktree {prob.path}: {prob.message}")
+    warnings = [f"{s['side']} {s['path']}: {s['reason']}" for s in skipped] + extra_warnings
 
     def _keep_entry(e: model.Entry) -> bool:
         if e.path.startswith("instruments/"):
@@ -318,14 +333,20 @@ def compute_digest(
         if n_idx in matched_new:
             continue
         bucket = old_by_key.get((eid, nc["text"]))
-        while bucket:
-            o_idx = bucket.popleft()
+        if not bucket:
+            continue
+        match_pos = None
+        for pos, o_idx in enumerate(bucket):
             if nc["id"] and old_claims[o_idx][2]["id"]:
                 continue
+            match_pos = pos
+            break
+        if match_pos is not None:
+            o_idx = bucket[match_pos]
+            del bucket[match_pos]
             matched_old.add(o_idx)
             matched_new.add(n_idx)
             matched_pairs.append((o_idx, n_idx))
-            break
 
     claims_added = [
         {

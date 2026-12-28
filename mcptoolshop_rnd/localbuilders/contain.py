@@ -89,6 +89,7 @@ def builder_env(
             "HTTPS_PROXY": DEAD_PROXY,
             "NO_PROXY": "127.0.0.1,localhost",
             "CUDA_VISIBLE_DEVICES": "",
+            "PYTHONNOUSERSITE": "1",
         }
     )
     if venv_dir is not None:
@@ -295,12 +296,20 @@ def _extract_sudo_user(args: object) -> str | None:
     return None
 
 
+def _run_pkill_best_effort(cmd: list[str]) -> None:
+    """Invoke `pkill` with a short timeout, never letting a timeout or OSError abort SIGKILL."""
+    try:
+        subprocess.run(cmd, check=False, timeout=2)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
 def kill_process_group(proc: subprocess.Popen) -> None:
     """Terminate a timed-out subprocess and its entire process group (and sudo PTY children if any)."""
     sudo_user = _extract_sudo_user(getattr(proc, "args", None))
     if hasattr(os, "killpg") and hasattr(os, "getpgid"):
         if sudo_user and shutil.which("pkill"):
-            subprocess.run(["pkill", "-TERM", "-P", str(proc.pid)], check=False, timeout=2)
+            _run_pkill_best_effort(["pkill", "-TERM", "-P", str(proc.pid)])
         try:
             pgid = os.getpgid(proc.pid)
         except (ProcessLookupError, PermissionError, OSError):
@@ -315,9 +324,9 @@ def kill_process_group(proc: subprocess.Popen) -> None:
             except subprocess.TimeoutExpired:
                 pass
         if sudo_user and shutil.which("pkill"):
-            subprocess.run(["pkill", "-KILL", "-P", str(proc.pid)], check=False, timeout=2)
+            _run_pkill_best_effort(["pkill", "-KILL", "-P", str(proc.pid)])
             if hasattr(os, "geteuid") and os.geteuid() == 0:
-                subprocess.run(["pkill", "-KILL", "-u", sudo_user], check=False, timeout=2)
+                _run_pkill_best_effort(["pkill", "-KILL", "-u", sudo_user])
         if pgid is not None:
             try:
                 os.killpg(pgid, signal.SIGKILL)
@@ -327,6 +336,23 @@ def kill_process_group(proc: subprocess.Popen) -> None:
                 except OSError:
                     pass
     else:
+        pid = getattr(proc, "pid", None)
+        if (
+            getattr(os, "name", "") == "nt"
+            and isinstance(pid, int)
+            and not isinstance(pid, bool)
+            and pid > 0
+        ):
+            try:
+                subprocess.run(
+                    ["taskkill", "/F", "/T", "/PID", str(pid)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                    timeout=5,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                pass
         try:
             proc.kill()
         except OSError:
@@ -371,8 +397,17 @@ def run_bounded_subprocess(
         exec_cmd = list(cmd)
         if os.name == "nt":  # pragma: no cover (Windows env & shebang compatibility)
             if exec_cmd and exec_cmd[0] == "env":
-                exec_env = dict(env if env is not None else os.environ)
                 idx = 1
+                clear_env = False
+                while idx < len(exec_cmd) and exec_cmd[idx].startswith("-"):
+                    flag = exec_cmd[idx]
+                    if flag == "--":
+                        idx += 1
+                        break
+                    if flag in ("-", "-i", "--ignore-environment"):
+                        clear_env = True
+                    idx += 1
+                exec_env = {} if clear_env else dict(env if env is not None else os.environ)
                 while idx < len(exec_cmd) and "=" in exec_cmd[idx] and not exec_cmd[idx].startswith("-"):
                     k, v = exec_cmd[idx].split("=", 1)
                     exec_env[k] = v
@@ -383,6 +418,7 @@ def run_bounded_subprocess(
     popen_kwargs: dict = {
         "cwd": str(cwd),
         "env": exec_env,
+        "stdin": subprocess.DEVNULL,
         "stdout": subprocess.PIPE,
         "stderr": subprocess.PIPE,
         "text": True,
@@ -415,7 +451,14 @@ def apply_vm_containment(
         raise ContainmentError(why)
 
     runner = run_cmd or (
-        lambda c: subprocess.run(c, capture_output=True, text=True, check=False, timeout=30)
+        lambda c: subprocess.run(
+            c,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
     )
 
     # Create unprivileged builder user if not already present
@@ -454,14 +497,8 @@ def apply_vm_containment(
 def render_setup_script(config: ContainmentConfig | None = None) -> str:
     """Return the shell script text for locking down a Colab VM for J2 runs."""
     cfg = config or ContainmentConfig()
-    rules = "\n".join(
-        " ".join(r)
-        for r in iptables_commands(
-            builder_user=cfg.builder_user,
-            proxy_port=cfg.proxy_port,
-            llama_port=cfg.llama_port,
-        )
-    )
+    if int(cfg.proxy_port) == int(cfg.llama_port):
+        raise ContainmentError("proxy_port and llama_port must differ")
     return f"""#!/usr/bin/env bash
 # Colab VM containment setup for local-builders J2 (amendment C, F9).
 set -euo pipefail
@@ -472,6 +509,11 @@ LLAMA_PORT="${{LLAMA_PORT:-{cfg.llama_port}}}"
 BANK_DIR="${{BANK_DIR:-{cfg.bank_dir.as_posix()}}}"
 TWINS_DIR="${{TWINS_DIR:-{cfg.twins_dir.as_posix()}}}"
 RECEIPTS_DIR="${{RECEIPTS_DIR:-{cfg.receipts_dir.as_posix()}}}"
+
+if [ "$PROXY_PORT" = "$LLAMA_PORT" ]; then
+  echo "FATAL: PROXY_PORT and LLAMA_PORT must differ (both are $PROXY_PORT)." >&2
+  exit 1
+fi
 
 # 1. Refuse if Google Drive is mounted on the VM.
 if grep -qiE '/content/drive|/content/gdrive|fuse\\.drive' /proc/mounts 2>/dev/null; then
@@ -496,7 +538,12 @@ chown root:root "$BANK_DIR" "$TWINS_DIR" "$RECEIPTS_DIR"
 chmod 0700 "$BANK_DIR" "$TWINS_DIR" "$RECEIPTS_DIR"
 
 # 4. Insert iptables and ip6tables owner rules at the top of OUTPUT (-I OUTPUT 1) in reverse order.
-{rules}
+iptables -I OUTPUT 1 -m owner --uid-owner "$BUILDER_USER" -j REJECT
+iptables -I OUTPUT 1 -p tcp -d 127.0.0.1 --dport "$PROXY_PORT" -m owner --uid-owner "$BUILDER_USER" -j ACCEPT
+iptables -I OUTPUT 1 -p tcp --dport 53 -m owner --uid-owner "$BUILDER_USER" -j REJECT --reject-with tcp-reset
+iptables -I OUTPUT 1 -p udp --dport 53 -m owner --uid-owner "$BUILDER_USER" -j REJECT
+iptables -I OUTPUT 1 -p tcp -d 127.0.0.1 --dport "$LLAMA_PORT" -m owner --uid-owner "$BUILDER_USER" -j REJECT --reject-with tcp-reset
+ip6tables -I OUTPUT 1 -m owner --uid-owner "$BUILDER_USER" -j REJECT
 iptables -S OUTPUT
 ip6tables -S OUTPUT
 

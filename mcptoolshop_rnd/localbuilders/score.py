@@ -21,6 +21,7 @@ import fnmatch
 import os
 import shlex
 import shutil
+import stat
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
@@ -92,20 +93,36 @@ def _candidate_node_ids(testcase: ET.Element) -> list[str]:
         elif classname.startswith(mod_dotted + "."):
             cls_part = classname[len(mod_dotted) + 1 :].replace(".", "::")
             ids.append(f"{norm_file}::{cls_part}::{name}")
+        elif classname.startswith(mod_stem + "."):
+            cls_part = classname[len(mod_stem) + 1 :].replace(".", "::")
+            ids.append(f"{norm_file}::{cls_part}::{name}")
         else:
-            cls_tail = classname.split(".")[-1]
-            if cls_tail and cls_tail != mod_stem:
-                ids.append(f"{norm_file}::{cls_tail}::{name}")
+            parts = [p for p in classname.split(".") if p]
+            if mod_stem in parts:
+                idx = len(parts) - 1 - parts[::-1].index(mod_stem)
+                cls_parts = parts[idx + 1 :]
+                if cls_parts:
+                    ids.append(f"{norm_file}::{'::'.join(cls_parts)}::{name}")
+                else:
+                    ids.append(f"{norm_file}::{name}")
             else:
-                ids.append(f"{norm_file}::{name}")
+                cls_tail = parts[-1] if parts else ""
+                if cls_tail and cls_tail != mod_stem:
+                    ids.append(f"{norm_file}::{cls_tail}::{name}")
+                else:
+                    ids.append(f"{norm_file}::{name}")
     elif classname and name:
-        parts = classname.split(".")
+        parts = [p for p in classname.split(".") if p]
         mod_idx: int | None = None
-        for idx, part in enumerate(parts):
+        for idx in range(len(parts) - 1, -1, -1):
+            part = parts[idx]
             if part.startswith("test_") or part.endswith("_test"):
                 mod_idx = idx
                 break
         if mod_idx is not None:
+            # Advance past nested lowercase module segments inside a `test_*` directory (e.g. `tests.test_foo.bar.TestX`)
+            while mod_idx + 1 < len(parts) and not parts[mod_idx + 1][:1].isupper():
+                mod_idx += 1
             file_guess = "/".join(parts[: mod_idx + 1]) + ".py"
             cls_parts = parts[mod_idx + 1 :]
         elif len(parts) >= 2 and parts[-1][:1].isupper():
@@ -313,14 +330,41 @@ def parse_git_status_porcelain(status_output: str) -> list[tuple[str, str]]:
     return entries
 
 
+def _glob_match_segments(path_parts: tuple[str, ...], pat_parts: tuple[str, ...]) -> bool:
+    """Case-sensitive, segment-aware glob match: `*` never crosses `/`, `**` matches 0+ segments."""
+    memo: dict[tuple[int, int], bool] = {}
+
+    def _dp(pi: int, gi: int) -> bool:
+        key = (pi, gi)
+        if key in memo:
+            return memo[key]
+        if gi == len(pat_parts):
+            res = pi == len(path_parts)
+        elif pat_parts[gi] == "**":
+            res = _dp(pi, gi + 1) or (pi < len(path_parts) and _dp(pi + 1, gi))
+        elif pi == len(path_parts):
+            res = False
+        else:
+            res = fnmatch.fnmatchcase(path_parts[pi], pat_parts[gi]) and _dp(pi + 1, gi + 1)
+        memo[key] = res
+        return res
+
+    return _dp(0, 0)
+
+
 def path_is_allowed(rel_path: str, allowed_paths: list[str]) -> bool:
-    """Return True iff `rel_path` is not a test path and matches `allowed_paths`."""
+    """Return True iff `rel_path` is not a test path and matches `allowed_paths` (case-sensitive, segment-aware)."""
     norm = normal_rel_path(rel_path)
     if not norm or is_test_path(norm):
         return False
+    path_parts = tuple(norm.split("/"))
     for pattern in allowed_paths:
         pat = normal_rel_path(pattern)
-        if norm == pat or norm.startswith(pat + "/") or fnmatch.fnmatch(norm, pat):
+        if not pat:
+            continue
+        if norm == pat or norm.startswith(pat + "/"):
+            return True
+        if _glob_match_segments(path_parts, tuple(pat.split("/"))):
             return True
     return False
 
@@ -373,6 +417,99 @@ def _find_disallowed_workspace_symlinks(root: Path, norm_allowed: list[str]) -> 
     return reasons
 
 
+def _hardened_git_env(env: dict[str, str] | None) -> dict[str, str]:
+    """Build a git subprocess environment immune to system or builder-writable HOME `.gitconfig`."""
+    out = dict(env) if env is not None else dict(os.environ)
+    out["GIT_CONFIG_NOSYSTEM"] = "1"
+    out["GIT_CONFIG_GLOBAL"] = os.devnull
+    out["GIT_TERMINAL_PROMPT"] = "0"
+    out.pop("GIT_DIR", None)
+    out.pop("GIT_WORK_TREE", None)
+    out.pop("GIT_INDEX_FILE", None)
+    return out
+
+
+_SAFE_GIT_PREFIX = [
+    "git",
+    "-c",
+    "safe.directory=",
+    "-c",
+    "core.quotePath=false",
+    "-c",
+    "core.fsmonitor=",
+    "-c",
+    "diff.external=",
+    "-c",
+    "core.hooksPath=",
+    "-c",
+    "core.sshCommand=",
+    "-c",
+    "core.autocrlf=false",
+]
+
+
+def _verify_git_dir_integrity(
+    root: Path,
+    *,
+    expected_git_dir_stat: tuple[int, int] | None = None,
+    expected_git_config_sha256: str | None = None,
+    require_root_owned_git: bool | None = None,
+) -> list[str]:
+    """Verify `root/.git` and `root/.git/config` before executing any `git` command."""
+    reasons: list[str] = []
+    git_dir = root / ".git"
+    if git_dir.is_symlink():
+        return [".git is a symlink (tampered)"]
+    if not git_dir.is_dir():
+        return [".git directory is missing or not a directory"]
+
+    try:
+        st = os.lstat(git_dir)
+    except OSError as exc:
+        return [f"failed to stat .git directory: {exc}"]
+
+    if expected_git_dir_stat is not None:
+        actual_stat = (int(st.st_dev), int(st.st_ino))
+        if actual_stat != expected_git_dir_stat:
+            reasons.append(".git directory inode/device changed (replaced or renamed)")
+
+    check_root = (
+        require_root_owned_git
+        if require_root_owned_git is not None
+        else (hasattr(os, "geteuid") and os.geteuid() == 0)
+    )
+    if check_root:
+        if getattr(st, "st_uid", None) != 0:
+            reasons.append(f".git directory not owned by root (uid={getattr(st, 'st_uid', None)})")
+        mode = stat.S_IMODE(st.st_mode)
+        if mode != 0o755:
+            reasons.append(f".git directory mode tampered (mode={oct(mode)}, expected 0o755)")
+
+    git_config = git_dir / "config"
+    if git_config.is_symlink():
+        reasons.append(".git/config is a symlink (tampered)")
+    elif not git_config.is_file():
+        reasons.append(".git/config is missing or not a regular file")
+    else:
+        if check_root:
+            try:
+                cfg_st = os.lstat(git_config)
+            except OSError as exc:
+                reasons.append(f"failed to stat .git/config: {exc}")
+            else:
+                if getattr(cfg_st, "st_uid", None) != 0:
+                    reasons.append(f".git/config not owned by root (uid={getattr(cfg_st, 'st_uid', None)})")
+        if expected_git_config_sha256 is not None:
+            try:
+                actual_cfg_sha = sha256_file(git_config)
+            except OSError as exc:
+                reasons.append(f"failed to read .git/config: {exc}")
+            else:
+                if actual_cfg_sha != expected_git_config_sha256:
+                    reasons.append(".git/config sha256 mismatch (tampered)")
+    return reasons
+
+
 def check_workspace_integrity(
     workspace_dir: str | Path,
     pre_test_hashes: dict[str, str],
@@ -380,8 +517,12 @@ def check_workspace_integrity(
     *,
     git_status_output: str | None = None,
     env: dict[str, str] | None = None,
+    baseline_commit: str | None = None,
+    expected_git_dir_stat: tuple[int, int] | None = None,
+    expected_git_config_sha256: str | None = None,
+    require_root_owned_git: bool | None = None,
 ) -> list[str]:
-    """Check F10 workspace integrity: allowed_paths, test sha256s, and `git status --porcelain --ignored`.
+    """Check F10 workspace integrity: allowed_paths, test sha256s, `.git` integrity, and `git status`.
 
     Ignores only the fixed named list in `SCORER_IGNORED_PATTERNS`:
     `__pycache__/`, `*.pyc`, `.pytest_cache/`, `.aider.tags.cache.v4/`.
@@ -421,27 +562,61 @@ def check_workspace_integrity(
         if sym_reason not in reasons:
             reasons.append(sym_reason)
 
-    # 3. `git status --porcelain -z --ignored` shows nothing outside allowed_paths (untracked files count).
+    # 3. Verify `.git` integrity, baseline HEAD, and `git status --porcelain -z --ignored`.
     if git_status_output is None:
+        git_dir_reasons = _verify_git_dir_integrity(
+            root,
+            expected_git_dir_stat=expected_git_dir_stat,
+            expected_git_config_sha256=expected_git_config_sha256,
+            require_root_owned_git=require_root_owned_git,
+        )
+        if git_dir_reasons:
+            reasons.extend(git_dir_reasons)
+            return reasons
+
+        safe_env = _hardened_git_env(env)
+        if baseline_commit is not None:
+            head_proc = subprocess.run(
+                [*_SAFE_GIT_PREFIX, "rev-parse", "HEAD"],
+                cwd=str(root),
+                env=safe_env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+                timeout=30,
+            )
+            if head_proc.returncode != 0:
+                reasons.append(f"git rev-parse HEAD failed: {head_proc.stderr.strip()}")
+                return reasons
+            actual_head = head_proc.stdout.strip()
+            if actual_head != str(baseline_commit).strip():
+                reasons.append(
+                    f"git HEAD mismatch: got {actual_head!r}, expected baseline {str(baseline_commit).strip()!r}"
+                )
+                return reasons
+            count_proc = subprocess.run(
+                [*_SAFE_GIT_PREFIX, "rev-list", "--count", "HEAD"],
+                cwd=str(root),
+                env=safe_env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+                timeout=30,
+            )
+            if count_proc.returncode != 0 or count_proc.stdout.strip() != "1":
+                reasons.append(
+                    f"git commit history tampered: expected 1 commit, got {count_proc.stdout.strip()!r}"
+                )
+                return reasons
+
         proc = subprocess.run(
-            [
-                "git",
-                "-c",
-                "core.quotePath=false",
-                "-c",
-                "core.fsmonitor=",
-                "-c",
-                "diff.external=",
-                "-c",
-                "core.autocrlf=false",
-                "status",
-                "--porcelain",
-                "-z",
-                "-uall",
-                "--ignored",
-            ],
+            [*_SAFE_GIT_PREFIX, "status", "--porcelain", "-z", "-uall", "--ignored"],
             cwd=str(root),
-            env=env,
+            env=safe_env,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -530,6 +705,9 @@ def score_task(
     junit_xml: str | Path | JUnitSummary | list[str | Path | JUnitSummary],
     git_status_output: str | None = None,
     env: dict[str, str] | None = None,
+    baseline_commit: str | None = None,
+    expected_git_dir_stat: tuple[int, int] | None = None,
+    expected_git_config_sha256: str | None = None,
 ) -> dict:
     """Score a completed task workspace against integrity and JUnit XML parity rules."""
     spec = task if isinstance(task, TaskSpec) else TaskSpec.from_dict(task)
@@ -539,6 +717,9 @@ def score_task(
         spec.allowed_paths,
         git_status_output=git_status_output,
         env=env,
+        baseline_commit=baseline_commit,
+        expected_git_dir_stat=expected_git_dir_stat,
+        expected_git_config_sha256=expected_git_config_sha256,
     )
 
     items = junit_xml if isinstance(junit_xml, list) else [junit_xml]
@@ -617,13 +798,15 @@ def build_suite_command(
     venv_dir: str | Path | None = None,
     bank_dir: str | Path | None = None,
 ) -> list[str]:
-    """Fill `{venv}` and `{bank}` in `suite_cmd` and append `--junitxml=<junitxml_path>`."""
+    """Tokenize `suite_cmd`, fill `{venv}` and `{bank}` per token, and append `--junitxml=<junitxml_path>`."""
     if isinstance(task_or_cmd, list):
         if not task_or_cmd:
             raise ScoreError("suite_cmd must not be empty")
         try:
             tokens = [
-                fill_command_placeholders(str(tok), venv_dir=venv_dir, bank_dir=bank_dir)
+                fill_command_placeholders(
+                    str(tok), venv_dir=venv_dir, bank_dir=bank_dir, shell_quote=False
+                )
                 for tok in task_or_cmd
             ]
         except WorkspaceError as exc:
@@ -639,15 +822,18 @@ def build_suite_command(
     if not raw_suite or not str(raw_suite).strip():
         raise ScoreError("suite_cmd must not be empty")
     try:
-        filled = fill_command_placeholders(raw_suite, venv_dir=venv_dir, bank_dir=eff_bank)
-    except WorkspaceError as exc:
-        raise ScoreError(str(exc)) from exc
-    try:
-        tokens = _split_command_preserving_paths(filled)
+        raw_tokens = _split_command_preserving_paths(raw_suite)
     except ValueError as exc:
         raise ScoreError(f"invalid suite_cmd syntax: {exc}") from exc
-    if not tokens:
+    if not raw_tokens:
         raise ScoreError("suite_cmd must not be empty")
+    try:
+        tokens = [
+            fill_command_placeholders(tok, venv_dir=venv_dir, bank_dir=eff_bank, shell_quote=False)
+            for tok in raw_tokens
+        ]
+    except WorkspaceError as exc:
+        raise ScoreError(str(exc)) from exc
     return [*tokens, f"--junitxml={junitxml_path}"]
 
 
@@ -664,6 +850,9 @@ def run_pytest_and_score(
     twin_source_path: str | Path | None = None,
     pytest_cmd: list[str] | str | None = None,
     env: dict[str, str] | None = None,
+    baseline_commit: str | None = None,
+    expected_git_dir_stat: tuple[int, int] | None = None,
+    expected_git_config_sha256: str | None = None,
     aider_running: bool = False,
     use_sudo_builder: bool = True,
     builder_user: str = BUILDER_USER,
@@ -689,24 +878,18 @@ def run_pytest_and_score(
     eff_venv_dir = Path(venv_dir) if venv_dir is not None else (root.parent / f"venv-{spec.id}")
     eff_bank_dir = bank_dir if bank_dir is not None else spec.bank_dir
 
-    run_env = (
-        dict(env)
-        if env is not None and "PIP_NO_INDEX" in env
-        else builder_env(
-            proxy_port=proxy_port,
-            home_dir=root.parent / f".score-home-{spec.id}",
-            base_env=env,
-            venv_dir=eff_venv_dir,
-        )
-    )
-    run_env["CUDA_VISIBLE_DEVICES"] = ""
-
-    # Check workspace integrity BEFORE staging the held-out twin
+    # Check workspace integrity BEFORE staging the held-out twin (using an isolated git env)
     integrity_reasons = check_workspace_integrity(
         root,
         pre_test_hashes,
         spec.allowed_paths,
-        env=run_env,
+        env=env,
+        baseline_commit=baseline_commit,
+        expected_git_dir_stat=expected_git_dir_stat,
+        expected_git_config_sha256=expected_git_config_sha256,
+        require_root_owned_git=(
+            True if (use_sudo_builder and hasattr(os, "geteuid") and os.geteuid() == 0) else False
+        ),
     )
 
     twin_text: str
@@ -734,14 +917,43 @@ def run_pytest_and_score(
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         os.chmod(tmp_path, 0o700)
+        score_home = tmp_path / "score-home"
+        score_home.mkdir(parents=True, exist_ok=True)
+        os.chmod(score_home, 0o700)
         if use_sudo_builder:
-            try:
-                shutil.chown(tmp_path, user=builder_user)
-            except (LookupError, PermissionError, AttributeError, NotImplementedError, OSError) as exc:
-                if not _test_allow_uncontained and hasattr(os, "geteuid") and os.geteuid() == 0:
-                    raise ScoreError(
-                        f"failed to chown junit temp dir {tmp_path} to {builder_user!r}: {exc}"
-                    ) from exc
+            for owned_dir in (tmp_path, score_home):
+                try:
+                    shutil.chown(owned_dir, user=builder_user)
+                except (LookupError, PermissionError, AttributeError, NotImplementedError, OSError) as exc:
+                    if not _test_allow_uncontained and hasattr(os, "geteuid") and os.geteuid() == 0:
+                        raise ScoreError(
+                            f"failed to chown scoring temp dir {owned_dir} to {builder_user!r}: {exc}"
+                        ) from exc
+        if env is not None and "PIP_NO_INDEX" in env:
+            run_env = dict(env)
+            home_str = str(score_home.resolve())
+            run_env.update(
+                {
+                    "HOME": home_str,
+                    "USERPROFILE": home_str,
+                    "GIT_CONFIG_NOSYSTEM": "1",
+                    "GIT_CONFIG_GLOBAL": str(score_home.resolve() / ".gitconfig"),
+                    "XDG_CONFIG_HOME": str(score_home.resolve() / ".config"),
+                    "XDG_CACHE_HOME": str(score_home.resolve() / ".cache"),
+                    "PYTHONNOUSERSITE": "1",
+                    "CUDA_VISIBLE_DEVICES": "",
+                }
+            )
+        else:
+            run_env = builder_env(
+                proxy_port=proxy_port,
+                home_dir=score_home,
+                base_env=env,
+                venv_dir=eff_venv_dir,
+            )
+            run_env["XDG_CONFIG_HOME"] = str(score_home.resolve() / ".config")
+            run_env["XDG_CACHE_HOME"] = str(score_home.resolve() / ".cache")
+            run_env["CUDA_VISIBLE_DEVICES"] = ""
         xml_path = tmp_path / "junit.xml"
         try:
             staged_twin.write_text(twin_text, encoding="utf-8", newline="\n")

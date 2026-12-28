@@ -6,13 +6,14 @@ sidebar:
 ---
 
 ```
-python -m rnd [--library DIR] [--db PATH] [--debug] [--version] <command> [options]
+python -m rnd [--library DIR] [--db PATH] [--self-check] [--json] [--debug] [--version] <command> [options]
 ```
 
 | global flag | effect |
 |---|---|
-| `--library DIR` | the library checkout. Default: `$RND_ROOT`, else the nearest folder at or above the current one holding `entries/` and `instruments/` |
+| `--library DIR` | the library checkout. Default: `$RND_ROOT`, else the nearest folder at or above the current one holding `entries/` and `instruments/` (else the source checkout when running directly from a clone) |
 | `--db PATH` | index path. Default: `rnd.db` in the library, or `$RND_DB` |
+| `--self-check` | read-only environment and index diagnostic (Python, SQLite/FTS5, git, library paths, optional `readouts` root, and existing `rnd.db` schema/counts without writing; pair with `--json` for machine-readable output) |
 | `--debug` | print the full traceback on an unexpected error |
 | `--version` | print the version and exit |
 
@@ -28,9 +29,13 @@ Full-text search over entries and catalogue items (FTS5, Porter stemming).
 |---|---|
 | `--limit N` | results (default 10) |
 | `--kind KIND` | entries of one kind |
-| `--field FIELD` | entries in one research field |
-| `--entries-only` / `--catalog-only` | search one side |
-| `--exact` | exact case-sensitive whole-word match, no stemming (`PAIR` finds the product, not `pairs`; ignored with `--raw`) |
+| `--relevance LEVEL` | entries matching `act`, `watch`, or `reference` (skips questions and catalogues) |
+| `--field FIELD` | entries and questions in one research field |
+| `--tag TAG` | entries and questions carrying one topic tag |
+| `--since YYYY-MM-DD` | entries and questions dated on or after `YYYY-MM-DD` |
+| `--until YYYY-MM-DD` | entries and questions dated on or before `YYYY-MM-DD` |
+| `--entries-only` / `--catalog-only` | search one side (`--catalog-only` cannot be combined with entry/question filters) |
+| `--exact` | exact case-sensitive whole-word match, no stemming (`PAIR` finds the product, not `pairs`; incompatible with `--raw`) |
 | `--raw` | pass the query to FTS5 unquoted (`AND`, `OR`, `NEAR`, `prefix*`) |
 
 ### `show <id>`
@@ -126,13 +131,15 @@ full-text table, with prefix matching (`listener` also finds `listeners`).
 | `--kb NAME` | one knowledge base, e.g. `vocology-knowledge` |
 | `--limit N` | results per knowledge base (default 5) |
 | `--list` | list the knowledge bases |
+| `--show KB:SLUG` | show the full entry for `<kb>:<slug>` (read-only; suggests close matches when not found) |
 | `--root PATH` | readouts checkout (overrides `$RND_READOUTS`) |
 
 ### `sql "<query>"`
 
 A read-only SQL query against the index (`--limit N` caps rows, default `1000`, max `5000`; `--header` prints column names; `--json` returns objects). Tables: `entries`, `entry_fields`,
 `entry_tags`, `sources`, `claims`, `claim_relations`, `links`, `questions`,
-`question_fields`, `catalogs`, `catalog_items`, `meta`, plus the FTS tables
+`question_fields`, `question_tags`, `catalogs`, `catalog_items`, `experiments`, `runs`, `budgets`,
+`files`, `manifest_files`, `copies`, `meta`, plus the FTS tables
 `entries_fts`, `claims_fts`, `questions_fts` and `catalog_fts`.
 
 ```bash
@@ -176,12 +183,13 @@ for items new since the last run.
 | `--list PATH` | watchlist JSON (default: `docs/watchlist.json` in the library) |
 | `--state PATH` | seen-items state file (default: `$RND_WATCH_STATE`, else `~/.rnd/watch-state.json`) |
 | `--only ID` | check one source id (repeatable) |
+| `--since YYYY-MM-DD` | include items published on or after `YYYY-MM-DD` (or ISO-8601 timestamp), even on a stateless first run without prior state |
 | `--no-save` | report without saving updated state |
 | `--json` | machine-readable output |
 
 State writes atomically through a `.tmp` file beside `--state`, and refuses if
 that path sits under `instruments/` (`INSTRUMENTS_PROTECTED`). Errors:
-`WATCH_UNKNOWN_SOURCE`, `WATCHLIST_UNREADABLE`, `WATCHLIST_INVALID`,
+`WATCH_UNKNOWN_SOURCE`, `WATCH_SINCE`, `WATCHLIST_UNREADABLE`, `WATCHLIST_INVALID`,
 `WATCH_STATE_UNREADABLE`.
 
 ### `ledger <experiment>`
@@ -299,7 +307,7 @@ Work with a mirrored catalogue (default `nvidia-skills`).
 | `list` | items, filterable by `--fit direct\|adjacent\|general`, `--family`, `--lane` |
 | `lanes` | items grouped by upstream lane, with studio fit |
 | `families` | items grouped by family |
-| `sync` | re-pin the snapshot from upstream through your `gh` CLI login (writes `catalog.json`) |
+| `sync` | re-pin the snapshot from upstream through your `gh` CLI login (short-circuits when the upstream commit SHA is unchanged unless `--force` is passed; reports `+added / -removed / ~changed` and stale `review.json` items) |
 
 `catalog.json` is generated. Edit `review.json` to change fit or notes.
 
@@ -398,7 +406,7 @@ error: NOT_FOUND: no entry 'cuda-graph'
 | area | codes |
 |---|---|
 | library, index & CLI | `NO_LIBRARY`, `NOT_FOUND`, `EXISTS`, `BAD_ID`, `INDEX_INVALID`, `SQL_ERROR`, `UNREADABLE`, `INSTRUMENTS_PROTECTED` (a command that summarises outside content or writes state was pointed at `instruments/`), `MISSING_EXTRA` (an optional package is not installed), `INTERNAL`, `INTERRUPTED` |
-| readouts | `READOUTS_MISSING`, `READOUTS_INDEX_INVALID` |
+| readouts | `READOUTS_MISSING`, `READOUTS_INDEX_INVALID`, `READOUTS_UNKNOWN_KB`, `READOUTS_NOT_FOUND`, `READOUTS_UNREADABLE` |
 | release & changelog fragments | `BAD_VERSION`, `BAD_LEVEL`, `BAD_CHANGELOG`, `BAD_CHANGE`, `BAD_FRAGMENT` |
 | git, `similar` & `digest` | `GIT_FAILED`, `UNKNOWN_REF`, `BAD_SINCE` |
 | bound numbers (`sync`) | `BAD_BINDING`, `BAD_RESULTS`, `MISSING_KEY`, `BAD_FORMAT`, `BAD_VALUE`, `SYNC_MISMATCH` |
@@ -406,4 +414,4 @@ error: NOT_FOUND: no entry 'cuda-graph'
 | catalogues, `probe` & `watch` | catalogue sync codes, `PROBE_*`, `WATCH*` |
 | `abmine` | `ABMINE_RECORD`, `ABMINE_EMPTY`, `ABMINE_LOG`, `ABMINE_ARM` |
 | experiments, `runs` & `collect` | `NEW_EXPERIMENT`, `BASELINE_INVALID`, `BASELINE_GROWS`, `RUNS_USAGE`, `OUTCOME_*`, `NO_RECORD`, `RECORD_INVALID`, `RUN_EXISTS`, `NO_EXPERIMENT`, `COLLECT_*` |
-| `datapack` & `raw` stores | `BAD_NAME`, `NO_SOURCE`, `NO_FILES`, `INVALID`, `RAW_*`, `STORE_LOCAL`, `NO_STORE_ROOT`, `BLOB_CLASH`, `NO_HARDLINK`, `COPY_HASH`, `NOT_A_STORE`, `BAD_REASON`, `RUN_CHANGED`, `PRIVATE_EXISTS`, `NO_RUNS` |
+| `datapack` & `raw` stores | `BAD_NAME`, `NO_SOURCE`, `NO_FILES`, `INVALID`, `RAW_*`, `REASONS_SHAPE`, `STORE_LOCAL`, `NO_STORE_ROOT`, `BLOB_CLASH`, `NO_HARDLINK`, `COPY_HASH`, `NOT_A_STORE`, `BAD_REASON`, `RUN_CHANGED`, `PRIVATE_EXISTS`, `NO_RUNS` |

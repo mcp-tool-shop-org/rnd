@@ -12,6 +12,7 @@ SVG has changed since its PNG was made. Re-run this after adding or editing a ch
 
 import argparse
 import hashlib
+import html
 import json
 import os
 import re
@@ -62,11 +63,14 @@ def svg_sha256(path: Path) -> str:
 
 def svg_size(path: Path) -> tuple[float, float]:
     head = re.search(r"<svg\b[^>]*>", path.read_text(encoding="utf-8"))
-    box = head and re.search(r'viewBox="\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"', head.group(0))
+    box = head and re.search(
+        r"""\bviewBox\s*=\s*(?P<q>["'])\s*[-\d.]+[\s,]+[-\d.]+[\s,]+(?P<w>[\d.]+)[\s,]+(?P<h>[\d.]+)\s*(?P=q)""",
+        head.group(0),
+    )
     if not box:
         sys.exit(f"render_chart_pngs: {path.name} has no viewBox")
     try:
-        w, h = float(box.group(1)), float(box.group(2))
+        w, h = float(box.group("w")), float(box.group("h"))
     except ValueError:
         sys.exit(f"render_chart_pngs: {path.name} has invalid viewBox dimensions")
     if w <= 0 or h <= 0:
@@ -98,10 +102,11 @@ def render(browser: str, svg: Path, png: Path) -> tuple[int, int]:
     w, h = svg_size(svg)
     scale = WIDTH / w
     css_h = round(h)
+    src = html.escape(svg.as_uri(), quote=True)
     # A wrapper page pins the SVG to its viewBox width, so SVGs with and without width/height render the same.
     page = (
         "<!doctype html><meta charset='utf-8'><style>html,body{margin:0;background:#fff}"
-        f"img{{display:block;width:{w}px;height:{h}px}}</style><img src='{svg.as_uri()}'>"
+        f'img{{display:block;width:{w}px;height:{h}px}}</style><img src="{src}">'
     )
     tmp_png = png.with_name(f".{png.stem}.tmp.png")
     try:
@@ -115,7 +120,12 @@ def render(browser: str, svg: Path, png: Path) -> tuple[int, int]:
                         f"--force-device-scale-factor={scale}", f"--window-size={round(w)},{css_h}",
                         f"--screenshot={tmp_png}", wrapper.as_uri(),
                     ],
-                    check=True, capture_output=True, text=True, timeout=120,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=120,
                 )
             except subprocess.CalledProcessError as exc:
                 detail = _format_output(exc.stdout, exc.stderr)

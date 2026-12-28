@@ -137,6 +137,7 @@ class ProbeFlowTests(unittest.TestCase):
         with mock.patch.object(probe.subprocess, "run", return_value=done) as run:
             self.assertEqual(probe.gh_json("repos/a/b"), {"name": "café"})
         self.assertEqual(run.call_args.kwargs.get("encoding"), "utf-8")
+        self.assertEqual(run.call_args.kwargs.get("stdin"), subprocess.DEVNULL)
         failed = subprocess.CompletedProcess([], 1, stdout="", stderr="gh: Not Found (HTTP 404)")
         with mock.patch.object(probe.subprocess, "run", return_value=failed):
             with self.assertRaises(probe.ProbeError):
@@ -156,6 +157,11 @@ class ProbeFlowTests(unittest.TestCase):
             self.assertEqual(ctx.exception.code, "PROBE_UNSUPPORTED_URL")
 
         class FakeResp(io.BytesIO):
+            def __init__(self, payload: bytes, peer=("93.184.216.34", 443)):
+                super().__init__(payload)
+                sock = mock.Mock()
+                sock.getpeername.return_value = peer
+                self._sock = sock
             def geturl(self):
                 return "https://pypi.org/pypi/x/json"
             def __enter__(self):
@@ -288,6 +294,94 @@ class ProbeFlowTests(unittest.TestCase):
                 got = probe.fetch_safe_bytes("https://example.com/api", headers={}, max_bytes=len(payload))
             self.assertEqual(got, payload)
             self.assertGreaterEqual(chunked_resp.read_calls, 3)
+
+            # F-d08eccf8: _check_peer_ip fails closed when peer socket is absent or getpeername() raises OSError
+            no_sock_resp = HeaderResp(b"{}", peer=None)
+            with mock.patch.object(probe.urllib.request, "build_opener", return_value=OpenerOf(no_sock_resp)):
+                with self.assertRaises(ValueError):
+                    probe.fetch_safe_bytes("https://example.com/api", headers={}, max_bytes=1024)
+            bad_peer_resp = HeaderResp(b"{}")
+            bad_peer_resp.fp.raw._sock.getpeername.side_effect = OSError("not connected")
+            with mock.patch.object(probe.urllib.request, "build_opener", return_value=OpenerOf(bad_peer_resp)):
+                with self.assertRaises(ValueError):
+                    probe.fetch_safe_bytes("https://example.com/api", headers={}, max_bytes=1024)
+
+        # F-d08eccf8: DNS-pinning resolves once, connects directly to pinned IP, preserves TLS SNI, and blocks rebinding
+        dns_calls = []
+
+        def rebinding_dns(host, port, *args, **kwargs):
+            dns_calls.append((host, port))
+            if len(dns_calls) == 1:
+                return [(probe.socket.AF_INET, probe.socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
+            # Second resolution would rebind to loopback if TOCTOU existed
+            return [(probe.socket.AF_INET, probe.socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+
+        connected_addrs = []
+        sni_hosts = []
+
+        class FakeSocket:
+            def __init__(self, af, socktype, proto):
+                self.closed = False
+                self._peer = None
+            def settimeout(self, t):
+                pass
+            def connect(self, sockaddr):
+                connected_addrs.append(sockaddr)
+                self._peer = sockaddr
+            def getpeername(self):
+                return self._peer
+            def makefile(self, mode="r", *args, **kwargs):
+                buf = io.BytesIO(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                buf._sock = self
+                return buf
+            def sendall(self, data):
+                pass
+            def close(self):
+                self.closed = True
+
+        def fake_wrap(self_ctx, raw_sock, server_hostname=None, **kw):
+            sni_hosts.append(server_hostname)
+            return raw_sock
+
+        with mock.patch.object(probe.socket, "getaddrinfo", side_effect=rebinding_dns), \
+                mock.patch.object(probe.socket, "socket", side_effect=FakeSocket), \
+                mock.patch("ssl.SSLContext.wrap_socket", autospec=True, side_effect=fake_wrap):
+            got = probe.fetch_safe_bytes("https://pinned.example/data", headers={"User-Agent": probe.UA})
+        self.assertEqual(got, b"{}")
+        self.assertEqual(len(dns_calls), 1, "DNS must be resolved once per hop (no TOCTOU re-resolution)")
+        self.assertEqual(connected_addrs, [("93.184.216.34", 443)])
+        self.assertEqual(sni_hosts, ["pinned.example"])
+
+        # F-d08eccf8: intermediate 3xx redirect to private IP is blocked before any socket connects to private IP
+        hop_connects = []
+        hop_dns = []
+
+        def redirect_dns(host, port, *args, **kwargs):
+            hop_dns.append(host)
+            if host == "start.example":
+                return [(probe.socket.AF_INET, probe.socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
+            if host == "rebind-hop.example":
+                return [(probe.socket.AF_INET, probe.socket.SOCK_STREAM, 6, "", ("10.0.0.5", port))]
+            return [(probe.socket.AF_INET, probe.socket.SOCK_STREAM, 6, "", ("93.184.216.35", port))]
+
+        class RedirectSocket(FakeSocket):
+            def connect(self, sockaddr):
+                hop_connects.append(sockaddr)
+                self._peer = sockaddr
+            def makefile(self, mode="r", *args, **kwargs):
+                buf = io.BytesIO(
+                    b"HTTP/1.1 302 Found\r\nLocation: https://rebind-hop.example/secret\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                )
+                buf._sock = self
+                return buf
+
+        with mock.patch.object(probe.socket, "getaddrinfo", side_effect=redirect_dns), \
+                mock.patch.object(probe.socket, "socket", side_effect=RedirectSocket), \
+                mock.patch("ssl.SSLContext.wrap_socket", autospec=True, side_effect=fake_wrap):
+            with self.assertRaises(ValueError):
+                probe.fetch_safe_bytes("https://start.example/go", headers={"User-Agent": probe.UA})
+        self.assertEqual(hop_connects, [("93.184.216.34", 443)])
+        self.assertEqual(hop_dns, ["start.example", "rebind-hop.example"])
 
         # gh_json fields, FileNotFoundError, TimeoutExpired, and empty list preservation
         done_list = subprocess.CompletedProcess([], 0, stdout="[]", stderr="")
@@ -444,6 +538,108 @@ class ProbeFlowTests(unittest.TestCase):
             self.assertEqual(ctx.exception.code, "PROBE_GH_FAILED")
             self.assertIn("repos/a/b/releases", str(ctx.exception))
 
+    def test_network_error_formatting_deadline_and_no_published_releases(self):
+        # F-1c36349f: format_network_error classifies HTTP/DNS/timeout errors and closes HTTPError handles
+        closed = []
+
+        def make_http_err(code, msg, headers=None):
+            fp = io.BytesIO(b"err")
+            orig_close = fp.close
+
+            def track_close():
+                closed.append(code)
+                orig_close()
+
+            fp.close = track_close
+            hdrs = http.client.HTTPMessage()
+            for k, v in (headers or {}).items():
+                hdrs[k] = v
+            return probe.urllib.error.HTTPError("https://example.test/x", code, msg, hdrs, fp)
+
+        err_429 = make_http_err(429, "Too Many Requests", {"Retry-After": "120"})
+        msg_429 = probe.format_network_error(err_429)
+        self.assertTrue(msg_429.startswith("HTTPError:"))
+        self.assertIn("retry after 120s", msg_429.lower())
+        self.assertIn(429, closed)
+
+        err_503 = make_http_err(503, "Service Unavailable", {"Retry-After": "30"})
+        msg_503 = probe.format_network_error(err_503)
+        self.assertIn("retry after 30s", msg_503.lower())
+        self.assertIn(503, closed)
+
+        err_date = make_http_err(429, "Too Many Requests", {"Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT"})
+        msg_date = probe.format_network_error(err_date)
+        self.assertIn("retry after Wed, 21 Oct 2015 07:28:00 GMT)", msg_date)
+
+        for code, reason, needle in (
+            (401, "Unauthorized", "credentials"),
+            (403, "Forbidden", "credentials"),
+            (404, "Not Found", "not found"),
+            (502, "Bad Gateway", "server error"),
+        ):
+            formatted = probe.format_network_error(make_http_err(code, reason))
+            self.assertIn(needle, formatted.lower())
+            self.assertIn(code, closed)
+
+        dns_msg = probe.format_network_error(probe.socket.gaierror(11001, "getaddrinfo failed"))
+        self.assertTrue(dns_msg.startswith("gaierror:"))
+        self.assertIn("dns", dns_msg.lower())
+
+        url_dns_msg = probe.format_network_error(probe.urllib.error.URLError(probe.socket.gaierror(11001, "offline")))
+        self.assertTrue(url_dns_msg.startswith("URLError:"))
+        self.assertIn("dns", url_dns_msg.lower())
+
+        to_msg = probe.format_network_error(TimeoutError("timed out"))
+        self.assertTrue(to_msg.startswith("TimeoutError:"))
+        self.assertIn("timed out", to_msg.lower())
+
+        # F-1c36349f: probe.probe() records 'no published releases (HTTP 404)' when repo exists but releases/latest 404s
+        def no_rel_gh(path, *f):
+            if path == "repos/NVIDIA/NeMo-Relay":
+                return fixture("github-repo.json")
+            if path == "repos/NVIDIA/NeMo-Relay/releases/latest":
+                raise probe.ProbeError("PROBE_GH_FAILED", "gh: Not Found (HTTP 404)",
+                                       "check that the repository or endpoint exists and is accessible to your account")
+            return fixture("github-code.json")
+
+        rep = probe.probe("https://github.com/NVIDIA/NeMo-Relay", github=no_rel_gh)
+        self.assertEqual(rep["unknown"]["release"], "no published releases (HTTP 404)")
+
+        # F-1c36349f: fetch_safe_bytes enforces an overall monotonic wall-clock deadline across slow-drip chunks
+        class SlowDripResp:
+            def __init__(self):
+                sock = mock.Mock()
+                sock.getpeername.return_value = ("93.184.216.34", 443)
+                self._sock = sock
+                self.headers = {}
+                self.reads = 0
+
+            def geturl(self):
+                return "https://example.com/slow"
+
+            def read(self, n=-1):
+                self.reads += 1
+                return b"a"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        class SlowOpener:
+            def open(self, req, timeout=None):
+                return SlowDripResp()
+
+        # Monotonic clock advances 0.0 -> 0.5 -> 1.2 -> 2.5 across loop iterations with timeout=2.0
+        clock = iter([0.0, 0.5, 1.2, 2.5, 3.0])
+        with mock.patch.object(probe.socket, "getaddrinfo",
+                               return_value=[(None, None, None, None, ("93.184.216.34", 443))]), \
+                mock.patch.object(probe.urllib.request, "build_opener", return_value=SlowOpener()), \
+                mock.patch.object(probe.time, "monotonic", side_effect=lambda: next(clock)):
+            with self.assertRaises(TimeoutError):
+                probe.fetch_safe_bytes("https://example.com/slow", headers={}, max_bytes=1024, timeout=2.0)
+
 
 class CliTests(unittest.TestCase):
     def test_probe_and_exact_search_from_the_cli(self):
@@ -568,6 +764,7 @@ class CatalogUnitTests(unittest.TestCase):
         with mock.patch.object(catalog.subprocess, "run", return_value=done) as run:
             catalog._gh(["api", "repos/x/y"])
         self.assertEqual(run.call_args.kwargs.get("errors"), "replace")
+        self.assertEqual(run.call_args.kwargs.get("stdin"), subprocess.DEVNULL)
         self.assertIsNotNone(run.call_args.kwargs.get("timeout"))
 
         (self.cat_dir / "source.json").write_text(json.dumps({"repo": "x/y", "groupings_file": "lanes.json"}),
@@ -765,7 +962,7 @@ class CatalogUnitTests(unittest.TestCase):
         self.assertEqual(by_name["my-null"]["family"], "my")
         self.assertEqual(len(snap["unparsed"]), 1)
 
-        with mock.patch.object(catalog, "_gh_json", side_effect=[{}, {"sha": "a" * 40, "tree": []}]), \
+        with mock.patch.object(catalog, "_gh_json", side_effect=[{}, {"sha": "b" * 40, "tree": []}]), \
                 mock.patch.object(Path, "replace", side_effect=OSError("disk full")):
             (self.cat_dir / "source.json").write_text(json.dumps({"repo": "x/y"}), encoding="utf-8")
             with self.assertRaises(OSError):
@@ -793,6 +990,75 @@ class CatalogUnitTests(unittest.TestCase):
         self.assertEqual(len(rev_problems), 1)
         self.assertNotIn(str(self.cat_dir), rev_problems[0])
         self.assertNotIn(self.cat_dir.as_posix(), rev_problems[0])
+
+    def test_load_rejects_invalid_fit_override_non_string_note_and_null_meta(self):
+        # F-37ceedb3: invalid item fit does not override valid family fit; non-string note flagged; null meta normalized
+        (self.cat_dir / "source.json").write_text(json.dumps({"repo": "x/y", "title": None}), encoding="utf-8")
+        (self.cat_dir / "catalog.json").write_text(json.dumps({
+            "upstream": None,
+            "ref": None,
+            "synced_at": None,
+            "license": None,
+            "items": [{"name": "a", "family": "f"}],
+        }), encoding="utf-8")
+        (self.cat_dir / "review.json").write_text(json.dumps({
+            "families": {"f": {"fit": "direct", "note": "family note"}},
+            "items": {"a": {"fit": "bogus", "note": 12345}},
+        }), encoding="utf-8")
+        meta, items, problems = catalog.load(self.cat_dir)
+        self.assertEqual(items[0]["fit"], "direct")
+        self.assertEqual(items[0]["note"], "")
+        self.assertEqual(items[0]["family_note"], "family note")
+        self.assertTrue(any("fit must be one of" in p for p in problems))
+        self.assertTrue(any("note must be a string" in p for p in problems))
+        self.assertEqual(meta["title"], "demo")
+        for key in ("upstream", "ref", "synced_at", "license"):
+            self.assertEqual(meta[key], "")
+
+    def test_gh_error_classification_and_graphql_batch_error_formatting(self):
+        # F-5bfbac82: catalog._gh classifies 429/403 rate limit, 401 auth, 404, and offline/DNS distinctly
+        for stderr, want in (
+            ("gh: API rate limit exceeded (HTTP 403)", "rate limit"),
+            ("gh: HTTP 429 Too Many Requests", "rate limit"),
+            ("gh: Bad credentials (HTTP 401)", "gh auth login"),
+            ("gh: Not Found (HTTP 404)", "exists"),
+            ("dial tcp: lookup api.github.com: no such host", "network"),
+        ):
+            failed = subprocess.CompletedProcess([], 1, stdout="", stderr=stderr)
+            with mock.patch.object(catalog.subprocess, "run", return_value=failed):
+                with self.assertRaises(catalog.CatalogError) as ctx:
+                    catalog._gh(["api", "repos/x/y"])
+                self.assertEqual(ctx.exception.code, "GH_FAILED")
+                self.assertIn(want, ctx.exception.hint.lower())
+
+        # F-5bfbac82: GraphQL batch errors format type/message, include batch progress, and keep existing catalog.json intact
+        (self.cat_dir / "source.json").write_text(json.dumps({"repo": "x/y"}), encoding="utf-8")
+        existing_snap = json.dumps({"upstream": "https://github.com/x/y", "items": [{"name": "old", "family": "f"}]})
+        (self.cat_dir / "catalog.json").write_text(existing_snap, encoding="utf-8")
+        tree_entries = [{"path": f"skills/s{i:02d}/SKILL.md", "type": "blob"} for i in range(catalog.BATCH + 1)]
+        first_batch_data = {f"f{i}": {"text": f"---\nname: s{i:02d}\n---\n", "byteSize": 10} for i in range(catalog.BATCH)}
+
+        for gql_err, want_hint in (
+            ([{"type": "RATE_LIMITED", "message": "API rate limit already exceeded"}], "rate limit"),
+            ([{"type": "FORBIDDEN", "message": "Resource not accessible by integration"}], "access denied"),
+            ([{"type": "NOT_FOUND", "message": "Could not resolve to a Repository"}], "not found"),
+        ):
+            with mock.patch.object(catalog, "_gh_json", side_effect=[
+                {},
+                {"sha": "a" * 40, "tree": tree_entries},
+                {"data": {"repository": first_batch_data}},
+                {"errors": gql_err, "data": {"repository": {}}},
+            ]):
+                with self.assertRaises(catalog.CatalogError) as ctx:
+                    catalog.sync(self.tmp, "demo", log=lambda *_: None)
+                msg = str(ctx.exception)
+                self.assertIn("batch 2/2", msg)
+                self.assertIn(gql_err[0]["type"], msg)
+                self.assertIn(gql_err[0]["message"], msg)
+                self.assertNotIn("{'type':", msg)
+                self.assertIn(want_hint, ctx.exception.hint.lower())
+                self.assertIn("existing catalog.json snapshot was left untouched", ctx.exception.hint)
+                self.assertEqual((self.cat_dir / "catalog.json").read_text(encoding="utf-8"), existing_snap)
 
 
 class ReadoutsUnitTests(unittest.TestCase):
@@ -927,12 +1193,34 @@ class ReadoutsUnitTests(unittest.TestCase):
             readouts.search(self.tmp / "missing_ro", "!!!")
         self.assertEqual(ctx.exception.code, "READOUTS_MISSING")
 
+        # F-c73032f7: limit validation and strict/quoted fts table identifiers
+        for bad_limit in (-1, 0, None, True, False, "5"):
+            with self.assertRaises(readouts.ReadoutsError) as ctx:
+                readouts.search(root, "alpha", limit=bad_limit)
+            self.assertEqual(ctx.exception.code, "READOUTS_BAD_LIMIT")
+
+        kw_root = self.tmp / "ro_kw"
+        kw_db = kw_root / "kw.db"
+        kw_db.parent.mkdir(parents=True, exist_ok=True)
+        con = sqlite3.connect(kw_db)
+        con.execute('CREATE VIRTUAL TABLE "order" USING fts5(slug, name, claim)')
+        con.execute('INSERT INTO "order" VALUES (?,?,?)', ("k1", "Order item", "quoted sql keyword table"))
+        con.commit()
+        con.close()
+        (kw_root / "index.json").write_text(json.dumps({"knowledge_bases": [
+            {"name": "digit-fts", "db": "kw.db", "fts": "123table"},
+            {"name": "kw-fts", "db": "kw.db", "fts": "order"},
+        ]}), encoding="utf-8")
+        kw_rows, kw_probs = readouts.search(kw_root, "keyword")
+        self.assertEqual([r["slug"] for r in kw_rows], ["k1"])
+        self.assertTrue(any("digit-fts: index entry has no usable fts/db" in p for p in kw_probs))
+
         # F-c0242fcf: public docstrings and structured error hints across probe, catalog, and readouts
         for obj in (
             probe.ProbeError, probe.fetch_safe_bytes, probe.http_json, probe.from_github,
             probe.from_huggingface, probe.from_pypi, probe.from_npm, probe.probe, probe.probe_many,
-            catalog.CatalogError, catalog.catalog_dirs, catalog.family_of, catalog.sync,
-            readouts.ReadoutsError, readouts.root_dir, readouts.knowledge_bases,
+            catalog.CatalogError, catalog.catalog_dirs, catalog.family_of, catalog.diff_snapshots, catalog.sync,
+            readouts.ReadoutsError, readouts.root_dir, readouts.knowledge_bases, readouts.show,
         ):
             self.assertTrue(bool(obj.__doc__), obj)
         with self.assertRaises(probe.ProbeError) as ctx:
@@ -941,6 +1229,323 @@ class ReadoutsUnitTests(unittest.TestCase):
         with self.assertRaises(catalog.CatalogError) as ctx:
             catalog._validate_groupings_file("../bad.json")
         self.assertTrue(ctx.exception.hint)
+
+    def test_unreadable_index_specific_fts_db_errors_and_sqlite_remediation(self):
+        # F-8f69f324: OSError reading index.json raises READOUTS_UNREADABLE with permissions/I/O hint
+        root = self.tmp / "ro_err"
+        root.mkdir()
+        (root / "index.json").write_text('{"knowledge_bases": []}', encoding="utf-8")
+        with mock.patch.object(Path, "read_text", side_effect=PermissionError("access denied")):
+            with self.assertRaises(readouts.ReadoutsError) as ctx:
+                readouts.knowledge_bases(root)
+        self.assertEqual(ctx.exception.code, "READOUTS_UNREADABLE")
+        self.assertIn("permissions", ctx.exception.hint.lower())
+        self.assertNotIn("gen_root_index", ctx.exception.hint)
+
+        # F-8f69f324: search() names missing/invalid fts and db fields distinctly and adds sqlite3 remediation cue
+        (root / "empty.db").write_text("", encoding="utf-8")
+        (root / "corrupt.db").write_bytes(b"not a sqlite database")
+        (root / "index.json").write_text(json.dumps({"knowledge_bases": [
+            {"name": "no-fts", "db": "empty.db"},
+            {"name": "bad-fts", "db": "empty.db", "fts": "bad!name"},
+            {"name": "no-db", "fts": "findings_fts", "db": 123},
+            {"name": "missing-table", "db": "empty.db", "fts": "findings_fts"},
+            {"name": "corrupt-kb", "db": "corrupt.db", "fts": "findings_fts"},
+        ]}), encoding="utf-8")
+        rows, problems = readouts.search(root, "alpha")
+        self.assertEqual(rows, [])
+        by_kb = {p.split(":", 1)[0]: p for p in problems}
+        self.assertIn("missing or non-string 'fts'", by_kb["no-fts"])
+        self.assertIn("invalid 'fts' identifier 'bad!name'", by_kb["bad-fts"])
+        self.assertIn("missing or non-string 'db'", by_kb["no-db"])
+        self.assertIn("rebuild the KB database", by_kb["missing-table"])
+        self.assertIn("verify file permissions or rebuild the KB database / index.json", by_kb["corrupt-kb"])
+
+    def test_show_returns_full_entry_read_only_and_supports_default_root(self):
+        import os
+
+        root = self.tmp / "ro_show"
+        db_path = root / "kb" / "models.db"
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        con = sqlite3.connect(db_path)
+        con.execute("CREATE VIRTUAL TABLE entries_fts USING fts5(slug, name, claim, source_url, verified)")
+        con.executemany(
+            "INSERT INTO entries_fts VALUES (?,?,?,?,?)",
+            [
+                ("qwen-3-8b", "Qwen 3 8B", "Apache-2.0 dense model", "https://example.test/q3", "2026-10-13"),
+                ("qwen-3-32b", "Qwen 3 32B", "Larger sibling", "https://example.test/q32", "2026-10-13"),
+            ],
+        )
+        con.commit()
+        con.close()
+        (root / "index.json").write_text(json.dumps({"knowledge_bases": [
+            {"name": "models-kb", "noun": "models", "db": "kb/models.db", "fts": "entries_fts"},
+        ]}), encoding="utf-8")
+
+        real_connect = sqlite3.connect
+        seen_uris = []
+
+        def spy_connect(database, *args, **kwargs):
+            seen_uris.append((database, kwargs.get("uri")))
+            return real_connect(database, *args, **kwargs)
+
+        with mock.patch.object(readouts.sqlite3, "connect", side_effect=spy_connect):
+            got = readouts.show(root, "models-kb", "qwen-3-8b")
+        self.assertEqual(len(seen_uris), 1)
+        self.assertTrue(seen_uris[0][0].endswith("?mode=ro"))
+        self.assertTrue(seen_uris[0][1])
+        self.assertEqual(got["kb"], "models-kb")
+        self.assertEqual(got["noun"], "models")
+        self.assertEqual(got["db"], "kb/models.db")
+        self.assertEqual(got["slug"], "qwen-3-8b")
+        self.assertEqual(got["name"], "Qwen 3 8B")
+        self.assertEqual(
+            got["fields"],
+            {
+                "slug": "qwen-3-8b",
+                "name": "Qwen 3 8B",
+                "claim": "Apache-2.0 dense model",
+                "source_url": "https://example.test/q3",
+                "verified": "2026-10-13",
+            },
+        )
+
+        # root=None falls back to RND_READOUTS
+        with mock.patch.dict(os.environ, {"RND_READOUTS": str(root)}):
+            got_env = readouts.show(kb="models-kb", slug="qwen-3-32b")
+        self.assertEqual(got_env["name"], "Qwen 3 32B")
+
+    def test_show_missing_slug_suggestions_and_guard_errors(self):
+        root = self.tmp / "ro_show_err"
+        self._make_db(
+            root / "kb1.db",
+            [
+                ("alpha-one", "Alpha One", "c1"),
+                ("alpha-two", "Alpha Two", "c2"),
+                ("alpha-three", "Alpha Three", "c3"),
+                ("alpha-four", "Alpha Four", "c4"),
+                ("alpha-five", "Alpha Five", "c5"),
+                ("alpha-six", "Alpha Six", "c6"),
+                ("beta-item", "Beta Item", "c7"),
+            ],
+        )
+        outside = self.tmp / "outside_show.db"
+        self._make_db(outside, [("secret", "Secret", "leak")])
+        (root / "bad.db").write_bytes(b"not sqlite")
+        (root / "index.json").write_text(json.dumps({"knowledge_bases": [
+            {"name": "ok-kb", "db": "kb1.db", "fts": "findings_fts"},
+            {"name": "trav-kb", "db": "../outside_show.db", "fts": "findings_fts"},
+            {"name": "bad-fts-kb", "db": "kb1.db", "fts": "bad!ident"},
+            {"name": "missing-db-kb", "db": "nope.db", "fts": "findings_fts"},
+            {"name": "corrupt-kb", "db": "bad.db", "fts": "findings_fts"},
+        ]}), encoding="utf-8")
+
+        # Typo yields close-match suggestions capped at 5
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "ok-kb", "alpha-onx")
+        self.assertEqual(ctx.exception.code, "READOUTS_NOT_FOUND")
+        self.assertIn("alpha-one", ctx.exception.hint)
+
+        # Short prefix falls back to prefix matching (capped at 5)
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "ok-kb", "alp")
+        self.assertEqual(ctx.exception.code, "READOUTS_NOT_FOUND")
+        self.assertIn("did you mean:", ctx.exception.hint)
+        suggested = [s.strip() for s in ctx.exception.hint.split("did you mean:", 1)[1].split(",")]
+        self.assertLessEqual(len(suggested), 5)
+        self.assertTrue(all(s.startswith("alpha-") for s in suggested))
+
+        # Unrelated slug gives search hint; empty slug raises READOUTS_NOT_FOUND
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "ok-kb", "zzzz-nomatch")
+        self.assertEqual(ctx.exception.code, "READOUTS_NOT_FOUND")
+        self.assertIn("rnd readouts --kb ok-kb", ctx.exception.hint)
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "ok-kb", "")
+        self.assertEqual(ctx.exception.code, "READOUTS_NOT_FOUND")
+
+        # Unknown KB lists available KBs
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "unknown-kb", "alpha-one")
+        self.assertEqual(ctx.exception.code, "READOUTS_UNKNOWN_KB")
+        self.assertIn("ok-kb", ctx.exception.hint)
+
+        # Path escape, bad fts identifier, missing DB, and corrupt DB all fail cleanly
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "trav-kb", "secret")
+        self.assertEqual(ctx.exception.code, "READOUTS_INDEX_INVALID")
+        self.assertIn("escapes readouts root", str(ctx.exception))
+
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "bad-fts-kb", "alpha-one")
+        self.assertEqual(ctx.exception.code, "READOUTS_INDEX_INVALID")
+
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "missing-db-kb", "alpha-one")
+        self.assertEqual(ctx.exception.code, "READOUTS_MISSING")
+
+        with self.assertRaises(readouts.ReadoutsError) as ctx:
+            readouts.show(root, "corrupt-kb", "alpha-one")
+        self.assertEqual(ctx.exception.code, "READOUTS_UNREADABLE")
+        self.assertTrue(ctx.exception.hint)
+        # Ensure handle was closed on Windows after sqlite3.Error
+        (root / "bad.db").unlink()
+
+
+class CatalogDiffAndSyncTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.cat_dir = self.tmp / "catalogs" / "demo"
+        self.cat_dir.mkdir(parents=True)
+
+    def test_diff_snapshots_tracks_added_removed_changed_stale_and_unreviewed(self):
+        old_snap = {
+            "ref": "1" * 40,
+            "items": [
+                {"name": "keep", "family": "core", "license": "MIT", "description": "same", "path": "a/keep/SKILL.md"},
+                {"name": "mod", "family": "core", "license": "MIT", "description": "v1", "path": "a/mod/SKILL.md"},
+                {"name": "gone", "family": "old", "license": "MIT", "description": "bye", "path": "a/gone/SKILL.md"},
+            ],
+        }
+        new_snap = {
+            "ref": "2" * 40,
+            "items": [
+                {"name": "keep", "family": "core", "license": "MIT", "description": "same", "path": "a/keep/SKILL.md"},
+                {"name": "mod", "family": "gpu", "license": "Apache-2.0", "description": "v2", "path": "b/mod/SKILL.md"},
+                {"name": "new-reviewed-fam", "family": "core", "license": "MIT", "description": "hi", "path": "a/nrf/SKILL.md"},
+                {"name": "new-unreviewed", "family": "misc", "license": "MIT", "description": "hi", "path": "a/nu/SKILL.md"},
+            ],
+        }
+        review = {
+            "families": {"core": {"fit": "direct"}},
+            "items": {"gone": {"fit": "adjacent"}, "keep": {"fit": "direct"}},
+        }
+        diff = catalog.diff_snapshots(old_snap, new_snap, review=review)
+        self.assertEqual(diff["old_ref"], "1" * 40)
+        self.assertEqual(diff["new_ref"], "2" * 40)
+        self.assertFalse(diff["unchanged"])
+        self.assertEqual(diff["added"], ["new-reviewed-fam", "new-unreviewed"])
+        self.assertEqual(diff["removed"], ["gone"])
+        self.assertEqual(diff["stale_reviews"], ["gone"])
+        self.assertEqual(diff["unreviewed_added"], ["new-unreviewed"])
+        self.assertEqual(len(diff["changed"]), 1)
+        self.assertEqual(diff["changed"][0]["name"], "mod")
+        self.assertEqual(
+            set(diff["changed"][0]["fields"].keys()),
+            {"family", "license", "description", "path"},
+        )
+
+        # Identical snapshot with same ref reports unchanged=True
+        same = catalog.diff_snapshots(new_snap, new_snap, review=review)
+        self.assertTrue(same["unchanged"])
+        self.assertEqual(same["added"], [])
+        self.assertEqual(same["removed"], [])
+        self.assertEqual(same["changed"], [])
+        self.assertEqual(same["stale_reviews"], ["gone"])
+
+        # First-ever snapshot (old_snap=None)
+        initial = catalog.diff_snapshots(None, new_snap)
+        self.assertFalse(initial["unchanged"])
+        self.assertEqual(initial["old_ref"], "")
+        self.assertEqual(len(initial["added"]), 4)
+
+    def test_sync_short_circuits_unchanged_ref_supports_force_and_logs_delta_and_stale(self):
+        (self.cat_dir / "source.json").write_text(json.dumps({"repo": "x/y"}), encoding="utf-8")
+        (self.cat_dir / "review.json").write_text(
+            json.dumps({"items": {"skill-a": {"fit": "direct"}, "skill-b": {"fit": "adjacent"}}}),
+            encoding="utf-8",
+        )
+        sha1 = "a" * 40
+        sha2 = "b" * 40
+
+        # 1. Initial sync writes catalog.json (without 'diff' key on disk) and returns diff.
+        logs1 = []
+        with mock.patch.object(catalog, "_gh_json", side_effect=[
+            {"license": {"spdx_id": "MIT"}},
+            {"sha": sha1, "tree": [
+                {"path": "skills/skill-a/SKILL.md", "type": "blob"},
+                {"path": "skills/skill-b/SKILL.md", "type": "blob"},
+            ]},
+            {"data": {"repository": {
+                "f0": {"text": "---\nname: skill-a\ndescription: alpha\nlicense: MIT\n---\n", "byteSize": 40},
+                "f1": {"text": "---\nname: skill-b\ndescription: beta\nlicense: MIT\n---\n", "byteSize": 40},
+            }}},
+        ]):
+            snap1 = catalog.sync(self.tmp, "demo", log=logs1.append)
+        disk1 = (self.cat_dir / "catalog.json").read_text(encoding="utf-8")
+        self.assertNotIn("diff", json.loads(disk1))
+        self.assertEqual(snap1["diff"]["added"], ["skill-a", "skill-b"])
+        self.assertFalse(snap1["diff"]["unchanged"])
+        self.assertEqual(snap1["diff"]["stale_reviews"], [])
+
+        # 2. Second sync at same sha short-circuits before GraphQL and leaves catalog.json untouched.
+        logs2 = []
+        gh_calls = []
+
+        def gh_same(args, label):
+            gh_calls.append(label)
+            if label == "repos/x/y":
+                return {"license": {"spdx_id": "MIT"}}
+            if label == "trees for x/y":
+                return {"sha": sha1, "tree": [{"path": "skills/skill-a/SKILL.md", "type": "blob"}]}
+            raise AssertionError(f"should not run GraphQL/contents on unchanged sha: {label}")
+
+        with mock.patch.object(catalog, "_gh_json", side_effect=gh_same):
+            snap2 = catalog.sync(self.tmp, "demo", log=logs2.append)
+        self.assertEqual(gh_calls, ["repos/x/y", "trees for x/y"])
+        self.assertTrue(snap2["diff"]["unchanged"])
+        self.assertEqual(snap2["diff"]["added"], [])
+        self.assertEqual((self.cat_dir / "catalog.json").read_text(encoding="utf-8"), disk1)
+        self.assertTrue(any("already up to date" in line for line in logs2))
+
+        # 3. force=True bypasses the short-circuit and re-fetches via GraphQL.
+        logs3 = []
+        gql_seen = []
+
+        def gh_force(args, label):
+            gql_seen.append(label)
+            if label == "repos/x/y":
+                return {"license": {"spdx_id": "MIT"}}
+            if label == "trees for x/y":
+                return {"sha": sha1, "tree": [
+                    {"path": "skills/skill-a/SKILL.md", "type": "blob"},
+                    {"path": "skills/skill-b/SKILL.md", "type": "blob"},
+                ]}
+            return {"data": {"repository": {
+                "f0": {"text": "---\nname: skill-a\ndescription: alpha\nlicense: MIT\n---\n", "byteSize": 40},
+                "f1": {"text": "---\nname: skill-b\ndescription: beta\nlicense: MIT\n---\n", "byteSize": 40},
+            }}}
+
+        with mock.patch.object(catalog, "_gh_json", side_effect=gh_force):
+            snap3 = catalog.sync(self.tmp, "demo", log=logs3.append, force=True)
+        self.assertTrue(any("graphql" in label for label in gql_seen))
+        self.assertTrue(snap3["diff"]["unchanged"])
+
+        # 4. Upstream change (sha2): skill-b removed (stale review!), skill-a changed, skill-c added.
+        logs4 = []
+        with mock.patch.object(catalog, "_gh_json", side_effect=[
+            {"license": {"spdx_id": "MIT"}},
+            {"sha": sha2, "tree": [
+                {"path": "skills/skill-a/SKILL.md", "type": "blob"},
+                {"path": "skills/skill-c/SKILL.md", "type": "blob"},
+            ]},
+            {"data": {"repository": {
+                "f0": {"text": "---\nname: skill-a\ndescription: alpha v2\nlicense: Apache-2.0\n---\n", "byteSize": 50},
+                "f1": {"text": "---\nname: skill-c\ndescription: gamma\nlicense: MIT\n---\n", "byteSize": 40},
+            }}},
+        ]):
+            snap4 = catalog.sync(self.tmp, "demo", log=logs4.append)
+        disk4 = json.loads((self.cat_dir / "catalog.json").read_text(encoding="utf-8"))
+        self.assertNotIn("diff", disk4)
+        self.assertEqual(disk4["ref"], sha2)
+        self.assertFalse(snap4["diff"]["unchanged"])
+        self.assertEqual(snap4["diff"]["added"], ["skill-c"])
+        self.assertEqual(snap4["diff"]["removed"], ["skill-b"])
+        self.assertEqual([c["name"] for c in snap4["diff"]["changed"]], ["skill-a"])
+        self.assertEqual(snap4["diff"]["stale_reviews"], ["skill-b"])
+        self.assertTrue(any("+1 added / -1 removed / ~1 changed" in line for line in logs4))
+        self.assertTrue(any("stale review.json" in line and "skill-b" in line for line in logs4))
 
 
 class ProbeConcurrencyTests(unittest.TestCase):
@@ -1127,6 +1732,100 @@ class ProbeConcurrencyTests(unittest.TestCase):
         self.assertTrue(reports[1]["error"]["hint"])
         self.assertEqual(reports[5]["error"]["code"], "PROBE_UNSUPPORTED_URL")
         self.assertEqual(lib_calls, ["NeMo-Relay", "nemo-relay", "Some-Model", "nemo-relay"])
+
+    def test_format_network_error_and_pinned_connection_guards(self):
+        import email.message
+        import http.client
+        import io
+        import socket
+        import subprocess
+        import urllib.error
+
+        def mk_http_err(code: int, retry_after: str | None = None) -> urllib.error.HTTPError:
+            hdrs = email.message.Message()
+            if retry_after is not None:
+                hdrs["Retry-After"] = retry_after
+            return urllib.error.HTTPError("https://example.com/x", code, "err", hdrs, io.BytesIO(b""))
+
+        self.assertIn("retry after 12s", probe.format_network_error(mk_http_err(429, "12")))
+        self.assertIn("service temporarily unavailable; retry after 30s", probe.format_network_error(mk_http_err(503, "30")))
+        self.assertIn("service temporarily unavailable; retry later", probe.format_network_error(mk_http_err(503)))
+        self.assertIn("authentication or access denied", probe.format_network_error(mk_http_err(401)))
+        self.assertIn("authentication or access denied", probe.format_network_error(mk_http_err(403)))
+        self.assertIn("resource not found", probe.format_network_error(mk_http_err(404)))
+        self.assertIn("remote server error", probe.format_network_error(mk_http_err(502)))
+
+        self.assertIn("DNS lookup failed", probe.format_network_error(urllib.error.URLError(socket.gaierror("nxdomain"))))
+        self.assertIn("request timed out", probe.format_network_error(urllib.error.URLError(TimeoutError("slow"))))
+        self.assertIn("network request failed", probe.format_network_error(urllib.error.URLError(OSError("reset"))))
+        self.assertIn("request timed out", probe.format_network_error(urllib.error.URLError("operation timed out")))
+        self.assertIn("DNS lookup failed", probe.format_network_error(urllib.error.URLError("getaddrinfo failed")))
+        self.assertIn("check network access and retry", probe.format_network_error(urllib.error.URLError("unexpected")))
+
+        self.assertIn("DNS lookup failed", probe.format_network_error(socket.gaierror("dns")))
+        self.assertIn("request timed out", probe.format_network_error(TimeoutError("t")))
+        self.assertIn("request timed out", probe.format_network_error(subprocess.TimeoutExpired(["gh"], 5)))
+        self.assertIn("incomplete or malformed HTTP response", probe.format_network_error(http.client.HTTPException("bad")))
+        self.assertIn("network error", probe.format_network_error(OSError("broken pipe")))
+
+        # _connect_pinned guards: non-global resolved IP, connection retry fallback, peer IP verification
+        bad_pinned = {("example.com", 443): [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("127.0.0.1", 443))]}
+        with self.assertRaisesRegex(ValueError, "non-global IP"):
+            probe._connect_pinned("example.com", 443, 2.0, pinned_addrs=bad_pinned)
+
+        fake_sock_fail = mock.MagicMock()
+        fake_sock_fail.connect.side_effect = OSError("first addr unreachable")
+        fake_sock_ok = mock.MagicMock()
+        fake_sock_ok.getpeername.return_value = ("93.184.216.34", 443)
+        multi_pinned = {
+            ("example.com", 443): [
+                (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("93.184.216.35", 443)),
+                (socket.AF_INET, socket.SOCK_STREAM, 0, "", ("93.184.216.34", 443)),
+            ]
+        }
+        with mock.patch("mcptoolshop_rnd.probe.socket.socket", side_effect=[fake_sock_fail, fake_sock_ok]):
+            sock_ret, peer_ip = probe._connect_pinned(
+                "example.com", 443, 2.0, source_address=("0.0.0.0", 0), pinned_addrs=multi_pinned
+            )
+        self.assertIs(sock_ret, fake_sock_ok)
+        self.assertEqual(peer_ip, "93.184.216.34")
+        fake_sock_fail.close.assert_called_once()
+
+        for bad_peer, pattern in (
+            (OSError("not connected"), "could not verify peer IP"),
+            ((), "invalid peer address"),
+            (("127.0.0.1", 443), "not a global IP"),
+        ):
+            fs = mock.MagicMock()
+            if isinstance(bad_peer, Exception):
+                fs.getpeername.side_effect = bad_peer
+            else:
+                fs.getpeername.return_value = bad_peer
+            p_map = {("example.com", 443): [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("93.184.216.34", 443))]}
+            with mock.patch("mcptoolshop_rnd.probe.socket.socket", return_value=fs):
+                with self.assertRaisesRegex(ValueError, pattern):
+                    probe._connect_pinned("example.com", 443, 2.0, pinned_addrs=p_map)
+            fs.close.assert_called_once()
+
+        # _SafeHTTPConnection / _SafeHTTPSConnection tunnel & TLS wrap cleanup
+        http_con = probe._SafeHTTPConnection("example.com", 80)
+        http_con._tunnel_host = "127.0.0.1"
+        with self.assertRaisesRegex(ValueError, "HTTP proxy tunneling"):
+            http_con.connect()
+
+        https_con = probe._SafeHTTPSConnection("example.com", 443)
+        https_con._tunnel_host = "127.0.0.1"
+        with self.assertRaisesRegex(ValueError, "HTTPS proxy tunneling"):
+            https_con.connect()
+
+        https_con2 = probe._SafeHTTPSConnection("example.com", 443)
+        raw_sock = mock.MagicMock()
+        https_con2._context = mock.MagicMock()
+        https_con2._context.wrap_socket.side_effect = OSError("tls handshake failed")
+        with mock.patch("mcptoolshop_rnd.probe._connect_pinned", return_value=(raw_sock, "93.184.216.34")):
+            with self.assertRaisesRegex(OSError, "tls handshake failed"):
+                https_con2.connect()
+        raw_sock.close.assert_called_once()
 
 
 if __name__ == "__main__":

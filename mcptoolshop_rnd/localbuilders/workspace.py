@@ -24,13 +24,21 @@ from pathlib import Path
 
 _DRIVE_PREFIX_RE = re.compile(r"^[A-Za-z]:(?!:)")
 _SAFE_TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+_SAFE_PARENT_COMMIT_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._/-]{0,127}$")
+_UNSAFE_SHELL_VAL_RE = re.compile(r'[\x00\r\n;&|`$<>"\'\t!]')
+_NEEDS_SHELL_QUOTE_RE = re.compile(r'[\s()\[\]{}*?~#%^]')
+_ENV_ASSIGN_PREFIX_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*=)(.*)$")
+_SHELL_OPERATOR_CHARS = frozenset(";&|<>()")
 
 DESIGN_NOTE_GLOBS = (
     "DESIGN.md",
     "*/DESIGN.md",
     "*/*/DESIGN.md",
+    "experiments/DESIGN.md",
     "experiments/**/DESIGN.md",
+    "experiments/*design*.md",
     "experiments/**/*design*.md",
+    "experiments/*brief*.md",
     "experiments/**/*brief*.md",
     "docs/*design*.md",
     "docs/**/*design*.md",
@@ -54,6 +62,28 @@ def validate_task_id(task_id: str) -> str:
     if not tid or ".." in tid or "/" in tid or "\\" in tid or not _SAFE_TASK_ID_RE.fullmatch(tid):
         raise WorkspaceError(f"invalid task id (unsafe characters or traversal): {task_id!r}")
     return tid
+
+
+def validate_parent_commit(parent_commit: str, *, task_id: str = "") -> str:
+    """Validate `parent_commit` against option injection (leading '-') and unsafe git ref characters."""
+    prefix = f"task {task_id}: " if task_id else ""
+    if not isinstance(parent_commit, str):
+        raise WorkspaceError(f"{prefix}invalid parent_commit: {parent_commit!r}")
+    commit = parent_commit.strip()
+    if not commit:
+        raise WorkspaceError(f"{prefix}missing parent_commit")
+    if (
+        commit.startswith("-")
+        or any(ord(ch) < 0x21 or ord(ch) == 0x7F for ch in commit)
+        or ".." in commit
+        or "//" in commit
+        or "@{" in commit
+        or commit.endswith("/")
+        or commit.endswith(".lock")
+        or not _SAFE_PARENT_COMMIT_RE.fullmatch(commit)
+    ):
+        raise WorkspaceError(f"{prefix}invalid parent_commit (unsafe ref or option prefix): {parent_commit!r}")
+    return commit
 
 
 def normal_rel_path(path: str | Path) -> str:
@@ -163,23 +193,114 @@ def snapshot_test_hashes(workspace_dir: str | Path) -> dict[str, str]:
     return hashes
 
 
+def _substitute_placeholders_in_token(
+    token: str,
+    replacements: dict[str, tuple[str, str]],
+    *,
+    shell_quote: bool,
+) -> str:
+    """Substitute `{venv}`/`{bank}` inside one shell token, quoting if unquoted values need shell quoting."""
+    if not any(ph in token for ph in replacements):
+        return token
+    out: list[str] = []
+    in_quote: str | None = None
+    needs_quoting = False
+    i = 0
+    n = len(token)
+    while i < n:
+        ch = token[i]
+        if in_quote is not None:
+            if ch == in_quote:
+                in_quote = None
+                out.append(ch)
+                i += 1
+                continue
+        elif ch in ('"', "'"):
+            in_quote = ch
+            out.append(ch)
+            i += 1
+            continue
+
+        matched_ph = None
+        for ph in replacements:
+            if token.startswith(ph, i):
+                matched_ph = ph
+                break
+        if matched_ph is not None:
+            label, val = replacements[matched_ph]
+            if shell_quote:
+                if _UNSAFE_SHELL_VAL_RE.search(val):
+                    raise WorkspaceError(f"unsafe shell metacharacters in {label}: {val!r}")
+                if in_quote is None and _NEEDS_SHELL_QUOTE_RE.search(val):
+                    needs_quoting = True
+            out.append(val)
+            i += len(matched_ph)
+            continue
+
+        out.append(ch)
+        i += 1
+
+    rendered = "".join(out)
+    if needs_quoting:
+        m = _ENV_ASSIGN_PREFIX_RE.match(rendered)
+        if m:
+            return f'{m.group(1)}"{m.group(2)}"'
+        return f'"{rendered}"'
+    return rendered
+
+
 def fill_command_placeholders(
     cmd: str,
     *,
     venv_dir: str | Path | None = None,
     bank_dir: str | Path | None = None,
+    shell_quote: bool = True,
 ) -> str:
-    """Fill `{venv}` and `{bank}` placeholders in a task command without altering anything else."""
+    """Fill `{venv}` and `{bank}` placeholders in a task command, safely quoting shell tokens when needed."""
     out = str(cmd)
+    replacements: dict[str, tuple[str, str]] = {}
     if "{venv}" in out:
         if venv_dir is None or not str(venv_dir).strip():
             raise WorkspaceError(f"command contains {{venv}} placeholder but venv_dir is not set: {cmd!r}")
-        out = out.replace("{venv}", str(venv_dir))
+        replacements["{venv}"] = ("venv_dir", str(venv_dir))
     if "{bank}" in out:
         if bank_dir is None or not str(bank_dir).strip():
             raise WorkspaceError(f"command contains {{bank}} placeholder but bank_dir is not set: {cmd!r}")
-        out = out.replace("{bank}", str(bank_dir))
-    return out
+        replacements["{bank}"] = ("bank_dir", str(bank_dir))
+    if not replacements:
+        return out
+    if not shell_quote:
+        for ph, (_label, val) in replacements.items():
+            out = out.replace(ph, val)
+        return out
+
+    # Walk `cmd` preserving exact whitespace, shell operator, and quote boundaries so unquoted
+    # paths with spaces are wrapped in quotes while operators and already-quoted placeholders are preserved.
+    pieces: list[str] = []
+    buf: list[str] = []
+    in_quote: str | None = None
+    for ch in out:
+        if in_quote is not None:
+            buf.append(ch)
+            if ch == in_quote:
+                in_quote = None
+        elif ch in ('"', "'"):
+            in_quote = ch
+            buf.append(ch)
+        elif ch.isspace() or ch in _SHELL_OPERATOR_CHARS:
+            if buf:
+                pieces.append(
+                    _substitute_placeholders_in_token("".join(buf), replacements, shell_quote=True)
+                )
+                buf = []
+            pieces.append(ch)
+        else:
+            buf.append(ch)
+    if buf:
+        pieces.append(
+            _substitute_placeholders_in_token("".join(buf), replacements, shell_quote=True)
+        )
+    return "".join(pieces)
 
 
 @dataclass(frozen=True)
@@ -212,6 +333,7 @@ class TaskSpec:
 
     def __post_init__(self) -> None:
         validate_task_id(self.id)
+        validate_parent_commit(self.parent_commit, task_id=self.id)
 
     @property
     def target_node_id(self) -> str:
@@ -260,9 +382,11 @@ class TaskSpec:
             raise WorkspaceError("task entry must be a dict with an 'id'")
         eff_dir = bank_dir if bank_dir is not None else base_dir
         task_id = validate_task_id(str(data["id"]))
-        parent_commit = str(data.get("parent_commit") or "").strip()
-        if not parent_commit:
-            raise WorkspaceError(f"task {task_id}: missing parent_commit")
+        raw_parent = data.get("parent_commit")
+        parent_commit = validate_parent_commit(
+            "" if raw_parent is None else str(raw_parent),
+            task_id=task_id,
+        )
         test_file = normal_rel_path(data.get("test_file") or "")
         if not test_file or not is_test_path(test_file):
             raise WorkspaceError(f"task {task_id}: test_file {test_file!r} must be a test file")
@@ -554,6 +678,8 @@ class PreparedWorkspace:
     baseline_commit: str
     pre_test_hashes: dict[str, str]
     removed_paths: list[str]
+    git_dir_stat: tuple[int, int] | None = None
+    git_config_sha256: str | None = None
 
 
 def _run_git(cwd: Path, env: dict[str, str], *args: str, binary: bool = False) -> bytes | str:
@@ -601,7 +727,8 @@ def build_workspace(
     env = git_env(home)
 
     # Export parent_commit via `git archive --format=tar <parent_commit>`
-    tar_bytes = _run_git(src, env, "archive", "--format=tar", spec.parent_commit, binary=True)
+    safe_parent = validate_parent_commit(spec.parent_commit, task_id=spec.id)
+    tar_bytes = _run_git(src, env, "archive", "--format=tar", safe_parent, binary=True)
     assert isinstance(tar_bytes, bytes)
     with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:*") as tf:
         try:
@@ -643,6 +770,11 @@ def build_workspace(
         comp_norm = normal_rel_path(comp_rel)
         pre_hashes[comp_norm] = sha256_file(dest / comp_norm)
 
+    git_dir_st = os.lstat(dest / ".git")
+    git_dir_stat = (int(git_dir_st.st_dev), int(git_dir_st.st_ino))
+    git_config_path = dest / ".git" / "config"
+    git_config_sha256 = sha256_file(git_config_path) if git_config_path.is_file() else None
+
     return PreparedWorkspace(
         task_id=spec.id,
         workspace_dir=dest,
@@ -652,4 +784,6 @@ def build_workspace(
         baseline_commit=head,
         pre_test_hashes=pre_hashes,
         removed_paths=removed,
+        git_dir_stat=git_dir_stat,
+        git_config_sha256=git_config_sha256,
     )

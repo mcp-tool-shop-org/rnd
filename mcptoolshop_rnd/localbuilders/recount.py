@@ -23,7 +23,7 @@ def recount(src: Path, dest: Path) -> dict:
     """Recompute thinking token counts from `src` JSONL into a new `dest` JSONL file."""
     if not src.is_file():
         raise ValueError(f"source generations file not found or not a regular file: {src}")
-    if dest.exists():
+    if dest.is_symlink() or dest.exists():
         raise SystemExit(f"{dest} exists; recount never overwrites")
     if dest.resolve() == src.resolve():
         raise SystemExit("recount never rewrites its input")
@@ -56,7 +56,16 @@ def recount(src: Path, dest: Path) -> dict:
                 output_tokens = int(raw_output_tokens)
             except (ValueError, TypeError) as exc:
                 raise ValueError(f"{src}:{lineno}: invalid output_tokens {raw_output_tokens!r}: {exc}") from exc
-        n, source = _thinking_count(upstream, list(r.get("tokens") or []), reasoning, output_tokens)
+        raw_tokens = r.get("tokens")
+        if raw_tokens is None:
+            tokens_list: list[str] = []
+        elif isinstance(raw_tokens, list) and all(isinstance(t, str) for t in raw_tokens):
+            tokens_list = list(raw_tokens)
+        else:
+            raise ValueError(
+                f"{src}:{lineno}: tokens must be a list of strings or null, got {type(raw_tokens).__name__}"
+            )
+        n, source = _thinking_count(upstream, tokens_list, reasoning, output_tokens)
         if before is None:
             summary["null_before"] += 1
         if n is None:
@@ -75,7 +84,11 @@ def recount(src: Path, dest: Path) -> dict:
         summary["output_tokens"] += output_tokens
         out.append(json.dumps(r, ensure_ascii=False))
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text("".join(x + "\n" for x in out), encoding="utf-8", newline="\n")
+    try:
+        with open(dest, "x", encoding="utf-8", newline="\n") as f:
+            f.write("".join(x + "\n" for x in out))
+    except FileExistsError as exc:
+        raise SystemExit(f"{dest} exists; recount never overwrites") from exc
     return summary
 
 

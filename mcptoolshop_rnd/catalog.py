@@ -14,9 +14,10 @@ import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
 
-from . import frontmatter
+from . import frontmatter, probe
 
 FITS = ("direct", "adjacent", "general")
+_DIFF_FIELDS = ("family", "license", "description", "path")
 BATCH = 40
 TIMEOUT = 60
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
@@ -163,9 +164,18 @@ def load(cat_dir):
             if not isinstance(val, dict):
                 problems.append(f"catalogs/{cat_dir.name}/review.json: {label} {key!r} must be an object")
                 continue
-            target[key] = val
-            if val.get("fit") not in FITS:
+            entry = {}
+            fit = val.get("fit")
+            if fit in FITS:
+                entry["fit"] = fit
+            else:
                 problems.append(f"catalogs/{cat_dir.name}/review.json: {label} {key!r} fit must be one of {', '.join(FITS)}")
+            if "note" in val:
+                if isinstance(val["note"], str):
+                    entry["note"] = val["note"]
+                else:
+                    problems.append(f"catalogs/{cat_dir.name}/review.json: {label} {key!r} note must be a string")
+            target[key] = entry
     for key in item_review:
         if key not in names:
             problems.append(f"catalogs/{cat_dir.name}/review.json: item {key!r} is not in the snapshot")
@@ -182,17 +192,22 @@ def load(cat_dir):
     if not isinstance(lanes, list):
         problems.append(f"catalogs/{cat_dir.name}/catalog.json: 'lanes' must be a list")
         lanes = []
-    meta = {"name": cat_dir.name, "title": source.get("title", cat_dir.name),
-            "upstream": snap.get("upstream", ""), "ref": snap.get("ref", ""),
-            "synced_at": snap.get("synced_at", ""), "license": snap.get("license", ""),
+
+    def _meta_str(raw, default=""):
+        return raw if isinstance(raw, str) else default
+
+    raw_title = source.get("title")
+    meta = {"name": cat_dir.name, "title": raw_title if isinstance(raw_title, str) and raw_title else cat_dir.name,
+            "upstream": _meta_str(snap.get("upstream"), ""), "ref": _meta_str(snap.get("ref"), ""),
+            "synced_at": _meta_str(snap.get("synced_at"), ""), "license": _meta_str(snap.get("license"), ""),
             "count": len(items), "lanes": lanes}
     return meta, items, problems
 
 
 def _gh(args):
     try:
-        res = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                             timeout=TIMEOUT)
+        res = subprocess.run(["gh", *args], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=TIMEOUT)
     except FileNotFoundError:
         raise CatalogError("GH_MISSING", "the GitHub CLI 'gh' is not on PATH",
                            "install gh and run `gh auth login`")
@@ -203,8 +218,48 @@ def _gh(args):
         said = (res.stderr or res.stdout or "").strip()
         detail = said.splitlines()[-1][:300] if said else "no output"
         raise CatalogError("GH_FAILED", f"gh {' '.join(args[:2])} failed: {detail}",
-                           "check `gh auth status` and network access")
+                           probe._gh_error_hint(said))
     return res.stdout
+
+
+def _format_graphql_errors(errors) -> tuple[str, str]:
+    """Return (summary, remediation_hint) for a GitHub GraphQL 'errors' payload."""
+    parts = []
+    types = set()
+    if isinstance(errors, list):
+        for err in errors[:3]:
+            if isinstance(err, dict):
+                etype = err.get("type")
+                emsg = err.get("message")
+                if isinstance(etype, str) and etype.strip():
+                    types.add(etype.strip().upper())
+                if isinstance(etype, str) and etype.strip() and isinstance(emsg, str) and emsg.strip():
+                    parts.append(f"{etype.strip()}: {emsg.strip()}")
+                elif isinstance(emsg, str) and emsg.strip():
+                    parts.append(emsg.strip())
+                elif isinstance(etype, str) and etype.strip():
+                    parts.append(etype.strip())
+                else:
+                    parts.append(str(err))
+            else:
+                parts.append(str(err))
+        summary = "; ".join(parts)
+        if len(errors) > 3:
+            summary = f"{summary} (+{len(errors) - 3} more)"
+    else:
+        summary = str(errors)
+    if len(summary) > 300:
+        summary = summary[:297] + "..."
+    low = summary.lower()
+    if "RATE_LIMITED" in types or "rate limit" in low:
+        hint = "GitHub GraphQL rate limit reached; wait and retry or check `gh api rate_limit`"
+    elif "FORBIDDEN" in types or "UNAUTHORIZED" in types or "forbidden" in low or "unauthorized" in low:
+        hint = "access denied by GitHub GraphQL; check `gh auth status` and upstream repository permissions"
+    elif "NOT_FOUND" in types or "not found" in low or "could not resolve to a repository" in low:
+        hint = "upstream repository or ref not found; verify source.json 'repo' and repository access"
+    else:
+        hint = "retry the sync or check `gh auth status` and upstream repository permissions"
+    return summary, hint
 
 
 def _gh_json(args, label):
@@ -216,7 +271,69 @@ def _gh_json(args, label):
                            "check `gh auth status` and retry the GitHub API request") from exc
 
 
-def sync(root, name, log=print):
+def diff_snapshots(old_snap: dict | None, new_snap: dict, review: dict | None = None) -> dict:
+    """Compare two catalogue snapshots and report added, removed, changed, and stale review items."""
+    old_dict = old_snap if isinstance(old_snap, dict) else {}
+    new_dict = new_snap if isinstance(new_snap, dict) else {}
+    old_ref = old_dict.get("ref") if isinstance(old_dict.get("ref"), str) else ""
+    new_ref = new_dict.get("ref") if isinstance(new_dict.get("ref"), str) else ""
+
+    def _index_items(snap: dict) -> dict[str, dict]:
+        raw = snap.get("items")
+        if not isinstance(raw, list):
+            return {}
+        indexed: dict[str, dict] = {}
+        for it in raw:
+            if isinstance(it, dict) and isinstance(it.get("name"), str) and it["name"]:
+                indexed[it["name"]] = it
+        return indexed
+
+    old_items = _index_items(old_dict)
+    new_items = _index_items(new_dict)
+
+    added = sorted(name for name in new_items if name not in old_items)
+    removed = sorted(name for name in old_items if name not in new_items)
+    changed: list[dict] = []
+    for name in sorted(set(old_items) & set(new_items)):
+        before, after = old_items[name], new_items[name]
+        deltas = {}
+        for field in _DIFF_FIELDS:
+            old_val = before.get(field) or ""
+            new_val = after.get(field) or ""
+            if old_val != new_val:
+                deltas[field] = {"old": old_val, "new": new_val}
+        if deltas:
+            changed.append({"name": name, "fields": deltas})
+
+    rev_dict = review if isinstance(review, dict) else {}
+    rev_items = rev_dict.get("items") if isinstance(rev_dict.get("items"), dict) else {}
+    rev_families = rev_dict.get("families") if isinstance(rev_dict.get("families"), dict) else {}
+
+    stale_reviews = sorted(key for key in rev_items if isinstance(key, str) and key not in new_items)
+    unreviewed_added = sorted(
+        name for name in added
+        if name not in rev_items and (new_items[name].get("family") or "") not in rev_families
+    )
+    unchanged = (
+        bool(old_ref)
+        and old_ref == new_ref
+        and not added
+        and not removed
+        and not changed
+    )
+    return {
+        "old_ref": old_ref,
+        "new_ref": new_ref,
+        "unchanged": unchanged,
+        "added": added,
+        "removed": removed,
+        "changed": changed,
+        "stale_reviews": stale_reviews,
+        "unreviewed_added": unreviewed_added,
+    }
+
+
+def sync(root, name, log=print, *, force: bool = False):
     """Fetch upstream catalogue files via `gh api` and write `catalogs/<name>/catalog.json`."""
     if not isinstance(name, str) or not NAME_RE.match(name) or name in (".", ".."):
         raise CatalogError("CATALOG_UNKNOWN", f"invalid catalogue name {name!r}", "use a folder name under catalogs/")
@@ -247,6 +364,26 @@ def sync(root, name, log=print):
     if not isinstance(preferred, str):
         raise CatalogError("CATALOG_INVALID", f"catalogs/{name}/source.json: 'prefer_prefix' must be a string",
                            "set 'prefer_prefix' to a string path prefix")
+
+    out_path = cat_dir / "catalog.json"
+    old_snap = None
+    if out_path.is_file():
+        try:
+            loaded_snap = _read_json(out_path)
+            if isinstance(loaded_snap, dict):
+                old_snap = loaded_snap
+        except CatalogError:
+            old_snap = None
+    review = None
+    review_path = cat_dir / "review.json"
+    if review_path.is_file():
+        try:
+            loaded_rev = _read_json(review_path)
+            if isinstance(loaded_rev, dict):
+                review = loaded_rev
+        except CatalogError:
+            review = None
+
     info = _gh_json(["api", f"repos/{repo}"], f"repos/{repo}")
     if not isinstance(info, dict):
         raise CatalogError("GH_FAILED", f"unexpected repo metadata response for {repo}",
@@ -262,6 +399,15 @@ def sync(root, name, log=print):
     if any(ch in sha for ch in ("/", "?", "#", "\\", "\x00")):
         raise CatalogError("GH_FAILED", f"unexpected tree sha for {repo}: {sha!r}",
                            "retry the sync or inspect the upstream git tree response")
+
+    if not force and isinstance(old_snap, dict) and old_snap.get("ref") == sha:
+        diff = diff_snapshots(old_snap, old_snap, review=review)
+        item_count = len(old_snap["items"]) if isinstance(old_snap.get("items"), list) else 0
+        log(f"{repo}@{sha[:12]}: already up to date ({item_count} items; pass --force to re-sync)")
+        if diff["stale_reviews"]:
+            log(f"warning: stale review.json item(s) missing from snapshot: {', '.join(diff['stale_reviews'])}")
+        return {**old_snap, "diff": diff}
+
     paths = [
         t["path"] for t in tree["tree"]
         if isinstance(t, dict)
@@ -272,21 +418,35 @@ def sync(root, name, log=print):
     log(f"{repo}@{sha[:12]}: {len(paths)} {match} files")
 
     texts = {}
-    for start in range(0, len(paths), BATCH):
+    total_batches = (len(paths) + BATCH - 1) // BATCH
+    snapshot_note = (
+        "existing catalog.json snapshot was left untouched"
+        if (cat_dir / "catalog.json").is_file()
+        else "any existing catalog.json snapshot was left untouched"
+    )
+    for batch_idx, start in enumerate(range(0, len(paths), BATCH), 1):
+        batch_label = f"batch {batch_idx}/{total_batches}"
         chunk = paths[start:start + BATCH]
         fields = " ".join(
             f'f{n}: object(expression: {json.dumps(sha + ":" + p)}) {{ ... on Blob {{ text byteSize }} }}'
             for n, p in enumerate(chunk))
         query = f"query {{ repository(owner: {json.dumps(owner)}, name: {json.dumps(repo_name)}) {{ {fields} }} }}"
-        gql = _gh_json(["api", "graphql", "-f", f"query={query}"], f"graphql for {repo}")
+        gql = _gh_json(["api", "graphql", "-f", f"query={query}"], f"graphql for {repo} ({batch_label})")
         if isinstance(gql, dict) and gql.get("errors"):
-            raise CatalogError("GH_FAILED", f"graphql returned errors for {repo}: {str(gql['errors'])[:200]}",
-                               "check `gh auth status` and upstream repository permissions")
+            summary, err_hint = _format_graphql_errors(gql["errors"])
+            raise CatalogError(
+                "GH_FAILED",
+                f"graphql returned errors for {repo} ({batch_label}): {summary}",
+                f"{err_hint}; {snapshot_note}",
+            )
         gql_data = gql.get("data") if isinstance(gql, dict) else None
         data = gql_data.get("repository") if isinstance(gql_data, dict) else None
         if not isinstance(data, dict):
-            raise CatalogError("GH_FAILED", f"unexpected GraphQL repository response for {repo}",
-                               "verify the repository is accessible via GitHub GraphQL API")
+            raise CatalogError(
+                "GH_FAILED",
+                f"unexpected GraphQL repository response for {repo} ({batch_label})",
+                f"verify the repository is accessible via GitHub GraphQL API; {snapshot_note}",
+            )
         for n, p in enumerate(chunk):
             blob = data.get(f"f{n}")
             if not isinstance(blob, dict):
@@ -361,7 +521,6 @@ def sync(root, name, log=print):
         "lanes": lanes,
         "items": sorted(items.values(), key=lambda it: it["name"]),
     }
-    out_path = cat_dir / "catalog.json"
     tmp_path = out_path.with_suffix(".json.tmp")
     try:
         tmp_path.write_text(json.dumps(snapshot, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
@@ -369,5 +528,10 @@ def sync(root, name, log=print):
     finally:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
+    diff = diff_snapshots(old_snap, snapshot, review=review)
     log(f"wrote catalogs/{name}/catalog.json: {len(items)} items, {len(unparsed)} unparsed")
-    return snapshot
+    if old_snap is not None:
+        log(f"delta: +{len(diff['added'])} added / -{len(diff['removed'])} removed / ~{len(diff['changed'])} changed")
+    if diff["stale_reviews"]:
+        log(f"warning: stale review.json item(s) removed upstream: {', '.join(diff['stale_reviews'])}")
+    return {**snapshot, "diff": diff}

@@ -1,3 +1,8 @@
 @import "tailwindcss";
 @import "@mcptoolshop/site-theme/styles/theme.css";
 @source "../../node_modules/@mcptoolshop/site-theme";
+
+/* Harmonize landing and 404 accent palette with the rnd navy/sky tokens in starlight-custom.css. */
+@theme {
+  --color-accent: #7ba8e5;
+}

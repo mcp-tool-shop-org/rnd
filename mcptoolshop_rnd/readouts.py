@@ -7,6 +7,7 @@ can fan out across all of them without copying anything into this repo.
 """
 
 import contextlib
+import difflib
 import json
 import os
 import re
@@ -14,6 +15,7 @@ import sqlite3
 from pathlib import Path, PureWindowsPath
 
 DEFAULT_ROOT = "E:/AI/readouts"
+_FTS_IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 class ReadoutsError(RuntimeError):
@@ -36,7 +38,18 @@ def knowledge_bases(root):
         raise ReadoutsError("READOUTS_MISSING", f"no readouts index at {index.as_posix()}",
                             "clone readouts there, or set RND_READOUTS / --root to its checkout")
     try:
-        data = json.loads(index.read_text(encoding="utf-8"))
+        raw = index.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ReadoutsError(
+            "READOUTS_UNREADABLE",
+            f"cannot read {index.as_posix()}: {exc}",
+            "check file permissions and I/O access to index.json",
+        )
+    except UnicodeDecodeError as exc:
+        raise ReadoutsError("READOUTS_INDEX_INVALID", f"{index.as_posix()} is not a readouts index: {exc}",
+                            "regenerate it with readouts' shared/gen_root_index.py")
+    try:
+        data = json.loads(raw)
         if not isinstance(data, dict) or not isinstance(data.get("knowledge_bases"), list):
             raise ValueError("'knowledge_bases' must be a list")
         kbs = data["knowledge_bases"]
@@ -47,7 +60,7 @@ def knowledge_bases(root):
             if not isinstance(kb_name, str) or not kb_name.strip():
                 raise ValueError(f"knowledge_bases[{i}] requires a non-empty 'name' or 'kb'")
         return kbs
-    except (OSError, UnicodeDecodeError, ValueError, KeyError) as exc:
+    except (ValueError, KeyError) as exc:
         raise ReadoutsError("READOUTS_INDEX_INVALID", f"{index.as_posix()} is not a readouts index: {exc}",
                             "regenerate it with readouts' shared/gen_root_index.py")
 
@@ -59,10 +72,134 @@ def prefix_query(text, any_word=False):
     return (" OR " if any_word else " ").join('"' + w.replace('"', "") + '"*' for w in words)
 
 
+def _sqlite_remediation(exc: sqlite3.Error) -> str:
+    msg = str(exc).lower()
+    if "unable to open" in msg or "readonly" in msg or "locked" in msg:
+        return "verify file permissions and that the database is not locked"
+    if "no such table" in msg:
+        return "rebuild the KB database or regenerate index.json"
+    return "verify file permissions or rebuild the KB database / index.json"
+
+
+def _resolve_kb_db(root_res: Path, entry: dict) -> tuple[str, str, Path]:
+    """Validate an index.json KB entry and resolve its contained SQLite database path."""
+    name = entry.get("name") or entry.get("kb")
+    fts, db_rel = entry.get("fts"), entry.get("db")
+    entry_issues = []
+    if not isinstance(fts, str) or not fts:
+        entry_issues.append("missing or non-string 'fts'")
+    elif not _FTS_IDENT_RE.fullmatch(fts):
+        entry_issues.append(f"invalid 'fts' identifier {fts!r}")
+    if not isinstance(db_rel, str) or not db_rel:
+        entry_issues.append("missing or non-string 'db'")
+    if entry_issues:
+        raise ReadoutsError(
+            "READOUTS_INDEX_INVALID",
+            f"{name}: index entry has no usable fts/db ({'; '.join(entry_issues)})",
+            "regenerate index.json with readouts' shared/gen_root_index.py",
+        )
+    if (
+        "\x00" in db_rel
+        or "\\" in db_rel
+        or ":" in db_rel
+        or os.path.splitdrive(db_rel)[0]
+        or PureWindowsPath(db_rel).drive
+        or PureWindowsPath(db_rel).is_absolute()
+        or db_rel.startswith("/")
+    ):
+        raise ReadoutsError(
+            "READOUTS_INDEX_INVALID",
+            f"{name}: database path escapes readouts root: {db_rel}",
+            "use a relative POSIX database path contained inside the readouts root",
+        )
+    db = root_res / db_rel
+    try:
+        db_res = db.resolve()
+    except OSError as exc:
+        raise ReadoutsError(
+            "READOUTS_UNREADABLE",
+            f"{name}: {exc}",
+            "check database path validity and filesystem permissions",
+        ) from exc
+    if not db_res.is_relative_to(root_res):
+        raise ReadoutsError(
+            "READOUTS_INDEX_INVALID",
+            f"{name}: database path escapes readouts root: {db_rel}",
+            "use a relative POSIX database path contained inside the readouts root",
+        )
+    if not db_res.is_file():
+        raise ReadoutsError(
+            "READOUTS_MISSING",
+            f"{name}: database missing at {db_rel}",
+            "verify the KB database exists or regenerate index.json",
+        )
+    return fts, db_rel, db_res
+
+
+def show(root=None, kb="", slug="") -> dict:
+    """Return full read-only entry details for `(kb, slug)` from a readouts KB SQLite DB."""
+    root_path = root_dir(root)
+    kbs = knowledge_bases(root_path)
+    avail = sorted({str(entry.get("name") or entry.get("kb")) for entry in kbs})
+    if not isinstance(kb, str) or not kb or kb not in avail:
+        hint = f"available knowledge bases: {', '.join(avail)}" if avail else "no knowledge bases listed in index.json"
+        raise ReadoutsError("READOUTS_UNKNOWN_KB", f"unknown knowledge base {kb!r}", hint)
+    if not isinstance(slug, str) or not slug.strip():
+        raise ReadoutsError(
+            "READOUTS_NOT_FOUND",
+            f"slug must be a non-empty string for knowledge base {kb!r}",
+            f"search available entries with `rnd readouts --kb {kb} <query>`",
+        )
+    entry = next(e for e in kbs if (e.get("name") or e.get("kb")) == kb)
+    name = entry.get("name") or entry.get("kb")
+    root_res = root_path.resolve()
+    fts, db_rel, db_res = _resolve_kb_db(root_res, entry)
+    fts_q = f'"{fts}"'
+    try:
+        with contextlib.closing(sqlite3.connect(db_res.as_uri() + "?mode=ro", uri=True)) as con:
+            con.row_factory = sqlite3.Row
+            row = con.execute(f"SELECT * FROM {fts_q} WHERE slug = ? LIMIT 1", (slug,)).fetchone()
+            if row is not None:
+                fields = dict(row)
+                return {
+                    "kb": name,
+                    "noun": entry.get("noun", ""),
+                    "db": db_rel,
+                    "slug": fields.get("slug", slug),
+                    "name": fields.get("name", ""),
+                    "fields": fields,
+                }
+            all_slugs = [
+                r[0]
+                for r in con.execute(f"SELECT slug FROM {fts_q} LIMIT 5000").fetchall()
+                if isinstance(r[0], str) and r[0]
+            ]
+    except sqlite3.Error as exc:
+        raise ReadoutsError("READOUTS_UNREADABLE", f"{name}: {exc}", _sqlite_remediation(exc)) from exc
+
+    suggestions = difflib.get_close_matches(slug, all_slugs, n=5, cutoff=0.5)
+    if len(suggestions) < 5:
+        low = slug.lower()
+        for cand in all_slugs:
+            if cand not in suggestions and cand.lower().startswith(low):
+                suggestions.append(cand)
+                if len(suggestions) >= 5:
+                    break
+    hint = (
+        f"did you mean: {', '.join(suggestions)}"
+        if suggestions
+        else f"search available entries with `rnd readouts --kb {name} <query>`"
+    )
+    raise ReadoutsError("READOUTS_NOT_FOUND", f"no entry {slug!r} in knowledge base {name!r}", hint)
+
+
 def search(root, text, limit=5, kb=None, any_word=False):
     """Return (results, problems). Results are grouped per KB in best-match order."""
     if not isinstance(text, str):
         raise ReadoutsError("READOUTS_BAD_QUERY", "search query must be a string", "pass text words to search")
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ReadoutsError("READOUTS_BAD_LIMIT", f"limit must be a positive integer, got {limit!r}",
+                            "pass a positive integer limit >= 1")
     kbs = knowledge_bases(root)
     if kb is not None:
         avail = sorted({str(entry.get("name") or entry.get("kb")) for entry in kbs})
@@ -80,41 +217,20 @@ def search(root, text, limit=5, kb=None, any_word=False):
         name = entry.get("name") or entry.get("kb")
         if kb is not None and name != kb:
             continue
-        fts, db_rel = entry.get("fts"), entry.get("db")
-        if not isinstance(fts, str) or not fts or not re.fullmatch(r"\w+", fts) or not isinstance(db_rel, str) or not db_rel:
-            problems.append(f"{name}: index entry has no usable fts/db")
-            continue
-        if (
-            "\x00" in db_rel
-            or "\\" in db_rel
-            or ":" in db_rel
-            or os.path.splitdrive(db_rel)[0]
-            or PureWindowsPath(db_rel).drive
-            or PureWindowsPath(db_rel).is_absolute()
-            or db_rel.startswith("/")
-        ):
-            problems.append(f"{name}: database path escapes readouts root: {db_rel}")
-            continue
-        db = Path(root) / db_rel
         try:
-            db_res = db.resolve()
-        except OSError as exc:
-            problems.append(f"{name}: {exc}")
-            continue
-        if not db_res.is_relative_to(root_res):
-            problems.append(f"{name}: database path escapes readouts root: {db_rel}")
-            continue
-        if not db_res.is_file():
-            problems.append(f"{name}: database missing at {db_rel}")
+            fts, db_rel, db_res = _resolve_kb_db(root_res, entry)
+        except ReadoutsError as exc:
+            problems.append(str(exc))
             continue
         try:
+            fts_q = f'"{fts}"'
             with contextlib.closing(sqlite3.connect(db_res.as_uri() + "?mode=ro", uri=True)) as con:
                 rows = con.execute(
-                    f"SELECT slug, name, snippet({fts}, -1, '[', ']', ' … ', 14), bm25({fts}) "
-                    f"FROM {fts} WHERE {fts} MATCH ? ORDER BY bm25({fts}) LIMIT ?",
+                    f"SELECT slug, name, snippet({fts_q}, -1, '[', ']', ' … ', 14), bm25({fts_q}) "
+                    f"FROM {fts_q} WHERE {fts_q} MATCH ? ORDER BY bm25({fts_q}) LIMIT ?",
                     (query, limit)).fetchall()
         except sqlite3.Error as exc:
-            problems.append(f"{name}: {exc}")
+            problems.append(f"{name}: {exc} ({_sqlite_remediation(exc)})")
             continue
         for slug, title, snip, rank in rows:
             results.append({"kb": name, "noun": entry.get("noun", ""), "slug": slug, "name": title,

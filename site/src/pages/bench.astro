@@ -1,0 +1,87 @@
+---
+import '../styles/global.css';
+import BaseLayout from '@mcptoolshop/site-theme/components/BaseLayout.astro';
+import ResearchBench from '../components/ResearchBench.astro';
+import { config } from '../site-config';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const nav = [
+  { href: `${base}/`, label: 'Overview' },
+  { href: `${base}/bench/`, label: 'Research Bench' },
+  { href: `${base}/watch/`, label: 'The watch' },
+  { href: `${base}/briefs/`, label: 'Research briefs' },
+  { href: `${base}/handbook/`, label: 'Handbook' },
+];
+---
+
+<BaseLayout
+  title="Research Bench — Research and Development"
+  description="Interactive studio research bench: search all Markdown entries, 860+ structured claims (verified, unverified, wrong, disputed), 33 rig experiments, 23 SHA-256 charts, 25 studio instruments, and 430 rated NVIDIA skills."
+  logoBadge={config.logoBadge}
+  brandName={config.brandName}
+  handbookUrl={`${base}/handbook/`}
+  handbookLabel="Handbook"
+  repoUrl={config.repoUrl}
+  packageUrl={config.packageUrl}
+  packageLabel={config.packageLabel}
+  footerText={config.footerText}
+  nav={nav}
+>
+  <Fragment slot="head">
+    <meta property="og:image" content={config.ogImage} />
+    <meta property="og:image:width" content={String(config.ogImageWidth)} />
+    <meta property="og:image:height" content={String(config.ogImageHeight)} />
+    <meta property="og:image:alt" content={config.ogImageAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content={config.ogImage} />
+    <meta name="twitter:image:alt" content={config.ogImageAlt} />
+  </Fragment>
+
+  <div class="bench-page">
+    <header class="bench-hero">
+      <p class="bench-eyebrow">LIVE STUDIO BENCH · TIERED SOURCES · FALSIFIABLE CLAIMS · ZERO-DEPENDENCY INDEX</p>
+      <h1>Interactive Research Bench</h1>
+      <p class="bench-lead">
+        Inspect every finding, decision, rig-fact, structured claim, SHA-256 chart, experiment harness, studio instrument,
+        and rated external catalog item indexed by <code>mcptoolshop-rnd</code> — or launch the same workbench offline
+        against any checkout via <code>python -m rnd serve</code>.
+      </p>
+    </header>
+
+    <ResearchBench mode="full" />
+  </div>
+</BaseLayout>
+
+<style>
+  .bench-page {
+    padding: 2rem 0 3.5rem;
+  }
+
+  .bench-hero {
+    max-width: 820px;
+    margin: 0 auto 2rem;
+    text-align: center;
+  }
+
+  .bench-eyebrow {
+    margin: 0 0 0.65rem;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    color: #93c5fd;
+    text-transform: uppercase;
+  }
+
+  .bench-hero h1 {
+    margin: 0 0 0.75rem;
+    font-size: clamp(2rem, 4vw, 2.7rem);
+    color: #ffffff;
+  }
+
+  .bench-lead {
+    margin: 0;
+    font-size: 0.98rem;
+    line-height: 1.65;
+    color: #cbd5e1;
+  }
+</style>

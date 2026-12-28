@@ -520,3 +520,216 @@ class PhaseBudgetTests(RunsBase):
         self.assertIn(long_hw, long_line)
         self.assertEqual(short_line.index("results"), long_line.index("results"))
         self.assertEqual(short_line.index("2026-10-19"), long_line.index("2026-10-19"))
+
+    def test_index_rows_deduplicates_stages_and_guards_malformed_manifests(self):
+        # F-78640749: duplicate (manifest_id, path), partial-commit on failing manifest, non-dict items, malformed pack.
+        sha1, sha2, sha3 = "a" * 64, "b" * 64, "c" * 64
+        # 1. Duplicate path within one rnd-data manifest + colliding manifest id across two manifests.
+        write(self.root, "rnd-data/runs/dup1/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_RUN_SCHEMA,
+            "id": "dup",
+            "files": [
+                {"path": "out/a.json", "sha256": sha1, "bytes": 10},
+                {"path": "out/a.json", "sha256": sha2, "bytes": 20},
+            ],
+            "copies": [{"sha256": sha1, "store": "d", "location": "runs/dup1/a.json"}],
+        }))
+        write(self.root, "rnd-data/runs/dup2/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_RUN_SCHEMA,
+            "id": "dup",
+            "files": [{"path": "out/a.json", "sha256": sha3, "bytes": 30}],
+            "copies": [],
+        }))
+        # 2. Manifest failing mid-parse (bad copies) must NOT leave partial rows indexed.
+        sha_partial = "1" * 64
+        write(self.root, "rnd-data/runs/halfbad/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_RUN_SCHEMA,
+            "id": "halfbad",
+            "files": [{"path": "out/partial.json", "sha256": sha_partial, "bytes": 5}],
+            "copies": [{"sha256": sha_partial}],  # missing store & location
+        }))
+        # 3. Non-dict item in rnd-data files raises AttributeError if unguarded.
+        write(self.root, "rnd-data/runs/nondict/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_RUN_SCHEMA,
+            "id": "nondict",
+            "files": ["not-a-dict"],
+            "copies": [],
+        }))
+        # 4. Malformed datapack manifest (non-dict file item) is skipped with a warning.
+        write(self.root, "datapacks/badpack/datapack.json", json.dumps({
+            "name": "badpack",
+            "files": ["not-a-dict"],
+        }))
+
+        rows, probs = runs.index_rows(self.root)
+        # No partial rows from halfbad.
+        self.assertNotIn(sha_partial, {f[0] for f in rows["files"]})
+        self.assertFalse(any(mf[0] == "rnd-data:halfbad" for mf in rows["manifest_files"]))
+        # Duplicate (manifest_id, path) deduplicated with warning.
+        dup_mfs = [mf for mf in rows["manifest_files"] if mf[0] == "rnd-data:dup" and mf[1] == "out/a.json"]
+        self.assertEqual(len(dup_mfs), 1)
+        self.assertTrue(any("duplicate manifest_files" in p[2] for p in probs))
+        self.assertTrue(any("halfbad" in p[1] and "skipped" in p[2] for p in probs))
+        self.assertTrue(any("nondict" in p[1] and "skipped" in p[2] for p in probs))
+        self.assertTrue(any("badpack" in p[1] and "skipped" in p[2] for p in probs))
+        # Full store.build succeeds without sqlite3.IntegrityError.
+        counts, _ = store.build(self.root, self.root / "dedup.db")
+        self.assertIsNotNone(counts)
+
+        # Sibling traversal check: runs.record rejects path traversal experiment names.
+        with self.assertRaises(runs.RecordError) as ctx:
+            runs.record(self.root, "../outside", runs.from_outcome(OUTCOME, venue="colab", cost_unit="colab_units"))
+        self.assertEqual(ctx.exception.code, "NO_RECORD")
+        self.assertEqual(ctx.exception.exit_code, 2)
+
+    def test_index_rows_validates_bytes_tier_and_licence_scalar_types(self):
+        # F-aa741d6d: non-scalar bytes/tier/licence in datapack or rnd-data manifests warn and skip, never crash build.
+        write(self.root, "datapacks/bad-bytes-list/datapack.json", json.dumps({
+            "name": "bad-bytes-list",
+            "files": [{"path": "a.json", "sha256": "1" * 64, "bytes": [123]}],
+        }))
+        write(self.root, "datapacks/bad-bytes-bool/datapack.json", json.dumps({
+            "name": "bad-bytes-bool",
+            "files": [{"path": "b.json", "sha256": "2" * 64, "bytes": True}],
+        }))
+        write(self.root, "datapacks/bad-lic-dict/datapack.json", json.dumps({
+            "name": "bad-lic-dict",
+            "licences": [{"applies_to": "*", "licence": {"spdx": "MIT"}}],
+            "files": [{"path": "c.json", "sha256": "3" * 64, "bytes": 10}],
+        }))
+        write(self.root, "rnd-data/runs/bad-bytes/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_RUN_SCHEMA,
+            "id": "bad-bytes",
+            "files": [{"path": "d.json", "sha256": "4" * 64, "bytes": {"n": 1}}],
+            "copies": [],
+        }))
+        write(self.root, "rnd-data/runs/bad-tier/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_RUN_SCHEMA,
+            "id": "bad-tier",
+            "files": [{"path": "e.json", "sha256": "5" * 64, "bytes": 5, "tier": ["T4"]}],
+            "copies": [],
+        }))
+        write(self.root, "rnd-data/runs/bad-licence/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_RUN_SCHEMA,
+            "id": "bad-licence",
+            "files": [{"path": "f.json", "sha256": "6" * 64, "bytes": 5, "tier": "T4", "licence": ["MIT"]}],
+            "copies": [],
+        }))
+        write(self.root, "rnd-data-private/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_PRIVATE_SCHEMA,
+            "files": [{"path": "p.json", "sha256": "7" * 64, "bytes": False, "licence": "private"}],
+            "copies": [],
+        }))
+        # One clean run manifest alongside the malformed ones must still be indexed.
+        good_sha = "8" * 64
+        write(self.root, "rnd-data/runs/good/manifest.json", json.dumps({
+            "schema": runs.RNDDATA_RUN_SCHEMA,
+            "id": "good",
+            "files": [{"path": "g.json", "sha256": good_sha, "bytes": 42, "tier": "T4", "licence": "MIT"}],
+            "copies": [{"sha256": good_sha, "store": "d", "location": "runs/good/g.json"}],
+        }))
+
+        rows, probs = runs.index_rows(self.root)
+        indexed_shas = {f[0] for f in rows["files"]}
+        self.assertIn(good_sha, indexed_shas)
+        for bad_digit in ("1", "2", "3", "4", "5", "6", "7"):
+            self.assertNotIn(bad_digit * 64, indexed_shas)
+        for needle in (
+            "bad-bytes-list",
+            "bad-bytes-bool",
+            "bad-lic-dict",
+            "bad-bytes",
+            "bad-tier",
+            "bad-licence",
+            "rnd-data-private/manifest.json",
+        ):
+            self.assertTrue(
+                any(p[0] == "warning" and needle in p[1] and "skipped" in p[2] for p in probs),
+                (needle, probs),
+            )
+
+        counts, build_probs = store.build(self.root, self.root / "typed.db")
+        self.assertIsNotNone(counts)
+        self.assertFalse(any(p.level == "error" for p in build_probs))
+        code, _, err = self.run_cli("build")
+        self.assertEqual(code, 0, err)
+
+    def test_wave7_runs_mode_flags_unreadable_experiment_and_ledger_hints(self):
+        # F-394b4b65: reject record-only flags in list mode and --outcome in record mode.
+        src = self.outcome()
+        code, _, err = self.run_cli("runs", "--from", src, "--experiment", "demo")
+        self.assertEqual(code, 2)
+        self.assertIn("RUNS_USAGE", err)
+        self.assertIn("rnd runs record", err)
+
+        for flag_args in (
+            ("--date", "2026-01-01"),
+            ("--id", "w0"),
+            ("--projected-cost", "0"),
+            ("--raw-manifest", "m1"),
+            ("--replace",),
+        ):
+            code, _, err = self.run_cli("runs", *flag_args)
+            self.assertEqual(code, 2, (flag_args, err))
+            self.assertIn("RUNS_USAGE", err)
+            self.assertIn("rnd runs record", err)
+
+        code, _, err = self.run_cli(
+            "runs", "record", "--experiment", "demo", "--from", src,
+            "--venue", "colab", "--cost-unit", "colab_units", "--outcome", "results",
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("RUNS_USAGE", err)
+        self.assertIn("--outcome", err)
+
+        # F-f72352b6: cmd_ledger suggests close match or available experiments instead of raw SQL.
+        self.assertEqual(self.run_cli("build")[0], 0)
+        code, _, err = self.run_cli("ledger", "demx")
+        self.assertEqual(code, 2)
+        self.assertIn("NO_EXPERIMENT", err)
+        self.assertIn("did you mean: demo", err)
+        self.assertNotIn("SELECT name FROM experiments", err)
+
+        code, _, err = self.run_cli("ledger", "zzz")
+        self.assertEqual(code, 2)
+        self.assertIn("NO_EXPERIMENT", err)
+        self.assertIn("available experiments: demo", err)
+        self.assertNotIn("SELECT name FROM experiments", err)
+
+        # F-566860ee: unreadable file under experiments/ reports INDEX_INVALID (exit 1) naming the file,
+        # preserves the previous index, and never misdiagnoses as DB_ERROR.
+        db_file = self.root / "rnd.db"
+        before_db = db_file.read_bytes()
+        write(self.root, "experiments/demo/data/locked.txt", "data")
+        real_sha = runs._sha256
+
+        def fail_locked(path):
+            if path.name == "locked.txt":
+                raise PermissionError(13, "permission denied", str(path))
+            return real_sha(path)
+
+        with mock.patch.object(runs, "_sha256", side_effect=fail_locked):
+            code, _, err = self.run_cli("build")
+        self.assertEqual(code, 1, err)
+        self.assertIn("INDEX_INVALID", err)
+        self.assertIn("experiments/demo/data/locked.txt", err)
+        self.assertIn("could not read file", err)
+        self.assertNotIn("DB_ERROR", err)
+        self.assertEqual(db_file.read_bytes(), before_db)
+
+        # Also cover OSError on rec.read_text() after validate_record succeeds.
+        orig_read_text = runs.Path.read_text
+
+        def fail_rec_read(path_self, *args, **kwargs):
+            if path_self.name == "experiment.json":
+                raise PermissionError(13, "locked", str(path_self))
+            return orig_read_text(path_self, *args, **kwargs)
+
+        with mock.patch.object(layout, "validate_record", return_value=[]), \
+                mock.patch.object(runs.Path, "read_text", fail_rec_read):
+            _, probs = runs.index_rows(self.root)
+        self.assertTrue(
+            any(p[0] == "error" and p[1] == "experiments/demo/experiment.json" and "could not read file" in p[2]
+                for p in probs),
+            probs,
+        )

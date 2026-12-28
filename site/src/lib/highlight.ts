@@ -126,7 +126,7 @@ export function parseHighlight(input: string): HighlightNode[] {
     }
 
     const linkOpen = /^\s*a\s+href=(?:"([^"]*)"|'([^']*)')\s*$/i.exec(rawTag);
-    if (linkOpen) {
+    if (linkOpen && !stack.some((node) => node.type === 'a')) {
       const href = decodeEntities(linkOpen[1] ?? linkOpen[2] ?? '').trim();
       if (isSafeHref(href)) {
         const node: ContainerNode = { type: 'a', href, children: [] };

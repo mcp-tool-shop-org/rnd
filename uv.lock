@@ -770,7 +770,7 @@ dev = [
 [package.metadata]
 
 [package.metadata.requires-dev]
-build = [{ name = "setuptools", specifier = ">=77" }]
+build = [{ name = "setuptools", specifier = ">=78.1.1" }]
 dev = [
     { name = "build", specifier = ">=1.2" },
     { name = "coverage", specifier = ">=7.16" },
@@ -778,7 +778,7 @@ dev = [
     { name = "pip-audit", specifier = ">=2.10" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "ruff", specifier = ">=0.16" },
-    { name = "setuptools", specifier = ">=77" },
+    { name = "setuptools", specifier = ">=78.1.1" },
     { name = "twine", specifier = ">=6.0" },
 ]
 

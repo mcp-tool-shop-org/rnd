@@ -241,6 +241,16 @@ class Packaging(unittest.TestCase):
             sdists = list(dist.glob("*.tar.gz"))
             self.assertEqual(len(wheels), 1)
             self.assertEqual(len(sdists), 1)
+            expected_pkg_files = {
+                p.relative_to(ROOT).as_posix()
+                for top in ("mcptoolshop_rnd", "rnd")
+                for p in (ROOT / top).rglob("*")
+                if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"
+            }
+            self.assertIn("mcptoolshop_rnd/__init__.py", expected_pkg_files)
+            self.assertIn("mcptoolshop_rnd/localbuilders/setup_vm.sh", expected_pkg_files)
+            self.assertIn("mcptoolshop_rnd/run_vocabulary.json", expected_pkg_files)
+            self.assertIn("rnd/__init__.py", expected_pkg_files)
             with zipfile.ZipFile(wheels[0]) as zf:
                 whl_names = set(zf.namelist())
                 meta_names = [n for n in whl_names if n.endswith(".dist-info/METADATA")]
@@ -252,26 +262,16 @@ class Packaging(unittest.TestCase):
                 entry_points = configparser.ConfigParser()
                 entry_points.read_string(zf.read(ep_names[0]).decode("utf-8"))
                 self.assertEqual(entry_points.get("console_scripts", "rnd"), "mcptoolshop_rnd.cli:main")
-            for expected in (
-                "mcptoolshop_rnd/__init__.py",
-                "mcptoolshop_rnd/localbuilders/__init__.py",
-                "mcptoolshop_rnd/localbuilders/setup_vm.sh",
-                "mcptoolshop_rnd/run_vocabulary.json",
-                "rnd/__init__.py",
-            ):
-                self.assertIn(expected, whl_names)
+                lic_names = [n for n in whl_names if n.endswith(".dist-info/licenses/LICENSE")]
+                self.assertEqual(len(lic_names), 1, f"expected one dist-info/licenses/LICENSE in wheel, got {lic_names}")
+            missing_whl = sorted(expected_pkg_files - whl_names)
+            self.assertEqual(missing_whl, [], f"wheel missing source/data files: {missing_whl}")
             with tarfile.open(sdists[0], "r:gz") as tf:
                 sdist_names = {m.name.split("/", 1)[1] for m in tf.getmembers() if "/" in m.name}
-            for expected in (
-                "pyproject.toml",
-                "LICENSE",
-                "mcptoolshop_rnd/__init__.py",
-                "mcptoolshop_rnd/localbuilders/__init__.py",
-                "mcptoolshop_rnd/localbuilders/setup_vm.sh",
-                "mcptoolshop_rnd/run_vocabulary.json",
-                "rnd/__init__.py",
-            ):
-                self.assertIn(expected, sdist_names)
+            self.assertIn("pyproject.toml", sdist_names)
+            self.assertIn("LICENSE", sdist_names)
+            missing_sdist = sorted(expected_pkg_files - sdist_names)
+            self.assertEqual(missing_sdist, [], f"sdist missing source/data files: {missing_sdist}")
 
 
 class PackagingAndCiContracts(unittest.TestCase):
@@ -313,6 +313,17 @@ class PackagingAndCiContracts(unittest.TestCase):
         self.assertIn("refs/tags/", release)
         self.assertIn("::error::", release)
         self.assertIn("GitHub release for tag", release)
+        self.assertIn('tag_out="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" 2>&1)"', release)
+        self.assertIn("grep -qiE '(HTTP 404|Not Found)'", release)
+        self.assertIn("::error::Failed to query git tag '$TAG' in ${GITHUB_REPOSITORY}: ${tag_out}", release)
+        remediation_lines = [line for line in ci.splitlines() if "For packaging/atlas failures," in line]
+        self.assertEqual(len(remediation_lines), 1)
+        for cmd in (
+            "uv export --frozen --all-groups --no-emit-project --format requirements.txt -o /tmp/audit-reqs.txt && uv run --no-sync pip-audit --strict -s osv -r /tmp/audit-reqs.txt",
+            "uv run --no-sync pip-audit --strict -s osv --disable-pip -r .github/requirements-py310.txt",
+            "uv run --no-sync pip-audit --strict -s osv .",
+        ):
+            self.assertIn(cmd, remediation_lines[0])
 
         for wf_name, text in (("release.yml", release), ("ci.yml", ci)):
             for marker in (
@@ -333,11 +344,15 @@ class PackagingAndCiContracts(unittest.TestCase):
         self.assertIn("exit 127", rnd_sh)
         self.assertIn("Python >=3.10 not found", rnd_sh)
         self.assertIn("PYTHON=/path/to/python3", rnd_sh)
+        for token in ("not found", "< 3.10", "probe failed"):
+            self.assertIn(token, rnd_sh, f"rnd.sh missing diagnostic reason {token!r}")
 
         verify_sh = verify_sh_bytes.decode("utf-8")
         self.assertIn("exit 127", verify_sh)
         self.assertIn("Python >=3.10 not found", verify_sh)
-        self.assertIn('pip install hypothesis "setuptools>=77"', verify_sh)
+        self.assertIn('pip install hypothesis "setuptools>=78.1.1"', verify_sh)
+        for token in ("not found", "< 3.10", "probe failed"):
+            self.assertIn(token, verify_sh, f"verify.sh missing diagnostic reason {token!r}")
         for label in (
             "-- smoke: mcptoolshop_rnd --version",
             "-- smoke: rnd --version",
@@ -379,6 +394,7 @@ class PackagingAndCiContracts(unittest.TestCase):
             )
             self.assertNotEqual(r_miss.returncode, 0)
             self.assertIn("rnd.cmd: error:", r_miss.stderr)
+            self.assertIn("not found", r_miss.stderr)
 
             env_ok = {k: v for k, v in os.environ.items() if k.upper() not in ("PYTHON", "PYTHONPATH")}
             env_ok["PYTHON"] = sys.executable
@@ -392,35 +408,137 @@ class PackagingAndCiContracts(unittest.TestCase):
             )
             self.assertEqual(r_ok.returncode, 0, r_ok.stderr)
 
+            env_quoted = {k: v for k, v in os.environ.items() if k.upper() not in ("PYTHON", "PYTHONPATH")}
+            env_quoted["PYTHON"] = f'"{sys.executable}"'
+            r_quoted = subprocess.run(
+                ["cmd", "/c", str(ROOT / "rnd.cmd"), "--version"],
+                env=env_quoted,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(r_quoted.returncode, 0, r_quoted.stderr)
+
+            with tempfile.TemporaryDirectory() as tmp:
+                old_stub = Path(tmp) / "fake old py.cmd"
+                old_stub.write_text("@echo off\r\necho OLD:3.9.18\r\nexit /b 0\r\n", encoding="ascii")
+                env_old = {k: v for k, v in os.environ.items() if k.upper() not in ("PYTHON", "PYTHONPATH")}
+                env_old["PYTHON"] = f'"{old_stub}"'
+                r_old = subprocess.run(
+                    ["cmd", "/c", str(ROOT / "rnd.cmd"), "--version"],
+                    env=env_old,
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                self.assertNotEqual(r_old.returncode, 0)
+                self.assertIn("Python >=3.10 not found", r_old.stderr)
+                self.assertIn("version 3.9.18 < 3.10", r_old.stderr)
+
+                fail_stub = Path(tmp) / "fail py.cmd"
+                fail_stub.write_text("@echo off\r\nexit /b 1\r\n", encoding="ascii")
+                env_fail = {k: v for k, v in os.environ.items() if k.upper() not in ("PYTHON", "PYTHONPATH")}
+                env_fail["PYTHON"] = str(fail_stub)
+                r_fail = subprocess.run(
+                    ["cmd", "/c", str(ROOT / "rnd.cmd"), "--version"],
+                    env=env_fail,
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                self.assertNotEqual(r_fail.returncode, 0)
+                self.assertIn("Python >=3.10 not found", r_fail.stderr)
+                self.assertIn("probe failed", r_fail.stderr)
+
     def test_workflows_emit_structured_step_summaries_and_links(self):
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         pages = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
         release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        scorecard = (ROOT / ".github" / "workflows" / "scorecard.yml").read_text(encoding="utf-8")
+        scout = (ROOT / ".github" / "workflows" / "weekly-watch-scout.yml").read_text(encoding="utf-8")
 
-        for wf_name, text in (("ci.yml", ci), ("pages.yml", pages), ("release.yml", release)):
+        for wf_name, text in (
+            ("ci.yml", ci),
+            ("pages.yml", pages),
+            ("release.yml", release),
+            ("scorecard.yml", scorecard),
+            ("weekly-watch-scout.yml", scout),
+        ):
             self.assertIn("| Check | Status | Details |", text, f"{wf_name} missing summary table header")
             self.assertIn("$GITHUB_STEP_SUMMARY", text, f"{wf_name} missing step summary output")
 
-        for step_id in ("hygiene", "verify", "coverage", "package", "atlas", "unit", "wheel"):
+        for step_id in ("hygiene", "pytest", "verify", "coverage", "package", "atlas", "unit", "wheel"):
             self.assertIn(f"id: {step_id}", ci)
             self.assertIn(f"steps.{step_id}.outcome", ci)
-        self.assertIn(r"All Python ${{ matrix.python-version }} checks passed: Tracked-file hygiene and \`verify.sh\`.", ci)
+        ci_summary = ci.split("- name: Write CI summary", 1)[1].split("  codecov:", 1)[0]
+        non312_table = ci_summary.split("            else\n", 1)[1].split("            fi\n", 1)[0]
+        self.assertLess(
+            non312_table.index(r"Pytest (\`-W error\`)"),
+            non312_table.index(r"Verify (\`verify.sh\`)"),
+        )
+        self.assertIn(
+            r"All Python ${{ matrix.python-version }} checks passed: Tracked-file hygiene, \`pytest -W error\`, and \`verify.sh\`.",
+            ci,
+        )
         self.assertNotIn("All Python 3.10 checks passed", ci)
         self.assertNotIn("packaging checks, and (on 3.12)", ci)
 
-        for step_id in ("install", "audit", "build", "verify", "upload", "deployment"):
+        for step_id in ("install", "audit", "check", "build", "test", "verify", "upload", "deployment"):
             self.assertIn(f"id: {step_id}", pages)
             self.assertIn(f"steps.{step_id}.outcome", pages)
         self.assertIn("[${PAGE_URL}](${PAGE_URL})", pages)
         self.assertNotIn("${PAGE_URL:-github-pages}", pages)
+        pr_section = pages.split("  pull_request:\n", 1)[1].split("  workflow_dispatch:", 1)[0]
+        self.assertIn("branches: [main]", pr_section)
+        self.assertIn("'site/**'", pr_section)
+        self.assertIn("'.github/workflows/pages.yml'", pr_section)
+        build_job = pages.split("\n  build:\n", 1)[1].split("\n  deploy:\n", 1)[0]
+        deploy_job = pages.split("\n  deploy:\n", 1)[1]
+        self.assertIn("group: ${{ github.workflow }}-build-${{ github.head_ref || github.ref }}", build_job)
+        self.assertIn("cancel-in-progress: true", build_job)
+        self.assertIn("group: ${{ github.workflow }}-deploy-${{ github.ref }}", deploy_job)
+        self.assertIn("cancel-in-progress: false", deploy_job)
+        self.assertLess(build_job.index("npm run check"), build_job.index("npm run build"))
+        self.assertIn("npm test", build_job)
+        self.assertIn("npm --prefix site run verify", build_job)
+        upload_block = build_job.split("- id: upload\n", 1)[1].split("- name: Write build summary", 1)[0]
+        self.assertIn("if: github.event_name != 'pull_request'", upload_block)
+        deploy_header = deploy_job.split("    steps:\n", 1)[0]
+        self.assertIn("if: github.event_name != 'pull_request'", deploy_header)
 
-        for step_id in ("guard", "released", "verify", "version", "build", "publish"):
+        for step_id in ("guard", "released", "verify", "version", "build", "checksums", "publish", "seal"):
             self.assertIn(f"id: {step_id}", release)
             self.assertIn(f"steps.{step_id}.outcome", release)
         self.assertIn("steps.guard.outcome == 'failure'", release)
         self.assertIn("Summarize invalid release tag", release)
+        self.assertIn("Summarize stage-draft result", release)
+        self.assertIn("Summarize publish-release result", release)
+        self.assertIn("Verify SHA-256 checksums", release)
+        self.assertIn("dist/ entries do not match", release)
+        self.assertIn('case "$IS_DRAFT" in', release)
+        self.assertIn("Unexpected isDraft value", release)
         self.assertIn("https://pypi.org/project/mcptoolshop-rnd/", release)
         self.assertIn("releases/tag/${TAG}", release)
+
+        for step_id in ("analysis", "artifact", "sarif"):
+            self.assertIn(f"id: {step_id}", scorecard)
+            self.assertIn(f"steps.{step_id}.outcome", scorecard)
+        self.assertIn("Summarize scorecard result", scorecard)
+        self.assertIn("### OpenSSF Scorecard (${{ job.status }})", scorecard)
+        self.assertIn("results.sarif", scorecard)
+        self.assertIn("security/code-scanning", scorecard)
+        self.assertIn("actions/runs/", scorecard)
+
+        for step_id in ("scout", "artifact", "issue"):
+            self.assertIn(f"id: {step_id}", scout)
+            self.assertIn(f"steps.{step_id}.outcome", scout)
+        self.assertIn("action=${ISSUE_ACTION}", scout)
+        self.assertIn("number=${ISSUE_NUMBER}", scout)
+        self.assertIn("url=${ISSUE_URL}", scout)
+        self.assertIn("Summarize weekly watch scout result", scout)
 
     def test_operator_docs_in_rnd_cmd_and_codecov_yml(self):
         rnd_cmd_lines = (ROOT / "rnd.cmd").read_text(encoding="utf-8").splitlines()
@@ -447,10 +565,24 @@ class PackagingAndCiContracts(unittest.TestCase):
         self.assertIn("rnd.exe", ci)
         self.assertIn("mcptoolshop_rnd check", ci)
 
-        checkout_count = ci.count("actions/checkout@")
-        persist_false_count = ci.count("persist-credentials: false")
-        self.assertEqual(checkout_count, 3)
-        self.assertEqual(persist_false_count, checkout_count)
+        ci_lines = ci.splitlines()
+        checkout_indices = [i for i, line in enumerate(ci_lines) if "actions/checkout@" in line]
+        self.assertEqual(len(checkout_indices), 3)
+        for idx in checkout_indices:
+            indent = len(ci_lines[idx]) - len(ci_lines[idx].lstrip())
+            block = [ci_lines[idx]]
+            for next_line in ci_lines[idx + 1 :]:
+                stripped = next_line.strip()
+                if stripped.startswith("- ") and (len(next_line) - len(next_line.lstrip())) <= indent:
+                    break
+                if stripped and (len(next_line) - len(next_line.lstrip())) < indent:
+                    break
+                block.append(next_line)
+            self.assertIn(
+                "persist-credentials: false",
+                "\n".join(block),
+                f"checkout step at line {idx + 1} missing persist-credentials: false",
+            )
 
         self.assertEqual(ci.count("id-token: write"), 1)
         codecov_section = ci.split("\n  codecov:", 1)[1].split("\n  windows-smoke:", 1)[0]

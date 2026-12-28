@@ -30,7 +30,7 @@ BASELINE_SCHEMA = "rnd-layout/v1"
 # Built in two parts so this file does not itself carry the tag.
 PRIVATE_TAG = "T5-PRIVATE-" + "DO-NOT-PUBLISH"
 PRIVATE_NAMES = ("*blind*", "*sealed*", "*gold[-_]key*", "*item[-_]text*", "*itemtext*", "*review[-_]items*")
-TAG_SCAN_LIMIT = 8 * 1024 * 1024  # files larger than this are bulk data and fail the size rule anyway
+TAG_SCAN_LIMIT = 8 * 1024 * 1024  # files larger than this skip CRLF normalization, while private-tag scanning still streams
 SCAN_CHUNK_BYTES = 65536
 # The exact private match skips files shorter than this: an empty file, `[]` or `{}` hashes the same everywhere, so
 # a match says nothing about where it came from (measured 2026-10-19: 3 such false hits, all 0 or 2 bytes).
@@ -141,9 +141,8 @@ def _scan_file(
 ) -> tuple[int, bool, str | None]:
     """Read `path` in bounded chunks, returning (crlf_normalized_size, has_tag, sha256_or_None)."""
     n = path.stat().st_size
-    if n > TAG_SCAN_LIMIT:
-        digest = sha256(path) if compute_hash else None
-        return n, False, digest
+    if n > TAG_SCAN_LIMIT and not (check_tag and tag) and not compute_hash:
+        return n, False, None
     h = hashlib.sha256() if (compute_hash and n >= MIN_PRIVATE_MATCH_BYTES) else None
     crlf = 0
     prev_cr = False
@@ -161,14 +160,14 @@ def _scan_file(
                 if prev_cr and chunk.startswith(b"\n"):
                     crlf += 1
                 prev_cr = chunk.endswith(b"\r")
-                if check_tag and not has_tag and tag:
-                    window = tail + chunk
-                    if tag in window:
-                        has_tag = True
-                    elif keep_tail:
-                        tail = window[-keep_tail:]
+            if check_tag and not has_tag and tag:
+                window = tail + chunk
+                if tag in window:
+                    has_tag = True
+                elif keep_tail:
+                    tail = window[-keep_tail:]
     if total > TAG_SCAN_LIMIT:
-        return total, False, (h.hexdigest() if h is not None else None)
+        return total, has_tag, (h.hexdigest() if h is not None else None)
     return total - crlf, has_tag, (h.hexdigest() if h is not None else None)
 
 
@@ -190,7 +189,7 @@ def load_baseline(root: Path) -> tuple[dict, list[str]]:
         return empty, []
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         return empty, [f"not valid JSON ({exc})"]
     problems = []
     if not isinstance(data, dict) or data.get("schema") != BASELINE_SCHEMA:
@@ -199,9 +198,31 @@ def load_baseline(root: Path) -> tuple[dict, list[str]]:
         if not isinstance(data.get(key), kind):
             problems.append(f"{key!r} must be a {kind.__name__}")
             data[key] = kind()
+    for key in ("files", "experiments"):
+        clean = {}
+        for name, val in data[key].items():
+            if not isinstance(val, int) or isinstance(val, bool) or val < 0:
+                problems.append(f"{key} {name!r} must be a non-negative integer")
+            else:
+                clean[name] = val
+        data[key] = clean
+    clean_no_record = []
+    for idx, exp_name in enumerate(data["no_record"]):
+        if not isinstance(exp_name, str) or not exp_name:
+            problems.append(f"no_record[{idx}] must be a non-empty string")
+        else:
+            clean_no_record.append(exp_name)
+    data["no_record"] = clean_no_record
+    clean_allow = {}
     for path, why in data["private_allow"].items():
-        if not isinstance(why, str) or not why.strip():
+        if not isinstance(why, str):
+            problems.append(f"private_allow {path!r} must be a string reason")
+        elif not why.strip():
             problems.append(f"private_allow {path!r} needs a reason")
+            clean_allow[path] = why
+        else:
+            clean_allow[path] = why
+    data["private_allow"] = clean_allow
     return data, problems
 
 
@@ -253,8 +274,10 @@ def private_manifest(root: Path) -> tuple[set[str], str | None]:
         return set(), None
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data["files"], list):
+            raise TypeError("manifest must contain a 'files' list")
         return {h for f in data["files"] for h in (f["sha256"], f.get("source_sha256")) if h}, None
-    except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError, AttributeError) as exc:
         return set(), f"rnd-data-private's manifest unreadable ({type(exc).__name__}); the exact private check did not run"
 
 
@@ -284,7 +307,8 @@ def check(root: Path, files: list[str] | None = None, registry_ids: set[str] | N
     private_flags = {}
 
     for p in files:
-        allowed = bool(p in base["private_allow"] and base["private_allow"][p].strip())
+        why = base["private_allow"].get(p)
+        allowed = isinstance(why, str) and bool(why.strip())
         priv_name = False if allowed else private_name(p)
         need_scan = not allowed and not priv_name
         try:
@@ -407,11 +431,21 @@ def _is_valid_template_name(root: Path, template) -> bool:
     return _resolve_contained_file(handbook, f"{template}.md") is not None
 
 
+def _valid_date(val) -> bool:
+    if not isinstance(val, str) or not DATE_RE.match(val):
+        return False
+    try:
+        date.fromisoformat(val)
+    except ValueError:
+        return False
+    return True
+
+
 def validate_record(root: Path, exp: str, registry_ids: set[str] | None = None) -> list[str]:
     """Problems in experiments/<exp>/experiment.json."""
     try:
         data = json.loads((root / "experiments" / exp / "experiment.json").read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         return [f"not valid JSON ({exc})"]
     return validate_data(root, exp, data, registry_ids)
 
@@ -523,12 +557,16 @@ def validate_data(root: Path, exp: str, data, registry_ids: set[str] | None = No
             p.append(f"runs[{i}].hardware must be a string")
         if not isinstance(r.get("date"), str) or not DATE_RE.match(r["date"]):
             p.append(f"runs[{i}].date must be YYYY-MM-DD")
+        elif not _valid_date(r["date"]):
+            p.append(f"runs[{i}].date must be a valid YYYY-MM-DD calendar date")
         if not _number(r.get("cost")) or r["cost"] < 0:
             p.append(f"runs[{i}].cost must be a number, 0 or more")
         if r.get("cost_unit") not in COST_UNITS:
             p.append(f"runs[{i}].cost_unit must be one of {', '.join(COST_UNITS)}")
-        if r.get("projected_cost") is not None and not _number(r["projected_cost"]):
-            p.append(f"runs[{i}].projected_cost must be a number or null")
+        if r.get("projected_cost") is not None and (not _number(r["projected_cost"]) or r["projected_cost"] < 0):
+            p.append(f"runs[{i}].projected_cost must be a number, 0 or more, or null")
+        if r.get("why") is not None and not isinstance(r.get("why"), str):
+            p.append(f"runs[{i}].why must be a string or null")
         if isinstance(r.get("outcome"), str) and r["outcome"] in ALIASES:
             p.append(f"runs[{i}].outcome {r['outcome']!r} is an alias; record it as {ALIASES[r['outcome']]!r}")
         elif r.get("outcome") not in OUTCOMES:
@@ -576,7 +614,7 @@ def validate_data(root: Path, exp: str, data, registry_ids: set[str] | None = No
         phases = b.get("phases") if "phases" in b and not _phase_problems(b, i) else None
         if phases:
             date_of = {r["id"]: r["date"] for r in runs if isinstance(r, dict) and isinstance(r.get("id"), str)
-                       and isinstance(r.get("date"), str) and DATE_RE.match(r["date"])}
+                       and _valid_date(r.get("date"))}
             # Every counted run falls in a phase: a run from before the first one belongs in excludes, with its why.
             excluded = {x for x in b["excludes"] if isinstance(x, str)} if isinstance(b.get("excludes"), list) else set()
             for r in runs:
@@ -584,7 +622,7 @@ def validate_data(root: Path, exp: str, data, registry_ids: set[str] | None = No
                     continue
                 if r.get("cost_unit") != b.get("cost_unit") or r["id"] in excluded:
                     continue
-                if isinstance(r.get("date"), str) and DATE_RE.match(r["date"]) and phase_of(phases, r["date"]) is None:
+                if _valid_date(r.get("date")) and phase_of(phases, r["date"]) is None:
                     p.append(f"budgets[{i}]: run {r.get('id')!r} ({r['date']}) comes before the first phase; "
                              "list it in excludes, with an excludes_why")
             # A reconciled group's measured total is one figure, so all its runs must fall in one phase.
@@ -629,6 +667,8 @@ def _phase_problems(b: dict, i: int) -> list[str]:
             p.append(f"{where}.set_by must say who set the cap")
         if not (isinstance(ph.get("from"), str) and DATE_RE.match(ph["from"])):
             p.append(f"{where}.from must be YYYY-MM-DD, the first date the phase covers")
+        elif not _valid_date(ph["from"]):
+            p.append(f"{where}.from must be a valid YYYY-MM-DD calendar date")
         elif last is not None and ph["from"] <= last:
             p.append(f"{where}.from must come after the phase before it")
         else:
@@ -669,8 +709,11 @@ def registry_ids(root: Path) -> set[str] | None:
     if not p.exists():
         return None
     try:
-        return {e["id"] for e in json.loads(p.read_text(encoding="utf-8"))["entries"]}
-    except (OSError, json.JSONDecodeError, KeyError, TypeError):
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data["entries"], list):
+            return None
+        return {e["id"] for e in data["entries"]}
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError, AttributeError):
         return None
 
 

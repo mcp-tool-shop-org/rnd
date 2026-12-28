@@ -15,6 +15,7 @@ and Linux.
 git clone https://github.com/mcp-tool-shop-org/rnd.git
 cd rnd
 python -m rnd --version
+python -m rnd --self-check
 ```
 
 ### The command from PyPI
@@ -28,7 +29,8 @@ rnd --library path/to/rnd search cuda
 
 The package holds the tool, not the library; the entries live in the clone.
 `rnd` finds a library from `--library`, then `$RND_ROOT`, then the nearest folder
-at or above the current one with `entries/` and `instruments/`. Outside a
+at or above the current one with `entries/` and `instruments/` (or the source
+checkout itself when running directly from a clone). Outside a
 library every command except `rnd readouts`, `rnd abmine`, and `rnd raw`
 (when `--public` or `$RND_DATA` is set) stops with `NO_LIBRARY`.
 
@@ -88,6 +90,7 @@ the studio rig's default location. Point it anywhere with `--root`:
 export RND_READOUTS=~/src/readouts
 python -m rnd readouts --list
 python -m rnd readouts splice glitch --any --limit 3
+python -m rnd readouts --show vocology-knowledge:<slug>
 ```
 
 ## Run it from any directory

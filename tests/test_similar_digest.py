@@ -474,6 +474,43 @@ class SimilarCommandTests(CliBase):
             similar.find_similar(self.root, text="cuda", states=["bogus"])
         self.assertEqual(ctx.exception.code, "USAGE")
 
+    def test_warm_db_skips_full_library_markdown_parse_and_matches_cold_provisional_ids(self):
+        from mcptoolshop_rnd import similar
+
+        self._seed_claims_library()
+        # Capture cold in-memory results (no rnd.db) for exact parity comparison.
+        cold_entry = similar.find_similar(self.root, "2026-01-03-other", limit=5)
+        cold_text = similar.find_similar(self.root, text="nvgraphlaunch streamcapture jitter", limit=5)
+
+        self.assertEqual(self.run_cli("build")[0], 0)
+
+        # Warm DB + entry id: zero _load_entries calls, exactly 1 model.load call (target entry only), 1 sqlite3.connect.
+        with mock.patch.object(similar, "_load_entries", side_effect=AssertionError("must not full-scan on warm DB")), \
+                mock.patch.object(model, "load", wraps=model.load) as load_spy, \
+                mock.patch("mcptoolshop_rnd.similar.sqlite3.connect", wraps=sqlite3.connect) as conn_spy:
+            warm_entry = similar.find_similar(self.root, "2026-01-03-other", limit=5)
+        self.assertEqual(load_spy.call_count, 1)
+        self.assertEqual(conn_spy.call_count, 1)
+        self.assertEqual(warm_entry, cold_entry)
+
+        # Warm DB + --text: zero _load_entries calls AND zero model.load calls!
+        with mock.patch.object(similar, "_load_entries", side_effect=AssertionError("must not full-scan on warm DB")), \
+                mock.patch.object(model, "load", side_effect=AssertionError("must not parse Markdown for --text on warm DB")), \
+                mock.patch("mcptoolshop_rnd.similar.sqlite3.connect", wraps=sqlite3.connect) as conn_spy:
+            warm_text = similar.find_similar(self.root, text="nvgraphlaunch streamcapture jitter", limit=5)
+        self.assertEqual(conn_spy.call_count, 1)
+        self.assertEqual(warm_text, cold_text)
+
+        # Verify warm-DB provisional IDs match cold provisional IDs identically across all unassigned claims.
+        warm_con = similar._try_open_warm_db(self.root, db_path=self.root / "rnd.db")
+        self.assertIsNotNone(warm_con)
+        try:
+            warm_prov = similar._compute_provisional_ids_from_db(warm_con)
+        finally:
+            warm_con.close()
+        cold_prov = similar._compute_provisional_ids(similar._load_entries(self.root))
+        self.assertEqual(warm_prov, cold_prov)
+
 
 class DigestCommandTests(CliBase):
     def _git(self, *args, commit_date=None, cwd=None):
@@ -1031,6 +1068,144 @@ class DigestRangeAndFilterTests(DigestCommandTests):
         bad_rep = json.loads(out_bad)
         self.assertTrue(any(s["side"] == "until" and "2026-01-26-bad-until.md" in s["path"] for s in bad_rep["skipped"]))
         self.assertIn("warning: until entries/2026/2026-01-26-bad-until.md:", err_bad)
+
+    def test_wave2_similar_and_digest_regressions(self):
+        # F-1dda2a10 (a): similar by entry id on unreadable file returns UNREADABLE (exit 1), not NOT_FOUND.
+        bad_entry = write(self.root, "entries/2026/2026-01-27-broken-id.md", "---\nunclosed: true\n")
+        code, _, err = self.run_cli("similar", "2026-01-27-broken-id")
+        self.assertEqual(code, 1)
+        self.assertIn("UNREADABLE", err)
+        bad_entry.unlink()
+
+        # F-1dda2a10 (b): claims_fts strips <!-- rnd:... --> binding comments on both memory and disk DB paths.
+        write(self.root, "experiments/demo/results.json", json.dumps({"accuracy": 0.842}))
+        write(self.root, "experiments/demo/README.md", "# Demo\n")
+        write(self.root, "experiments/demo/experiment.json", json.dumps({
+            "schema": "rnd-experiment/v1", "name": "demo", "status": "running",
+            "design": "README.md", "template": None, "budgets": [], "licences": [], "runs": [],
+        }))
+        bound_entry = write(
+            self.root,
+            "entries/2026/2026-01-28-bound-fts.md",
+            "---\nid: 2026-01-28-bound-fts\ntitle: Bound FTS\ndate: 2026-01-28\nkind: finding\n"
+            "relevance: act\nfields: [gpu-computing]\n---\n\n## Claims\n\n"
+            "- [verified] Accuracy reached 84.2%<!-- rnd:experiments/demo/results.json#accuracy:.1% -->. "
+            "(via: experiments/demo/results.json, 2026-01-28)\n\n## Sources\n\n- [rig] bench\n",
+        )
+        # In-memory path (no rnd.db yet)
+        code, out, err = self.run_cli("similar", "--text", "experiments results json", "--json")
+        self.assertEqual(code, 0, err)
+        hits_mem = json.loads(out)["claims"][0]["hits"]
+        self.assertNotIn("2026-01-28-bound-fts", [h["entry_id"] for h in hits_mem])
+        # Disk DB path
+        self.assertEqual(self.run_cli("build")[0], 0)
+        code, out, err = self.run_cli("similar", "--text", "experiments results json", "--json")
+        self.assertEqual(code, 0, err)
+        hits_disk = json.loads(out)["claims"][0]["hits"]
+        self.assertNotIn("2026-01-28-bound-fts", [h["entry_id"] for h in hits_disk])
+        bound_entry.unlink()
+
+        # F-adc7bb0c: unclosed code fences warn symmetrically on since/until/worktree without claiming skipped.
+        unclosed_doc = (
+            "---\nid: 2026-01-29-fence\ntitle: Fence\ndate: 2026-01-29\nkind: finding\n"
+            "relevance: act\nfields: [gpu-computing]\n---\n\n## Summary\n\n```python\nx = 1\n"
+        )
+        write(self.root, "entries/2026/2026-01-29-fence.md", unclosed_doc)
+        self._git("init", "-q")
+        self._git("add", "-A")
+        self._git("commit", "-q", "-m", "base-fence", commit_date="2026-01-29T12:00:00+00:00")
+        code, out, _ = self.run_cli("digest", "--since", "HEAD", "--json")
+        self.assertEqual(code, 0)
+        rep = json.loads(out)
+        self.assertEqual(rep["skipped"], [])
+        self.assertTrue(any("since entries/2026/2026-01-29-fence.md: unclosed code fence" in w for w in rep["warnings"]))
+        self.assertTrue(any("worktree entries/2026/2026-01-29-fence.md: unclosed code fence" in w for w in rep["warnings"]))
+        code, out_u, _ = self.run_cli("digest", "--since", "HEAD", "--until", "HEAD", "--json")
+        self.assertEqual(code, 0)
+        rep_u = json.loads(out_u)
+        self.assertEqual(rep_u["skipped"], [])
+        self.assertTrue(any("until entries/2026/2026-01-29-fence.md: unclosed code fence" in w for w in rep_u["warnings"]))
+
+        # F-ba8e277b: Pass 2 claim diffing preserves unmatched old ID'd claim for subsequent unassigned new claim.
+        write(
+            self.root,
+            "entries/2026/2026-01-30-pass2.md",
+            "---\nid: 2026-01-30-pass2\ntitle: Pass 2\ndate: 2026-01-30\nkind: finding\n"
+            "relevance: act\nfields: [gpu-computing]\n---\n\n## Claims\n\n"
+            "- [unverified] [c-old11111] Shared claim text.\n\n## Sources\n\n- [rig] bench\n",
+        )
+        self._git("add", "-A")
+        self._git("commit", "-q", "-m", "pass2-before", commit_date="2026-01-30T12:00:00+00:00")
+        write(
+            self.root,
+            "entries/2026/2026-01-30-pass2.md",
+            "---\nid: 2026-01-30-pass2\ntitle: Pass 2\ndate: 2026-01-30\nkind: finding\n"
+            "relevance: act\nfields: [gpu-computing]\n---\n\n## Claims\n\n"
+            "- [unverified] [c-new22222] Shared claim text.\n"
+            "- [unverified] Shared claim text.\n\n## Sources\n\n- [rig] bench\n",
+        )
+        code, out_p2, err_p2 = self.run_cli("digest", "--since", "HEAD", "--json")
+        self.assertEqual(code, 0, err_p2)
+        rep_p2 = json.loads(out_p2)
+        self.assertEqual(rep_p2["claims_removed"], [])
+        self.assertEqual([c["id"] for c in rep_p2["claims_added"]], ["c-new22222"])
+
+    def test_similar_entry_resolution_and_warm_db_fallbacks(self):
+        from mcptoolshop_rnd import similar
+
+        # 1. Custom frontmatter id differing from filename stem resolves cleanly on cold scan.
+        write(
+            self.root,
+            "entries/2026/2026-01-31-file-stem.md",
+            "---\nid: 2026-01-31-custom-id\ntitle: Custom ID\ndate: 2026-01-31\nkind: finding\n"
+            "relevance: act\nfields: [gpu-computing]\n---\n\n## Claims\n\n"
+            "- [unverified] CUDA graphs reduce launch overhead on short kernels.\n\n## Sources\n\n- [rig] bench\n",
+        )
+        rep_custom = similar.find_similar(self.root, "2026-01-31-custom-id", limit=2)
+        self.assertEqual(rep_custom["entry"], "2026-01-31-custom-id")
+
+        # 2. External Markdown file outside library root resolves via candidate.is_file().
+        ext_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, ext_dir, True)
+        ext_md = ext_dir / "2026-02-01-external.md"
+        ext_md.write_text(
+            "---\nid: 2026-02-01-external\ntitle: External\ndate: 2026-02-01\nkind: finding\n"
+            "relevance: act\nfields: [gpu-computing]\n---\n\n## Claims\n\n"
+            "- [unverified] CUDA graphs reduce launch overhead.\n\n## Sources\n\n- [rig] bench\n",
+            encoding="utf-8",
+        )
+        rep_ext = similar.find_similar(self.root, str(ext_md), limit=2)
+        self.assertEqual(rep_ext["entry"], "2026-02-01-external")
+
+        # Bad external file (invalid UTF-8 / malformed frontmatter) raises UNREADABLE.
+        bad_ext = ext_dir / "2026-02-01-bad.md"
+        bad_ext.write_bytes(b"\xff\xfe")
+        with self.assertRaises(similar.SimilarError) as ctx:
+            similar.find_similar(self.root, str(bad_ext), limit=2)
+        self.assertEqual(ctx.exception.code, "UNREADABLE")
+
+        # 3. _open_claims_fts_readonly helper + warm DB fallback if _compute_provisional_ids_from_db errors.
+        self.assertEqual(self.run_cli("build")[0], 0)
+        con_ro, prov_ro = similar._open_claims_fts_readonly(self.root)
+        con_ro.close()
+        self.assertIsInstance(prov_ro, dict)
+
+        with unittest.mock.patch.object(
+            similar, "_compute_provisional_ids_from_db", side_effect=sqlite3.DatabaseError("corrupt")
+        ):
+            con_fb, prov_fb, entries_fb, used_warm = similar._open_claims_fts_with_entries(self.root)
+            con_fb.close()
+            self.assertFalse(used_warm)
+            self.assertIsNotNone(entries_fb)
+            self.assertIsInstance(prov_fb, dict)
+
+        # 4. Unreadable stem file when searching for an unknown id surfaces UNREADABLE.
+        bad_stem = self.root / "entries/2026/2026-02-02-broken-stem.md"
+        bad_stem.write_bytes(b"\xff\xfe")
+        with self.assertRaises(similar.SimilarError) as ctx2:
+            similar._resolve_readable_entry(self.root, "2026-02-02-broken-stem")
+        self.assertEqual(ctx2.exception.code, "UNREADABLE")
+        bad_stem.unlink()
 
 
 if __name__ == "__main__":

@@ -1171,6 +1171,200 @@ class ProxyTests(unittest.TestCase):
                         _ = sock.recv(4096)
                 self.assertEqual(err_capture.getvalue(), "")
 
+    def test_strip_for_aider_shallow_copy_equivalence_and_non_mutation(self):
+        """strip_for_aider omits logprobs and reasoning_content at all 3 levels without mutating input."""
+        import copy
+
+        def reference_strip(resp: dict) -> dict:
+            cleaned = copy.deepcopy(resp)
+            cleaned.pop("logprobs", None)
+            cleaned.pop("reasoning_content", None)
+            for choice in cleaned.get("choices") or []:
+                if isinstance(choice, dict):
+                    choice.pop("logprobs", None)
+                    choice.pop("reasoning_content", None)
+                    msg = choice.get("message")
+                    if isinstance(msg, dict):
+                        msg.pop("reasoning_content", None)
+                        msg.pop("logprobs", None)
+            return cleaned
+
+        cases = [
+            ("single_choice", _canned_llama_response()),
+            (
+                "multi_choice_and_top_level",
+                {
+                    "id": "chatcmpl-multi",
+                    "logprobs": {"content": [{"token": "x", "logprob": -0.1}]},
+                    "reasoning_content": "top-level thought",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "logprobs": {"content": [{"token": "a", "logprob": -0.2}]},
+                            "reasoning_content": "choice-0 thought",
+                            "message": {
+                                "role": "assistant",
+                                "content": "answer 0",
+                                "reasoning_content": "msg-0 thought",
+                                "logprobs": [{"token": "a"}],
+                            },
+                        },
+                        {
+                            "index": 1,
+                            "finish_reason": "stop",
+                            "message": {
+                                "role": "assistant",
+                                "content": "answer 1",
+                                "reasoning_content": "msg-1 thought",
+                            },
+                        },
+                    ],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+                },
+            ),
+            (
+                "non_dict_choices_and_non_dict_message",
+                {
+                    "id": "chatcmpl-mixed",
+                    "logprobs": [1, 2, 3],
+                    "choices": [
+                        "raw-string-choice",
+                        None,
+                        42,
+                        {
+                            "index": 3,
+                            "logprobs": {"content": []},
+                            "message": "not-a-dict",
+                        },
+                        {
+                            "index": 4,
+                            "reasoning_content": "drop me",
+                            "message": None,
+                        },
+                    ],
+                },
+            ),
+            ("missing_choices", {"id": "no-choices", "logprobs": {"a": 1}, "reasoning_content": "r"}),
+            ("none_choices", {"id": "none-choices", "choices": None, "logprobs": {"a": 1}}),
+            ("empty_choices", {"id": "empty-choices", "choices": [], "reasoning_content": "r"}),
+        ]
+
+        for label, payload in cases:
+            with self.subTest(case=label):
+                snapshot = copy.deepcopy(payload)
+                result = proxy.strip_for_aider(payload)
+                expected = reference_strip(snapshot)
+                self.assertEqual(result, expected)
+                self.assertEqual(payload, snapshot)
+                self.assertIsNot(result, payload)
+                if isinstance(payload.get("choices"), list):
+                    self.assertIsNot(result["choices"], payload["choices"])
+
+    def test_handle_completion_parses_and_strips_outside_lock(self):
+        """Concurrency regression: response parsing and strip_for_aider must not hold ProxyState._lock."""
+        with _StubLlamaServer() as stub:
+            for hook_name in ("strip_for_aider", "extract_abmine_logprobs"):
+                with self.subTest(hook=hook_name):
+                    gen_path = self.tmp / f"gen_concurrent_{hook_name}.jsonl"
+                    state = proxy.ProxyState(
+                        upstream_url=stub.url,
+                        config=CANDIDATE_CONFIG_JSON,
+                        generations_path=gen_path,
+                    )
+                    orig_fn = getattr(proxy, hook_name)
+                    entered = threading.Event()
+                    release = threading.Event()
+                    call_counter = {"n": 0}
+                    counter_lock = threading.Lock()
+
+                    def blocking_once(*args, **kwargs):
+                        with counter_lock:
+                            call_counter["n"] += 1
+                            is_first = call_counter["n"] == 1
+                        if is_first:
+                            entered.set()
+                            self.assertTrue(
+                                release.wait(timeout=5.0),
+                                f"timed out waiting for release inside {hook_name}",
+                            )
+                        return orig_fn(*args, **kwargs)
+
+                    result_holder: list[tuple[int, dict]] = []
+                    err_holder: list[BaseException] = []
+
+                    def worker_one():
+                        try:
+                            result_holder.append(
+                                state.handle_completion(
+                                    "/v1/chat/completions",
+                                    {"messages": [{"role": "user", "content": "req 1"}]},
+                                )
+                            )
+                        except BaseException as exc:  # noqa: BLE001
+                            err_holder.append(exc)
+
+                    with mock.patch.object(proxy, hook_name, side_effect=blocking_once):
+                        t1 = threading.Thread(target=worker_one, daemon=True)
+                        t1.start()
+                        self.assertTrue(entered.wait(timeout=5.0))
+
+                        # _lock must be immediately acquirable while worker 1 is inside hook_name
+                        acquired = state._lock.acquire(timeout=0.5)
+                        try:
+                            self.assertTrue(
+                                acquired,
+                                f"ProxyState._lock was held during {hook_name}",
+                            )
+                        finally:
+                            if acquired:
+                                state._lock.release()
+
+                        # A second concurrent request must complete without waiting on worker 1
+                        status2, reply2 = state.handle_completion(
+                            "/v1/chat/completions",
+                            {"messages": [{"role": "user", "content": "req 2"}]},
+                        )
+                        self.assertEqual(status2, 200)
+                        self.assertNotIn("logprobs", reply2["choices"][0])
+                        self.assertNotIn("reasoning_content", reply2["choices"][0]["message"])
+
+                        release.set()
+                        t1.join(timeout=5.0)
+
+                    self.assertEqual(err_holder, [])
+                    self.assertEqual(len(result_holder), 1)
+                    status1, reply1 = result_holder[0]
+                    self.assertEqual(status1, 200)
+                    self.assertNotIn("logprobs", reply1["choices"][0])
+                    self.assertNotIn("reasoning_content", reply1["choices"][0]["message"])
+
+                    rows = [json.loads(line) for line in gen_path.read_text(encoding="utf-8").splitlines()]
+                    self.assertEqual(len(rows), 2)
+                    self.assertEqual([r["kind"] for r in rows], ["result", "result"])
+                    for row in rows:
+                        self.assertIn("logprobs", row["upstream_response"]["choices"][0])
+                        self.assertIsNotNone(row["logprobs"])
+
+    def test_malformed_upstream_payload_parsed_outside_lock(self):
+        """Malformed upstream responses validate outside _lock and still log 502 error records."""
+        with _StubLlamaServer(response_fn=lambda req, idx: {"choices": "not-a-list"}) as stub:
+            gen_path = self.tmp / "gen_malformed.jsonl"
+            state = proxy.ProxyState(
+                upstream_url=stub.url,
+                config=CANDIDATE_CONFIG_JSON,
+                generations_path=gen_path,
+            )
+            status, reply = state.handle_completion(
+                "/v1/chat/completions",
+                {"messages": [{"role": "user", "content": "bad payload"}]},
+            )
+            self.assertEqual(status, 502)
+            self.assertIn("malformed upstream response", reply["error"]["message"])
+            rows = [json.loads(line) for line in gen_path.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["kind"], "error")
+            self.assertEqual(rows[0]["status"], 502)
+
 
 class ScorerTests(unittest.TestCase):
     """Tests for `mcptoolshop_rnd.localbuilders.score` on canned JUnit XML and workspace fixtures (F9, F10, NB2)."""

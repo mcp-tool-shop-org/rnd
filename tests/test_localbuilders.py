@@ -1758,7 +1758,18 @@ class ScorerTests(unittest.TestCase):
         git_cfg.write_text("[core]\n\trepositoryformatversion = 0\n", encoding="utf-8")
 
         fake_root_dir_stat = types.SimpleNamespace(st_dev=1, st_ino=2, st_uid=0, st_mode=0o040755)
-        with mock.patch.object(score.os, "lstat", side_effect=[fake_root_dir_stat, OSError("cfg stat fail")]):
+        real_lstat = os.lstat
+
+        def _lstat_cfg_fail(path, *args, **kwargs):
+            if isinstance(path, (str, os.PathLike)):
+                p = Path(path)
+                if p == git_dir:
+                    return fake_root_dir_stat
+                if p == git_cfg:
+                    raise OSError("cfg stat fail")
+            return real_lstat(path, *args, **kwargs)
+
+        with mock.patch.object(score.os, "lstat", side_effect=_lstat_cfg_fail):
             reasons_lstat_cfg = score._verify_git_dir_integrity(git_ws, require_root_owned_git=True)
         self.assertTrue(any("failed to stat .git/config: cfg stat fail" in r for r in reasons_lstat_cfg), reasons_lstat_cfg)
 

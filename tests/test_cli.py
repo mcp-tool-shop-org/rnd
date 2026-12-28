@@ -195,6 +195,38 @@ class ReadCommandTests(CliBase):
         code, _, err = self.run_cli("sql", "DELETE FROM entries")
         self.assertEqual(code, 2)
         self.assertIn("SQL_ERROR", err)
+        # ATTACH DATABASE (plain path and URI) and PRAGMA/DETACH must be rejected and create no files.
+        pwn_path = self.root / "pwned.db"
+        pwn_uri = f"{pwn_path.resolve().as_uri()}?mode=rwc"
+        for stmt in (
+            f"ATTACH DATABASE '{pwn_path}' AS pwn",
+            f"ATTACH DATABASE '{pwn_uri}' AS pwn",
+            "DETACH DATABASE main",
+            "PRAGMA query_only = OFF",
+            "PRAGMA table_info(entries)",
+            "PRAGMA main.data_version",
+        ):
+            code, _, err = self.run_cli("sql", stmt)
+            self.assertEqual(code, 2, stmt)
+            self.assertIn("SQL_ERROR", err, stmt)
+        self.assertFalse(pwn_path.exists())
+        # FTS5 MATCH and recursive CTE queries continue to work under the strict authorizer.
+        code, out, err = self.run_cli(
+            "sql", "SELECT id FROM entries_fts WHERE entries_fts MATCH 'sample'", "--json"
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("2026-01-02-sample", [r["id"] for r in json.loads(out)])
+        code, out, err = self.run_cli(
+            "sql",
+            "WITH RECURSIVE cnt(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM cnt WHERE x < 3) SELECT x FROM cnt",
+            "--json",
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out), [{"x": 1}, {"x": 2}, {"x": 3}])
+        # store.connect itself enforces PRAGMA query_only = ON.
+        con, _ = cli.store.connect(self.root, rebuild=False)
+        with contextlib.closing(con):
+            self.assertEqual(con.execute("PRAGMA query_only").fetchone()[0], 1)
         code, out, err = self.run_cli(
             "sql", "SELECT id FROM entries ORDER BY id", "--limit", "2", "--json"
         )

@@ -79,6 +79,8 @@ python -m rnd check                         # validate every file (--json, --err
 python -m rnd similar 2026-10-07-cuda-graphs --limit 3  # closest claims in other entries (or --text "…")
 python -m rnd digest --since v1.1.24.0.14   # entries, claims and questions changed (--until, --field, --kind)
 python -m rnd sql "SELECT tier, count(*) FROM sources GROUP BY tier"
+python -m rnd bench export --out bench.json  # export entries, claims, sources, experiments, charts & catalog JSON
+python -m rnd serve --port 8765             # launch loopback-only local Research Bench UI & live FTS5 API
 python -m rnd change "what changed"         # add a changelog fragment under changes/ (nano by default)
 python -m rnd bump --note "release note"    # release PR: apply changes/ fragments, bump version + CHANGELOG
 ```
@@ -416,12 +418,14 @@ studio's workflow standards.
     (`mcptoolshop_rnd/__init__.py` and `CHANGELOG.md`, through temporary files
     beside each, and it deletes the `changes/` fragments it used),
     `rnd catalog sync` (`catalogs/<name>/catalog.json`), `rnd datapack build`
-    (`datapacks/<name>/datapack.json`) and `rnd layout` (`docs/layout.json`).
+    (`datapacks/<name>/datapack.json`), `rnd layout` (`docs/layout.json`), and
+    `rnd bench export --out PATH` (atomic write via a `.tmp` file beside `PATH`;
+    refuses paths under `instruments/`).
   - **The index:** `rnd.db`, or the path given by `--db` or `$RND_DB`, with a
     temporary `.db.tmp` file beside it while it is built. `rnd build` writes it,
     and every command that reads the index (`search`, `show`, `list`, `tools`,
     `stats`, `catalog`, `claims`, `questions`, `sql`, `runs`, `ledger`, `where`,
-    `probe`) rebuilds it first when a source file has changed. The miss log
+    `probe`, `bench`, `serve`) rebuilds it first when a source file has changed. The miss log
     `rnd.misses.jsonl` sits beside it (see below).
   - **Your home folder:** `rnd watch` writes its seen-items file to `--state`, else
     `$RND_WATCH_STATE`, else `~/.rnd/watch-state.json` (built in code as
@@ -460,9 +464,11 @@ studio's workflow standards.
   system's temp folder, removed when it finishes.
 - **Data not touched:** no `rnd` command writes, deletes or changes a file
   anywhere else. It stores no credentials and reads none.
-- **Network:** none, except `rnd catalog sync`, `rnd probe` and `rnd watch`,
+- **Network:** none outbound, except `rnd catalog sync`, `rnd probe` and `rnd watch`,
   which read public metadata or call the GitHub API through your own `gh` CLI
-  login when you run them.
+  login when you run them. `rnd serve` listens strictly on local loopback
+  (`127.0.0.1`, `localhost`, or `::1`; non-loopback hosts are refused) and makes
+  no outbound requests.
 - **Permissions:** ordinary file access. No `rnd` command needs elevated rights, and there is no background service.
 - **Local-only usage log:** nothing is collected or sent anywhere. When `rnd search`
   returns no matches, it appends one line (UTC time and query) to `rnd.misses.jsonl`

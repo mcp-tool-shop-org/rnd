@@ -116,22 +116,6 @@
         {
           "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
           "path": "changes/.gitkeep"
-        },
-        {
-          "hash": "a7c6b4e576ae58c22ee602efa4208ff1d50873aeeab6a4bd541949b5309ebc4a",
-          "path": "changes/2026-12-25-065937cf-archive-armature-procedural-ai-m.md"
-        },
-        {
-          "hash": "36e0286dfad8425aa5e9b4eb60ea9ab16861ae28f0c42e2df2c8ae06d3ea9a1a",
-          "path": "changes/2026-12-25-ab4624c2-archive-cross-morphology-semanti.md"
-        },
-        {
-          "hash": "2ac312a73c019d7a45c683210d5bb645342e01dadd55f0c56855c04499ee112b",
-          "path": "changes/2026-12-25-bf49cfae-archive-charter-worlds-post-1-0-.md"
-        },
-        {
-          "hash": "644ec38028712ed47c7618619591e23db091b79904da46176b6bc48adbac5be1",
-          "path": "changes/2026-12-25-c0739164-fold-kimi-architectural-consult-.md"
         }
       ],
       "globs": [
@@ -6413,7 +6397,7 @@
       "files": [
         {
           "constantOnly": true,
-          "hash": "d81e205c53074bf7e735366b4fd93109fa5bce470d2543795459597acebf0b7b",
+          "hash": "1278da813254dc3771d15a0e74957365a7a6419cc6ad948de1e4f8c253637843",
           "path": "mcptoolshop_rnd/__init__.py"
         },
         {
@@ -13766,7 +13750,7 @@
           "path": ".polyglot-terms.json"
         },
         {
-          "hash": "eebf155c8c47c2c8525bac65c126e38560606d58e6218b2890e35d77a7742b31",
+          "hash": "71dfd4336ad2aea9f853606c80b4b0fa50b98279d815709898da64e3fbb03b5a",
           "path": "CHANGELOG.md"
         },
         {
@@ -13798,7 +13782,7 @@
           "path": "README.ja.md"
         },
         {
-          "hash": "997833e02f9288ac2569978a99dd6270fd5248144ee4f2080b88339b9f986f6f",
+          "hash": "2d3e0f750ebdd0f94c47ef3c7f9b84becdc8744230997e8031b827895152be66",
           "path": "README.md"
         },
         {
@@ -13818,7 +13802,7 @@
           "path": "SECURITY.md"
         },
         {
-          "hash": "88988d59a081fd0fe32865fe97972eec872ef4f9c633f7ccee0070245ac30ccd",
+          "hash": "e94986fea75e43cd0849f8fb68a70092be69af904e3372908e4c1e44892a4853",
           "path": "SHIP_GATE.md"
         },
         {
@@ -14855,7 +14839,7 @@
           "path": "site/src/content/docs/handbook/outside-model-briefs.md"
         },
         {
-          "hash": "ff925422a83ab7e0023d3d5f7b0606eb08f2d1e14ee0bc2df74607760f3aa13c",
+          "hash": "c0a16c609e38d3ce14c3c399380a6e86e06f4de8a056419efe511cd40f24aa7b",
           "path": "site/src/content/docs/handbook/reference.md"
         },
         {
@@ -17614,8 +17598,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "e5d332e6dc63a1a0491d58d01b9cbe95be8f8f6c",
-    "tracked": 1324
+    "commit": "c81d3d79b84f76100107abd38e273e702b60b335",
+    "tracked": 1320
   },
   "landings": [
     {

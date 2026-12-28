@@ -25,6 +25,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import hashlib
+import hmac
 import http.client
 import http.server
 import importlib.util
@@ -1944,6 +1945,250 @@ class ScorerTests(unittest.TestCase):
         )
         _, ooo_reasons, _ = score.parse_scorer_report(ooo_out, auth_token=tok3, marker=mark3)
         self.assertTrue(any("out-of-order" in r for r in ooo_reasons))
+
+    def test_scorer_report_edge_cases_and_xml_errors(self):
+        """Cover remaining error handling and edge-case branches in score.py."""
+        # 1. _read_junit_xml_file: OSError, post-read size cap, and invalid UTF-8
+        with self.assertRaisesRegex(score.ScoreError, "Failed to read JUnit XML file"):
+            score.parse_junitxml(self.tmp / "nonexistent_junit.xml")
+
+        bad_utf8 = self.tmp / "bad_utf8.xml"
+        bad_utf8.write_bytes(b"<testsuite>\xff\xfe</testsuite>")
+        with self.assertRaisesRegex(score.ScoreError, "Invalid UTF-8 in JUnit XML"):
+            score.parse_junitxml(bad_utf8)
+
+        growing_xml = self.tmp / "growing.xml"
+        growing_xml.write_bytes(b"<testsuite>" + b"a" * 2048 + b"</testsuite>")
+        fake_stat = types.SimpleNamespace(st_size=0)
+        with (
+            mock.patch.object(score, "MAX_JUNIT_XML_BYTES", 1024),
+            mock.patch.object(score.os, "fstat", return_value=fake_stat),
+        ):
+            with self.assertRaisesRegex(score.ScoreError, "maximum allowed size"):
+                score.parse_junitxml(growing_xml)
+
+        # 2. _classify_node_phases: setup failed, teardown failed, call failed/skipped/xfail/unknown
+        self.assertEqual(score._classify_node_phases({"setup": ("failed", False)}), "error")
+        self.assertEqual(
+            score._classify_node_phases(
+                {"setup": ("passed", False), "call": ("passed", False), "teardown": ("failed", False)}
+            ),
+            "error",
+        )
+        self.assertEqual(
+            score._classify_node_phases({"setup": ("passed", False), "call": ("failed", False)}),
+            "failure",
+        )
+        self.assertEqual(
+            score._classify_node_phases({"setup": ("passed", False), "call": ("skipped", True)}),
+            "xfail",
+        )
+        self.assertEqual(
+            score._classify_node_phases({"setup": ("passed", False), "call": ("skipped", False)}),
+            "skipped",
+        )
+        self.assertEqual(
+            score._classify_node_phases({"setup": ("passed", False), "call": ("weird", False)}),
+            "error",
+        )
+
+        # 3. parse_scorer_report: missing space after marker, valid MAC with bad JSON, missing session_start, failure & xfail counts
+        tok, mark = "edge-token", "__EDGE_MARK__"
+        _, malformed_reasons, _ = score.parse_scorer_report(f"{mark} nospace\n", auth_token=tok, marker=mark)
+        self.assertTrue(any("forged or malformed" in r for r in malformed_reasons))
+
+        bad_json_body = "{not-valid-json"
+        bad_json_mac = hmac.new(tok.encode("utf-8"), bad_json_body.encode("utf-8"), hashlib.sha256).hexdigest()
+        _, bad_json_reasons, _ = score.parse_scorer_report(
+            f"{mark} {bad_json_mac} {bad_json_body}\n", auth_token=tok, marker=mark
+        )
+        self.assertTrue(any("malformed JSON" in r for r in bad_json_reasons))
+
+        no_start_lines = [
+            score.format_scorer_event(
+                "test_phase",
+                {"nodeid": "tests/t.py::test_fail", "when": "call", "outcome": "failed", "wasxfail": False},
+                auth_token=tok,
+                marker=mark,
+                seq=1,
+            ),
+            score.format_scorer_event(
+                "test_phase",
+                {"nodeid": "tests/t.py::test_xf", "when": "call", "outcome": "skipped", "wasxfail": True},
+                auth_token=tok,
+                marker=mark,
+                seq=2,
+            ),
+            score.format_scorer_event(
+                "session_finish",
+                {"exitstatus": 1, "testscollected": 2, "testsfailed": 1},
+                auth_token=tok,
+                marker=mark,
+                seq=3,
+            ),
+        ]
+        summary, no_start_reasons, _ = score.parse_scorer_report(
+            "\n".join(no_start_lines) + "\n", auth_token=tok, marker=mark
+        )
+        self.assertIsNotNone(summary)
+        self.assertEqual(summary.failed, 1)
+        self.assertEqual(summary.xfail, 1)
+        self.assertTrue(any("missing session_start" in r for r in no_start_reasons))
+
+        # 4. _inject_scorer_plugin: env with flags & '--', and pytest command containing '--'
+        plugin_dir = self.tmp / "plug"
+        plugin_dir.mkdir(exist_ok=True)
+        env_out: dict[str, str] = {}
+        injected_env = score._inject_scorer_plugin(
+            ["env", "-i", "--", "PYTHONPATH=/orig", "pytest", "-q"], plugin_dir, env_out
+        )
+        self.assertTrue(any(t.startswith(f"PYTHONPATH={plugin_dir.resolve()}{os.pathsep}/orig") for t in injected_env))
+        injected_dash = score._inject_scorer_plugin(["pytest", "-q", "--", "tests/test_a.py"], plugin_dir, {})
+        self.assertEqual(
+            injected_dash,
+            ["pytest", "-q", "-p", score.SCORER_PLUGIN_MODULE, "--", "tests/test_a.py"],
+        )
+
+        # 5. _drain_pipe_bounded: pipe.close() raising OSError is tolerated
+        class _FlakyClosePipe:
+            def __init__(self):
+                self._chunks = [b"hello", b""]
+
+            def read(self, _n):
+                return self._chunks.pop(0)
+
+            def close(self):
+                raise OSError("already closed")
+
+        drained, trunc = score._drain_pipe_bounded(_FlakyClosePipe(), 1024)
+        self.assertEqual(drained, b"hello")
+        self.assertFalse(trunc)
+
+        # 6. _run_scoring_subprocess: broken stdin write/close OSError is tolerated
+        class _BrokenStdin:
+            def write(self, _data):
+                raise BrokenPipeError("child exited early")
+
+            def flush(self):
+                pass
+
+            def close(self):
+                raise OSError("bad fd")
+
+        class _FakePopen:
+            def __init__(self, *_a, **_kw):
+                self.stdin = _BrokenStdin()
+                self.stdout = io.BytesIO(b"ok")
+                self.stderr = io.BytesIO(b"")
+                self.returncode = 0
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                return False
+
+            def wait(self, timeout=None):
+                return 0
+
+        with mock.patch.object(score.subprocess, "Popen", _FakePopen):
+            proc, was_trunc = score._run_scoring_subprocess(
+                ["pytest"], cwd=self.tmp, env={}, timeout=5.0, auth_token="tok"
+            )
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(proc.stdout, "ok")
+        self.assertFalse(was_trunc)
+
+        # 7. run_pytest_and_score: root chown failure raises ScoreError; exitstatus/testsfailed mismatch rejected
+        g_env = workspace.git_env(self.tmp / "ghome_edge")
+        subprocess.run(["git", "init", "-q"], cwd=str(self.ws), env=g_env, check=True)
+        subprocess.run(["git", "config", "user.name", "t"], cwd=str(self.ws), env=g_env, check=True)
+        subprocess.run(["git", "config", "user.email", "t@localhost"], cwd=str(self.ws), env=g_env, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=str(self.ws), env=g_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=str(self.ws), env=g_env, check=True)
+        clean_hashes = workspace.snapshot_test_hashes(self.ws)
+
+        with (
+            mock.patch.object(shutil, "chown", side_effect=PermissionError("chown denied")),
+            mock.patch.object(score.os, "geteuid", return_value=0, create=True),
+        ):
+            with self.assertRaisesRegex(score.ScoreError, "failed to chown scoring home dir"):
+                score.run_pytest_and_score(
+                    self.task,
+                    self.ws,
+                    clean_hashes,
+                    use_sudo_builder=True,
+                    aider_running=False,
+                    _test_allow_uncontained=False,
+                )
+
+        def fake_subproc_mismatch(cmd, *, cwd, env, timeout):
+            lines = [
+                score.format_scorer_event("session_start", {}, auth_token=tok, marker=mark, seq=1),
+                score.format_scorer_event(
+                    "collection_finish",
+                    {
+                        "collected": [
+                            "tests/test_abmine_fa.py::test_base_one",
+                            "tests/test_abmine_fa.py::test_parse_log",
+                            "tests/test_abmine_fa_twin.py::test_parse_log_twin",
+                        ]
+                    },
+                    auth_token=tok,
+                    marker=mark,
+                    seq=2,
+                ),
+                score.format_scorer_event(
+                    "test_phase",
+                    {"nodeid": "tests/test_abmine_fa.py::test_base_one", "when": "call", "outcome": "passed", "wasxfail": False},
+                    auth_token=tok,
+                    marker=mark,
+                    seq=3,
+                ),
+                score.format_scorer_event(
+                    "test_phase",
+                    {"nodeid": "tests/test_abmine_fa.py::test_parse_log", "when": "call", "outcome": "passed", "wasxfail": False},
+                    auth_token=tok,
+                    marker=mark,
+                    seq=4,
+                ),
+                score.format_scorer_event(
+                    "test_phase",
+                    {"nodeid": "tests/test_abmine_fa_twin.py::test_parse_log_twin", "when": "call", "outcome": "passed", "wasxfail": False},
+                    auth_token=tok,
+                    marker=mark,
+                    seq=5,
+                ),
+                score.format_scorer_event(
+                    "session_finish",
+                    {"exitstatus": 1, "testscollected": 3, "testsfailed": 1},
+                    auth_token=tok,
+                    marker=mark,
+                    seq=6,
+                ),
+            ]
+            return subprocess.CompletedProcess(cmd, 0, "\n".join(lines) + "\n", "")
+
+        with (
+            mock.patch.object(score, "_new_report_credentials", return_value=(tok, mark)),
+            mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_subproc_mismatch),
+        ):
+            res_mismatch = score.run_pytest_and_score(
+                self.task,
+                self.ws,
+                clean_hashes,
+                use_sudo_builder=False,
+                _test_allow_uncontained=True,
+            )
+        self.assertFalse(res_mismatch["passed"])
+        self.assertTrue(
+            any("does not match reported session exitstatus" in r for r in res_mismatch["reasons"]),
+            res_mismatch["reasons"],
+        )
+        self.assertTrue(
+            any("despite reported testsfailed" in r for r in res_mismatch["reasons"]),
+            res_mismatch["reasons"],
+        )
 
 
 class WorkspaceTests(unittest.TestCase):

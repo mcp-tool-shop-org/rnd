@@ -96,6 +96,7 @@ def esc(s) -> str:
 class Svg:
     def __init__(self, w: int, h: int, title: str):
         self.w, self.h, self.parts = w, h, []
+        self.parts.append(f'<title>{esc(title)}</title>')
         self.parts.append(f'<rect width="{w}" height="{h}" fill="{BG}"/>')
         self.text(24, 34, title, size=17, weight=600)
 
@@ -135,7 +136,7 @@ class Svg:
     def save(self, name: str):
         body = "\n".join(self.parts)
         svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" width="{self.w}" '
-               f'height="{self.h}" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">\n{body}\n</svg>\n')
+               f'height="{self.h}" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" role="img">\n{body}\n</svg>\n')
         (HERE / name).write_text(svg, encoding="utf-8", newline="\n")  # LF on every OS, so a rebuild is byte-stable
         SITE_CHARTS.mkdir(parents=True, exist_ok=True)
         (SITE_CHARTS / name).write_text(svg, encoding="utf-8", newline="\n")  # the site serves its copy at /rnd/charts/

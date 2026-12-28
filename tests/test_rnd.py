@@ -695,6 +695,86 @@ class StoreTests(unittest.TestCase):
             [{"query": "cuda", "count": 2}, {"query": "triton", "count": 1}],
         )
 
+    def test_schema_ddl_batching_integrity_and_mid_build_cleanup(self):
+        import contextlib
+        from unittest import mock
+
+        # SCHEMA_ID must stay identical so existing rnd.db files remain valid.
+        self.assertEqual(store.SCHEMA_ID, "b7f89c2c1f61")
+
+        counts, problems = store.build(self.root, self.db)
+        self.assertIsNotNone(counts)
+        self.assertEqual([p for p in problems if p.level == "error"], [])
+
+        # Built DB passes quick_check(1), uses standard rollback-journal header, and leaves no sidecars.
+        with contextlib.closing(sqlite3.connect(f"{self.db.resolve().as_uri()}?mode=ro", uri=True)) as con:
+            self.assertEqual(con.execute("PRAGMA quick_check(1)").fetchone(), ("ok",))
+            self.assertEqual(con.execute("PRAGMA journal_mode").fetchone()[0].lower(), "delete")
+            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            self.assertTrue(store.REQUIRED_TABLES <= tables)
+        for suffix in ("-journal", "-wal", "-shm"):
+            self.assertFalse(Path(f"{self.db}{suffix}").exists())
+
+        # Exception mid-build must unlink the temporary DB file and preserve the existing DB.
+        with mock.patch.object(store.model, "strip_binding_comments", side_effect=RuntimeError("mid-build boom")):
+            with self.assertRaises(RuntimeError):
+                store.build(self.root, self.db)
+        self.assertEqual(list(self.db.parent.glob("*.db.tmp")), [])
+        with contextlib.closing(sqlite3.connect(f"{self.db.resolve().as_uri()}?mode=ro", uri=True)) as con:
+            self.assertEqual(con.execute("PRAGMA quick_check(1)").fetchone(), ("ok",))
+            self.assertEqual(con.execute("SELECT count(*) FROM entries").fetchone()[0], 1)
+
+        # Smoke-check the before-and-after benchmark helper on the fixture dataset.
+        bench = benchmark_store_build(root=self.root, schema_runs=1, build_runs=1)
+        self.assertGreater(bench["schema_before_median_ms"], 0)
+        self.assertGreater(bench["schema_after_median_ms"], 0)
+        self.assertGreater(bench["build_after_median_ms"], 0)
+
+
+def benchmark_store_build(root=None, schema_runs=5, build_runs=3):
+    """Time default vs batched schema DDL creation and full store.build() on a library root."""
+    import contextlib
+    import statistics
+    import time
+
+    target_root = Path(root) if root is not None else Path(__file__).resolve().parents[1]
+    schema_before_ms = []
+    schema_after_ms = []
+    build_after_ms = []
+
+    for _ in range(schema_runs):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "before.db"
+            t0 = time.perf_counter()
+            with contextlib.closing(sqlite3.connect(p)) as con:
+                con.executescript(store.SCHEMA)
+            schema_before_ms.append((time.perf_counter() - t0) * 1000.0)
+
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "after.db"
+            t0 = time.perf_counter()
+            with contextlib.closing(sqlite3.connect(p)) as con:
+                con.execute("PRAGMA journal_mode = MEMORY")
+                con.execute("PRAGMA synchronous = OFF")
+                con.executescript(f"BEGIN;\n{store.SCHEMA}\nCOMMIT;")
+            schema_after_ms.append((time.perf_counter() - t0) * 1000.0)
+
+    for _ in range(build_runs):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "rnd.db"
+            t0 = time.perf_counter()
+            counts, _ = store.build(target_root, p)
+            if counts is None:
+                raise RuntimeError(f"store.build failed for {target_root}")
+            build_after_ms.append((time.perf_counter() - t0) * 1000.0)
+
+    return {
+        "schema_id": store.SCHEMA_ID,
+        "schema_before_median_ms": round(statistics.median(schema_before_ms), 2),
+        "schema_after_median_ms": round(statistics.median(schema_after_ms), 2),
+        "build_after_median_ms": round(statistics.median(build_after_ms), 2),
+    }
+
 
 class ReadoutsTests(unittest.TestCase):
     def setUp(self):

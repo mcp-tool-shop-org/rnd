@@ -458,6 +458,129 @@ class StoreTests(unittest.TestCase):
                     store.connect(self.root, self.db, rebuild=True)
                 mock_build.assert_not_called()
 
+    def test_connect_reuses_probed_connection_without_quick_check(self):
+        from unittest import mock
+
+        store.build(self.root, self.db)
+        traced_sql = []
+        real_connect = sqlite3.connect
+
+        def tracing_connect(*args, **kwargs):
+            con = real_connect(*args, **kwargs)
+            con.set_trace_callback(traced_sql.append)
+            return con
+
+        with mock.patch.object(store.sqlite3, "connect", side_effect=tracing_connect) as connect_spy, \
+                mock.patch.object(store, "build") as mock_build:
+            con, probs = store.connect(self.root, self.db, rebuild=True)
+        try:
+            self.assertEqual(probs, [])
+            self.assertEqual(connect_spy.call_count, 1)
+            mock_build.assert_not_called()
+            self.assertIs(con.row_factory, sqlite3.Row)
+            self.assertFalse(any("quick_check" in sql.lower() for sql in traced_sql), traced_sql)
+            row = con.execute("SELECT id FROM entries").fetchone()
+            self.assertEqual(row["id"], "2026-01-02-sample")
+        finally:
+            con.close()
+
+        # When stale, the probed connection must be closed before store.build() runs.
+        p = self.root / "entries/2026/2026-01-02-sample.md"
+        p.write_text(p.read_text(encoding="utf-8") + "\nUpdated line.\n", encoding="utf-8")
+
+        events = []
+        real_open_probed = store._open_probed_db
+        real_build = store.build
+
+        class TrackingConn:
+            def __init__(self, inner):
+                self._inner = inner
+
+            def execute(self, *args, **kwargs):
+                return self._inner.execute(*args, **kwargs)
+
+            def close(self):
+                events.append("close")
+                return self._inner.close()
+
+        def tracking_open_probed(path):
+            valid, fp, inner = real_open_probed(path)
+            return valid, fp, (TrackingConn(inner) if inner is not None else None)
+
+        def tracking_build(*args, **kwargs):
+            events.append("build")
+            return real_build(*args, **kwargs)
+
+        with mock.patch.object(store, "_open_probed_db", side_effect=tracking_open_probed), \
+                mock.patch.object(store, "build", side_effect=tracking_build):
+            rebuilt_con, probs = store.connect(self.root, self.db, rebuild=True)
+        try:
+            self.assertEqual([p for p in probs if p.level == "error"], [])
+            self.assertEqual(events, ["close", "build"])
+            self.assertIs(rebuilt_con.row_factory, sqlite3.Row)
+        finally:
+            rebuilt_con.close()
+
+    def test_probe_db_corruption_and_locked_mid_probe_regressions(self):
+        from unittest import mock
+
+        # 1. Truncated SQLite file fails probe and triggers clean rebuild.
+        store.build(self.root, self.db)
+        raw = self.db.read_bytes()
+        self.db.write_bytes(raw[:512])
+        self.assertEqual(store._probe_db(self.db), (False, None))
+        con, probs = store.connect(self.root, self.db, rebuild=True)
+        self.assertIsNotNone(con)
+        self.assertEqual([p for p in probs if p.level == "error"], [])
+        con.close()
+
+        # 2. Non-SQLite garbage fails probe and triggers clean rebuild.
+        self.db.write_bytes(b"corrupt-non-sqlite-header")
+        self.assertEqual(store._probe_db(self.db), (False, None))
+        con, probs = store.connect(self.root, self.db, rebuild=True)
+        self.assertIsNotNone(con)
+        self.assertEqual([p for p in probs if p.level == "error"], [])
+        con.close()
+
+        # 3. Missing required table fails probe and triggers clean rebuild.
+        rw = sqlite3.connect(self.db)
+        rw.execute("DROP TABLE entry_tags")
+        rw.commit()
+        rw.close()
+        self.assertEqual(store._probe_db(self.db), (False, None))
+        con, probs = store.connect(self.root, self.db, rebuild=True)
+        self.assertIsNotNone(con)
+        self.assertEqual([p for p in probs if p.level == "error"], [])
+        con.close()
+
+        # 4. Corrupt FTS5 shadow table fails probe and triggers clean rebuild.
+        rw = sqlite3.connect(self.db)
+        rw.execute("DROP TABLE entries_fts_data")
+        rw.commit()
+        rw.close()
+        self.assertEqual(store._probe_db(self.db), (False, None))
+        con, probs = store.connect(self.root, self.db, rebuild=True)
+        self.assertIsNotNone(con)
+        self.assertEqual([p for p in probs if p.level == "error"], [])
+        con.close()
+
+        # 5. Locked/busy error mid-probe propagates without calling build and closes the handle.
+        closed = []
+
+        class LockedConn:
+            def execute(self, *_args, **_kwargs):
+                raise sqlite3.OperationalError("database is locked")
+
+            def close(self):
+                closed.append(True)
+
+        with mock.patch.object(store.sqlite3, "connect", return_value=LockedConn()), \
+                mock.patch.object(store, "build") as mock_build:
+            with self.assertRaises(sqlite3.OperationalError):
+                store.connect(self.root, self.db, rebuild=True)
+            mock_build.assert_not_called()
+        self.assertEqual(closed, [True])
+
     def test_probe_fts5_and_inspect_db_readonly(self):
         from unittest import mock
 

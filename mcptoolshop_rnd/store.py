@@ -107,28 +107,39 @@ def probe_fts5():
         return False
 
 
-def _probe_db(db_path):
-    """Open `db_path` read-only and verify integrity, required tables, FTS5 vtables, and fingerprint."""
+def _open_probed_db(db_path):
+    """Open `db_path` read-only and verify required tables, FTS5 vtables, and fingerprint."""
     if not db_path.is_file():
-        return False, None
+        return False, None, None
+    con = None
     try:
-        with contextlib.closing(sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)) as con:
-            qc = con.execute("PRAGMA quick_check(1)").fetchone()
-            if not qc or qc[0] != "ok":
-                return False, None
-            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if not REQUIRED_TABLES <= tables:
-                return False, None
-            for fts in FTS_TABLES:
-                con.execute(f"SELECT 1 FROM {fts} LIMIT 1").fetchone()
-            row = con.execute("SELECT value FROM meta WHERE key='fingerprint'").fetchone()
-            return True, (row[0] if row else None)
+        con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
+        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if not REQUIRED_TABLES <= tables:
+            return False, None, None
+        for fts in FTS_TABLES:
+            con.execute(f"SELECT 1 FROM {fts} LIMIT 1").fetchone()
+        row = con.execute("SELECT value FROM meta WHERE key='fingerprint'").fetchone()
+        ret = con
+        con = None
+        return True, (row[0] if row else None), ret
     except sqlite3.OperationalError as exc:
         if is_locked_error(exc):
             raise
-        return False, None
+        return False, None, None
     except sqlite3.DatabaseError:
-        return False, None
+        return False, None, None
+    finally:
+        if con is not None:
+            con.close()
+
+
+def _probe_db(db_path):
+    """Open `db_path` read-only and verify required tables, FTS5 vtables, and fingerprint."""
+    valid, fp, con = _open_probed_db(db_path)
+    if con is not None:
+        con.close()
+    return valid, fp
 
 
 _FINGERPRINT_RE = re.compile(r"[0-9a-f]{12}:(?:[0-9a-f]{24}|\d+:\d+)")
@@ -350,12 +361,20 @@ def connect(root, db_path=None, rebuild=True):
         raise IsADirectoryError(errno.EISDIR, "index path is a directory", str(db_path))
     problems = []
     if rebuild:
-        valid_existing, existing_fp = _probe_db(db_path)
-        stale = not valid_existing or existing_fp != fingerprint(root)
-        if stale:
-            counts, problems = build(root, db_path)
-            if counts is None and not valid_existing:
-                return None, problems
+        valid_existing, existing_fp, probed_con = _open_probed_db(db_path)
+        try:
+            stale = not valid_existing or existing_fp != fingerprint(root)
+            if not stale and probed_con is not None:
+                probed_con.row_factory = sqlite3.Row
+                ret = probed_con
+                probed_con = None
+                return ret, problems
+        finally:
+            if probed_con is not None:
+                probed_con.close()
+        counts, problems = build(root, db_path)
+        if counts is None and not valid_existing:
+            return None, problems
     con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     try:
         con.row_factory = sqlite3.Row

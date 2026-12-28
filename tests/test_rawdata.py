@@ -1333,3 +1333,40 @@ class CrossRepoHashGateTests(unittest.TestCase):
         st = rawdata.ingest_tree(src4, self.public, self.private, "c4", lambda _r: None)
         self.assertEqual(st["public"], 1)
 
+    def test_cross_repo_helpers_and_verify_edge_cases(self):
+        _sealed_bytes, _note_bytes, _tiny_bytes, sealed_sha, _source_sha, _tiny_sha = self._seed_private()
+
+        # _private_hashes_from_data skips non-list files and non-dict entries
+        self.assertEqual(rawdata._private_hashes_from_data({"files": "bad"}), set())
+        self.assertEqual(
+            rawdata._private_hashes_from_data({
+                "files": ["not-a-dict", {"sha256": sealed_sha, "bytes": 64}],
+            }),
+            {sealed_sha},
+        )
+
+        # _text_hash_lines handles empty hash set and OSError (both suppressed and re-raised)
+        missing = self.base / "does-not-exist.txt"
+        self.assertEqual(rawdata._text_hash_lines(missing, set()), [])
+        self.assertEqual(rawdata._text_hash_lines(missing, {sealed_sha}, raise_on_error=False), [])
+        with self.assertRaises(OSError):
+            rawdata._text_hash_lines(missing, {sealed_sha}, raise_on_error=True)
+
+        # verify(..., run=...) scopes public tree scan to runs/<run>/ and reports UNREADABLE_FILE on OSError
+        pub_src = self.base / "pub_scoped"
+        write(pub_src, "run1/outcome.json", '{"ok": true, "note": "clean public outcome"}\n')
+        rawdata.ingest_tree(pub_src, self.public, self.private, "p", lambda _r: None)
+        write(self.public, "docs/outside.txt", f"ref={sealed_sha}\n")
+
+        scoped = rawdata.verify(self.public, self.private, run="p--run1")
+        self.assertFalse(any(p.where.startswith("docs/outside.txt") for p in scoped))
+
+        with mock.patch.object(rawdata, "_text_hash_lines", side_effect=OSError("locked")):
+            unreadable = rawdata.verify(self.public, self.private, run="p--run1")
+        self.assertTrue(any(p.rule == "UNREADABLE_FILE" for p in unreadable))
+
+        # Malformed private/manifest.json with run=... reports BAD_MANIFEST for private
+        (self.private / "manifest.json").write_text("{not-json", encoding="utf-8")
+        bad_priv = rawdata.verify(self.public, self.private, run="p--run1")
+        self.assertTrue(any(p.rule == "BAD_MANIFEST" and p.where == "private" for p in bad_priv))
+

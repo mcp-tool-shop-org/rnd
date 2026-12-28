@@ -250,6 +250,19 @@ class PrivateTests(LayoutBase):
         self.assertNotIn(sealed_sha, combined)
         self.assertNotIn(source_sha, combined)
 
+    def test_private_hashes_from_manifest_rejects_malformed_and_scan_handles_truncated_utf8(self):
+        with self.assertRaises(TypeError):
+            layout.private_hashes_from_manifest({"files": "not-a-list"})
+        with self.assertRaises(TypeError):
+            layout.private_hashes_from_manifest([])  # type: ignore[arg-type]
+
+        sealed_sha = "a1b2c3d4" * 8
+        trunc = self.root / "entries" / "truncated.bin"
+        trunc.parent.mkdir(parents=True, exist_ok=True)
+        trunc.write_bytes(b"ref=" + sealed_sha.encode("ascii") + b"\n\xc3")
+        _, _, _, hash_lines = layout._scan_file(trunc, private_hashes={sealed_sha})
+        self.assertEqual(hash_lines, [])
+
 
 class RecordTests(LayoutBase):
     def test_a_good_record_with_runs_and_budgets_passes(self):

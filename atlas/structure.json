@@ -1411,22 +1411,22 @@
             {
               "in": "key",
               "kind": "raise",
-              "line": 766
+              "line": 767
             },
             {
               "in": "e4b_block_paths",
               "kind": "raise",
-              "line": 771
+              "line": 772
             },
             {
               "in": "e4b_rule",
               "kind": "raise",
-              "line": 795
+              "line": 796
             },
             {
               "in": "chart_e4b_latency",
               "kind": "raise",
-              "line": 981
+              "line": 982
             },
             {
               "in": "manifest",
@@ -1434,7 +1434,7 @@
               "line": 1283
             }
           ],
-          "hash": "a3e11963ccdbf9714f5e0df2204637cb4e1cc1ccf3bf3f95f33873c848f91fb6",
+          "hash": "fc4f34eb6fe89d9907d590a5c0839fbaa0c9320f1129f970ecfd3c6625059ab2",
           "path": "experiments/charts/make_charts.py"
         },
         {
@@ -2042,7 +2042,7 @@
             "main",
             "timed"
           ],
-          "hash": "98d4edf8624593ba31821cbb3a65d1a9037808d913d15e4617926f642fdff49c",
+          "hash": "94a715f6bde954defc39b923a3f93e01f8a397e5a246598d5ca17efb44e59b5d",
           "importsFiles": [
             "experiments/cuda-graphs/graphed_heads.py"
           ],
@@ -2091,7 +2091,7 @@
           "exports": [
             "fake_cache"
           ],
-          "hash": "f43d7b7ece02966d52534e49ab94e9d6ba86eb48ff0e1d2a3e72d7665cb3e420",
+          "hash": "e2e5abc92de5b5eaef329851b9a7b187fcca13dd6f826a9e2ed3758cc3182eda",
           "importsFiles": [
             "experiments/cuda-graphs/graphed_heads.py"
           ],
@@ -2204,90 +2204,90 @@
             {
               "in": "refuse_tokenizer",
               "kind": "raise",
-              "line": 98
+              "line": 97
             },
             {
               "in": "local_digest",
               "kind": "raise",
-              "line": 111
+              "line": 110
             },
             {
               "in": "run",
               "kind": "raise",
-              "line": 195
+              "line": 194
             },
             {
               "in": "run",
               "kind": "raise",
-              "line": 205
+              "line": 204
             },
             {
               "in": "run",
               "kind": "raise",
-              "line": 209
+              "line": 208
             },
             {
               "in": "run",
               "kind": "raise",
-              "line": 211
+              "line": 210
             },
             {
               "in": "run",
               "kind": "raise",
-              "line": 213
+              "line": 212
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 238
+              "line": 237
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 240
+              "line": 239
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 245
+              "line": 244
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 248
+              "line": 247
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 257
+              "line": 256
             },
             {
               "in": "main",
               "kind": "raise",
-              "line": 263
+              "line": 262
             },
             {
               "kind": "raise",
+              "line": 269
+            },
+            {
+              "kind": "except",
               "line": 270
             },
             {
-              "kind": "except",
+              "kind": "raise",
               "line": 271
             },
             {
-              "kind": "raise",
+              "kind": "except",
               "line": 272
             },
             {
-              "kind": "except",
-              "line": 273
-            },
-            {
               "kind": "raise",
-              "line": 275
+              "line": 274
             }
           ],
-          "hash": "5512ece78efc8699f67b98c942eedbcb2f19c25da99b4e6f99dd8b5c4d033365",
+          "hash": "de0e69fed3b12bfc259369ccb150bc48836e1d595b8f100c6ccaf43a351e44e3",
           "importsFiles": [
             "experiments/data-designer/egress.py",
             "experiments/data-designer/studio_lock.py"
@@ -2394,7 +2394,7 @@
           "exports": [
             "run_python"
           ],
-          "hash": "fb3ef06666661f283687f46f3d9a0e81b324f4986cabd775a8d4975a23a65b09",
+          "hash": "24e03dfabad57fa913b5107d09199a42f743ad67b516b82db064dc53c0a1d103",
           "names": [
             "experiments/data-designer/one_row.py"
           ],
@@ -2886,7 +2886,7 @@
               "line": 88
             }
           ],
-          "hash": "ad37e3243d2c26f9a4f2e66918d5de649e169bf30a50839df59fd76e0a390682",
+          "hash": "a1c2f8552638644f00d1557302f630aad5520388bdd47c53bf5bd210d7fcd05b",
           "importsFiles": [
             "experiments/embeddinggemma-2/harness/common.py"
           ],
@@ -3462,15 +3462,15 @@
             {
               "in": "transport",
               "kind": "raise",
-              "line": 60
+              "line": 59
             },
             {
               "in": "case_q4",
               "kind": "except",
-              "line": 99
+              "line": 98
             }
           ],
-          "hash": "31c9ce12a45a6db9bd098b990450cad0e75d9572a85184de49588d601a07fc47",
+          "hash": "f56d7fe7636951567a4c26dfd3f99e2d33a052352f62b9b7e9f9749feab1b914",
           "importsFiles": [
             "experiments/interlock-relay/stage0/diagnose.py"
           ],
@@ -3571,7 +3571,7 @@
             "run",
             "stub"
           ],
-          "hash": "7b225a527fcde6907ca090cf39868096031c42891bbfcd62967236953b6b91c1",
+          "hash": "c94031967fc5ce0da8a6cec83ea3973ea3dd7be6a599eb722fad1b1ab69d6b78",
           "path": "experiments/interlock-relay/stage1/hookbench.py"
         },
         {
@@ -3694,7 +3694,7 @@
           "path": "experiments/interlock-relay/stage1/simulation.json"
         },
         {
-          "hash": "eff08b628dde31efac06c0166311540c3aba5d79ca4243e9debe113ff5053908",
+          "hash": "cbada14fa4d72197c15e2ceca21517ae0156f8d46717c0bbdeb595efd90fba65",
           "importsFiles": [
             "experiments/interlock-relay/stage1/analyze.py"
           ],
@@ -4084,7 +4084,7 @@
             "print_strata",
             "seal"
           ],
-          "hash": "325285d7d3af523ccf61a3191a7868a94941c25cda6dfaf644f263d9005c59ed",
+          "hash": "654f61784ef071a88c75db7b2ca9b862dbd8a6c8dab5c76bf27ff130920a6fef",
           "path": "experiments/natural-errors/make_split.py"
         },
         {
@@ -4332,7 +4332,12 @@
             "ok_all",
             "text_for"
           ],
-          "hash": "205b5729a062ad3329e67c03afbee13b99f160044a7bc83c35a9c00284543cc9",
+          "hash": "61e26e24a21ddeedd96c33046026dd3aac96ef962d032820f163e97f459beb7d",
+          "importOrder": [
+            "mcptoolshop_rnd/__init__.py",
+            "mcptoolshop_rnd/abmine.py",
+            "experiments/ollama-cuda-backend/diag/diag_test.py"
+          ],
           "importsFiles": [
             "experiments/ollama-cuda-backend/diag/diag_test.py",
             "mcptoolshop_rnd/__init__.py",
@@ -4619,7 +4624,7 @@
               "line": 323
             }
           ],
-          "hash": "7c5b4c1cc39a6bdc6dc41a07c9291449d64768b02d0e641209e72a4f0481fd29",
+          "hash": "c3b471cadf2200a7f3f2d9933b399128a9db159729bba320219a4ecb9b648e96",
           "path": "experiments/ollama-cuda-backend/sandbox_test-v3.py"
         },
         {
@@ -5189,7 +5194,7 @@
           "exports": [
             "max_rep"
           ],
-          "hash": "cd75ed2844b7b8bbf9db18e82ec781773c89e59cb4481d5931261c79f969654f",
+          "hash": "46054eb8ebd47bda63df4a2162101bdd068ba3ef7dd33ee580e2f07bc14c76ce",
           "path": "experiments/verifier-gold/calibration/loop_repeats_posthoc.py"
         },
         {
@@ -5199,7 +5204,7 @@
             "strip_lines",
             "wub"
           ],
-          "hash": "bab1af2f24c9bd586d4015c675ec89b9b2c54bc33b94634b27b86f655ffa094f",
+          "hash": "8ae65189a45591833bced85c78177149699cb0f2617fb2112310e1b6db66b6a9",
           "path": "experiments/verifier-gold/calibration/quote_match_posthoc.py"
         },
         {
@@ -5780,7 +5785,7 @@
             "sentences",
             "text_of"
           ],
-          "hash": "5b06742746bea382a3c80a09660d0dd3f5068bfb988ec33dfc5f284a9ca5cf80",
+          "hash": "cb4d257b8c32fa6db7d92d5258d9f6fb62bc676e830326e2bdba286f1b286291",
           "path": "experiments/verifier-gold/leakage_check.py"
         },
         {
@@ -5799,7 +5804,7 @@
               "line": 18
             }
           ],
-          "hash": "792dcea4d8450305d3d87d88c521f8f93ccc0f8de51f3714d9bbe332bd6efe17",
+          "hash": "d6aca38964dc77789d295a5ec26f1ffba19871eea968cf4f76161c0c5d61b8ea",
           "path": "experiments/verifier-gold/math-ladder/arith_floor_posthoc.py"
         },
         {
@@ -13633,7 +13638,7 @@
       "testRunners": [
         "pytest"
       ],
-      "testedBy": 26,
+      "testedBy": 25,
       "unresolvedNamed": [
         {
           "path": "mcptoolshop_rnd/cli.py",
@@ -13810,7 +13815,7 @@
           "path": "codecov.yml"
         },
         {
-          "hash": "cfb376632a5cccf8b888506015b91020fce3931941305245d91c5231e0176627",
+          "hash": "09566978ef1f844379b5be95e688e13d6796418e1f5e66033720aea1e4286799",
           "path": "pyproject.toml"
         },
         {
@@ -13826,7 +13831,7 @@
           "path": "uv.lock"
         },
         {
-          "hash": "bc0c1b724c3696aabe89c98c4298500f54d00cd39caff462b7bef9dae6af7a6c",
+          "hash": "22f65f7cd5b8c91a003a2da4683ac39846f7b9d763decc273e8bad7d25a4e17d",
           "path": "verify.sh"
         }
       ],
@@ -15571,19 +15576,6 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "d613614633369bf25435e0daf648e9318031a67a76514c2353f46f80087ecfa3",
-          "importOrder": [
-            "mcptoolshop_rnd/abmine.py",
-            "experiments/ollama-cuda-backend/diag/test_diag_test.py"
-          ],
-          "importsFiles": [
-            "experiments/ollama-cuda-backend/diag/test_diag_test.py",
-            "mcptoolshop_rnd/abmine.py"
-          ],
-          "path": "tests/test_diag_harness.py",
-          "testFramework": "unittest"
-        },
-        {
           "exports": [
             "items",
             "ladder_run"
@@ -15607,6 +15599,22 @@
             "experiments/charts/make_charts.py"
           ],
           "path": "tests/test_e4b_charts.py",
+          "pytestStyle": true,
+          "testFramework": "unittest"
+        },
+        {
+          "hash": "58fde91e0ea7493bf002f0c9151d94f239d4657a2d4c485cd33d7793b924af1e",
+          "names": [
+            "experiments/agent-ab-harness/run.py",
+            "experiments/embeddinggemma-2/harness/build_corpus.py",
+            "experiments/embeddinggemma-2/harness/check_grades.py",
+            "experiments/embeddinggemma-2/harness/collect_queries.py",
+            "experiments/embeddinggemma-2/harness/common.py",
+            "experiments/embeddinggemma-2/harness/embed.py",
+            "experiments/embeddinggemma-2/harness/rank.py",
+            "experiments/embeddinggemma-2/harness/validate.py"
+          ],
+          "path": "tests/test_embeddinggemma2_harness.py",
           "pytestStyle": true,
           "testFramework": "unittest"
         },
@@ -15689,6 +15697,16 @@
             "experiments/verifier-gold/math-ladder/generate.py"
           ],
           "path": "tests/test_math_ladder_properties.py",
+          "pytestStyle": true,
+          "testFramework": "unittest"
+        },
+        {
+          "hash": "6bb6fcba60c3febc1522519d0285491dc7bc8b44ef433b82c5283a3e85da0c70",
+          "names": [
+            "experiments/natural-errors/build.py",
+            "experiments/natural-errors/make_split.py"
+          ],
+          "path": "tests/test_natural_errors_harness.py",
           "pytestStyle": true,
           "testFramework": "unittest"
         },
@@ -15913,6 +15931,21 @@
           "testFramework": "unittest"
         },
         {
+          "hash": "a5278382be645762a59d58680be472bc3a79b690d7dbdc8ecf0c9abb622db1e4",
+          "names": [
+            "experiments/verifier-gold/build_grounded.py",
+            "experiments/verifier-gold/calibration/difficulty.py",
+            "experiments/verifier-gold/calibration/thinking_policy_replay.py",
+            "experiments/verifier-gold/facts_offrig.py",
+            "experiments/verifier-gold/facts_roleos.py",
+            "experiments/verifier-gold/facts_roleos_docs.py",
+            "experiments/verifier-gold/leakage_check.py"
+          ],
+          "path": "tests/test_verifier_gold_harness.py",
+          "pytestStyle": true,
+          "testFramework": "unittest"
+        },
+        {
           "exports": [
             "fixture",
             "text"
@@ -15969,17 +16002,17 @@
           "why": "dynamic"
         },
         {
-          "path": "tests/test_packaging.py",
-          "specifier": "rnd.cli",
-          "why": "unplaced"
+          "path": "tests/test_embeddinggemma2_harness.py",
+          "specifier": null,
+          "why": "dynamic"
         }
       ],
-      "unresolvedSites": 4
+      "unresolvedSites": 7
     }
   ],
   "doors": [
     {
-      "checksCount": 7,
+      "checksCount": 6,
       "commands": [
         {
           "dir": "",
@@ -16179,6 +16212,20 @@
       ],
       "landings": [
         "experiments/charts",
+        "experiments/charts/manifest.json",
+        "experiments/colab-golden-path/figures.json",
+        "experiments/e4b/results",
+        "experiments/e4b/results/pilot.json",
+        "experiments/kev-judge-finetune/results/summary.json",
+        "experiments/natural-errors/data",
+        "experiments/natural-errors/data/baselines_p1.json",
+        "experiments/natural-errors/data/corrections.json",
+        "experiments/ollama-cuda-backend",
+        "experiments/ollama-cuda-backend/diag",
+        "experiments/verifier-gold/crossfamily",
+        "experiments/verifier-gold/crossfamily/blind_in.json",
+        "experiments/verifier-gold/crossfamily/blind_key.json",
+        "experiments/verifier-gold/crossfamily/sample.jsonl",
         "site/public/charts"
       ],
       "mentions": [
@@ -16241,10 +16288,268 @@
         {
           "boundary": "tests",
           "depth": 0,
-          "files": 34
+          "files": 36
         }
       ],
       "readers": [
+        {
+          "by": "experiments/charts/make_charts.py",
+          "call": "glob",
+          "confidence": "ast",
+          "target": "experiments/e4b/results"
+        },
+        {
+          "by": "experiments/charts/make_charts.py",
+          "call": "glob",
+          "confidence": "ast",
+          "pattern": "experiments/e4b/results/block-*.json",
+          "target": "experiments/e4b/results"
+        },
+        {
+          "by": "experiments/charts/make_charts.py",
+          "call": "literal",
+          "confidence": "ast",
+          "target": "experiments/e4b/results"
+        },
+        {
+          "by": "experiments/charts/make_charts.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/e4b/results"
+        },
+        {
+          "by": "experiments/charts/manifest.json",
+          "call": "configuration",
+          "confidence": "config",
+          "target": "experiments/e4b/results"
+        },
+        {
+          "by": "tests/test_e4b_charts.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true,
+          "target": "experiments/e4b/results"
+        },
+        {
+          "by": "experiments/charts/make_charts.py",
+          "call": "glob",
+          "confidence": "ast",
+          "target": "experiments/e4b/results/pilot.json"
+        },
+        {
+          "by": "experiments/charts/make_charts.py",
+          "call": "glob",
+          "confidence": "ast",
+          "pattern": "experiments/e4b/results/block-*.json",
+          "target": "experiments/e4b/results/pilot.json"
+        },
+        {
+          "by": "experiments/charts/make_charts.py",
+          "call": "literal",
+          "confidence": "ast",
+          "target": "experiments/e4b/results/pilot.json"
+        },
+        {
+          "by": "experiments/charts/make_charts.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/e4b/results/pilot.json"
+        },
+        {
+          "by": "experiments/charts/manifest.json",
+          "call": "configuration",
+          "confidence": "config",
+          "target": "experiments/e4b/results/pilot.json"
+        },
+        {
+          "by": "tests/test_e4b_charts.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true,
+          "target": "experiments/e4b/results/pilot.json"
+        },
+        {
+          "by": "experiments/kev-judge-finetune/stage_hf.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/kev-judge-finetune/results/summary.json"
+        },
+        {
+          "by": "experiments/kev-judge-finetune/summarise.py",
+          "call": "glob",
+          "confidence": "ast",
+          "target": "experiments/kev-judge-finetune/results/summary.json"
+        },
+        {
+          "by": "experiments/kev-judge-finetune/summarise.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/kev-judge-finetune/results/summary.json"
+        },
+        {
+          "by": "docs/layout.json",
+          "call": "literal",
+          "confidence": "text",
+          "target": "experiments/natural-errors/data"
+        },
+        {
+          "by": "experiments/natural-errors/baselines_p1.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data"
+        },
+        {
+          "by": "experiments/natural-errors/build.py",
+          "call": "literal",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data"
+        },
+        {
+          "by": "experiments/natural-errors/build.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data"
+        },
+        {
+          "by": "experiments/natural-errors/build_corrections.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data"
+        },
+        {
+          "by": "experiments/natural-errors/make_split.py",
+          "call": "read_bytes",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data"
+        },
+        {
+          "by": "experiments/natural-errors/make_split.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data"
+        },
+        {
+          "by": "experiments/natural-errors/baselines_p1.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data/baselines_p1.json"
+        },
+        {
+          "by": "experiments/natural-errors/make_split.py",
+          "call": "read_bytes",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data/baselines_p1.json"
+        },
+        {
+          "by": "experiments/natural-errors/make_split.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data/baselines_p1.json"
+        },
+        {
+          "by": "experiments/natural-errors/baselines_p1.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data/corrections.json"
+        },
+        {
+          "by": "experiments/natural-errors/make_split.py",
+          "call": "read_bytes",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data/corrections.json"
+        },
+        {
+          "by": "experiments/natural-errors/make_split.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data/corrections.json"
+        },
+        {
+          "by": "docs/layout.json",
+          "call": "literal",
+          "confidence": "text",
+          "target": "experiments/ollama-cuda-backend"
+        },
+        {
+          "by": "experiments/ollama-cuda-backend/diag/diag_test.py",
+          "call": "open",
+          "confidence": "ast",
+          "fromTests": true,
+          "target": "experiments/ollama-cuda-backend"
+        },
+        {
+          "by": "experiments/ollama-cuda-backend/diag_test-v4-draft.py",
+          "call": "open",
+          "confidence": "ast",
+          "target": "experiments/ollama-cuda-backend"
+        },
+        {
+          "by": "experiments/ollama-cuda-backend/sandbox_test-v3.py",
+          "call": "open",
+          "confidence": "ast",
+          "target": "experiments/ollama-cuda-backend"
+        },
+        {
+          "by": "verify.sh",
+          "call": "literal",
+          "confidence": "text",
+          "target": "experiments/ollama-cuda-backend"
+        },
+        {
+          "by": "experiments/ollama-cuda-backend/diag/diag_test.py",
+          "call": "open",
+          "confidence": "ast",
+          "fromTests": true,
+          "target": "experiments/ollama-cuda-backend/diag"
+        },
+        {
+          "by": "verify.sh",
+          "call": "literal",
+          "confidence": "text",
+          "target": "experiments/ollama-cuda-backend/diag"
+        },
+        {
+          "by": "docs/layout.json",
+          "call": "literal",
+          "confidence": "text",
+          "target": "experiments/verifier-gold/crossfamily"
+        },
+        {
+          "by": "experiments/verifier-gold/crossfamily/run_labeller.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/verifier-gold/crossfamily"
+        },
+        {
+          "by": "docs/layout.json",
+          "call": "literal",
+          "confidence": "text",
+          "target": "experiments/verifier-gold/crossfamily/blind_in.json"
+        },
+        {
+          "by": "experiments/verifier-gold/crossfamily/run_labeller.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/verifier-gold/crossfamily/blind_in.json"
+        },
+        {
+          "by": "docs/layout.json",
+          "call": "literal",
+          "confidence": "text",
+          "target": "experiments/verifier-gold/crossfamily/blind_key.json"
+        },
+        {
+          "by": "experiments/verifier-gold/crossfamily/run_labeller.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/verifier-gold/crossfamily/blind_key.json"
+        },
+        {
+          "by": "experiments/verifier-gold/crossfamily/run_labeller.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/verifier-gold/crossfamily/sample.jsonl"
+        },
         {
           "by": "site/public/charts/png-manifest.json",
           "call": "configuration",
@@ -16302,8 +16607,16 @@
           "job": "ci",
           "matched": true,
           "path": "experiments/",
-          "runKind": "checks",
-          "via": "ruff"
+          "runKind": "executes",
+          "via": "pytest pyproject.toml"
+        },
+        {
+          "directory": true,
+          "job": "windows-smoke",
+          "matched": true,
+          "path": "experiments/",
+          "runKind": "executes",
+          "via": "pytest pyproject.toml"
         },
         {
           "directory": true,
@@ -16401,17 +16714,16 @@
       "tests": [
         {
           "config": "pyproject.toml",
-          "files": 34,
+          "files": 121,
           "job": "ci",
           "runner": "pytest",
           "step": "Pytest (-W error)"
         },
         {
+          "config": "pyproject.toml",
+          "files": 121,
           "job": "ci",
-          "ran": [
-            "verify.sh"
-          ],
-          "runner": null,
+          "runner": "pytest",
           "step": "Verify (tests, library check, index build, smoke)",
           "through": [
             "verify.sh"
@@ -16420,14 +16732,14 @@
         {
           "config": "pyproject.toml",
           "coverage": true,
-          "files": 34,
+          "files": 121,
           "job": "ci",
           "runner": "pytest",
           "step": "Coverage"
         },
         {
           "config": "pyproject.toml",
-          "files": 34,
+          "files": 121,
           "job": "windows-smoke",
           "runner": "pytest",
           "step": "Unit tests, library check, and rnd.cmd smoke"
@@ -16531,6 +16843,13 @@
           "job": "windows-smoke",
           "step": "Write Windows CI summary"
         }
+      ],
+      "untrackedLandings": [
+        "experiments/agent-ab-harness/results/",
+        "experiments/agent-ab-harness/results/pilot/probe-report.json",
+        "experiments/data-designer/runs/phase0-smoke.json",
+        "experiments/ollama-cuda-backend/diag-analysis.json",
+        "experiments/ollama-cuda-backend/diag-record.jsonl"
       ],
       "uses": [
         "actions/checkout",
@@ -17140,7 +17459,24 @@
           ]
         }
       ],
-      "landings": [],
+      "landings": [
+        "experiments/charts",
+        "experiments/charts/manifest.json",
+        "experiments/colab-golden-path/figures.json",
+        "experiments/e4b/results",
+        "experiments/e4b/results/pilot.json",
+        "experiments/kev-judge-finetune/results/summary.json",
+        "experiments/natural-errors/data",
+        "experiments/natural-errors/data/baselines_p1.json",
+        "experiments/natural-errors/data/corrections.json",
+        "experiments/ollama-cuda-backend",
+        "experiments/ollama-cuda-backend/diag",
+        "experiments/verifier-gold/crossfamily",
+        "experiments/verifier-gold/crossfamily/blind_in.json",
+        "experiments/verifier-gold/crossfamily/blind_key.json",
+        "experiments/verifier-gold/crossfamily/sample.jsonl",
+        "site/public/charts"
+      ],
       "mentions": [],
       "name": "Release",
       "permissions": [
@@ -17153,6 +17489,11 @@
       "pushes": false,
       "reach": [
         {
+          "boundary": "experiments",
+          "depth": 0,
+          "files": 85
+        },
+        {
           "boundary": "mcptoolshop_rnd",
           "depth": 0,
           "files": 31
@@ -17161,10 +17502,368 @@
           "boundary": "root",
           "depth": 0,
           "files": 1
+        },
+        {
+          "boundary": "tests",
+          "depth": 0,
+          "files": 36
+        },
+        {
+          "boundary": "fuzz",
+          "depth": 1,
+          "enters": {
+            "file": "fuzz/fuzz_rnd.py",
+            "from": "tests/test_fuzz_corpus.py"
+          },
+          "files": 1
+        },
+        {
+          "boundary": "licences",
+          "depth": 1,
+          "enters": {
+            "file": "licences/snapshot.py",
+            "from": "tests/test_licence_snapshot_manual.py"
+          },
+          "files": 1
+        },
+        {
+          "boundary": "rnd",
+          "depth": 1,
+          "enters": {
+            "file": "rnd/__init__.py",
+            "from": "tests/test_packaging.py"
+          },
+          "files": 1
+        },
+        {
+          "boundary": "scripts",
+          "depth": 1,
+          "enters": {
+            "file": "scripts/colab/collect_windows.py",
+            "from": "tests/test_localbuilders.py"
+          },
+          "files": 3
         }
       ],
-      "readers": [],
+      "readers": [
+        {
+          "by": "experiments/charts/make_charts.py",
+          "call": "glob",
+          "confidence": "ast",
+          "target": "experiments/e4b/results"
+        },
+        {
+          "by": "experiments/charts/make_charts.py",
+          "call": "glob",
+          "confidence": "ast",
+          "pattern": "experiments/e4b/results/block-*.json",
+          "target": "experiments/e4b/results"
+        },
+        {
+          "by": "experiments/charts/make_charts.py",
+          "call": "literal",
+          "confidence": "ast",
+          "target": "experiments/e4b/results"
+        },
+        {
+          "by": "experiments/charts/make_charts.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/e4b/results"
+        },
+        {
+          "by": "experiments/charts/manifest.json",
+          "call": "configuration",
+          "confidence": "config",
+          "target": "experiments/e4b/results"
+        },
+        {
+          "by": "tests/test_e4b_charts.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true,
+          "target": "experiments/e4b/results"
+        },
+        {
+          "by": "experiments/charts/make_charts.py",
+          "call": "glob",
+          "confidence": "ast",
+          "target": "experiments/e4b/results/pilot.json"
+        },
+        {
+          "by": "experiments/charts/make_charts.py",
+          "call": "glob",
+          "confidence": "ast",
+          "pattern": "experiments/e4b/results/block-*.json",
+          "target": "experiments/e4b/results/pilot.json"
+        },
+        {
+          "by": "experiments/charts/make_charts.py",
+          "call": "literal",
+          "confidence": "ast",
+          "target": "experiments/e4b/results/pilot.json"
+        },
+        {
+          "by": "experiments/charts/make_charts.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/e4b/results/pilot.json"
+        },
+        {
+          "by": "experiments/charts/manifest.json",
+          "call": "configuration",
+          "confidence": "config",
+          "target": "experiments/e4b/results/pilot.json"
+        },
+        {
+          "by": "tests/test_e4b_charts.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true,
+          "target": "experiments/e4b/results/pilot.json"
+        },
+        {
+          "by": "experiments/kev-judge-finetune/stage_hf.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/kev-judge-finetune/results/summary.json"
+        },
+        {
+          "by": "experiments/kev-judge-finetune/summarise.py",
+          "call": "glob",
+          "confidence": "ast",
+          "target": "experiments/kev-judge-finetune/results/summary.json"
+        },
+        {
+          "by": "experiments/kev-judge-finetune/summarise.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/kev-judge-finetune/results/summary.json"
+        },
+        {
+          "by": "docs/layout.json",
+          "call": "literal",
+          "confidence": "text",
+          "target": "experiments/natural-errors/data"
+        },
+        {
+          "by": "experiments/natural-errors/baselines_p1.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data"
+        },
+        {
+          "by": "experiments/natural-errors/build.py",
+          "call": "literal",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data"
+        },
+        {
+          "by": "experiments/natural-errors/build.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data"
+        },
+        {
+          "by": "experiments/natural-errors/build_corrections.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data"
+        },
+        {
+          "by": "experiments/natural-errors/make_split.py",
+          "call": "read_bytes",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data"
+        },
+        {
+          "by": "experiments/natural-errors/make_split.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data"
+        },
+        {
+          "by": "experiments/natural-errors/baselines_p1.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data/baselines_p1.json"
+        },
+        {
+          "by": "experiments/natural-errors/make_split.py",
+          "call": "read_bytes",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data/baselines_p1.json"
+        },
+        {
+          "by": "experiments/natural-errors/make_split.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data/baselines_p1.json"
+        },
+        {
+          "by": "experiments/natural-errors/baselines_p1.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data/corrections.json"
+        },
+        {
+          "by": "experiments/natural-errors/make_split.py",
+          "call": "read_bytes",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data/corrections.json"
+        },
+        {
+          "by": "experiments/natural-errors/make_split.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/natural-errors/data/corrections.json"
+        },
+        {
+          "by": "docs/layout.json",
+          "call": "literal",
+          "confidence": "text",
+          "target": "experiments/ollama-cuda-backend"
+        },
+        {
+          "by": "experiments/ollama-cuda-backend/diag/diag_test.py",
+          "call": "open",
+          "confidence": "ast",
+          "fromTests": true,
+          "target": "experiments/ollama-cuda-backend"
+        },
+        {
+          "by": "experiments/ollama-cuda-backend/diag_test-v4-draft.py",
+          "call": "open",
+          "confidence": "ast",
+          "target": "experiments/ollama-cuda-backend"
+        },
+        {
+          "by": "experiments/ollama-cuda-backend/sandbox_test-v3.py",
+          "call": "open",
+          "confidence": "ast",
+          "target": "experiments/ollama-cuda-backend"
+        },
+        {
+          "by": "verify.sh",
+          "call": "literal",
+          "confidence": "text",
+          "target": "experiments/ollama-cuda-backend"
+        },
+        {
+          "by": "experiments/ollama-cuda-backend/diag/diag_test.py",
+          "call": "open",
+          "confidence": "ast",
+          "fromTests": true,
+          "target": "experiments/ollama-cuda-backend/diag"
+        },
+        {
+          "by": "verify.sh",
+          "call": "literal",
+          "confidence": "text",
+          "target": "experiments/ollama-cuda-backend/diag"
+        },
+        {
+          "by": "docs/layout.json",
+          "call": "literal",
+          "confidence": "text",
+          "target": "experiments/verifier-gold/crossfamily"
+        },
+        {
+          "by": "experiments/verifier-gold/crossfamily/run_labeller.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/verifier-gold/crossfamily"
+        },
+        {
+          "by": "docs/layout.json",
+          "call": "literal",
+          "confidence": "text",
+          "target": "experiments/verifier-gold/crossfamily/blind_in.json"
+        },
+        {
+          "by": "experiments/verifier-gold/crossfamily/run_labeller.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/verifier-gold/crossfamily/blind_in.json"
+        },
+        {
+          "by": "docs/layout.json",
+          "call": "literal",
+          "confidence": "text",
+          "target": "experiments/verifier-gold/crossfamily/blind_key.json"
+        },
+        {
+          "by": "experiments/verifier-gold/crossfamily/run_labeller.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/verifier-gold/crossfamily/blind_key.json"
+        },
+        {
+          "by": "experiments/verifier-gold/crossfamily/run_labeller.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "experiments/verifier-gold/crossfamily/sample.jsonl"
+        },
+        {
+          "by": "site/public/charts/png-manifest.json",
+          "call": "configuration",
+          "confidence": "config",
+          "target": "site/public/charts"
+        },
+        {
+          "by": "site/scripts/render_chart_pngs.py",
+          "call": "glob",
+          "confidence": "ast",
+          "target": "site/public/charts"
+        },
+        {
+          "by": "site/scripts/render_chart_pngs.py",
+          "call": "glob",
+          "confidence": "ast",
+          "pattern": "site/public/charts/*.svg",
+          "target": "site/public/charts"
+        },
+        {
+          "by": "site/scripts/render_chart_pngs.py",
+          "call": "literal",
+          "confidence": "ast",
+          "target": "site/public/charts"
+        },
+        {
+          "by": "site/scripts/render_chart_pngs.py",
+          "call": "read_bytes",
+          "confidence": "ast",
+          "target": "site/public/charts"
+        },
+        {
+          "by": "site/scripts/render_chart_pngs.py",
+          "call": "read_text",
+          "confidence": "ast",
+          "target": "site/public/charts"
+        },
+        {
+          "by": "site/scripts/verify-site.mjs",
+          "call": "literal",
+          "confidence": "ast",
+          "target": "site/public/charts"
+        },
+        {
+          "by": "tests/test_bench.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true,
+          "target": "site/public/charts"
+        }
+      ],
       "runs": [
+        {
+          "directory": true,
+          "job": "build",
+          "matched": true,
+          "path": "experiments/",
+          "runKind": "executes",
+          "via": "verify.sh → pytest pyproject.toml"
+        },
         {
           "directory": true,
           "job": "build",
@@ -17178,12 +17877,20 @@
           "runKind": "executes"
         },
         {
+          "directory": true,
+          "job": "build",
+          "matched": true,
+          "path": "tests/",
+          "runKind": "executes",
+          "via": "verify.sh → pytest pyproject.toml"
+        },
+        {
           "job": "build",
           "path": "verify.sh",
           "runKind": "executes"
         }
       ],
-      "runsCount": 3,
+      "runsCount": 5,
       "secrets": [],
       "sends": {
         "assets": [
@@ -17202,6 +17909,18 @@
         "releases": true
       },
       "stages": [],
+      "tests": [
+        {
+          "config": "pyproject.toml",
+          "files": 121,
+          "job": "build",
+          "runner": "pytest",
+          "step": "Verify",
+          "through": [
+            "verify.sh"
+          ]
+        }
+      ],
       "triggers": [
         {
           "event": "push",
@@ -17255,6 +17974,13 @@
           "job": "publish-release",
           "step": "Summarize publish-release result"
         }
+      ],
+      "untrackedLandings": [
+        "experiments/agent-ab-harness/results/",
+        "experiments/agent-ab-harness/results/pilot/probe-report.json",
+        "experiments/data-designer/runs/phase0-smoke.json",
+        "experiments/ollama-cuda-backend/diag-analysis.json",
+        "experiments/ollama-cuda-backend/diag-record.jsonl"
       ],
       "uses": [
         "actions/attest-build-provenance",
@@ -17598,8 +18324,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "c81d3d79b84f76100107abd38e273e702b60b335",
-    "tracked": 1320
+    "commit": "051e2a46e46e227339f53a02ff7b6c1e6c3863f1",
+    "tracked": 1322
   },
   "landings": [
     {
@@ -18031,6 +18757,12 @@
           "by": "experiments/embeddinggemma-2/harness/build_corpus.py",
           "call": "literal",
           "confidence": "ast"
+        },
+        {
+          "by": "tests/test_embeddinggemma2_harness.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
         }
       ],
       "target": "entries",
@@ -18060,6 +18792,12 @@
           "by": "experiments/embeddinggemma-2/harness/build_corpus.py",
           "call": "literal",
           "confidence": "ast"
+        },
+        {
+          "by": "tests/test_embeddinggemma2_harness.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
         }
       ],
       "target": "experiments",
@@ -18163,10 +18901,7 @@
       "writers": [
         {
           "by": "experiments/agent-ab-harness/run.py",
-          "confidence": "ast",
-          "unless": [
-            "main"
-          ]
+          "confidence": "ast"
         }
       ]
     },
@@ -18193,10 +18928,7 @@
       "writers": [
         {
           "by": "experiments/agent-ab-harness/run.py",
-          "confidence": "ast",
-          "unless": [
-            "main"
-          ]
+          "confidence": "ast"
         }
       ]
     },
@@ -18266,10 +18998,7 @@
       "writers": [
         {
           "by": "experiments/charts/make_charts.py",
-          "confidence": "ast",
-          "unless": [
-            "main"
-          ]
+          "confidence": "ast"
         }
       ]
     },
@@ -18500,6 +19229,17 @@
     {
       "readers": [
         {
+          "by": "verify.sh",
+          "call": "literal",
+          "confidence": "text"
+        }
+      ],
+      "target": "experiments/data-designer/tests",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
           "by": "experiments/charts/make_charts.py",
           "call": "literal",
           "confidence": "ast"
@@ -18676,9 +19416,39 @@
           "by": "experiments/embeddinggemma-2/harness/build_corpus.py",
           "call": "literal",
           "confidence": "ast"
+        },
+        {
+          "by": "tests/test_embeddinggemma2_harness.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
         }
       ],
       "target": "experiments/embeddinggemma-2",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
+          "by": "tests/test_embeddinggemma2_harness.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
+        }
+      ],
+      "target": "experiments/embeddinggemma-2/design.md",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
+          "by": "tests/test_embeddinggemma2_harness.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
+        }
+      ],
+      "target": "experiments/embeddinggemma-2/harness",
       "writers": []
     },
     {
@@ -18706,6 +19476,17 @@
         }
       ],
       "target": "experiments/interlock-relay/stage0/fixtures/claude-code-wrapper.atof.jsonl",
+      "writers": []
+    },
+    {
+      "readers": [
+        {
+          "by": "verify.sh",
+          "call": "literal",
+          "confidence": "text"
+        }
+      ],
+      "target": "experiments/interlock-relay/stage1",
       "writers": []
     },
     {
@@ -18829,6 +19610,12 @@
           "by": "datapacks/natural-errors/datapack.json",
           "call": "literal",
           "confidence": "text"
+        },
+        {
+          "by": "tests/test_natural_errors_harness.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
         }
       ],
       "target": "experiments/natural-errors",
@@ -19220,20 +20007,16 @@
     {
       "readers": [
         {
-          "by": "tests/test_diag_harness.py",
+          "by": "verify.sh",
           "call": "literal",
-          "confidence": "ast",
-          "fromTests": true
+          "confidence": "text"
         }
       ],
       "target": "experiments/ollama-cuda-backend/diag",
       "writers": [
         {
           "by": "experiments/ollama-cuda-backend/diag/diag_test.py",
-          "confidence": "ast",
-          "unless": [
-            "main"
-          ]
+          "confidence": "ast"
         }
       ],
       "writesInto": true
@@ -19535,6 +20318,12 @@
           "by": "experiments/verifier-gold/crossfamily/make_sample.py",
           "call": "read_text",
           "confidence": "ast"
+        },
+        {
+          "by": "tests/test_verifier_gold_harness.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
         }
       ],
       "target": "experiments/verifier-gold",
@@ -21088,6 +21877,12 @@
           "by": "experiments/embeddinggemma-2/harness/build_corpus.py",
           "call": "literal",
           "confidence": "ast"
+        },
+        {
+          "by": "tests/test_embeddinggemma2_harness.py",
+          "call": "literal",
+          "confidence": "ast",
+          "fromTests": true
         }
       ],
       "target": "instruments",
@@ -22382,13 +23177,6 @@
   "packagesPublished": [],
   "submodules": [],
   "symlinks": [],
-  "testFiles": 68,
-  "testsNotRun": [
-    "experiments/cuda-graphs/test_graphed_heads.py",
-    "experiments/data-designer/tests/test_lockdown.py",
-    "experiments/interlock-relay/stage1/test_analyze.py",
-    "experiments/ollama-cuda-backend/diag/diag_test.py",
-    "experiments/ollama-cuda-backend/diag/test_diag_test.py"
-  ],
+  "testFiles": 70,
   "unassigned": []
 }

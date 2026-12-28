@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -234,16 +235,47 @@ def fingerprint(root):
     if registry.exists():
         paths.append(registry)
     root_res = root_path.resolve()
+    root_res_str = os.fspath(root_res)
+    sep = os.sep
+    altsep = os.altsep
+    root_res_prefix = root_res_str if root_res_str.endswith(sep) else root_res_str + sep
+    root_str = os.fspath(root_path)
+    root_prefix = "" if root_str == "." else (root_str if root_str.endswith(sep) else root_str + sep)
     entries = []
     for p in paths:
         try:
-            st = p.stat()
+            st = os.lstat(p)
         except OSError:
             continue
-        try:
-            rel = p.resolve().relative_to(root_res).as_posix()
-        except ValueError:
-            rel = p.as_posix()
+        is_link = stat.S_ISLNK(st.st_mode)
+        if is_link:
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+        rel = None
+        if not is_link:
+            p_str = os.fspath(p)
+            if not (altsep and altsep in p_str):
+                if p_str.startswith(root_res_prefix):
+                    cand = p_str[len(root_res_prefix):]
+                elif root_prefix and p_str.startswith(root_prefix):
+                    cand = p_str[len(root_prefix):]
+                elif not root_prefix and not os.path.isabs(p_str) and p_str != ".":
+                    cand = p_str
+                else:
+                    cand = None
+                if cand and (".." not in cand or ".." not in cand.split(sep)):
+                    rel = cand if sep == "/" else cand.replace(sep, "/")
+        if rel is None:
+            resolved = os.path.realpath(p)
+            if resolved.startswith(root_res_prefix):
+                cand = resolved[len(root_res_prefix):]
+                rel = cand if sep == "/" else cand.replace(sep, "/")
+            elif resolved == root_res_str:
+                rel = "."
+            else:
+                rel = Path(p).as_posix()
         entries.append((rel, st.st_mtime_ns, st.st_size))
     h = hashlib.sha256()
     h.update(SCHEMA_ID.encode("ascii"))
@@ -281,7 +313,9 @@ def build(root, db_path=None):
     tmp = Path(tmp_str)
     try:
         with contextlib.closing(sqlite3.connect(tmp)) as con:
-            con.executescript(SCHEMA)
+            con.execute("PRAGMA journal_mode = MEMORY")
+            con.execute("PRAGMA synchronous = OFF")
+            con.executescript(f"BEGIN;\n{SCHEMA}\nCOMMIT;")
             for e in entries:
                 con.execute("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (
                     e.id, e.path, e.title, e.date, e.kind, e.relevance, e.status,
@@ -353,6 +387,40 @@ def build(root, db_path=None):
             "files": len(record_rows["files"])}, problems
 
 
+_READONLY_AUTHORIZER_OPCODES = frozenset({
+    sqlite3.SQLITE_SELECT,
+    sqlite3.SQLITE_READ,
+    sqlite3.SQLITE_FUNCTION,
+    getattr(sqlite3, "SQLITE_RECURSIVE", 33),
+})
+
+
+def install_readonly_authorizer(con):
+    """Restrict a SQLite connection to read-only SELECT queries via set_authorizer."""
+    saw_select = False
+
+    def _authorizer(action, arg1, arg2, dbname, _source):
+        nonlocal saw_select
+        if action == sqlite3.SQLITE_SELECT:
+            saw_select = True
+            return sqlite3.SQLITE_OK
+        if action in _READONLY_AUTHORIZER_OPCODES:
+            return sqlite3.SQLITE_OK
+        # FTS5 virtual tables internally execute `PRAGMA main.data_version` on first query.
+        if (
+            saw_select
+            and action == sqlite3.SQLITE_PRAGMA
+            and arg1 == "data_version"
+            and arg2 is None
+            and dbname == "main"
+        ):
+            return sqlite3.SQLITE_OK
+        return sqlite3.SQLITE_DENY
+
+    if hasattr(con, "set_authorizer"):
+        con.set_authorizer(_authorizer)
+
+
 def connect(root, db_path=None, rebuild=True):
     """Open the index, rebuilding first when any source file changed or the DB is invalid."""
     db_path = Path(db_path or default_db(root))
@@ -377,6 +445,7 @@ def connect(root, db_path=None, rebuild=True):
             return None, problems
     con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     try:
+        con.execute("PRAGMA query_only = ON")
         con.row_factory = sqlite3.Row
         return con, problems
     except BaseException:

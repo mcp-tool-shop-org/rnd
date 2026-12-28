@@ -941,9 +941,33 @@ def remove_tree(path):
         shutil.rmtree(path, onerror=writable_then_retry)
 
 
+SAFE_GIT_PREFIX = (
+    "git",
+    "-c", "safe.directory=",
+    "-c", "core.fsmonitor=",
+    "-c", "core.hooksPath=",
+    "-c", "diff.external=",
+    "-c", "core.sshCommand=",
+)
+
+
+def _hardened_git_env(env=None):
+    """Build a git subprocess environment immune to system or untrusted HOME .gitconfig."""
+    out = dict(env) if env is not None else dict(os.environ)
+    out["GIT_CONFIG_NOSYSTEM"] = "1"
+    out["GIT_CONFIG_GLOBAL"] = os.devnull
+    out["GIT_TERMINAL_PROMPT"] = "0"
+    out.pop("GIT_DIR", None)
+    out.pop("GIT_WORK_TREE", None)
+    out.pop("GIT_INDEX_FILE", None)
+    return out
+
+
 def git(cwd, *args, env=None):
-    # The harness runs as root over checkouts the run user owns (amendment 8).
-    result = subprocess.run(["git", "-c", "safe.directory=*", *args], cwd=cwd, capture_output=True, text=True, env=env)
+    # The harness runs git as root only over root-owned checkouts, with
+    # safe.directory cleared and config hooks/monitors disabled.
+    result = subprocess.run([*SAFE_GIT_PREFIX, *args], cwd=cwd, capture_output=True, text=True,
+                            env=_hardened_git_env(env))
     if result.returncode != 0:
         raise RuntimeError(f"git {' '.join(args)}: {result.stderr.strip()}")
     return result.stdout
@@ -1011,6 +1035,58 @@ def chown_tree(path, uid, gid):
             os.chown(child, uid, gid, follow_symlinks=False)
 
 
+def lock_checkout_to_root(root, *, chown_fn=None, chmod_fn=None):
+    """Keep run_dir and run_dir/.git owned by root:root (0755/0644) so run_as
+    can read the checkout without modifying .git/config or renaming .git."""
+    root = Path(root)
+    do_chmod = chmod_fn or os.chmod
+    if chown_fn is not None:
+        do_chown = chown_fn
+    elif hasattr(os, "chown"):
+        do_chown = lambda p: os.chown(p, 0, 0, follow_symlinks=False)  # noqa: E731
+    else:
+        do_chown = lambda _p: None  # noqa: E731
+    if not root.exists() or root.is_symlink():
+        return
+    do_chown(root)
+    do_chmod(root, 0o755)
+    for cur_str, dirnames, filenames in os.walk(root):
+        cur_p = Path(cur_str)
+        for dname in dirnames:
+            dp = cur_p / dname
+            if dp.is_symlink():
+                continue
+            do_chown(dp)
+            do_chmod(dp, 0o755)
+        for fname in filenames:
+            fp = cur_p / fname
+            if fp.is_symlink():
+                continue
+            do_chown(fp)
+            cur_mode = stat.S_IMODE(fp.lstat().st_mode)
+            do_chmod(fp, 0o755 if (cur_mode & stat.S_IXUSR) else 0o644)
+
+
+def install_safe_gitconfig(home, run_dir, uid=None, gid=None):
+    """Write [safe] directory = <run_dir> into run_as's temporary ~/.gitconfig
+    so git log/show as run_as trusts the root-owned checkout on Git >= 2.35.2."""
+    gitconfig = Path(home) / ".gitconfig"
+    if gitconfig.is_symlink():
+        raise RuntimeError(f"refusing to write symlinked {gitconfig}")
+    ws_posix = Path(run_dir).resolve().as_posix()
+    safe_entry = f"[safe]\n\tdirectory = {ws_posix}\n"
+    if gitconfig.exists():
+        existing = gitconfig.read_text(encoding="utf-8")
+        if f"directory = {ws_posix}" not in existing:
+            sep = "" if (not existing or existing.endswith("\n")) else "\n"
+            gitconfig.write_text(existing + sep + safe_entry, encoding="utf-8", newline="\n")
+    else:
+        gitconfig.write_text(safe_entry, encoding="utf-8", newline="\n")
+    if uid is not None and hasattr(os, "chown"):
+        os.chown(gitconfig, uid, gid, follow_symlinks=False)
+    os.chmod(gitconfig, 0o644)
+
+
 def harness_home():
     """The harness's own home. Under sudo, HOME can still name the calling
     user's, so on POSIX it is read from the password database."""
@@ -1066,6 +1142,76 @@ def _entry(path):
 def changed_files(before, after):
     """The files added, removed or changed between two checkout states."""
     return sorted(name for name in set(before) | set(after) if before.get(name) != after.get(name))
+
+
+def snapshot_git_integrity(root):
+    """Capture .git (st_dev, st_ino) and .git/config SHA-256 before a run."""
+    root = Path(root)
+    git_dir = root / ".git"
+    git_dir_stat = None
+    if git_dir.is_dir() and not git_dir.is_symlink():
+        st = os.lstat(git_dir)
+        git_dir_stat = (int(st.st_dev), int(st.st_ino))
+    git_config = git_dir / "config"
+    git_config_sha = None
+    if git_config.is_file() and not git_config.is_symlink():
+        git_config_sha = hashlib.sha256(git_config.read_bytes()).hexdigest()
+    return git_dir_stat, git_config_sha
+
+
+def verify_git_integrity(root, *, expected_git_dir_stat=None, expected_git_config_sha256=None,
+                         require_root_owned=None):
+    """Verify .git and .git/config before invoking git as root."""
+    reasons = []
+    git_dir = Path(root) / ".git"
+    if git_dir.is_symlink():
+        return [".git is a symlink (tampered)"]
+    if not git_dir.is_dir():
+        return [".git directory is missing or not a directory"]
+    try:
+        st = os.lstat(git_dir)
+    except OSError as exc:
+        return [f"failed to stat .git directory: {exc}"]
+    if expected_git_dir_stat is not None:
+        if (int(st.st_dev), int(st.st_ino)) != expected_git_dir_stat:
+            reasons.append(".git directory inode/device changed (replaced or renamed)")
+    check_root = (
+        require_root_owned
+        if require_root_owned is not None
+        else (hasattr(os, "geteuid") and os.geteuid() == 0)
+    )
+    if check_root:
+        if getattr(st, "st_uid", None) != 0:
+            reasons.append(f".git directory not owned by root (uid={getattr(st, 'st_uid', None)})")
+        mode = stat.S_IMODE(st.st_mode)
+        if mode & 0o022:
+            reasons.append(f".git directory mode tampered (mode={oct(mode)})")
+    git_config = git_dir / "config"
+    if git_config.is_symlink():
+        reasons.append(".git/config is a symlink (tampered)")
+    elif not git_config.is_file():
+        reasons.append(".git/config is missing or not a regular file")
+    else:
+        if check_root:
+            try:
+                cfg_st = os.lstat(git_config)
+            except OSError as exc:
+                reasons.append(f"failed to stat .git/config: {exc}")
+            else:
+                if getattr(cfg_st, "st_uid", None) != 0:
+                    reasons.append(f".git/config not owned by root (uid={getattr(cfg_st, 'st_uid', None)})")
+                cfg_mode = stat.S_IMODE(cfg_st.st_mode)
+                if cfg_mode & 0o022:
+                    reasons.append(f".git/config mode tampered (mode={oct(cfg_mode)})")
+        if expected_git_config_sha256 is not None:
+            try:
+                actual_sha = hashlib.sha256(git_config.read_bytes()).hexdigest()
+            except OSError as exc:
+                reasons.append(f"failed to read .git/config: {exc}")
+            else:
+                if actual_sha != expected_git_config_sha256:
+                    reasons.append(".git/config sha256 mismatch (tampered)")
+    return reasons
 
 
 def debrief_cost(task_result, debrief_result):
@@ -1127,15 +1273,18 @@ def run_once(cli, run_id, arm, template, work, tools, allow, prompts, budget, ru
     mcp_config = work / "runs" / f"{run_id}.mcp.json"
     mcp_config.write_text(json.dumps({"mcpServers": mcp_servers(arm, tools, cache)}), encoding="utf-8")
     if run_as is not None:
-        # The run user may pass through /work/runs to its own checkout, which it
-        # owns for this attempt only, and starts from an empty home (amendment 8).
+        # The run user may pass through /work/runs to its own checkout, which
+        # stays owned by root:root (0755/0644) so run_as can read it without
+        # modifying .git/config or renaming .git, and starts from an empty home (amendment 8).
         os.chmod(work / "runs", 0o711)
         reset_home(run_as["home"])
         clear_user_files(run_as["uid"])
         # The local route never signs in: no plan is in reach (amendment 10).
         if allow.get("route", "plan") in ON_THE_PLAN:
             install_credentials(run_as["home"], run_as["credentials"], run_as["uid"], run_as["gid"])
-        for path in (run_dir, cache, mcp_config):
+        install_safe_gitconfig(run_as["home"], run_dir, run_as["uid"], run_as["gid"])
+        lock_checkout_to_root(run_dir)
+        for path in (cache, mcp_config):
             chown_tree(path, run_as["uid"], run_as["gid"])
     # If the override did not take, a refresh lands in the shared cache; the
     # run then fails closed rather than leave a snapshot for the next one.
@@ -1145,6 +1294,7 @@ def run_once(cli, run_id, arm, template, work, tools, allow, prompts, budget, ru
     # Every file in the checkout, .git and ignored files included: git status
     # alone cannot see a write into either.
     checkout_before = checkout_state(run_dir)
+    git_dir_stat_before, git_config_sha_before = snapshot_git_integrity(run_dir)
     stream = Stream()
     stopped = None
     # The sandbox image's own CLI updates itself; the pinned one must not
@@ -1210,9 +1360,23 @@ def run_once(cli, run_id, arm, template, work, tools, allow, prompts, budget, ru
         # Nothing the run user started outlives its attempt.
         kill_user_processes(run_as["uid"])
     # A run is told not to change any file, and `git log --output=` can write one.
-    wrote = [line for line in git(run_dir, "status", "--porcelain", "--ignored").splitlines() if line.strip()]
+    # Verify checkout_state and .git integrity BEFORE invoking git as root.
     changed = changed_files(checkout_before, checkout_state(run_dir))
-    wrote += [f"{name} in the checkout" for name in changed if not any(name in line for line in wrote)]
+    git_integrity_problems = verify_git_integrity(
+        run_dir,
+        expected_git_dir_stat=git_dir_stat_before,
+        expected_git_config_sha256=git_config_sha_before,
+        require_root_owned=(True if run_as is not None else None),
+    )
+    git_changed = [name for name in changed if name == ".git" or name.startswith(".git/")]
+    wrote = []
+    if git_integrity_problems or git_changed:
+        # Fail closed: never invoke git over a missing, altered, or untrusted .git.
+        wrote += list(git_integrity_problems)
+        wrote += [f"{name} in the checkout" for name in changed]
+    else:
+        wrote = [line for line in git(run_dir, "status", "--porcelain", "--ignored").splitlines() if line.strip()]
+        wrote += [f"{name} in the checkout" for name in changed if not any(name in line for line in wrote)]
     if tree_state(shared_cache) != shared_before:
         wrote.append(f"into the shared Atlas cache {shared_cache.as_posix()}")
     if run_as is not None:

@@ -18,6 +18,8 @@ Responsibilities:
 from __future__ import annotations
 
 import os
+import re
+import shlex
 import shutil
 import signal
 import stat
@@ -29,10 +31,64 @@ from typing import Callable
 BUILDER_USER = "builder"
 DEAD_PROXY = "http://127.0.0.1:9"
 SETUP_SCRIPT_PATH = Path(__file__).resolve().parent / "setup_vm.sh"
+_POSIX_USERNAME_RE = re.compile(r"\A[a-z_][a-z0-9_-]{0,31}\Z")
 
 
 class ContainmentError(Exception):
     """Raised when containment setup or pre-checks fail."""
+
+
+def _validate_builder_user(builder_user: str) -> str:
+    """Validate `builder_user` against a strict POSIX username pattern."""
+    if not isinstance(builder_user, str) or not _POSIX_USERNAME_RE.match(builder_user):
+        raise ContainmentError(
+            f"invalid builder_user {builder_user!r}: must match ^[a-z_][a-z0-9_-]{{0,31}}$"
+        )
+    return builder_user
+
+
+def _validate_port(port: int, *, name: str) -> int:
+    """Validate a TCP port number is an integer in 1..65535."""
+    if isinstance(port, bool) or not isinstance(port, int) or not (1 <= port <= 65535):
+        raise ContainmentError(f"invalid {name} {port!r}: must be an integer between 1 and 65535")
+    return int(port)
+
+
+def _validate_containment_path(path: str | Path, *, name: str) -> str:
+    """Validate a containment directory path contains no control characters, newlines, or NUL bytes."""
+    if not isinstance(path, (str, Path)):
+        raise ContainmentError(f"invalid {name} {path!r}: expected str or Path")
+    raw = path.as_posix() if isinstance(path, Path) else path
+    if not raw or any(ord(ch) < 32 or ord(ch) == 127 for ch in raw):
+        raise ContainmentError(
+            f"invalid {name} {raw!r}: path must be non-empty and contain no control characters, newlines, or NUL bytes"
+        )
+    return raw
+
+
+def _validate_env_key(key: str) -> str:
+    """Validate an environment variable key for safe `env -i` assignment."""
+    if not isinstance(key, str) or not key or "=" in key or "\x00" in key or key.startswith("-"):
+        raise ContainmentError(
+            f"invalid environment variable key {key!r}: must be non-empty and not start with '-' or contain '=' or NUL"
+        )
+    return key
+
+
+def _validate_cmd(cmd: list[str]) -> list[str]:
+    """Validate a command argv list for safe execution under `env -i --`."""
+    if not cmd:
+        raise ContainmentError("cmd must be non-empty")
+    validated: list[str] = []
+    for idx, arg in enumerate(cmd):
+        if not isinstance(arg, str) or "\x00" in arg:
+            raise ContainmentError(f"invalid command argument at index {idx}: {arg!r}")
+        validated.append(arg)
+    if not validated[0] or "=" in validated[0]:
+        raise ContainmentError(
+            f"invalid executable {validated[0]!r}: must be non-empty and must not contain '='"
+        )
+    return validated
 
 
 @dataclass(frozen=True)
@@ -119,10 +175,13 @@ def iptables_commands(
     5. Reject all other IPv4 traffic from `builder`.
     Plus `ip6tables -I OUTPUT 1` rejecting all IPv6 traffic from `builder`.
     """
-    if int(proxy_port) == int(llama_port):
+    builder_user = _validate_builder_user(builder_user)
+    p_port_int = _validate_port(proxy_port, name="proxy_port")
+    l_port_int = _validate_port(llama_port, name="llama_port")
+    if p_port_int == l_port_int:
         raise ContainmentError("proxy_port and llama_port must differ")
-    p_port = str(int(proxy_port))
-    l_port = str(int(llama_port))
+    p_port = str(p_port_int)
+    l_port = str(l_port_int)
 
     # Logical top-to-bottom IPv4 rules:
     logical_ipv4 = [
@@ -280,11 +339,18 @@ def wrap_as_builder(
     via `env -i` so `OPENAI_API_BASE`, `OPENAI_API_KEY`, `HOME`, offline pins, and the dead proxy
     always reach the child process.
     """
+    validated_cmd = _validate_cmd(cmd)
+    validated_user = _validate_builder_user(builder_user)
     if not use_sudo:
-        return list(cmd)
+        return validated_cmd
     env_map = env if env is not None else builder_env(proxy_port=18080, home_dir="/tmp/builder-home", base_env={})
-    env_assignments = [f"{k}={v}" for k, v in sorted(env_map.items())]
-    return ["sudo", "-u", builder_user, "-n", "--", "env", "-i", *env_assignments, *cmd]
+    env_assignments: list[str] = []
+    for k, v in sorted(env_map.items()):
+        _validate_env_key(k)
+        if not isinstance(v, str) or "\x00" in v:
+            raise ContainmentError(f"invalid environment variable value for {k!r}: must be str without NUL")
+        env_assignments.append(f"{k}={v}")
+    return ["sudo", "-u", validated_user, "-n", "--", "env", "-i", "--", *env_assignments, *validated_cmd]
 
 
 def _extract_sudo_user(args: object) -> str | None:
@@ -446,6 +512,13 @@ def apply_vm_containment(
     drive_paths: tuple[str | Path, ...] = ("/content/drive", "/content/gdrive"),
 ) -> dict:
     """Apply full F9 VM containment: check no Drive mount, create `builder`, lock dirs, insert iptables."""
+    builder_user = _validate_builder_user(config.builder_user)
+    proxy_port = _validate_port(config.proxy_port, name="proxy_port")
+    llama_port = _validate_port(config.llama_port, name="llama_port")
+    _validate_containment_path(config.bank_dir, name="bank_dir")
+    _validate_containment_path(config.twins_dir, name="twins_dir")
+    _validate_containment_path(config.receipts_dir, name="receipts_dir")
+
     ok_drive, why = check_no_drive_mount(mounts_text=mounts_text, drive_paths=drive_paths)
     if not ok_drive:
         raise ContainmentError(why)
@@ -462,18 +535,18 @@ def apply_vm_containment(
     )
 
     # Create unprivileged builder user if not already present
-    id_res = runner(["id", "-u", config.builder_user])
+    id_res = runner(["id", "-u", "--", builder_user])
     if id_res.returncode != 0:
-        add_res = runner(["useradd", "--system", "--no-create-home", "--shell", "/bin/sh", config.builder_user])
+        add_res = runner(["useradd", "--system", "--no-create-home", "--shell", "/bin/sh", "--", builder_user])
         if add_res.returncode != 0:
-            raise ContainmentError(f"useradd {config.builder_user} failed: {add_res.stderr.strip()}")
+            raise ContainmentError(f"useradd {builder_user} failed: {add_res.stderr.strip()}")
 
     locked = lock_secret_directories(config.bank_dir, config.twins_dir, config.receipts_dir)
 
     rules = iptables_commands(
-        builder_user=config.builder_user,
-        proxy_port=config.proxy_port,
-        llama_port=config.llama_port,
+        builder_user=builder_user,
+        proxy_port=proxy_port,
+        llama_port=llama_port,
     )
     for rule in rules:
         res = runner(rule)
@@ -497,18 +570,31 @@ def apply_vm_containment(
 def render_setup_script(config: ContainmentConfig | None = None) -> str:
     """Return the shell script text for locking down a Colab VM for J2 runs."""
     cfg = config or ContainmentConfig()
-    if int(cfg.proxy_port) == int(cfg.llama_port):
+    builder_user = _validate_builder_user(cfg.builder_user)
+    proxy_port = _validate_port(cfg.proxy_port, name="proxy_port")
+    llama_port = _validate_port(cfg.llama_port, name="llama_port")
+    if proxy_port == llama_port:
         raise ContainmentError("proxy_port and llama_port must differ")
+    bank_dir = _validate_containment_path(cfg.bank_dir, name="bank_dir")
+    twins_dir = _validate_containment_path(cfg.twins_dir, name="twins_dir")
+    receipts_dir = _validate_containment_path(cfg.receipts_dir, name="receipts_dir")
     return f"""#!/usr/bin/env bash
 # Colab VM containment setup for local-builders J2 (amendment C, F9).
 set -euo pipefail
 
-BUILDER_USER="${{BUILDER_USER:-{cfg.builder_user}}}"
-PROXY_PORT="${{PROXY_PORT:-{cfg.proxy_port}}}"
-LLAMA_PORT="${{LLAMA_PORT:-{cfg.llama_port}}}"
-BANK_DIR="${{BANK_DIR:-{cfg.bank_dir.as_posix()}}}"
-TWINS_DIR="${{TWINS_DIR:-{cfg.twins_dir.as_posix()}}}"
-RECEIPTS_DIR="${{RECEIPTS_DIR:-{cfg.receipts_dir.as_posix()}}}"
+DEFAULT_BUILDER_USER={shlex.quote(builder_user)}
+DEFAULT_PROXY_PORT={int(proxy_port)}
+DEFAULT_LLAMA_PORT={int(llama_port)}
+DEFAULT_BANK_DIR={shlex.quote(bank_dir)}
+DEFAULT_TWINS_DIR={shlex.quote(twins_dir)}
+DEFAULT_RECEIPTS_DIR={shlex.quote(receipts_dir)}
+
+BUILDER_USER="${{BUILDER_USER:-$DEFAULT_BUILDER_USER}}"
+PROXY_PORT="${{PROXY_PORT:-$DEFAULT_PROXY_PORT}}"
+LLAMA_PORT="${{LLAMA_PORT:-$DEFAULT_LLAMA_PORT}}"
+BANK_DIR="${{BANK_DIR:-$DEFAULT_BANK_DIR}}"
+TWINS_DIR="${{TWINS_DIR:-$DEFAULT_TWINS_DIR}}"
+RECEIPTS_DIR="${{RECEIPTS_DIR:-$DEFAULT_RECEIPTS_DIR}}"
 
 if [ "$PROXY_PORT" = "$LLAMA_PORT" ]; then
   echo "FATAL: PROXY_PORT and LLAMA_PORT must differ (both are $PROXY_PORT)." >&2
@@ -528,8 +614,8 @@ for drive_dir in /content/drive /content/gdrive; do
 done
 
 # 2. Create the unprivileged builder user if missing.
-if ! id -u "$BUILDER_USER" >/dev/null 2>&1; then
-  useradd --system --no-create-home --shell /bin/sh "$BUILDER_USER"
+if ! id -u -- "$BUILDER_USER" >/dev/null 2>&1; then
+  useradd --system --no-create-home --shell /bin/sh -- "$BUILDER_USER"
 fi
 
 # 3. Lock task bank, held-out twins, and receipts directories to root:root 0700.

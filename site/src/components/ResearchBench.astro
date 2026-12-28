@@ -187,16 +187,16 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
 
         <div class="rb-tabs-row">
           <div class="rb-tabs" role="tablist" aria-label="Research Bench surfaces">
-            <button type="button" role="tab" id={`${uid}-tab-entries`} class="rb-tab is-active" aria-selected="true" aria-controls={`${uid}-panel-entries`} data-rb-tab="entries">
+            <button type="button" role="tab" id={`${uid}-tab-entries`} class="rb-tab is-active" aria-selected="true" tabindex="0" aria-controls={`${uid}-panel-entries`} data-rb-tab="entries">
               Entries ({st.entries_total})
             </button>
-            <button type="button" role="tab" id={`${uid}-tab-claims`} class="rb-tab" aria-selected="false" aria-controls={`${uid}-panel-claims`} data-rb-tab="claims">
+            <button type="button" role="tab" id={`${uid}-tab-claims`} class="rb-tab" aria-selected="false" tabindex="-1" aria-controls={`${uid}-panel-claims`} data-rb-tab="claims">
               Claims Ledger ({st.claims_total})
             </button>
-            <button type="button" role="tab" id={`${uid}-tab-experiments`} class="rb-tab" aria-selected="false" aria-controls={`${uid}-panel-experiments`} data-rb-tab="experiments">
+            <button type="button" role="tab" id={`${uid}-tab-experiments`} class="rb-tab" aria-selected="false" tabindex="-1" aria-controls={`${uid}-panel-experiments`} data-rb-tab="experiments">
               Experiments &amp; Charts ({st.experiments_total} / {st.charts_total})
             </button>
-            <button type="button" role="tab" id={`${uid}-tab-instruments`} class="rb-tab" aria-selected="false" aria-controls={`${uid}-panel-instruments`} data-rb-tab="instruments">
+            <button type="button" role="tab" id={`${uid}-tab-instruments`} class="rb-tab" aria-selected="false" tabindex="-1" aria-controls={`${uid}-panel-instruments`} data-rb-tab="instruments">
               Instruments &amp; Catalog ({st.instruments_total} / {st.catalog_total})
             </button>
           </div>
@@ -253,7 +253,7 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
         <div class="rb-facet-bar" data-rb-facets="instruments" hidden>
           <label class="rb-select-wrap">
             <span>Catalog Fit</span>
-            <select class="rb-select" data-rb-filter="fit" aria-label="Filter NVIDIA catalog by studio fit">
+            <select class="rb-select" data-rb-filter="fit">
               <option value="">All fits</option>
               <option value="core">core</option>
               <option value="adjacent">adjacent</option>
@@ -339,9 +339,10 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
       <dialog class="rb-dialog" data-rb-dialog aria-labelledby={`${uid}-dlg-title`}>
         <div class="rb-dialog-inner">
           <div class="rb-dialog-head">
-            <h2 id={`${uid}-dlg-title`} class="rb-dialog-title" data-rb-dlg-title>Bench Card</h2>
+            <h2 id={`${uid}-dlg-title`} class="rb-dialog-title" data-rb-dlg-title tabindex="-1">Bench Card</h2>
             <button type="button" class="rb-close-btn" data-rb-dlg-close aria-label="Close detail dialog">Close ✕</button>
           </div>
+          <p class="rb-sr-only" role="status" aria-live="polite" aria-atomic="true" data-rb-dlg-status></p>
           <div class="rb-dialog-body" data-rb-dlg-body></div>
         </div>
       </dialog>
@@ -481,6 +482,7 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
     const dlgTitle = root.querySelector<HTMLElement>('[data-rb-dlg-title]');
     const dlgBody = root.querySelector<HTMLElement>('[data-rb-dlg-body]');
     const dlgClose = root.querySelector<HTMLButtonElement>('[data-rb-dlg-close]');
+    const dlgStatus = root.querySelector<HTMLElement>('[data-rb-dlg-status]');
 
     const kindSel = root.querySelector<HTMLSelectElement>('[data-rb-filter="kind"]');
     const relSel = root.querySelector<HTMLSelectElement>('[data-rb-filter="rel"]');
@@ -495,6 +497,7 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
     let entryLimit = 36;
     let claimLimit = 60;
     let catLimit = 48;
+    let lastFocusedTrigger: HTMLElement | null = null;
 
     const readUrl = () => {
       const p = new URLSearchParams(window.location.search);
@@ -536,6 +539,7 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
         const on = btn.dataset.rbTab === activeTab;
         btn.classList.toggle('is-active', on);
         btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        btn.setAttribute('tabindex', on ? '0' : '-1');
       });
       root.querySelectorAll<HTMLElement>('[data-rb-panel]').forEach((panel) => {
         panel.hidden = panel.dataset.rbPanel !== activeTab;
@@ -610,7 +614,16 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
         ${sourcesHtml}
         ${backlinksHtml ? `<h3 class="rb-dlg-h3">Referenced By (${e.backlinks.length})</h3>${backlinksHtml}` : ''}
       `;
-      if (!dialog.open) dialog.showModal();
+      if (dlgStatus) dlgStatus.textContent = '';
+      if (!dialog.open) {
+        const active = document.activeElement;
+        lastFocusedTrigger =
+          active instanceof HTMLElement && active !== document.body && !dialog.contains(active) ? active : null;
+        dialog.showModal();
+      }
+      dlgBody.scrollTop = 0;
+      dialog.scrollTop = 0;
+      dlgTitle.focus();
     };
 
     const openChartModal = (slug: string) => {
@@ -636,7 +649,16 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
         <h3 class="rb-dlg-h3">Linked Research Briefs</h3>
         ${briefsHtml}
       `;
-      if (!dialog.open) dialog.showModal();
+      if (dlgStatus) dlgStatus.textContent = '';
+      if (!dialog.open) {
+        const active = document.activeElement;
+        lastFocusedTrigger =
+          active instanceof HTMLElement && active !== document.body && !dialog.contains(active) ? active : null;
+        dialog.showModal();
+      }
+      dlgBody.scrollTop = 0;
+      dialog.scrollTop = 0;
+      dlgTitle.focus();
     };
 
     const matchesTerms = (haystack: string, terms: string[]): boolean => {
@@ -855,6 +877,7 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
         navigator.clipboard?.writeText(copyBtn.dataset.copyText).then(() => {
           const prev = copyBtn.textContent;
           copyBtn.textContent = 'Copied!';
+          if (dlgStatus) dlgStatus.textContent = 'CLI command copied to clipboard';
           window.setTimeout(() => {
             copyBtn.textContent = prev;
           }, 1400);
@@ -887,13 +910,30 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
       }
     });
 
-    root.querySelectorAll<HTMLButtonElement>('[data-rb-tab]').forEach((btn) => {
+    const tabButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-rb-tab]'));
+    tabButtons.forEach((btn, idx) => {
       btn.addEventListener('click', () => {
         const next = btn.dataset.rbTab as typeof activeTab;
         if (!next) return;
         activeTab = next;
         syncTabs();
         render();
+      });
+      btn.addEventListener('keydown', (ev) => {
+        let nextIdx = -1;
+        if (ev.key === 'ArrowRight') nextIdx = (idx + 1) % tabButtons.length;
+        else if (ev.key === 'ArrowLeft') nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
+        else if (ev.key === 'Home') nextIdx = 0;
+        else if (ev.key === 'End') nextIdx = tabButtons.length - 1;
+        if (nextIdx === -1) return;
+        ev.preventDefault();
+        const targetBtn = tabButtons[nextIdx];
+        const next = targetBtn?.dataset.rbTab as typeof activeTab;
+        if (!targetBtn || !next) return;
+        activeTab = next;
+        syncTabs();
+        render();
+        targetBtn.focus();
       });
     });
 
@@ -949,6 +989,13 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
     dlgClose?.addEventListener('click', () => dialog?.close());
     dialog?.addEventListener('click', (ev) => {
       if (ev.target === dialog) dialog.close();
+    });
+    dialog?.addEventListener('close', () => {
+      if (dlgStatus) dlgStatus.textContent = '';
+      if (lastFocusedTrigger?.isConnected) {
+        lastFocusedTrigger.focus();
+      }
+      lastFocusedTrigger = null;
     });
 
     const initialDeep = readUrl();
@@ -1219,6 +1266,11 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
   }
 
   .rb-inline-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    min-width: 24px;
+    padding: 0.15rem 0.1rem;
     font-size: 0.8rem;
     color: #93c5fd;
     text-decoration: underline;
@@ -1696,7 +1748,8 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
   .rb-shell button:focus-visible,
   .rb-shell a:focus-visible,
   .rb-shell input:focus-visible,
-  .rb-shell select:focus-visible {
+  .rb-shell select:focus-visible,
+  .rb-shell .rb-dialog-title:focus-visible {
     outline: 2px solid #7ba8e5;
     outline-offset: 2px;
   }

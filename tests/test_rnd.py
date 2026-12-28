@@ -446,6 +446,90 @@ class StoreTests(unittest.TestCase):
             fp5 = store.fingerprint(self.root)
         self.assertTrue(fp5.startswith(store.SCHEMA_ID + ":"))
 
+    def test_fingerprint_matches_reference_for_regular_symlinks_dotdot_vanished_and_external(self):
+        import hashlib
+        import os
+        from unittest import mock
+        from mcptoolshop_rnd import datapack, questions, runs
+
+        def reference_fingerprint(root):
+            root_path = Path(root)
+            paths = list(model.entry_paths(root_path)) + list(questions.question_paths(root_path))
+            for d in catalog.catalog_dirs(root_path):
+                paths.extend(p for p in d.glob("*.json"))
+            paths.extend(runs.source_paths(root_path))
+            registry = root_path / "licences" / "registry.json"
+            if registry.exists():
+                paths.append(registry)
+            root_res = root_path.resolve()
+            entries = []
+            for p in paths:
+                try:
+                    st = p.stat()
+                except OSError:
+                    continue
+                try:
+                    rel = p.resolve().relative_to(root_res).as_posix()
+                except ValueError:
+                    rel = p.as_posix()
+                entries.append((rel, st.st_mtime_ns, st.st_size))
+            h = hashlib.sha256()
+            h.update(store.SCHEMA_ID.encode("ascii"))
+            for rel, mtime_ns, size in sorted(set(entries)):
+                h.update(f"\0{rel}\t{mtime_ns}\t{size}".encode("utf-8", "surrogateescape"))
+            return f"{store.SCHEMA_ID}:{h.hexdigest()[:24]}"
+
+        # External rnd-data directory outside self.root.
+        ext_root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, ext_root)
+        ext_manifest = write(ext_root, "runs/r1/manifest.json", json.dumps({"files": []}))
+        ext_target = write(ext_root, "outside.md", ENTRY)
+        reg_file = self.root / "entries/2026/2026-01-02-sample.md"
+        dotdot_path = self.root / "entries" / "2026" / ".." / "2026" / "2026-01-02-sample.md"
+        vanished = self.root / "entries/2026/ghost.md"
+
+        # Datapack + hosted.json sibling to verify runs.source_paths calls datapack.manifests once.
+        write(self.root, "datapacks/pack-a/datapack.json", json.dumps({"name": "pack-a"}))
+        write(self.root, "datapacks/pack-a/hosted.json", json.dumps({"revision": "rev1"}))
+
+        extra_entries = [reg_file, dotdot_path, vanished]
+        symlinks_supported = True
+        link_inside = self.root / "entries/2026/link-inside.md"
+        link_outside = self.root / "entries/2026/link-outside.md"
+        link_broken = self.root / "entries/2026/link-broken.md"
+        root_link = ext_root / "root-symlink"
+        try:
+            os.symlink(reg_file, link_inside)
+            os.symlink(ext_target, link_outside)
+            os.symlink(self.root / "entries/2026/does-not-exist.md", link_broken)
+            os.symlink(self.root, root_link, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            symlinks_supported = False
+        if symlinks_supported:
+            extra_entries.extend([link_inside, link_outside, link_broken])
+
+        with mock.patch.dict(os.environ, {"RND_DATA": str(ext_root)}):
+            # Verify runs.source_paths collects external manifest and calls datapack.manifests once.
+            with mock.patch.object(datapack, "manifests", wraps=datapack.manifests) as spy_manifests:
+                sp = runs.source_paths(self.root)
+            self.assertEqual(spy_manifests.call_count, 1)
+            self.assertIn(ext_manifest, sp)
+            self.assertIn(self.root / "datapacks/pack-a/hosted.json", sp)
+
+            # Compare against reference on regular, dotdot, vanished, external, and symlink paths.
+            with mock.patch.object(model, "entry_paths", return_value=extra_entries):
+                self.assertEqual(store.fingerprint(self.root), reference_fingerprint(self.root))
+                if symlinks_supported:
+                    self.assertEqual(store.fingerprint(root_link), reference_fingerprint(root_link))
+
+            # Compare when root is passed as relative ".".
+            cwd = os.getcwd()
+            try:
+                os.chdir(self.root)
+                self.assertEqual(store.fingerprint("."), reference_fingerprint("."))
+            finally:
+                os.chdir(cwd)
+
     def test_probe_db_reraises_locked_or_busy_without_clobbering_db(self):
         # F-c92222e8: locked/busy OperationalError must propagate instead of triggering store.build().
         from unittest import mock
@@ -700,6 +784,86 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([q["id"] for q in qs], ["2026-01-02-q1"])
         self.assertEqual(store.search_questions(con, "cuda", tag="missing"), [])
         self.assertEqual(store.search_questions(con, "cuda", since="2026-01-03"), [])
+
+    def test_schema_ddl_batching_integrity_and_mid_build_cleanup(self):
+        import contextlib
+        from unittest import mock
+
+        # SCHEMA_ID must stay identical so existing rnd.db files remain valid.
+        self.assertEqual(store.SCHEMA_ID, "b7f89c2c1f61")
+
+        counts, problems = store.build(self.root, self.db)
+        self.assertIsNotNone(counts)
+        self.assertEqual([p for p in problems if p.level == "error"], [])
+
+        # Built DB passes quick_check(1), uses standard rollback-journal header, and leaves no sidecars.
+        with contextlib.closing(sqlite3.connect(f"{self.db.resolve().as_uri()}?mode=ro", uri=True)) as con:
+            self.assertEqual(con.execute("PRAGMA quick_check(1)").fetchone(), ("ok",))
+            self.assertEqual(con.execute("PRAGMA journal_mode").fetchone()[0].lower(), "delete")
+            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            self.assertTrue(store.REQUIRED_TABLES <= tables)
+        for suffix in ("-journal", "-wal", "-shm"):
+            self.assertFalse(Path(f"{self.db}{suffix}").exists())
+
+        # Exception mid-build must unlink the temporary DB file and preserve the existing DB.
+        with mock.patch.object(store.model, "strip_binding_comments", side_effect=RuntimeError("mid-build boom")):
+            with self.assertRaises(RuntimeError):
+                store.build(self.root, self.db)
+        self.assertEqual(list(self.db.parent.glob("*.db.tmp")), [])
+        with contextlib.closing(sqlite3.connect(f"{self.db.resolve().as_uri()}?mode=ro", uri=True)) as con:
+            self.assertEqual(con.execute("PRAGMA quick_check(1)").fetchone(), ("ok",))
+            self.assertEqual(con.execute("SELECT count(*) FROM entries").fetchone()[0], 1)
+
+        # Smoke-check the before-and-after benchmark helper on the fixture dataset.
+        bench = benchmark_store_build(root=self.root, schema_runs=1, build_runs=1)
+        self.assertGreater(bench["schema_before_median_ms"], 0)
+        self.assertGreater(bench["schema_after_median_ms"], 0)
+        self.assertGreater(bench["build_after_median_ms"], 0)
+
+
+def benchmark_store_build(root=None, schema_runs=5, build_runs=3):
+    """Time default vs batched schema DDL creation and full store.build() on a library root."""
+    import contextlib
+    import statistics
+    import time
+
+    target_root = Path(root) if root is not None else Path(__file__).resolve().parents[1]
+    schema_before_ms = []
+    schema_after_ms = []
+    build_after_ms = []
+
+    for _ in range(schema_runs):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "before.db"
+            t0 = time.perf_counter()
+            with contextlib.closing(sqlite3.connect(p)) as con:
+                con.executescript(store.SCHEMA)
+            schema_before_ms.append((time.perf_counter() - t0) * 1000.0)
+
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "after.db"
+            t0 = time.perf_counter()
+            with contextlib.closing(sqlite3.connect(p)) as con:
+                con.execute("PRAGMA journal_mode = MEMORY")
+                con.execute("PRAGMA synchronous = OFF")
+                con.executescript(f"BEGIN;\n{store.SCHEMA}\nCOMMIT;")
+            schema_after_ms.append((time.perf_counter() - t0) * 1000.0)
+
+    for _ in range(build_runs):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "rnd.db"
+            t0 = time.perf_counter()
+            counts, _ = store.build(target_root, p)
+            if counts is None:
+                raise RuntimeError(f"store.build failed for {target_root}")
+            build_after_ms.append((time.perf_counter() - t0) * 1000.0)
+
+    return {
+        "schema_id": store.SCHEMA_ID,
+        "schema_before_median_ms": round(statistics.median(schema_before_ms), 2),
+        "schema_after_median_ms": round(statistics.median(schema_after_ms), 2),
+        "build_after_median_ms": round(statistics.median(build_after_ms), 2),
+    }
 
 
 class ReadoutsTests(unittest.TestCase):

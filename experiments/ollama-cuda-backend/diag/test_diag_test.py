@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import sys
 import tempfile
 import threading
 import time
@@ -17,8 +18,13 @@ import unittest
 import urllib.error
 from unittest import mock
 
-import diag_test as dt
 from mcptoolshop_rnd import abmine
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+import diag_test as dt  # noqa: E402
 
 BASE, ALT = ["a", "b", "c"], ["a", "b", "x"]
 

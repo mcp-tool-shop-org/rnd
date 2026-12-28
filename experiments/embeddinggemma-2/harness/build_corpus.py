@@ -20,7 +20,7 @@ import subprocess
 import tarfile
 from collections import Counter
 
-from common import BENCH, CHUNKS, DB, PROJECT, RESULTS, sha256_file, write_jsonl
+from common import CHUNKS, DB, PROJECT, RESULTS, sha256_file, write_jsonl
 
 # The corpus lives inside the offrig project and is indexed by a relative path, so chunk headers read
 # `[corpus/<repo>/<path> · kind · title]` the way offrig writes them in production (project-relative).

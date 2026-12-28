@@ -103,7 +103,7 @@ def check_against(tasks: list[dict], ref_path: Path) -> list[dict]:
     hits = []
     for i, t in enumerate(tasks):
         c, m = fields(t)
-        tid, nc, gc, lm = t.get("id", f"#{i}"), norm(c), grams(c), lines_of(m)
+        tid, nc, lm = t.get("id", f"#{i}"), norm(c), lines_of(m)
         for rid, rnc, rgc, rlm in refs:
             why, fail = [], False
             if nc and nc == rnc:
@@ -134,7 +134,7 @@ def check(tasks: list[dict]) -> list[dict]:
     hits = []
     for i, t in enumerate(tasks):
         c, m = fields(t)
-        tid, nc, gc, lm = t.get("id", f"#{i}"), norm(c), grams(c), lines_of(m)
+        tid, nc, lm = t.get("id", f"#{i}"), norm(c), lines_of(m)
         for gid, split, gnc, ggc, glm in gold:
             why = []
             if nc and nc == gnc:

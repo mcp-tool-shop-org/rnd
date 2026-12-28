@@ -13,7 +13,6 @@ input and stay fully held out.
 """
 
 import argparse
-import datetime
 import hashlib
 import json
 import random

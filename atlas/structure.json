@@ -14753,7 +14753,11 @@
           "path": "site/src/content/docs/watch/2026-12-10.md"
         },
         {
-          "hash": "08f15bdbdbbbbcfaa642c8a3d59c10d784f8f661d681245a70228c01f3026764",
+          "hash": "b078be38e7e78076d9481486e5713ace7717d2470ee5f5c66ebeb26889bc4772",
+          "path": "site/src/content/docs/watch/2026-12-28.md"
+        },
+        {
+          "hash": "f3c360b85f6efe50343fa0ef8b8770f4b5b32bc1f93700d74b99515003e81800",
           "path": "site/src/content/docs/watch/index.md"
         },
         {
@@ -17295,8 +17299,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "e5a7a685b01db1cbd6931f6c884c8ff3c4178c75",
-    "tracked": 1316
+    "commit": "a35315d2174d03755380d75ade7938046bab9ed1",
+    "tracked": 1317
   },
   "landings": [
     {

@@ -112,7 +112,7 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def store_root(public: Path, name: str = "d") -> Path:
+def store_root(public: Path | None, name: str = "d") -> Path:
     """Resolve the local blob store root directory from env vars or `store.local.json`."""
     env_var = f"RND_DATA_STORE_{name.upper()}"
     env = os.environ.get(env_var)
@@ -125,27 +125,28 @@ def store_root(public: Path, name: str = "d") -> Path:
             raise RawError("NO_STORE_ROOT", f"store {name!r} root from ${env_var} is not an existing directory: {root}",
                            f"mount the drive or update ${env_var} to point to the store root")
         return root
-    local = public / "store.local.json"
-    if local.exists():
-        try:
-            roots = json.loads(local.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise RawError("STORE_LOCAL", f"store.local.json is not valid JSON ({exc})",
-                           f'rewrite store.local.json as a JSON object like {{"{name}": "<root>"}}')
-        if not isinstance(roots, dict):
-            raise RawError("STORE_LOCAL", "store.local.json must be a JSON object",
-                           f'write {{"{name}": "<root>"}} to store.local.json')
-        if name in roots and roots[name] is not None and roots[name] != "":
-            val = roots[name]
-            if not isinstance(val, str) or not val.strip():
-                raise RawError("STORE_LOCAL", f"store.local.json[{name!r}] must be a non-empty string path",
-                               f'set "{name}" in store.local.json to an existing directory path')
-            root = Path(val)
-            if not root.is_dir():
-                raise RawError("NO_STORE_ROOT",
-                               f"store {name!r} root from store.local.json is not an existing directory: {root}",
-                               f'mount the drive, update "{name}" in store.local.json, or override with ${env_var}')
-            return root
+    if public is not None:
+        local = public / "store.local.json"
+        if local.exists():
+            try:
+                roots = json.loads(local.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise RawError("STORE_LOCAL", f"store.local.json is not valid JSON ({exc})",
+                               f'rewrite store.local.json as a JSON object like {{"{name}": "<root>"}}')
+            if not isinstance(roots, dict):
+                raise RawError("STORE_LOCAL", "store.local.json must be a JSON object",
+                               f'write {{"{name}": "<root>"}} to store.local.json')
+            if name in roots and roots[name] is not None and roots[name] != "":
+                val = roots[name]
+                if not isinstance(val, str) or not val.strip():
+                    raise RawError("STORE_LOCAL", f"store.local.json[{name!r}] must be a non-empty string path",
+                                   f'set "{name}" in store.local.json to an existing directory path')
+                root = Path(val)
+                if not root.is_dir():
+                    raise RawError("NO_STORE_ROOT",
+                                   f"store {name!r} root from store.local.json is not an existing directory: {root}",
+                                   f'mount the drive, update "{name}" in store.local.json, or override with ${env_var}')
+                return root
     raise RawError("NO_STORE_ROOT", f"no root for store {name!r} on this machine",
                    f"set ${env_var}, or write {{\"{name}\": \"<root>\"}} to rnd-data's store.local.json")
 
@@ -520,9 +521,43 @@ def _load_private(private: Path) -> dict:
     return {"schema": PRIVATE_SCHEMA, "files": [], "copies": []}
 
 
+def _write_blob_bytes(data: bytes, sha: str, root: Path) -> str:
+    target = root / blob_rel(sha)
+    if target.exists():
+        if target.stat().st_size != len(data):
+            raise RawError("BLOB_CLASH", f"{blob_rel(sha)} exists with a different size", "the blob store needs repair")
+        return "present"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(target.name + ".tmp")
+    _unlink_force(tmp)
+    try:
+        tmp.write_bytes(data)
+        os.chmod(tmp, stat.S_IREAD)
+        os.replace(tmp, target)
+        return "copied"
+    finally:
+        if tmp.exists():
+            _unlink_force(tmp)
+
+
+def _append_copy_unique(copies: list[dict], copy: dict) -> None:
+    key = (copy.get("sha256"), copy.get("store"), copy.get("location"))
+    for existing in copies:
+        if (existing.get("sha256"), existing.get("store"), existing.get("location")) == key:
+            return
+    copies.append(copy)
+
+
 def _save_private(private: Path, m: dict) -> None:
     m["files"].sort(key=lambda f: f["path"])
-    m["copies"] = sorted(m["copies"], key=lambda c: (c["location"], c["store"]))
+    seen = set()
+    deduped = []
+    for c in sorted(m["copies"], key=lambda c: (c["location"], c["store"], c.get("sha256", ""))):
+        key = (c.get("sha256"), c.get("store"), c.get("location"))
+        if key not in seen:
+            seen.add(key)
+            deduped.append(c)
+    m["copies"] = deduped
     _write_json_atomic(private / "manifest.json", m)
 
 
@@ -766,19 +801,18 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
                         and isinstance(rf.get("bytes"), int) and not isinstance(rf.get("bytes"), bool)
                         and rf["bytes"] > SMALL_LIMIT
                     )
-                    matching_idx = [
-                        idx for idx, c in enumerate(pm["copies"])
-                        if isinstance(c, dict) and c.get("store") == "d" and c.get("location") == loc and c.get("sha256") == f_sha
-                    ]
-                    if len(matching_idx) > remaining_refs:
-                        pm["copies"].pop(matching_idx[-1])
+                    if remaining_refs == 0:
+                        pm["copies"] = [
+                            c for c in pm["copies"]
+                            if not (isinstance(c, dict) and c.get("store") == "d" and c.get("location") == loc and c.get("sha256") == f_sha)
+                        ]
         for tmp, dst in group_replacements:
             if dst.exists():
                 _make_writable(dst)
             os.replace(tmp, dst)
         for entry, copy in added_private:
             pm["files"].append(entry)
-            pm["copies"].append(copy)
+            _append_copy_unique(pm["copies"], copy)
             known_private.add(entry["path"])
         manifest["ingested"] = date.today().isoformat()
         if commit:
@@ -789,7 +823,7 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
 
 
 def ingest_private(source: Path, private: Path, name: str, classify, *, pinned_text: str = "",
-                   exclude: tuple = (), dry_run: bool = False) -> dict:
+                   exclude: tuple = (), dry_run: bool = False, public: Path | None = None) -> dict:
     """Copy the files under `source` that `classify(rel)` gives a reason into `private/<name>/` and list them.
     A file it returns None for is public, and is skipped here (it belongs in a public store).
 
@@ -862,23 +896,32 @@ def ingest_private(source: Path, private: Path, name: str, classify, *, pinned_t
             stats["pinned_untagged" if form else "data_untagged"] += 1
         stats["private"] += 1
         known.add(path)
-        staged_writes.append((entry, {"sha256": entry["sha256"], "store": "rnd-data-private", "location": path},
-                              private / path, stored))
+        if len(stored) > SMALL_LIMIT:
+            copy = {"sha256": entry["sha256"], "store": "d", "location": blob_rel(entry["sha256"])}
+            dst = None
+        else:
+            copy = {"sha256": entry["sha256"], "store": "rnd-data-private", "location": path}
+            dst = private / path
+        staged_writes.append((entry, copy, dst, stored))
     if not dry_run:
+        root = store_root(public, "d") if any(copy["store"] == "d" for _, copy, _, _ in staged_writes) else None
         for entry, copy, dst, stored in staged_writes:
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            tmp = dst.with_name(dst.name + ".tmp")
-            _unlink_force(tmp)
-            try:
-                tmp.write_bytes(stored)
-                if dst.exists():
-                    _make_writable(dst)
-                os.replace(tmp, dst)
-            finally:
-                if tmp.exists():
-                    _unlink_force(tmp)
+            if copy["store"] == "d":
+                _write_blob_bytes(stored, entry["sha256"], root)
+            else:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                tmp = dst.with_name(dst.name + ".tmp")
+                _unlink_force(tmp)
+                try:
+                    tmp.write_bytes(stored)
+                    if dst.exists():
+                        _make_writable(dst)
+                    os.replace(tmp, dst)
+                finally:
+                    if tmp.exists():
+                        _unlink_force(tmp)
             pm["files"].append(entry)
-            pm["copies"].append(copy)
+            _append_copy_unique(pm["copies"], copy)
         _save_private(private, pm)
     return stats
 
@@ -1059,6 +1102,7 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
             problems.append(Problem("BAD_MANIFEST", mid, f"{mid}: files must be a list"))
             m_files = []
         sizes = {}
+        file_shas = set()
         for i, e in enumerate(m_files):
             if not isinstance(e, dict):
                 problems.append(Problem("BAD_MANIFEST", f"{mid}/files[{i}]", f"{mid}: files[{i}] must be an object"))
@@ -1067,6 +1111,8 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                 epath = e.get("path") if isinstance(e.get("path"), str) else f"files[{i}]"
                 problems.append(Problem("PRIVATE_HASH", f"{mid}/files[{i}]",
                                         f"{mid}: {epath} is private but its hash is published"))
+            if isinstance(e.get("sha256"), str) and e["sha256"]:
+                file_shas.add(e["sha256"])
             if (
                 isinstance(e.get("sha256"), str)
                 and isinstance(e.get("bytes"), int)
@@ -1079,6 +1125,7 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
         if not isinstance(m_copies, list):
             problems.append(Problem("BAD_MANIFEST", mid, f"{mid}: copies must be a list"))
             m_copies = []
+        seen_copies = set()
         for i, c in enumerate(m_copies):
             if not isinstance(c, dict):
                 problems.append(Problem("BAD_MANIFEST", f"{mid}/copies[{i}]", f"{mid}: copies[{i}] must be an object"))
@@ -1098,6 +1145,16 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                 continue
             if not isinstance(c_sha, str) or not c_sha:
                 problems.append(Problem("BAD_MANIFEST", f"{mid}/copies[{i}]", f"{mid}: copies[{i}] missing sha256"))
+                continue
+            copy_key = (c_sha, store_name, loc)
+            if copy_key in seen_copies:
+                problems.append(Problem("DUPLICATE_COPY", f"{mid}/copies[{i}]",
+                                        f"{mid}: copies[{i}] is a duplicate copy entry"))
+                continue
+            seen_copies.add(copy_key)
+            if c_sha not in file_shas:
+                problems.append(Problem("ORPHAN_COPY", f"{mid}/copies[{i}]",
+                                        f"{mid}: copies[{i}] references a sha256 absent from files[]"))
                 continue
             if public_only and store_name != "rnd-data":
                 skipped[store_name] = skipped.get(store_name, 0) + 1
@@ -1119,6 +1176,15 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                 if not p_res.is_file():
                     problems.append(Problem("MISSING", loc, f"{where}: missing"))
                 else:
+                    if store_name == "rnd-data-private":
+                        try:
+                            if p_res.stat().st_size > SMALL_LIMIT:
+                                problems.append(Problem(
+                                    "OVERSIZE_GIT_FILE", loc,
+                                    f"{where}: over {SMALL_LIMIT // 1024} KB in git; a larger file belongs in the blob store",
+                                ))
+                        except OSError as exc:
+                            problems.append(Problem("UNREADABLE_FILE", loc, f"{where}: cannot stat ({exc})"))
                     try:
                         actual_sha = sha256_file(p_res)
                     except OSError as exc:

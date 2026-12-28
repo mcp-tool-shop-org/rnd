@@ -2284,7 +2284,7 @@ def build_parser():
     s.add_argument("--kind", action="append", choices=model.KINDS,
                    help="filter by kind (repeatable; entries match kind and questions are included only when 'question' is given)")
 
-    s = add("sync", cmd_sync, "rewrite bound numbers in Markdown files from experiments/<id>/results.json")
+    s = add("sync", cmd_sync, "rewrite bound numbers in Markdown files from experiment JSON artifacts")
     s.add_argument("paths", nargs="*", help="files or folders to sync (default: entries, questions, briefs, experiments)")
     s.add_argument("--check", action="store_true", help="change nothing; exit 1 if any bound literal differs")
 

@@ -16,14 +16,18 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SITE_ROOT = path.resolve(SCRIPT_DIR, '..');
 const REPO_ROOT = path.resolve(SITE_ROOT, '..');
 
-function findPython() {
-  const candidates = [
-    process.env.PYTHON,
-    path.join(REPO_ROOT, '.venv', 'Scripts', 'python.exe'),
-    path.join(REPO_ROOT, '.venv', 'bin', 'python'),
-    'python3',
-    'python',
-  ].filter(Boolean);
+export function findPython(options = {}) {
+  const repoRoot = options.repoRoot ?? REPO_ROOT;
+  const env = options.env ?? process.env;
+  const candidates = (
+    options.candidates ?? [
+      env.PYTHON,
+      path.join(repoRoot, '.venv', 'Scripts', 'python.exe'),
+      path.join(repoRoot, '.venv', 'bin', 'python'),
+      'python3',
+      'python',
+    ]
+  ).filter(Boolean);
 
   for (const cand of candidates) {
     if ((cand.includes(path.sep) || cand.includes('/')) && !existsSync(cand)) continue;
@@ -37,36 +41,61 @@ function findPython() {
   throw new Error('export-bench: Python >= 3.10 is required to run `python -m mcptoolshop_rnd bench export`.');
 }
 
-const py = findPython();
-const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'rnd-bench-export-'));
-const tmpDb = path.join(tmpDir, 'rnd.db');
-const genPath = path.join(SITE_ROOT, 'src', 'generated', 'bench-data.json');
-const pubPath = path.join(SITE_ROOT, 'public', 'data', 'bench.json');
+export function exportBench(options = {}) {
+  const repoRoot = options.repoRoot ?? REPO_ROOT;
+  const siteRoot = options.siteRoot ?? SITE_ROOT;
+  const genPath = options.genPath ?? path.join(siteRoot, 'src', 'generated', 'bench-data.json');
+  const pubPath = options.pubPath ?? path.join(siteRoot, 'public', 'data', 'bench.json');
+  const py = options.python ?? findPython({ repoRoot, env: options.env });
+  const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'rnd-bench-export-'));
+  const tmpDb = path.join(tmpDir, 'rnd.db');
 
-try {
-  mkdirSync(path.dirname(genPath), { recursive: true });
-  mkdirSync(path.dirname(pubPath), { recursive: true });
+  try {
+    mkdirSync(path.dirname(genPath), { recursive: true });
+    mkdirSync(path.dirname(pubPath), { recursive: true });
 
-  const env = { ...process.env, PYTHONPATH: REPO_ROOT };
-  const res = spawnSync(
-    py,
-    ['-m', 'mcptoolshop_rnd', '--library', REPO_ROOT, '--db', tmpDb, 'bench', 'export', '--out', genPath],
-    { cwd: REPO_ROOT, env, encoding: 'utf8' },
-  );
-  if (res.status !== 0) {
-    console.error(res.stdout || '');
-    console.error(res.stderr || '');
-    process.exit(res.status ?? 1);
+    const env = { ...(options.env ?? process.env), PYTHONPATH: repoRoot };
+    const res = spawnSync(
+      py,
+      ['-m', 'mcptoolshop_rnd', '--library', repoRoot, '--db', tmpDb, 'bench', 'export', '--out', genPath],
+      { cwd: repoRoot, env, encoding: 'utf8' },
+    );
+    if (res.status !== 0) {
+      const err = new Error(
+        `export-bench: python exited with status ${res.status ?? 1}: ${(res.stderr || res.stdout || '').trim()}`,
+      );
+      err.status = res.status ?? 1;
+      err.stdout = res.stdout || '';
+      err.stderr = res.stderr || '';
+      throw err;
+    }
+
+    const parsed = JSON.parse(readFileSync(genPath, 'utf8'));
+    const compact = JSON.stringify(parsed);
+    writeFileSync(pubPath, compact, 'utf8');
+    const kb = (Buffer.byteLength(compact, 'utf8') / 1024).toFixed(1);
+    return { parsed, kb, genPath, pubPath };
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
   }
+}
 
-  const parsed = JSON.parse(readFileSync(genPath, 'utf8'));
-  writeFileSync(pubPath, JSON.stringify(parsed), 'utf8');
-  const kb = (Buffer.byteLength(JSON.stringify(parsed), 'utf8') / 1024).toFixed(1);
-  const st = parsed.stats;
-  console.log(
-    `export-bench: ${st.entries_total} entries, ${st.claims_total} claims, ${st.experiments_total} experiments, ` +
-      `${st.charts_total} charts, ${st.instruments_total} instruments, ${st.catalog_total} catalog items (${kb} KB compact)`,
-  );
-} finally {
-  rmSync(tmpDir, { recursive: true, force: true });
+function isDirectRun() {
+  return Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+}
+
+if (isDirectRun()) {
+  try {
+    const { parsed, kb } = exportBench();
+    const st = parsed.stats;
+    console.log(
+      `export-bench: ${st.entries_total} entries, ${st.claims_total} claims, ${st.experiments_total} experiments, ` +
+        `${st.charts_total} charts, ${st.instruments_total} instruments, ${st.catalog_total} catalog items (${kb} KB compact)`,
+    );
+  } catch (err) {
+    if (err.stdout) console.error(err.stdout);
+    if (err.stderr) console.error(err.stderr);
+    else if (!err.stdout) console.error(err.message);
+    process.exit(err.status ?? 1);
+  }
 }

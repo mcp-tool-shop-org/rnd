@@ -6045,7 +6045,7 @@
       "testRunners": [
         "pytest"
       ],
-      "testedBy": 8,
+      "testedBy": 9,
       "unresolvedNamed": [
         {
           "path": "experiments/data-designer/tests/test_lockdown.py",
@@ -13810,7 +13810,7 @@
           "path": "codecov.yml"
         },
         {
-          "hash": "cfb376632a5cccf8b888506015b91020fce3931941305245d91c5231e0176627",
+          "hash": "2acf9bd6e6eba9f24e208ba6fb4da006a99e497c542af0ecf48e3e71eb94b24d",
           "path": "pyproject.toml"
         },
         {
@@ -14187,7 +14187,7 @@
           "path": "site/package-lock.json"
         },
         {
-          "hash": "71b0a0124985e7b9bf81c58db8e1f2f612e4a56b3eca6057ec9c35ab3f392af3",
+          "hash": "4fc1b792cb0d0504777fee41bdbecbe1c0865192a501faaa594aaf7167c5eca3",
           "path": "site/package.json"
         },
         {
@@ -14415,18 +14415,55 @@
           "path": "site/public/scripts/scroll-regions.js"
         },
         {
-          "entry": "findPython",
+          "hash": "aca5f2c422aa2a8661415884a4ae83b916c26a36e9621807358f73579e5ffe0f",
+          "importsFiles": [
+            "site/src/lib/bench.ts"
+          ],
+          "path": "site/scripts/bench.test.mjs",
+          "testFramework": "node --test"
+        },
+        {
+          "entry": "exportBench",
           "entryRule": 1,
+          "exports": [
+            "exportBench",
+            "findPython"
+          ],
           "failurePaths": [
             {
               "in": "findPython",
               "kind": "throw",
-              "line": 37
+              "line": 41
+            },
+            {
+              "in": "exportBench",
+              "kind": "throw",
+              "line": 70
+            },
+            {
+              "kind": "catch",
+              "line": 95
             }
           ],
-          "hash": "c8aff0d275f2a46f7dc2113f5246ac6e037d3122e8f8fb38a254e283dd8d005e",
+          "hash": "ef3cfdd0030038de94d811eab217c9a251dc5051087d6ce77043616ede570467",
           "path": "site/scripts/export-bench.mjs",
           "sequences": []
+        },
+        {
+          "hash": "d87ec56e60017120ceb48cfda8e12ca3c80e859e8569dfd03e3c69604dc3ffbb",
+          "importsFiles": [
+            "site/scripts/export-bench.mjs"
+          ],
+          "path": "site/scripts/export-bench.test.mjs",
+          "testFramework": "node --test"
+        },
+        {
+          "hash": "2039abb95dfc2732d8cc9ec6758e238536d7794a822225e597fd088e1fd3298b",
+          "importsFiles": [
+            "site/src/lib/feeds.ts"
+          ],
+          "path": "site/scripts/feeds.test.mjs",
+          "testFramework": "node --test"
         },
         {
           "hash": "f8edfac38b2d423bba4937a858cc0cdf059c5cbe2ff69dd74daac3d7d7ae88bb",
@@ -14474,12 +14511,27 @@
               "line": 181
             }
           ],
-          "hash": "fbaef9f0ea126019528726fd29a9b0ea1f85fa596ac8c4b5d575ee45fc4bd2da",
+          "hash": "6ff03aa3a2ca7c6fe62372e45ab9d4530ec197fd0a2b5a37cc9a711adcdf10a6",
           "path": "site/scripts/render_chart_pngs.py"
         },
         {
           "entry": "main",
           "entryRule": 1,
+          "exports": [
+            "decodeXmlEntities",
+            "extractInternalRefsFromHtml",
+            "isValidRfc822",
+            "lfNormalizedSha256",
+            "main",
+            "parseArgs",
+            "parseXmlStrict",
+            "resolveDistTarget",
+            "sha256Buffer",
+            "verifyChartsManifest",
+            "verifyFeeds",
+            "verifyInternalLinks",
+            "verifyRssFeed"
+          ],
           "failurePaths": [
             {
               "in": "parseArgs",
@@ -14502,7 +14554,7 @@
               "line": 830
             }
           ],
-          "hash": "3e0536967442c345bbc0eebcb8b567d33c29b8642e20825bdb68db838a8a9f19",
+          "hash": "942c31ec4b98546a2156d783a273a4fce8ebfb2d315ebeb0adf88abdfa0c4fc6",
           "path": "site/scripts/verify-site.mjs",
           "sequences": [
             {
@@ -14527,7 +14579,7 @@
                   "via": "scanHtmlOpeningTags"
                 }
               ],
-              "exported": false,
+              "exported": true,
               "invokedAtTopLevel": false,
               "isDefaultExport": false,
               "name": "extractInternalRefsFromHtml"
@@ -14541,7 +14593,7 @@
                   "via": "scanHtmlOpeningTags"
                 }
               ],
-              "exported": false,
+              "exported": true,
               "invokedAtTopLevel": false,
               "isDefaultExport": false,
               "name": "verifyInternalLinks"
@@ -14555,12 +14607,24 @@
                   "via": "scanHtmlOpeningTags"
                 }
               ],
-              "exported": false,
+              "exported": true,
               "invokedAtTopLevel": true,
               "isDefaultExport": false,
               "name": "main"
             }
           ]
+        },
+        {
+          "hash": "52d773e55b73af3f259e0ce29d765360bc307a8e5993781c1923964441665ced",
+          "importsFiles": [
+            "site/scripts/verify-site.mjs"
+          ],
+          "names": [
+            "site/public/scripts/scroll-regions.js",
+            "site/scripts/render_chart_pngs.py"
+          ],
+          "path": "site/scripts/verify-site.test.mjs",
+          "testFramework": "node --test"
         },
         {
           "hash": "ecf4cb2bd6a1ef2097ad13be641c8d5bab26a81769c80c9286874470509a184f",
@@ -14896,9 +14960,10 @@
         },
         {
           "exports": [
-            "loadBenchDataset"
+            "loadBenchDataset",
+            "resetBenchDatasetCache"
           ],
-          "hash": "370bd191fa06e9de64e596efe75df69825bdebdb19b8fe0b0026816e71f50915",
+          "hash": "e4b347f768f18733b8a632fa338d41351972474f6a1bd8d7f9465c2f6851b8ec",
           "path": "site/src/lib/bench.ts"
         },
         {
@@ -14911,7 +14976,7 @@
             "renderJsonFeed",
             "renderRssXml"
           ],
-          "hash": "5ce854ed886c83d600dd9436c14e4d10d4bfa8b32347ffeabbdaf1bdc013164d",
+          "hash": "845aab3b7cd05e7209a10c012baa6ab494033d255ecaa60d462d7a1d1d2f572b",
           "importOrder": [
             "site/src/site-config.ts",
             "site/src/lib/highlight.ts"
@@ -15245,11 +15310,11 @@
       "origin": "mixed",
       "outsidePlaces": [
         {
-          "reads": 24,
+          "reads": 25,
           "where": [
             "caller"
           ],
-          "writes": 1
+          "writes": 4
         },
         {
           "reads": 1,
@@ -15259,13 +15324,14 @@
           "writes": 0
         }
       ],
-      "outsideReads": 25,
-      "outsideWrites": 1,
+      "outsideReads": 26,
+      "outsideWrites": 4,
       "role": "docs",
       "testRunners": [
-        "node --test"
+        "node --test",
+        "pytest"
       ],
-      "testedBy": 1,
+      "testedBy": 6,
       "unresolvedSites": 0
     },
     {
@@ -15682,6 +15748,18 @@
         },
         {
           "exports": [
+            "load_charts"
+          ],
+          "hash": "b4126e21712438a48f6118312c9e029adcfc1d894d01c1ac951fac3262ff60f9",
+          "importsFiles": [
+            "experiments/charts/make_charts.py"
+          ],
+          "path": "tests/test_make_charts.py",
+          "pytestStyle": true,
+          "testFramework": "unittest"
+        },
+        {
+          "exports": [
             "execute"
           ],
           "hash": "8abbc78df3dbfa7df2c6df4816e4ee096a65f3e81571de4f3be305edfebe5563",
@@ -15764,6 +15842,19 @@
             "tests/test_rnd.py"
           ],
           "path": "tests/test_rawdata.py",
+          "pytestStyle": true,
+          "testFramework": "unittest"
+        },
+        {
+          "exports": [
+            "load_renderer",
+            "make_png_bytes"
+          ],
+          "hash": "71044da46958d9d10d96763f3331c68253954307396ca435cbba29aeee197602",
+          "importsFiles": [
+            "site/scripts/render_chart_pngs.py"
+          ],
+          "path": "tests/test_render_chart_pngs.py",
           "pytestStyle": true,
           "testFramework": "unittest"
         },
@@ -16241,7 +16332,7 @@
         {
           "boundary": "tests",
           "depth": 0,
-          "files": 34
+          "files": 36
         }
       ],
       "readers": [
@@ -16401,7 +16492,7 @@
       "tests": [
         {
           "config": "pyproject.toml",
-          "files": 34,
+          "files": 36,
           "job": "ci",
           "runner": "pytest",
           "step": "Pytest (-W error)"
@@ -16420,14 +16511,14 @@
         {
           "config": "pyproject.toml",
           "coverage": true,
-          "files": 34,
+          "files": 36,
           "job": "ci",
           "runner": "pytest",
           "step": "Coverage"
         },
         {
           "config": "pyproject.toml",
-          "files": 34,
+          "files": 36,
           "job": "windows-smoke",
           "runner": "pytest",
           "step": "Unit tests, library check, and rnd.cmd smoke"
@@ -16771,7 +16862,7 @@
         {
           "boundary": "site",
           "depth": 0,
-          "files": 20
+          "files": 24
         }
       ],
       "readers": [],
@@ -16791,17 +16882,42 @@
         },
         {
           "job": "build",
+          "matched": true,
+          "path": "site/scripts/bench.test.mjs",
+          "runKind": "executes"
+        },
+        {
+          "job": "build",
           "path": "site/scripts/export-bench.mjs",
           "runKind": "executes"
         },
         {
           "job": "build",
+          "matched": true,
+          "path": "site/scripts/export-bench.test.mjs",
+          "runKind": "executes"
+        },
+        {
+          "job": "build",
+          "matched": true,
+          "path": "site/scripts/feeds.test.mjs",
+          "runKind": "executes"
+        },
+        {
+          "job": "build",
+          "matched": true,
           "path": "site/scripts/highlight.test.mjs",
           "runKind": "executes"
         },
         {
           "job": "build",
           "path": "site/scripts/verify-site.mjs",
+          "runKind": "executes"
+        },
+        {
+          "job": "build",
+          "matched": true,
+          "path": "site/scripts/verify-site.test.mjs",
           "runKind": "executes"
         },
         {
@@ -16813,7 +16929,7 @@
           "via": "astro build"
         }
       ],
-      "runsCount": 6,
+      "runsCount": 10,
       "secrets": [],
       "sends": {
         "deploysPages": false,
@@ -16829,7 +16945,7 @@
       "tests": [
         {
           "dir": "site",
-          "files": 1,
+          "files": 5,
           "job": "build",
           "runner": "node --test",
           "step": "Test site",
@@ -17594,12 +17710,18 @@
       "fromTests": true,
       "kind": "file",
       "to": "scripts"
+    },
+    {
+      "from": "tests",
+      "fromTests": true,
+      "kind": "file",
+      "to": "site"
     }
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "c81d3d79b84f76100107abd38e273e702b60b335",
-    "tracked": 1320
+    "commit": "ad6308ac475c55e2886a5dee69ca56b8a94d3cd4",
+    "tracked": 1326
   },
   "landings": [
     {
@@ -21904,7 +22026,10 @@
         {
           "by": "site/scripts/render_chart_pngs.py",
           "confidence": "ast",
-          "stamps": true
+          "stamps": true,
+          "unless": [
+            "main"
+          ]
         }
       ]
     },
@@ -22382,7 +22507,7 @@
   "packagesPublished": [],
   "submodules": [],
   "symlinks": [],
-  "testFiles": 68,
+  "testFiles": 74,
   "testsNotRun": [
     "experiments/cuda-graphs/test_graphed_heads.py",
     "experiments/data-designer/tests/test_lockdown.py",

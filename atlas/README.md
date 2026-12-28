@@ -1,21 +1,23 @@
 # rnd: how it works
 
-Mapped at 2026-12-28 from commit c81d3d7 by Atlas 1.28.0.
+Mapped at 2026-12-28 from commit ad6308a by Atlas 1.28.0.
 
 ## What this is
 
 The studio research bench: Markdown entries with tiered sources and checked claims, rig experiments, an instrument registry and rated catalogues, indexed and searched by the rnd CLI (Python, standard library only). (written by a person)
 
-18 parts, mostly Python (159 files), shell (30), TypeScript (9), Astro (6), JavaScript (5), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
+18 parts, mostly Python (161 files), shell (30), JavaScript (9), TypeScript (9), Astro (6), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-28 (e5d332e)
+## What changed since 2026-12-28 (c81d3d7)
 
-Nothing structural changed since 2026-12-28; 4 files removed and 5 changed content.
+- tests now imports site.
+- Deploy site to GitHub Pages now also runs site/scripts/bench.test.mjs, site/scripts/export-bench.test.mjs, site/scripts/feeds.test.mjs and 1 more.
+- 6 files added and 7 changed content, across 3 parts.
 
 ## What comes in
 
 1. **CI.** On a pull request to main touching 23 paths; on a push to main touching 23 paths; or by hand. Runs mcptoolshop_rnd/__main__.py, verify.sh and tests/; checks mcptoolshop_rnd/, experiments/, fuzz/ and 7 more.
-2. **Deploy site to GitHub Pages.** On a pull request to main touching 7 paths; on a push to main touching 7 paths; or by hand. Runs mcptoolshop_rnd/__main__.py, site/scripts/export-bench.mjs, site/scripts/highlight.test.mjs and 11 more.
+2. **Deploy site to GitHub Pages.** On a pull request to main touching 7 paths; on a push to main touching 7 paths; or by hand. Runs mcptoolshop_rnd/__main__.py, site/scripts/export-bench.mjs, site/scripts/verify-site.mjs and 15 more.
 3. **Release.** When a tag matching `v*` is pushed; or by hand. Runs mcptoolshop_rnd/__init__.py and verify.sh; checks mcptoolshop_rnd/.
 4. **Weekly Watch Scout.** On a schedule (`0 6 * * 1`), Monday at 06:00 UTC; or by hand. Runs scripts/weekly_watch_scout.py.
 5. **OpenSSF Scorecard.** On a `branch_protection_rule` event; on a schedule (`41 15 * * 5`), Friday at 15:41 UTC; or by hand. Runs no file this map can see.
@@ -34,7 +36,7 @@ Nothing structural changed since 2026-12-28; 4 files removed and 5 changed conte
 
 ## The other doors
 
-**Deploy site to GitHub Pages** runs mcptoolshop_rnd/__main__.py, site/scripts/export-bench.mjs, site/scripts/highlight.test.mjs and 11 more, writes to site/public/data/ and site/src/generated/, which are not tracked, and deploys the site on a push to main or by hand.
+**Deploy site to GitHub Pages** runs mcptoolshop_rnd/__main__.py, site/scripts/export-bench.mjs, site/scripts/verify-site.mjs and 15 more, writes to site/public/data/ and site/src/generated/, which are not tracked, and deploys the site on a push to main or by hand.
 
 **Release** runs mcptoolshop_rnd/__init__.py and verify.sh, checks mcptoolshop_rnd/, publishes to PyPI, creates a GitHub release, and uploads release-assets/* and files named at run time to the release.
 
@@ -48,8 +50,8 @@ Nothing structural changed since 2026-12-28; 4 files removed and 5 changed conte
 
 - **mcptoolshop_rnd** is imported by 4 parts (experiments, fuzz, rnd, scripts), and by 1 more only from tests, is run as a child process by 1 part (site), and sits on the path of 5 doors.
 - **scripts** is imported only from tests, by 1 part (tests), and sits on the path of 2 doors.
+- **site** is imported only from tests, by 1 part (tests), and sits on the path of 2 doors.
 - **the repository root** is imported by no other part and sits on the path of 2 doors.
-- **site** is imported by no other part and sits on the path of 2 doors.
 - **experiments** is imported only from tests, by 1 part (tests), and sits on the path of 1 door.
 - **fuzz** is imported only from tests, by 1 part (tests), and sits on the path of 1 door.
 - **experiments/natural-errors/data/** is written by experiments and read by experiments; a hand edit reaches every reader.
@@ -129,7 +131,7 @@ Read those in order to follow one pull request end to end.
 - 13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.
 - 34 writes and 44 reads use paths built at run time and are not named here.
 - 10 writes go to places this repository does not track, so they are not listed as generated.
-- 39 writes and 170 reads go to a path their caller passes, not to this repository.
+- 42 writes and 171 reads go to a path their caller passes, not to this repository.
 - 23 reads go to the directory the command is run in, not to this repository.
 - 3 reads go to the directory the command is run in or a path their caller passes, not to this repository.
 - 2 reads go to the home directory (.claude/), not to this repository.

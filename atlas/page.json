@@ -42,18 +42,20 @@
     {
       "doors": 2,
       "importedBy": [],
-      "importedByTests": [],
+      "importedByTests": [
+        "tests"
+      ],
       "kind": "part",
-      "name": "root",
-      "partLabel": "the repository root"
+      "name": "site",
+      "partLabel": "site"
     },
     {
       "doors": 2,
       "importedBy": [],
       "importedByTests": [],
       "kind": "part",
-      "name": "site",
-      "partLabel": "site"
+      "name": "root",
+      "partLabel": "the repository root"
     },
     {
       "doors": 1,
@@ -99,26 +101,45 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 0,
+      "added": 6,
       "assigned": 0,
-      "changed": 5,
+      "changed": 7,
       "moved": 0,
-      "parts": 4,
-      "removed": 4,
+      "parts": 3,
+      "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
+        "kind": "import-added",
+        "sentence": "tests now imports site.",
+        "subjects": [
+          "tests",
+          "site"
+        ]
+      },
+      {
+        "kind": "door",
+        "sentence": "Deploy site to GitHub Pages now also runs site/scripts/bench.test.mjs, site/scripts/export-bench.test.mjs, site/scripts/feeds.test.mjs and 1 more.",
+        "subjects": [
+          ".github/workflows/pages.yml",
+          "site/scripts/bench.test.mjs",
+          "site/scripts/export-bench.test.mjs",
+          "site/scripts/feeds.test.mjs",
+          "site/scripts/verify-site.test.mjs"
+        ]
+      },
+      {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2026-12-28; 4 files removed and 5 changed content.",
+        "sentence": "6 files added and 7 changed content, across 3 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "e5d332e6dc63a1a0491d58d01b9cbe95be8f8f6c",
-      "generatedAt": "2026-12-28T19:08:24.165Z"
+      "commit": "c81d3d79b84f76100107abd38e273e702b60b335",
+      "generatedAt": "2026-12-28T19:24:05.886Z"
     },
-    "unchanged": true
+    "unchanged": false
   },
   "changesTogether": [
     {
@@ -203,9 +224,9 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 9 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 6,
-  "commit": "c81d3d79b84f76100107abd38e273e702b60b335",
+  "commit": "ad6308ac475c55e2886a5dee69ca56b8a94d3cd4",
   "defaultBranch": "main",
-  "derived": "18 parts, mostly Python (159 files), shell (30), TypeScript (9), Astro (6), JavaScript (5), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
+  "derived": "18 parts, mostly Python (161 files), shell (30), JavaScript (9), TypeScript (9), Astro (6), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
     {
       "checks": [
@@ -271,7 +292,7 @@
         {
           "boundary": "tests",
           "depth": 0,
-          "files": 34
+          "files": 36
         }
       ],
       "runs": [
@@ -309,19 +330,23 @@
         {
           "boundary": "site",
           "depth": 0,
-          "files": 20
+          "files": 24
         }
       ],
       "runs": [
         "mcptoolshop_rnd/__main__.py",
         "site/scripts/export-bench.mjs",
-        "site/scripts/highlight.test.mjs",
         "site/scripts/verify-site.mjs",
         "site/astro.config.mjs",
+        "site/scripts/bench.test.mjs",
+        "site/scripts/export-bench.test.mjs",
+        "site/scripts/feeds.test.mjs",
+        "site/scripts/highlight.test.mjs",
+        "site/scripts/verify-site.test.mjs",
         "site/src/"
       ],
-      "runsCount": 6,
-      "runsMore": 11,
+      "runsCount": 10,
+      "runsMore": 15,
       "sends": [
         "deploys the site on a push to main or by hand"
       ],
@@ -625,12 +650,12 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-28T19:24:05.886Z",
+  "generatedAt": "2026-12-28T21:15:18.425Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
     "34 writes and 44 reads use paths built at run time and are not named here.",
     "10 writes go to places this repository does not track, so they are not listed as generated.",
-    "39 writes and 170 reads go to a path their caller passes, not to this repository.",
+    "42 writes and 171 reads go to a path their caller passes, not to this repository.",
     "23 reads go to the directory the command is run in, not to this repository.",
     "3 reads go to the directory the command is run in or a path their caller passes, not to this repository.",
     "2 reads go to the home directory (.claude/), not to this repository.",
@@ -682,9 +707,9 @@
   ],
   "summary": "The studio research bench: Markdown entries with tiered sources and checked claims, rig experiments, an instrument registry and rated catalogues, indexed and searched by the rnd CLI (Python, standard library only).",
   "summaryFrom": "person",
-  "testFiles": 68,
+  "testFiles": 74,
   "testedBy": {
-    "experiments": 8,
+    "experiments": 9,
     "mcptoolshop_rnd": 26,
     "rnd": 10,
     "scripts": 3

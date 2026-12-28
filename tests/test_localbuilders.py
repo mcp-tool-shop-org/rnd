@@ -2268,7 +2268,7 @@ class ContainmentAndProbeTests(unittest.TestCase):
         env = contain.builder_env(proxy_port=18080, home_dir=self.tmp / "home")
         self.assertEqual(env["CUDA_VISIBLE_DEVICES"], "")
         wrapped = contain.wrap_as_builder(["aider", "--no-stream"], env=env, use_sudo=True)
-        self.assertEqual(wrapped[:7], ["sudo", "-u", "builder", "-n", "--", "env", "-i"])
+        self.assertEqual(wrapped[:8], ["sudo", "-u", "builder", "-n", "--", "env", "-i", "--"])
         for expected_kv in (
             "OPENAI_API_BASE=http://127.0.0.1:18080/v1",
             "OPENAI_API_KEY=local",
@@ -6603,6 +6603,211 @@ class CollectWindowsDryRunTests(unittest.TestCase):
             self.assertEqual(cm_esc.exception.code, 1)
             self.assertIn("escapes --out directory", err_esc.getvalue())
             self.assertFalse(out_dir.exists())
+
+
+class ContainmentInputHardeningTests(unittest.TestCase):
+    """Regression tests for containment helper input validation and shell escaping."""
+
+    def test_render_setup_script_quotes_metacharacters_and_preserves_overrides(self):
+        tricky_bank = Path('/tmp/my bank/$(echo pwned)/"quoted"/`uname`/a}b/c\'d')
+        tricky_twins = Path("/tmp/twins with spaces/$HOME")
+        tricky_receipts = Path("/tmp/receipts;id|cat")
+        cfg = contain.ContainmentConfig(
+            builder_user="_builder-01",
+            proxy_port=18080,
+            llama_port=18081,
+            bank_dir=tricky_bank,
+            twins_dir=tricky_twins,
+            receipts_dir=tricky_receipts,
+        )
+        script = contain.render_setup_script(cfg)
+        self.assertIn("DEFAULT_BUILDER_USER=_builder-01", script)
+        self.assertIn("DEFAULT_PROXY_PORT=18080", script)
+        self.assertIn("DEFAULT_LLAMA_PORT=18081", script)
+        self.assertIn('BUILDER_USER="${BUILDER_USER:-$DEFAULT_BUILDER_USER}"', script)
+        self.assertIn('PROXY_PORT="${PROXY_PORT:-$DEFAULT_PROXY_PORT}"', script)
+        self.assertIn('LLAMA_PORT="${LLAMA_PORT:-$DEFAULT_LLAMA_PORT}"', script)
+        self.assertIn('BANK_DIR="${BANK_DIR:-$DEFAULT_BANK_DIR}"', script)
+        self.assertIn('TWINS_DIR="${TWINS_DIR:-$DEFAULT_TWINS_DIR}"', script)
+        self.assertIn('RECEIPTS_DIR="${RECEIPTS_DIR:-$DEFAULT_RECEIPTS_DIR}"', script)
+        self.assertIn('if ! id -u -- "$BUILDER_USER"', script)
+        self.assertIn('useradd --system --no-create-home --shell /bin/sh -- "$BUILDER_USER"', script)
+
+        if os.name != "nt" and shutil.which("bash"):
+            # Syntax check the entire rendered script.
+            syntax = subprocess.run(
+                ["bash", "-n"],
+                input=script,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(syntax.returncode, 0, syntax.stderr)
+
+            # Evaluate the variable-binding header in bash and confirm metacharacters stay literal.
+            header = script.split("if [ \"$PROXY_PORT\"", 1)[0]
+            probe = (
+                header
+                + '\nprintf "%s\\0%s\\0%s\\0%s\\0%s\\0%s" '
+                + '"$BUILDER_USER" "$PROXY_PORT" "$LLAMA_PORT" "$BANK_DIR" "$TWINS_DIR" "$RECEIPTS_DIR"\n'
+            )
+            res = subprocess.run(
+                ["bash", "-c", probe],
+                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")},
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertEqual(
+                res.stdout.split("\0"),
+                [
+                    "_builder-01",
+                    "18080",
+                    "18081",
+                    tricky_bank.as_posix(),
+                    tricky_twins.as_posix(),
+                    tricky_receipts.as_posix(),
+                ],
+            )
+
+            # Verify runtime environment overrides still take precedence.
+            res_override = subprocess.run(
+                ["bash", "-c", probe],
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "BUILDER_USER": "override_u",
+                    "PROXY_PORT": "19080",
+                    "LLAMA_PORT": "19081",
+                    "BANK_DIR": "/var/bank",
+                    "TWINS_DIR": "/var/twins",
+                    "RECEIPTS_DIR": "/var/receipts",
+                },
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertEqual(
+                res_override.stdout.split("\0"),
+                ["override_u", "19080", "19081", "/var/bank", "/var/twins", "/var/receipts"],
+            )
+
+    def test_render_setup_script_rejects_invalid_inputs(self):
+        for bad_user in ("", "-builder", "Builder", "builder;id", "builder$(id)", "builder\n", "a" * 33, "bad user"):
+            with self.subTest(bad_user=bad_user):
+                with self.assertRaises(contain.ContainmentError):
+                    contain.render_setup_script(contain.ContainmentConfig(builder_user=bad_user))
+
+        for bad_port in (0, -1, 65536, True, False, "18080"):
+            with self.subTest(bad_port=bad_port):
+                with self.assertRaises(contain.ContainmentError):
+                    contain.render_setup_script(contain.ContainmentConfig(proxy_port=bad_port))  # type: ignore[arg-type]
+                with self.assertRaises(contain.ContainmentError):
+                    contain.render_setup_script(contain.ContainmentConfig(llama_port=bad_port))  # type: ignore[arg-type]
+
+        for bad_path in (Path("/tmp/bank\nid"), Path("/tmp/bank\rfoo"), Path("/tmp/bank\x00x"), Path("/tmp/bank\tdir")):
+            with self.subTest(bad_path=bad_path):
+                with self.assertRaises(contain.ContainmentError):
+                    contain.render_setup_script(contain.ContainmentConfig(bank_dir=bad_path))
+                with self.assertRaises(contain.ContainmentError):
+                    contain.render_setup_script(contain.ContainmentConfig(twins_dir=bad_path))
+                with self.assertRaises(contain.ContainmentError):
+                    contain.render_setup_script(contain.ContainmentConfig(receipts_dir=bad_path))
+
+    def test_wrap_as_builder_validates_inputs_and_inserts_option_terminator(self):
+        wrapped = contain.wrap_as_builder(["pytest", "-q"], env={"FOO": "bar=baz"}, builder_user="builder")
+        self.assertEqual(
+            wrapped,
+            ["sudo", "-u", "builder", "-n", "--", "env", "-i", "--", "FOO=bar=baz", "pytest", "-q"],
+        )
+
+        # Even with empty env and a leading-dash executable, '--' protects env from option parsing.
+        wrapped_dash = contain.wrap_as_builder(["-weird-bin"], env={}, builder_user="builder")
+        self.assertEqual(
+            wrapped_dash,
+            ["sudo", "-u", "builder", "-n", "--", "env", "-i", "--", "-weird-bin"],
+        )
+
+        # Reject empty cmd, '=' in cmd[0], and NUL bytes in cmd.
+        for bad_cmd in ([], [""], ["FOO=bar", "pytest"], ["py\x00test"], ["pytest", "arg\x00bad"]):
+            with self.subTest(bad_cmd=bad_cmd):
+                with self.assertRaises(contain.ContainmentError):
+                    contain.wrap_as_builder(bad_cmd, env={})
+
+        # Reject invalid builder_user.
+        for bad_user in ("", "-u", "root;id", "UPPER", "builder\n"):
+            with self.subTest(bad_user=bad_user):
+                with self.assertRaises(contain.ContainmentError):
+                    contain.wrap_as_builder(["pytest"], env={}, builder_user=bad_user)
+
+        # Reject invalid env keys and NUL-bearing env values.
+        for bad_env in (
+            {"": "1"},
+            {"BAD=KEY": "1"},
+            {"-i": "1"},
+            {"KEY\x00": "1"},
+            {"GOOD": "val\x00ue"},
+        ):
+            with self.subTest(bad_env=bad_env):
+                with self.assertRaises(contain.ContainmentError):
+                    contain.wrap_as_builder(["pytest"], env=bad_env)
+
+    def test_apply_vm_containment_validates_inputs_and_passes_option_terminator(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            seen_cmds: list[list[str]] = []
+
+            def fake_run(c: list[str]) -> subprocess.CompletedProcess:
+                seen_cmds.append(list(c))
+                if c[0] == "id":
+                    return subprocess.CompletedProcess(c, 1, "", "no user")
+                if c[:2] == ["iptables", "-S"]:
+                    return subprocess.CompletedProcess(c, 0, "-P OUTPUT ACCEPT\n", "")
+                return subprocess.CompletedProcess(c, 0, "", "")
+
+            cfg = contain.ContainmentConfig(
+                builder_user="builder_1",
+                bank_dir=tmp / "bank",
+                twins_dir=tmp / "twins",
+                receipts_dir=tmp / "receipts",
+            )
+            contain.apply_vm_containment(cfg, run_cmd=fake_run, mounts_text="", drive_paths=())
+            self.assertEqual(seen_cmds[0], ["id", "-u", "--", "builder_1"])
+            self.assertEqual(
+                seen_cmds[1],
+                ["useradd", "--system", "--no-create-home", "--shell", "/bin/sh", "--", "builder_1"],
+            )
+
+            # Invalid user or path fails before running any command.
+            called = False
+
+            def should_not_run(c: list[str]) -> subprocess.CompletedProcess:
+                nonlocal called
+                called = True
+                return subprocess.CompletedProcess(c, 0, "", "")
+
+            with self.assertRaises(contain.ContainmentError):
+                contain.apply_vm_containment(
+                    contain.ContainmentConfig(builder_user="-bad", bank_dir=tmp / "b", twins_dir=tmp / "t", receipts_dir=tmp / "r"),
+                    run_cmd=should_not_run,
+                    mounts_text="",
+                    drive_paths=(),
+                )
+            with self.assertRaises(contain.ContainmentError):
+                contain.apply_vm_containment(
+                    contain.ContainmentConfig(bank_dir=Path("/tmp/bad\npath"), twins_dir=tmp / "t", receipts_dir=tmp / "r"),
+                    run_cmd=should_not_run,
+                    mounts_text="",
+                    drive_paths=(),
+                )
+            self.assertFalse(called)
+
+    def test_iptables_commands_validates_user_and_ports(self):
+        with self.assertRaises(contain.ContainmentError):
+            contain.iptables_commands(builder_user="-bad")
+        with self.assertRaises(contain.ContainmentError):
+            contain.iptables_commands(proxy_port=0, llama_port=18081)
+        with self.assertRaises(contain.ContainmentError):
+            contain.iptables_commands(proxy_port=18080, llama_port=70000)
 
 
 if __name__ == "__main__":

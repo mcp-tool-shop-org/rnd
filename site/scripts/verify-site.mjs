@@ -933,4 +933,22 @@ function main() {
   );
 }
 
-main();
+export {
+  decodeXmlEntities,
+  extractInternalRefsFromHtml,
+  isValidRfc822,
+  lfNormalizedSha256,
+  main,
+  parseArgs,
+  parseXmlStrict,
+  resolveDistTarget,
+  sha256Buffer,
+  verifyChartsManifest,
+  verifyFeeds,
+  verifyInternalLinks,
+  verifyRssFeed,
+};
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}

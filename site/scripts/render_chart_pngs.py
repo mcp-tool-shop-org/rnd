@@ -3,7 +3,7 @@
 The feed points at a PNG copy of each chart, which every feed reader shows; the web pages keep the SVG. Each PNG is
 1200 px wide. Rendering uses headless Edge or Chrome, so the text is drawn the way a browser draws it.
 
-charts/png-manifest.json records the SVG's sha256 and the PNG's size; scripts/check_feed.py fails the build when an
+charts/png-manifest.json records the SVG's sha256 and the PNG's size; scripts/verify-site.mjs fails the build when an
 SVG has changed since its PNG was made. Re-run this after adding or editing a chart:
 
     python scripts/render_chart_pngs.py            # from site/; renders only what is missing or stale

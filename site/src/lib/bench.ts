@@ -137,10 +137,19 @@ export interface BenchDataset {
 }
 
 let cached: BenchDataset | null = null;
+let cachedPath: string | null = null;
 
-export function loadBenchDataset(): BenchDataset {
-  if (cached) return cached;
-  const dataPath = path.resolve(process.cwd(), 'src', 'generated', 'bench-data.json');
-  cached = JSON.parse(readFileSync(dataPath, 'utf8')) as BenchDataset;
+export function resetBenchDatasetCache(): void {
+  cached = null;
+  cachedPath = null;
+}
+
+export function loadBenchDataset(dataPath?: string): BenchDataset {
+  const resolvedPath = dataPath
+    ? path.resolve(dataPath)
+    : path.resolve(process.cwd(), 'src', 'generated', 'bench-data.json');
+  if (cached && cachedPath === resolvedPath) return cached;
+  cached = JSON.parse(readFileSync(resolvedPath, 'utf8')) as BenchDataset;
+  cachedPath = resolvedPath;
   return cached;
 }

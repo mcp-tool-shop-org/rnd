@@ -446,6 +446,90 @@ class StoreTests(unittest.TestCase):
             fp5 = store.fingerprint(self.root)
         self.assertTrue(fp5.startswith(store.SCHEMA_ID + ":"))
 
+    def test_fingerprint_matches_reference_for_regular_symlinks_dotdot_vanished_and_external(self):
+        import hashlib
+        import os
+        from unittest import mock
+        from mcptoolshop_rnd import datapack, questions, runs
+
+        def reference_fingerprint(root):
+            root_path = Path(root)
+            paths = list(model.entry_paths(root_path)) + list(questions.question_paths(root_path))
+            for d in catalog.catalog_dirs(root_path):
+                paths.extend(p for p in d.glob("*.json"))
+            paths.extend(runs.source_paths(root_path))
+            registry = root_path / "licences" / "registry.json"
+            if registry.exists():
+                paths.append(registry)
+            root_res = root_path.resolve()
+            entries = []
+            for p in paths:
+                try:
+                    st = p.stat()
+                except OSError:
+                    continue
+                try:
+                    rel = p.resolve().relative_to(root_res).as_posix()
+                except ValueError:
+                    rel = p.as_posix()
+                entries.append((rel, st.st_mtime_ns, st.st_size))
+            h = hashlib.sha256()
+            h.update(store.SCHEMA_ID.encode("ascii"))
+            for rel, mtime_ns, size in sorted(set(entries)):
+                h.update(f"\0{rel}\t{mtime_ns}\t{size}".encode("utf-8", "surrogateescape"))
+            return f"{store.SCHEMA_ID}:{h.hexdigest()[:24]}"
+
+        # External rnd-data directory outside self.root.
+        ext_root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, ext_root)
+        ext_manifest = write(ext_root, "runs/r1/manifest.json", json.dumps({"files": []}))
+        ext_target = write(ext_root, "outside.md", ENTRY)
+        reg_file = self.root / "entries/2026/2026-01-02-sample.md"
+        dotdot_path = self.root / "entries" / "2026" / ".." / "2026" / "2026-01-02-sample.md"
+        vanished = self.root / "entries/2026/ghost.md"
+
+        # Datapack + hosted.json sibling to verify runs.source_paths calls datapack.manifests once.
+        write(self.root, "datapacks/pack-a/datapack.json", json.dumps({"name": "pack-a"}))
+        write(self.root, "datapacks/pack-a/hosted.json", json.dumps({"revision": "rev1"}))
+
+        extra_entries = [reg_file, dotdot_path, vanished]
+        symlinks_supported = True
+        link_inside = self.root / "entries/2026/link-inside.md"
+        link_outside = self.root / "entries/2026/link-outside.md"
+        link_broken = self.root / "entries/2026/link-broken.md"
+        root_link = ext_root / "root-symlink"
+        try:
+            os.symlink(reg_file, link_inside)
+            os.symlink(ext_target, link_outside)
+            os.symlink(self.root / "entries/2026/does-not-exist.md", link_broken)
+            os.symlink(self.root, root_link, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            symlinks_supported = False
+        if symlinks_supported:
+            extra_entries.extend([link_inside, link_outside, link_broken])
+
+        with mock.patch.dict(os.environ, {"RND_DATA": str(ext_root)}):
+            # Verify runs.source_paths collects external manifest and calls datapack.manifests once.
+            with mock.patch.object(datapack, "manifests", wraps=datapack.manifests) as spy_manifests:
+                sp = runs.source_paths(self.root)
+            self.assertEqual(spy_manifests.call_count, 1)
+            self.assertIn(ext_manifest, sp)
+            self.assertIn(self.root / "datapacks/pack-a/hosted.json", sp)
+
+            # Compare against reference on regular, dotdot, vanished, external, and symlink paths.
+            with mock.patch.object(model, "entry_paths", return_value=extra_entries):
+                self.assertEqual(store.fingerprint(self.root), reference_fingerprint(self.root))
+                if symlinks_supported:
+                    self.assertEqual(store.fingerprint(root_link), reference_fingerprint(root_link))
+
+            # Compare when root is passed as relative ".".
+            cwd = os.getcwd()
+            try:
+                os.chdir(self.root)
+                self.assertEqual(store.fingerprint("."), reference_fingerprint("."))
+            finally:
+                os.chdir(cwd)
+
     def test_probe_db_reraises_locked_or_busy_without_clobbering_db(self):
         # F-c92222e8: locked/busy OperationalError must propagate instead of triggering store.build().
         from unittest import mock
@@ -457,6 +541,130 @@ class StoreTests(unittest.TestCase):
                 with self.assertRaises(sqlite3.OperationalError):
                     store.connect(self.root, self.db, rebuild=True)
                 mock_build.assert_not_called()
+
+    def test_connect_reuses_probed_connection_without_quick_check(self):
+        from unittest import mock
+
+        store.build(self.root, self.db)
+        traced_sql = []
+        real_connect = sqlite3.connect
+
+        def tracing_connect(*args, **kwargs):
+            con = real_connect(*args, **kwargs)
+            con.set_trace_callback(traced_sql.append)
+            return con
+
+        with mock.patch.object(store.sqlite3, "connect", side_effect=tracing_connect) as connect_spy, \
+                mock.patch.object(store, "build") as mock_build:
+            con, probs = store.connect(self.root, self.db, rebuild=True)
+        try:
+            self.assertEqual(probs, [])
+            self.assertEqual(connect_spy.call_count, 1)
+            mock_build.assert_not_called()
+            self.assertIs(con.row_factory, sqlite3.Row)
+            self.assertEqual(con.execute("PRAGMA query_only").fetchone()[0], 1)
+            self.assertFalse(any("quick_check" in sql.lower() for sql in traced_sql), traced_sql)
+            row = con.execute("SELECT id FROM entries").fetchone()
+            self.assertEqual(row["id"], "2026-01-02-sample")
+        finally:
+            con.close()
+
+        # When stale, the probed connection must be closed before store.build() runs.
+        p = self.root / "entries/2026/2026-01-02-sample.md"
+        p.write_text(p.read_text(encoding="utf-8") + "\nUpdated line.\n", encoding="utf-8")
+
+        events = []
+        real_open_probed = store._open_probed_db
+        real_build = store.build
+
+        class TrackingConn:
+            def __init__(self, inner):
+                self._inner = inner
+
+            def execute(self, *args, **kwargs):
+                return self._inner.execute(*args, **kwargs)
+
+            def close(self):
+                events.append("close")
+                return self._inner.close()
+
+        def tracking_open_probed(path):
+            valid, fp, inner = real_open_probed(path)
+            return valid, fp, (TrackingConn(inner) if inner is not None else None)
+
+        def tracking_build(*args, **kwargs):
+            events.append("build")
+            return real_build(*args, **kwargs)
+
+        with mock.patch.object(store, "_open_probed_db", side_effect=tracking_open_probed), \
+                mock.patch.object(store, "build", side_effect=tracking_build):
+            rebuilt_con, probs = store.connect(self.root, self.db, rebuild=True)
+        try:
+            self.assertEqual([p for p in probs if p.level == "error"], [])
+            self.assertEqual(events, ["close", "build"])
+            self.assertIs(rebuilt_con.row_factory, sqlite3.Row)
+        finally:
+            rebuilt_con.close()
+
+    def test_probe_db_corruption_and_locked_mid_probe_regressions(self):
+        from unittest import mock
+
+        # 1. Truncated SQLite file fails probe and triggers clean rebuild.
+        store.build(self.root, self.db)
+        raw = self.db.read_bytes()
+        self.db.write_bytes(raw[:512])
+        self.assertEqual(store._probe_db(self.db), (False, None))
+        con, probs = store.connect(self.root, self.db, rebuild=True)
+        self.assertIsNotNone(con)
+        self.assertEqual([p for p in probs if p.level == "error"], [])
+        con.close()
+
+        # 2. Non-SQLite garbage fails probe and triggers clean rebuild.
+        self.db.write_bytes(b"corrupt-non-sqlite-header")
+        self.assertEqual(store._probe_db(self.db), (False, None))
+        con, probs = store.connect(self.root, self.db, rebuild=True)
+        self.assertIsNotNone(con)
+        self.assertEqual([p for p in probs if p.level == "error"], [])
+        con.close()
+
+        # 3. Missing required table fails probe and triggers clean rebuild.
+        rw = sqlite3.connect(self.db)
+        rw.execute("DROP TABLE entry_tags")
+        rw.commit()
+        rw.close()
+        self.assertEqual(store._probe_db(self.db), (False, None))
+        con, probs = store.connect(self.root, self.db, rebuild=True)
+        self.assertIsNotNone(con)
+        self.assertEqual([p for p in probs if p.level == "error"], [])
+        con.close()
+
+        # 4. Corrupt FTS5 shadow table fails probe and triggers clean rebuild.
+        rw = sqlite3.connect(self.db)
+        rw.execute("DROP TABLE entries_fts_data")
+        rw.commit()
+        rw.close()
+        self.assertEqual(store._probe_db(self.db), (False, None))
+        con, probs = store.connect(self.root, self.db, rebuild=True)
+        self.assertIsNotNone(con)
+        self.assertEqual([p for p in probs if p.level == "error"], [])
+        con.close()
+
+        # 5. Locked/busy error mid-probe propagates without calling build and closes the handle.
+        closed = []
+
+        class LockedConn:
+            def execute(self, *_args, **_kwargs):
+                raise sqlite3.OperationalError("database is locked")
+
+            def close(self):
+                closed.append(True)
+
+        with mock.patch.object(store.sqlite3, "connect", return_value=LockedConn()), \
+                mock.patch.object(store, "build") as mock_build:
+            with self.assertRaises(sqlite3.OperationalError):
+                store.connect(self.root, self.db, rebuild=True)
+            mock_build.assert_not_called()
+        self.assertEqual(closed, [True])
 
     def test_probe_fts5_and_inspect_db_readonly(self):
         from unittest import mock
@@ -600,21 +808,28 @@ class StoreTests(unittest.TestCase):
                 return self._row
 
         class _FakeConn:
-            def __init__(self, qc_row):
+            def __init__(self, qc_row=None, *, tables=None, db_err=False):
                 self._qc_row = qc_row
+                self._tables = tables
+                self._db_err = db_err
                 self.closed = False
 
             def execute(self, sql, *args, **kwargs):
+                if sql == "PRAGMA query_only = ON":
+                    return _FakeCursor((1,))
                 if sql == "PRAGMA quick_check(1)":
                     return _FakeCursor(self._qc_row)
+                if sql == "SELECT name FROM sqlite_master WHERE type='table'":
+                    if self._db_err:
+                        raise sqlite3.DatabaseError("database disk image is malformed")
+                    return [(t,) for t in (self._tables or ())]
                 raise AssertionError(f"unexpected SQL: {sql}")
 
             def close(self):
                 self.closed = True
 
-        # _probe_db: failed PRAGMA quick_check(1) returns (False, None).
-        for bad_qc in (("corrupt page 2",), None):
-            fake = _FakeConn(bad_qc)
+        # _probe_db: incomplete required tables or DatabaseError mid-probe returns (False, None) and closes handle.
+        for fake in (_FakeConn(tables=("meta",)), _FakeConn(db_err=True)):
             with mock.patch.object(store.sqlite3, "connect", return_value=fake):
                 self.assertEqual(store._probe_db(self.db), (False, None))
             self.assertTrue(fake.closed)

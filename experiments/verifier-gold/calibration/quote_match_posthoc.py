@@ -27,7 +27,7 @@ def strip_lines(t): return "\n".join(MARK.sub('',ln) for ln in t.splitlines())
 def found(q,ev,mode):
     q=norm(q)
     if mode>=1: q=norm(q.replace('\n',' '))
-    if len(q)<12: 
+    if len(q)<12:
         return mode>=1 and any(q==norm(ln) for e in ev for ln in e.splitlines() if ln.strip())
     E=[norm(e) for e in ev]
     if mode>=1: E+= [norm(strip_lines(e)) for e in ev]

@@ -23,7 +23,9 @@ bytes under a second name, never counted as a second copy, and marked read-only 
 A live tree (the Publisher's working receipts) is always copied: an append to a linked log would change the blob.
 """
 
+import codecs
 import fnmatch
+import functools
 import hashlib
 import json
 import os
@@ -38,8 +40,12 @@ from . import layout
 SMALL_LIMIT = 256 * 1024
 RUN_SCHEMA = "rnd-data-run/v1"
 PRIVATE_SCHEMA = "rnd-data-private/v1"
+RUN_SCHEMA_PATH = Path(__file__).resolve().parent / "schemas" / "run-v1.schema.json"
 SEP = "--"
 SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}\Z")
+_COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}\Z")
+_DRIVE_RE = re.compile(r"^[A-Za-z]:")
 REASONS = ("sealed", "blind", "item-text", "unapproved", "private-project", "identity")
 LISTED_REASONS = ("identity",)  # listed (no hash) in a public manifest; every other reason is counted only
 # Text files that take the private tag as a first-line comment. Data files (JSON, JSONL, CSV, tars) are never tagged:
@@ -62,11 +68,220 @@ def _validate_name(val, label: str) -> None:
 
 
 def _is_safe_relpath(p) -> bool:
-    if not isinstance(p, str) or not p or "\x00" in p or "\\" in p or ":" in p:
+    if not isinstance(p, str) or not p:
         return False
-    if os.path.splitdrive(p)[0] or PureWindowsPath(p).drive or PureWindowsPath(p).is_absolute() or p.startswith("/"):
+    if any(ch in p for ch in ("\n", "\r", "\x00", "\\", ":")):
+        return False
+    if _DRIVE_RE.match(p) or os.path.splitdrive(p)[0] or PureWindowsPath(p).drive or PureWindowsPath(p).is_absolute() or p.startswith("/"):
         return False
     return not any(part in ("", ".", "..") for part in p.split("/"))
+
+
+@functools.lru_cache(maxsize=1)
+def load_run_schema() -> dict:
+    """Return the vendored `rnd-data-run/v1` JSON Schema."""
+    return json.loads(RUN_SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+def _is_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _matches_schema_type(value, expected: str) -> bool:
+    if expected == "object":
+        return isinstance(value, dict)
+    if expected == "array":
+        return isinstance(value, list)
+    if expected == "string":
+        return isinstance(value, str)
+    if expected == "integer":
+        return _is_int(value)
+    if expected == "null":
+        return value is None
+    return False
+
+
+def _resolve_schema_ref(ref: str, root_schema: dict) -> dict:
+    if not ref.startswith("#/"):
+        raise ValueError(f"unsupported schema reference: {ref}")
+    node = root_schema
+    for part in ref[2:].split("/"):
+        node = node[part]
+    return node
+
+
+def _validate_schema_node(value, schema: dict, root_schema: dict, where: str, mid: str) -> list:
+    """Validate `value` against `schema` using stdlib only, returning redacted Problem instances."""
+    if "$ref" in schema:
+        return _validate_schema_node(value, _resolve_schema_ref(schema["$ref"], root_schema), root_schema, where, mid)
+
+    problems = []
+    place = f"{mid}/{where}" if where != "<root>" else mid
+
+    if "type" in schema and not _matches_schema_type(value, schema["type"]):
+        if where.endswith(".sha256") and schema["type"] == "null":
+            item_place = f"{mid}/{where.rsplit('.', 1)[0]}"
+            problems.append(Problem("PRIVATE_HASH", item_place, f"{mid}: {where.rsplit('.', 1)[0]} is private but its hash is published"))
+        elif where.endswith(".licence") and schema["type"] == "null":
+            problems.append(Problem("BAD_MANIFEST", place, f"{mid}: {where}: private entry must have null licence"))
+        else:
+            problems.append(Problem("BAD_MANIFEST", place, f"{mid}: {where}: expected {schema['type']}"))
+        return problems
+
+    if "const" in schema and value != schema["const"]:
+        problems.append(Problem("BAD_MANIFEST", place, f"{mid}: {where}: must be {schema['const']!r}"))
+        return problems
+
+    if "enum" in schema and value not in schema["enum"]:
+        allowed = ", ".join(repr(x) for x in schema["enum"])
+        problems.append(Problem("BAD_MANIFEST", place, f"{mid}: {where}: must be one of {allowed}"))
+        return problems
+
+    if "not" in schema and not _validate_schema_node(value, schema["not"], root_schema, where, mid):
+        problems.append(Problem("BAD_MANIFEST", place, f"{mid}: {where}: value is not allowed"))
+        return problems
+
+    if isinstance(value, str):
+        if "minLength" in schema and len(value) < schema["minLength"]:
+            problems.append(Problem("BAD_MANIFEST", place, f"{mid}: {where}: must be a non-empty string"))
+        if "pattern" in schema:
+            pat = schema["pattern"]
+            trailing_nl_violation = pat.endswith("$") and not pat.endswith(r"\$") and value.endswith("\n")
+            if trailing_nl_violation or not re.match(pat, value):
+                if where.endswith((".path", ".location")):
+                    item_place = f"{mid}/{where.rsplit('.', 1)[0]}"
+                    problems.append(Problem(
+                        "BAD_PATH",
+                        item_place,
+                        f"{mid}: {where}: unsafe path (must be a relative POSIX path with no leading '/', '..', backslash, colon or drive)",
+                    ))
+                else:
+                    problems.append(Problem("BAD_MANIFEST", place, f"{mid}: {where}: does not match required pattern {pat}"))
+
+    if _is_int(value):
+        if "minimum" in schema and value < schema["minimum"]:
+            problems.append(Problem("BAD_MANIFEST", place, f"{mid}: {where}: must be >= {schema['minimum']}"))
+
+    if isinstance(value, list):
+        if "minItems" in schema and len(value) < schema["minItems"]:
+            problems.append(Problem("BAD_MANIFEST", place, f"{mid}: {where}: must contain at least {schema['minItems']} item(s)"))
+        if "items" in schema:
+            item_schema = schema["items"]
+            for idx, item in enumerate(value):
+                problems.extend(_validate_schema_node(item, item_schema, root_schema, f"{where}[{idx}]", mid))
+
+    if isinstance(value, dict):
+        if "minProperties" in schema and len(value) < schema["minProperties"]:
+            problems.append(Problem("BAD_MANIFEST", place, f"{mid}: {where}: must contain at least {schema['minProperties']} property"))
+
+        for req in schema.get("required", ()):
+            if req not in value:
+                problems.append(Problem("BAD_MANIFEST", place, f"{mid}: {where}: missing required key {req!r}"))
+
+        props = schema.get("properties", {})
+        add_props = schema.get("additionalProperties", True)
+        prop_names = schema.get("propertyNames")
+
+        for k, v in value.items():
+            child_where = f"{where}.{k}" if where != "<root>" else k
+            if prop_names is not None:
+                problems.extend(_validate_schema_node(k, prop_names, root_schema, f"{child_where} (key)", mid))
+            if k in props:
+                problems.extend(_validate_schema_node(v, props[k], root_schema, child_where, mid))
+            elif add_props is False:
+                problems.append(Problem("BAD_MANIFEST", place, f"{mid}: {where}: unknown key {k!r}"))
+            elif isinstance(add_props, dict):
+                problems.extend(_validate_schema_node(v, add_props, root_schema, child_where, mid))
+
+        if "if" in schema and "then" in schema:
+            cond_problems = _validate_schema_node(value, schema["if"], root_schema, where, mid)
+            if not cond_problems:
+                for req in schema["then"].get("required", ()):
+                    if req not in value:
+                        if req == "kind":
+                            problems.append(Problem(
+                                "BAD_MANIFEST",
+                                place,
+                                f"{mid}: {where}: missing required key 'kind' (only rnd-watch manifests may omit kind)",
+                            ))
+                        else:
+                            problems.append(Problem("BAD_MANIFEST", place, f"{mid}: {where}: missing required key {req!r}"))
+
+        if "oneOf" in schema and not problems:
+            vis = value.get("visibility")
+            if vis == "public":
+                problems.extend(_validate_schema_node(value, schema["oneOf"][0], root_schema, where, mid))
+            elif vis == "private":
+                problems.extend(_validate_schema_node(value, schema["oneOf"][1], root_schema, where, mid))
+            else:
+                branch_ok = any(not _validate_schema_node(value, sub, root_schema, where, mid) for sub in schema["oneOf"])
+                if not branch_ok:
+                    problems.append(Problem("BAD_MANIFEST", place, f"{mid}: {where}: does not match any allowed file entry variant"))
+
+    return problems
+
+
+def _validate_run_manifest(data: dict, *, expected_id: str | None = None) -> list:
+    """Validate a run manifest against the vendored `run-v1.schema.json`, returning redacted Problems."""
+    mid = expected_id or (data.get("id") if isinstance(data, dict) and isinstance(data.get("id"), str) and data.get("id") else "<manifest>")
+    if not isinstance(data, dict):
+        return [Problem("BAD_MANIFEST", mid, f"{mid}: manifest must be a JSON object")]
+
+    schema = load_run_schema()
+    problems = _validate_schema_node(data, schema, schema, "<root>", mid)
+
+    if expected_id is not None and data.get("id") != expected_id:
+        problems.append(Problem(
+            "BAD_MANIFEST",
+            f"{mid}/id",
+            f"{mid}: manifest id {data.get('id')!r} does not match directory {expected_id!r}",
+        ))
+
+    seen = {(getattr(p, "rule", ""), getattr(p, "where", ""), str(p)) for p in problems}
+
+    def _add(p):
+        key = (getattr(p, "rule", ""), getattr(p, "where", ""), str(p))
+        if key not in seen:
+            seen.add(key)
+            problems.append(p)
+
+    files = data.get("files")
+    if isinstance(files, list):
+        for idx, entry in enumerate(files):
+            if not isinstance(entry, dict):
+                continue
+            p = entry.get("path")
+            if isinstance(p, str) and not _is_safe_relpath(p):
+                _add(Problem(
+                    "BAD_PATH",
+                    f"{mid}/files[{idx}]",
+                    f"{mid}: files[{idx}].path: unsafe path (must be a relative POSIX path with no leading '/', '..', backslash, colon or drive)",
+                ))
+
+    copies = data.get("copies")
+    if isinstance(copies, list):
+        for idx, copy in enumerate(copies):
+            if not isinstance(copy, dict):
+                continue
+            cloc = copy.get("location")
+            if isinstance(cloc, str) and not _is_safe_relpath(cloc):
+                _add(Problem(
+                    "BAD_PATH",
+                    f"{mid}/copies[{idx}]",
+                    f"{mid}: copies[{idx}].location: unsafe path (must be a relative POSIX path with no leading '/', '..', backslash, colon or drive)",
+                ))
+
+    return problems
+
+
+def _validate_run_manifest_or_raise(data: dict, *, expected_id: str | None = None) -> None:
+    problems = _validate_run_manifest(data, expected_id=expected_id)
+    if problems:
+        raise RawError(
+            "BAD_MANIFEST",
+            "; ".join(str(p) for p in problems),
+            "ensure the manifest conforms to run-v1.schema.json before writing",
+        )
 
 
 def _make_writable(path: Path) -> None:
@@ -151,7 +366,13 @@ def store_root(public: Path, name: str = "d") -> Path:
 
 
 def blob_rel(sha: str) -> str:
-    """Return the content-addressed relative blob path for `sha`."""
+    """Return the content-addressed relative blob path `blobs/<sha[:2]>/<sha>` for a 64-hex SHA-256."""
+    if not isinstance(sha, str) or not _SHA256_RE.match(sha):
+        raise RawError(
+            "BAD_SHA256",
+            "blob path requires a 64-character lowercase hex SHA-256",
+            "provide a full 64-character lowercase hex SHA-256 digest",
+        )
     return f"blobs/{sha[:2]}/{sha}"
 
 
@@ -580,6 +801,12 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
             f"{private} is not an rnd-data-private checkout (no README.md)",
             "pass --private <path> or set $RND_DATA_PRIVATE to an rnd-data-private checkout containing README.md",
         )
+    if not isinstance(commit, str) or not _COMMIT_RE.match(commit):
+        raise RawError(
+            "BAD_COMMIT",
+            f"invalid rnd_commit {commit!r} (must match ^[0-9a-f]{{7,40}}$)",
+            "pass a valid 7-40 character lowercase hex git commit SHA via commit=",
+        )
     root = None if dry_run else store_root(public, "d")
     pm = _load_private(private)
     known_private = {f["path"] for f in pm["files"] if isinstance(f, dict) and isinstance(f.get("path"), str)}
@@ -632,8 +859,15 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
                 raise RawError("BAD_REASON", f"{rel}: {reason!r} is not one of {', '.join(REASONS)}",
                                f"use one of the allowed reasons: {', '.join(REASONS)}")
             if reason is None:
+                lic = licence_for(rel)
+                if not isinstance(lic, str) or not lic.strip():
+                    raise RawError(
+                        "MISSING_LICENCE",
+                        f"{rel}: public file has no licence",
+                        "pass a rules file with --rules (or licence_for) that assigns a non-empty licence to every public file",
+                    )
                 entries.append({"path": inner, "sha256": sha, "bytes": size, "tier": "T4",
-                                "licence": licence_for(rel), "visibility": "public"})
+                                "licence": lic, "visibility": "public"})
                 store_, loc = ("rnd-data", f"runs/{rid}/files/{inner}") if size <= SMALL_LIMIT else ("d", blob_rel(sha))
                 if store_ == "rnd-data" and not (public / loc).resolve().is_relative_to(public_res):
                     raise RawError("BAD_PATH", f"{loc} escapes public store",
@@ -655,7 +889,9 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
         manifest = {"schema": RUN_SCHEMA, "id": rid, "kind": "run" if group in is_run else "collection",
                     "source": f"{prefix}/{group}" if group != "." else prefix,
                     "models": [], "licence_note": "generating models not yet recorded for this run",
-                    "files": entries, "copies": copies, "private_files": dict(sorted(counted.items()))}
+                    "files": entries, "copies": copies, "private_files": dict(sorted(counted.items())),
+                    "ingested": date.today().isoformat(), "rnd_commit": commit}
+        _validate_run_manifest_or_raise(manifest, expected_id=rid)
         mpath = public / "runs" / rid / "manifest.json"
         updating = False
         if mpath.exists():
@@ -781,8 +1017,8 @@ def ingest_tree(source: Path, public: Path, private: Path, prefix: str, classify
             pm["copies"].append(copy)
             known_private.add(entry["path"])
         manifest["ingested"] = date.today().isoformat()
-        if commit:
-            manifest["rnd_commit"] = commit
+        manifest["rnd_commit"] = commit
+        _validate_run_manifest_or_raise(manifest, expected_id=rid)
         _write_json_atomic(mpath, manifest)
     _save_private(private, pm)
     return stats
@@ -903,11 +1139,17 @@ DOC_SUFFIXES = (".md", ".mdx", ".txt", ".yml", ".yaml", ".toml", ".ts", ".mjs", 
 
 def _lines_matching(path: Path, pattern, *, raise_on_error: bool = False) -> list[int]:
     """Line numbers where `pattern` matches. Only the numbers are reported, never the text: it may be the leak."""
+    if pattern is layout.HOME_PATH_RE:
+        matcher = layout.has_home_path
+    elif pattern is layout.MACHINE_PATH_RE:
+        matcher = layout.has_machine_path
+    else:
+        matcher = pattern.search
     hits = []
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             for i, line in enumerate(f, 1):
-                if pattern.search(line.rstrip("\r\n")):
+                if matcher(line.rstrip("\r\n")):
                     hits.append(i)
     except OSError:
         if raise_on_error:
@@ -916,11 +1158,99 @@ def _lines_matching(path: Path, pattern, *, raise_on_error: bool = False) -> lis
     return hits
 
 
-def _public_tree_problems(public: Path, manifests: list[dict]) -> list[str]:
+def _scan_public_file(
+    path: Path,
+    *,
+    tag: bytes | None,
+    markers: list[tuple[bytes, str]],
+    check_machine: bool,
+) -> tuple[bool, list[str], list[int], list[int]]:
+    """Scan `path` once in binary chunks for exact byte markers and prefiltered line regex matches."""
+    check_tag = bool(tag)
+    pending_markers = [(mk, name) for mk, name in markers if mk]
+    marker_lens = [len(mk) for mk, _ in pending_markers]
+    if check_tag:
+        marker_lens.append(len(tag))
+    keep_tail = max(max(marker_lens, default=0) - 1, 0)
+    tail = b""
+    found_tag = False
+    found_marker_names: set[str] = set()
+    home_hits: list[int] = []
+    machine_hits: list[int] = []
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
+    pending = ""
+    prev_cr = False
+    line_no = 0
+    chunk_bytes = layout.SCAN_CHUNK_BYTES
+
+    def _scan_lines(block: str, lines: list[str]) -> None:
+        nonlocal line_no
+        if not lines:
+            return
+        folded = block.casefold()
+        block_has_home = "users" in folded or "home" in folded
+        if not block_has_home and not check_machine:
+            line_no += len(lines)
+            return
+        for line in lines:
+            line_no += 1
+            if block_has_home and layout.has_home_path(line):
+                home_hits.append(line_no)
+            if check_machine and layout.has_machine_path(line):
+                machine_hits.append(line_no)
+
+    def _feed_text(text: str) -> None:
+        nonlocal pending, prev_cr
+        if not text:
+            return
+        if prev_cr and text.startswith("\n"):
+            text = text[1:]
+            prev_cr = False
+            if not text:
+                return
+        prev_cr = text.endswith("\r")
+        norm = text.replace("\r\n", "\n").replace("\r", "\n")
+        block = pending + norm
+        parts = block.split("\n")
+        pending = parts.pop()
+        _scan_lines(block, parts)
+
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(chunk_bytes), b""):
+            if (check_tag and not found_tag) or pending_markers:
+                window = tail + chunk
+                if check_tag and not found_tag and tag in window:
+                    found_tag = True
+                if pending_markers:
+                    remaining = []
+                    for mk, name in pending_markers:
+                        if mk in window:
+                            found_marker_names.add(name)
+                        else:
+                            remaining.append((mk, name))
+                    pending_markers = remaining
+                if ((check_tag and not found_tag) or pending_markers) and keep_tail:
+                    tail = window[-keep_tail:]
+                else:
+                    tail = b""
+
+            _feed_text(decoder.decode(chunk, final=False))
+
+    _feed_text(decoder.decode(b"", final=True))
+    if pending:
+        _scan_lines(pending, [pending])
+
+    ordered_markers = [name for _, name in markers if name in found_marker_names]
+    return found_tag, ordered_markers, home_hits, machine_hits
+
+
+def _public_tree_problems(public: Path, manifests: list[dict], *, run: str | None = None) -> list[str]:
     """What only the public tree can show (rnd-data protection, Argon round 1, F1-F4):
     - under runs/: a file no manifest names, a git file over SMALL_LIMIT, a content marker;
     - anywhere: the private tag (except the pages that explain it), a private-looking name, a home-directory path;
     - outside raw run files: a drive or mount path, in manifests, store.json, the docs and the workflows.
+
+    When `run` is given, scans only files under `runs/<run>/`.
 
     Raw run files (logs, scripts) may carry drive and WSL mount paths (`/mnt/e/...`): they show a folder layout, not a
     person, and the receipts rules publish them. A home-directory path names a person, so it fails everywhere.
@@ -934,8 +1264,11 @@ def _public_tree_problems(public: Path, manifests: list[dict]) -> list[str]:
     }
     named |= {f"runs/{m.get('id')}/manifest.json" for m in manifests if isinstance(m, dict)}
     tag = layout.PRIVATE_TAG.encode()
-    markers = [x.encode() for x in layout.CONTENT_MARKERS]
+    markers = [(x.encode(), x) for x in layout.CONTENT_MARKERS]
+    run_prefix = f"runs/{run}/" if run else None
     for rel in layout.library_files(public):
+        if run_prefix and not rel.startswith(run_prefix):
+            continue
         p = public / rel
         in_runs = rel.startswith("runs/")
         unreadable_reported = False
@@ -954,19 +1287,25 @@ def _public_tree_problems(public: Path, manifests: list[dict]) -> list[str]:
                                     f"{rel}: the name looks private (blind, sealed, gold key, item text, review items)"))
         if unreadable_reported:
             continue
+        raw_run_file = in_runs and not rel.endswith("/manifest.json")
+        check_machine = not raw_run_file and (
+            rel == "store.json" or rel.endswith("/manifest.json") or rel.endswith(DOC_SUFFIXES)
+        )
         try:
-            if rel not in TAG_DOCS and _has_marker(p, tag, raise_on_error=True):
+            found_tag, found_markers, home_hits, machine_hits = _scan_public_file(
+                p,
+                tag=None if rel in TAG_DOCS else tag,
+                markers=markers if in_runs else [],
+                check_machine=check_machine,
+            )
+            if found_tag:
                 problems.append(Problem("PRIVATE_TAG", rel, f"{rel}: carries the private tag"))
-            if in_runs:
-                for mk, name in zip(markers, layout.CONTENT_MARKERS):
-                    if _has_marker(p, mk, raise_on_error=True):
-                        problems.append(Problem("CONTENT_MARKER", rel, f"{rel}: carries a content marker ({name})"))
-            for n in _lines_matching(p, layout.HOME_PATH_RE, raise_on_error=True):
+            for name in found_markers:
+                problems.append(Problem("CONTENT_MARKER", rel, f"{rel}: carries a content marker ({name})"))
+            for n in home_hits:
                 problems.append(Problem("HOME_PATH", f"{rel}:{n}", f"{rel}:{n}: a home-directory path"))
-            raw_run_file = in_runs and not rel.endswith("/manifest.json")
-            if not raw_run_file and (rel == "store.json" or rel.endswith("/manifest.json") or rel.endswith(DOC_SUFFIXES)):
-                for n in _lines_matching(p, layout.MACHINE_PATH_RE, raise_on_error=True):
-                    problems.append(Problem("MACHINE_PATH", f"{rel}:{n}", f"{rel}:{n}: a drive or machine path"))
+            for n in machine_hits:
+                problems.append(Problem("MACHINE_PATH", f"{rel}:{n}", f"{rel}:{n}: a drive or machine path"))
         except OSError as exc:
             problems.append(Problem("UNREADABLE_FILE", rel, f"{rel}: cannot read file ({exc})"))
     return problems
@@ -1002,12 +1341,14 @@ def _public_copy_problems(m: dict) -> list[str]:
 
 
 def verify(public: Path, private: Path | None = None, *, deep: bool = False, run: str | None = None,
-           public_only: bool = False, skipped: dict | None = None, report: dict | None = None) -> list[str]:
+           public_only: bool = False, require_private: bool = False, skipped: dict | None = None,
+           report: dict | None = None) -> list[str]:
     """Problems with the stores. Every git copy is re-hashed; a blob is checked by size, and re-hashed with `deep`.
 
+    The public tree's own rules (see `_public_tree_problems`) always run, scoped to `runs/<run>/` when `run` is given.
     With `public_only` (what a public clone such as CI can check), the blob store and the private companion are
-    skipped, and counted per store into `skipped`; the public tree's own rules are checked instead (see
-    _public_tree_problems).
+    skipped, and counted per store into `skipped`. With `require_private`, a missing private companion directory or
+    missing `manifest.json` fails closed.
 
     With `report`, the dict is filled with what was checked: counts (manifests, public git files, declared blobs
     checked) and the sorted list of public git files re-hashed. That, with the problems' rule codes, is `--json`'s
@@ -1019,9 +1360,17 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
     if not (public / "store.json").is_file():
         report.update(_report(n_manifests, checked, blobs_checked))
         return [Problem("NOT_A_STORE", "public", f"{public} is not an rnd-data checkout (no store.json)")]
-    if private is not None and not public_only and not (private / "README.md").is_file():
-        report.update(_report(n_manifests, checked, blobs_checked))
-        return [Problem("NOT_A_STORE", "private", f"{private} is not an rnd-data-private checkout (no README.md)")]
+    if not public_only:
+        if require_private and (private is None or not private.is_dir()):
+            report.update(_report(n_manifests, checked, blobs_checked))
+            where_priv = str(private) if private is not None else "rnd-data-private"
+            return [Problem("MISSING_PRIVATE", "private", f"{where_priv} is missing (rnd-data-private checkout required)")]
+        if private is not None and not (private / "README.md").is_file():
+            report.update(_report(n_manifests, checked, blobs_checked))
+            return [Problem("NOT_A_STORE", "private", f"{private} is not an rnd-data-private checkout (no README.md)")]
+        if require_private and private is not None and not (private / "manifest.json").is_file():
+            report.update(_report(n_manifests, checked, blobs_checked))
+            return [Problem("MISSING_PRIVATE_MANIFEST", "private", f"{private / 'manifest.json'} is missing")]
     targets = []
     manifests = sorted((public / "runs").glob("*/manifest.json")) if (public / "runs").is_dir() else []
     if run:
@@ -1032,16 +1381,23 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
     targets += [(m, public) for m in manifests]
     if public_only:
         private = None
-        loaded = []
-        for mpath in manifests:
-            try:
-                loaded.append(json.loads(mpath.read_text(encoding="utf-8")))
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-                pass  # reported below, with the other manifest problems
-        if not run:
-            problems += _public_tree_problems(public, loaded)
+    loaded = []
+    for mpath in manifests:
+        try:
+            loaded.append(json.loads(mpath.read_text(encoding="utf-8")))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            pass  # reported below, with the other manifest problems
+    problems += _public_tree_problems(public, loaded, run=run)
     if private is not None and not run and (private / "manifest.json").exists():
         targets.append((private / "manifest.json", private))
+    resolved_bases: dict[Path, Path] = {}
+
+    def _resolve_base(base_path: Path) -> Path:
+        cached = resolved_bases.get(base_path)
+        if cached is None:
+            cached = base_path.resolve()
+            resolved_bases[base_path] = cached
+        return cached
     for mpath, base in targets:
         try:
             m = json.loads(mpath.read_text(encoding="utf-8"))
@@ -1054,19 +1410,26 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
         if base == public:
             n_manifests += 1
         mid = m.get("id") if isinstance(m.get("id"), str) and m.get("id") else mpath.parent.name
+        schema_problems = _validate_run_manifest(m, expected_id=mpath.parent.name) if base == public else []
+        schema_priv_hash_places = {getattr(p, "where", "") for p in schema_problems if getattr(p, "rule", "") == "PRIVATE_HASH"}
+        problems.extend(schema_problems)
         m_files = m.get("files", [])
         if not isinstance(m_files, list):
-            problems.append(Problem("BAD_MANIFEST", mid, f"{mid}: files must be a list"))
+            if base != public:
+                problems.append(Problem("BAD_MANIFEST", mid, f"{mid}: files must be a list"))
             m_files = []
         sizes = {}
         for i, e in enumerate(m_files):
             if not isinstance(e, dict):
-                problems.append(Problem("BAD_MANIFEST", f"{mid}/files[{i}]", f"{mid}: files[{i}] must be an object"))
+                if base != public:
+                    problems.append(Problem("BAD_MANIFEST", f"{mid}/files[{i}]", f"{mid}: files[{i}] must be an object"))
                 continue
             if e.get("visibility") == "private" and e.get("sha256"):
-                epath = e.get("path") if isinstance(e.get("path"), str) else f"files[{i}]"
-                problems.append(Problem("PRIVATE_HASH", f"{mid}/files[{i}]",
-                                        f"{mid}: {epath} is private but its hash is published"))
+                priv_place = f"{mid}/files[{i}]"
+                if priv_place not in schema_priv_hash_places:
+                    epath = e.get("path") if isinstance(e.get("path"), str) else f"files[{i}]"
+                    problems.append(Problem("PRIVATE_HASH", priv_place,
+                                            f"{mid}: {epath} is private but its hash is published"))
             if (
                 isinstance(e.get("sha256"), str)
                 and isinstance(e.get("bytes"), int)
@@ -1077,7 +1440,8 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
             problems += _public_copy_problems(m)
         m_copies = m.get("copies", [])
         if not isinstance(m_copies, list):
-            problems.append(Problem("BAD_MANIFEST", mid, f"{mid}: copies must be a list"))
+            if base != public:
+                problems.append(Problem("BAD_MANIFEST", mid, f"{mid}: copies must be a list"))
             m_copies = []
         for i, c in enumerate(m_copies):
             if not isinstance(c, dict):
@@ -1107,7 +1471,7 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                 p = target_base / loc
                 try:
                     p_res = p.resolve()
-                    base_res = target_base.resolve()
+                    base_res = _resolve_base(target_base)
                 except OSError as exc:
                     problems.append(Problem("BAD_PATH", f"{mid}/copies[{i}]", f"{where}: {exc}"))
                     continue
@@ -1131,17 +1495,18 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                 continue
             if store_name not in roots:
                 try:
-                    roots[store_name] = store_root(public, store_name)
+                    root_path = store_root(public, store_name)
                 except RawError as exc:
                     missing_stores.add(store_name)
                     msg = f"{exc} (hint: {exc.hint})" if exc.hint else str(exc)
                     problems.append(Problem(exc.code, store_name, msg))
                     continue
+                roots[store_name] = root_path
             target_base = roots[store_name]
             p = target_base / loc
             try:
                 p_res = p.resolve()
-                base_res = target_base.resolve()
+                base_res = _resolve_base(target_base)
             except OSError as exc:
                 problems.append(Problem("BAD_PATH", f"{mid}/copies[{i}]", f"{where}: {exc}"))
                 continue
@@ -1227,10 +1592,17 @@ def relicense(public: Path, rules: dict, prefix: str, *, dry_run: bool = False) 
                 raise RawError("BAD_MANIFEST", f"{mpath}: files[{i}].path must be a non-empty string", manifest_hint)
             stats["files_public"] += 1
             new = licence_for(f"{base}/{epath}" if base else epath)
+            if not isinstance(new, str) or not new.strip():
+                raise RawError(
+                    "MISSING_LICENCE",
+                    f"{mpath}: public entry {epath!r} has no matching licence",
+                    "add a matching licence rule to the rules file before relicensing",
+                )
             if new != e.get("licence"):
                 e["licence"] = new
                 changed += 1
         if changed:
+            _validate_run_manifest_or_raise(m, expected_id=mpath.parent.name)
             stats["changed_manifests"] += 1
             stats["files_changed"] += changed
             planned_writes.append((mpath, m))
@@ -1239,5 +1611,6 @@ def relicense(public: Path, rules: dict, prefix: str, *, dry_run: bool = False) 
                        "the prefix is the first part of a manifest's source, e.g. receipts or rnd-watch")
     if not dry_run:
         for mpath, m in planned_writes:
+            _validate_run_manifest_or_raise(m, expected_id=mpath.parent.name)
             _write_json_atomic(mpath, m)
     return stats

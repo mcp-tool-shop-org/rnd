@@ -204,8 +204,9 @@ def source_paths(root: Path) -> list[Path]:
         for d, dirs, names in os.walk(exp_dir):
             dirs[:] = [x for x in dirs if x not in ("staging", "__pycache__", ".hypothesis")]
             paths += [Path(d) / n for n in names]
-    paths += datapack.manifests(root)
-    paths += [m.parent / "hosted.json" for m in datapack.manifests(root) if (m.parent / "hosted.json").exists()]
+    manifests = datapack.manifests(root)
+    paths += manifests
+    paths += [m.parent / "hosted.json" for m in manifests if (m.parent / "hosted.json").exists()]
     data = rnd_data_root(root)
     if data.is_dir():
         paths += sorted(data.glob("runs/*/manifest.json"))

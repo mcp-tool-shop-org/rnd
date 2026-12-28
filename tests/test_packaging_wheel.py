@@ -202,8 +202,13 @@ class Packaging(unittest.TestCase):
 
     def test_the_run_vocabulary_ships(self):
         pkg_data = PYPROJECT_DATA.get("tool", {}).get("setuptools", {}).get("package-data", {})
-        self.assertEqual(pkg_data.get("mcptoolshop_rnd"), ["run_vocabulary.json"])
+        self.assertIn("run_vocabulary.json", pkg_data.get("mcptoolshop_rnd", []))
         self.assertTrue((ROOT / "mcptoolshop_rnd" / "run_vocabulary.json").is_file())
+
+    def test_the_run_schema_ships(self):
+        pkg_data = PYPROJECT_DATA.get("tool", {}).get("setuptools", {}).get("package-data", {})
+        self.assertIn("schemas/run-v1.schema.json", pkg_data.get("mcptoolshop_rnd", []))
+        self.assertTrue((ROOT / "mcptoolshop_rnd" / "schemas" / "run-v1.schema.json").is_file())
 
     def test_built_wheel_and_sdist_include_every_package_and_data_file(self):
         if importlib.util.find_spec("setuptools") is None:

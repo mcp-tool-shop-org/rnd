@@ -31,7 +31,7 @@ Stage 3 of the `merchant-league v0.5.2` (`5ba0553e`) Colab evaluation campaign (
 
 ## Claims
 
-- [verified] [c-6992cbb6] Stage 3 (`merchant-league v0.5.2` @ `5ba0553e`, Order `006`) dropped the Colab account balance by `138.62 CU` (`3,031.61 -> 2,892.99 CU`, within the `350.0 CU` cap) across `106.90 h` of `T4` runtime (`1.32 CU/hr`), completing `8/8` `Qwen2.5-14B` seeds (`75.00 CU`), `8/8` `Qwen2.5-7B` seeds (`33.22 CU`), and halting `Mistral-Nemo-12B` at the 1-seed canary (`6.60 CU`, `5/36` `wrong_part_refusals` in `talk`). (via: `experiments/colab-golden-path/data/units-ledger.md`, 2026-12-09)
+- [verified] [c-6992cbb6] `Stage 3` (`merchant-league v0.5.2` @ `5ba0553e`, Order `006`) dropped the Colab account balance by `138.62 CU` (`3,031.61 -> 2,892.99 CU`, within the `350.0 CU` cap) across `106.90 h` of `T4` runtime (`1.32 CU/hr`), completing `8/8` `Qwen2.5-14B` seeds (`75.00 CU`), `8/8` `Qwen2.5-7B` seeds (`33.22 CU`), and halting `Mistral-Nemo-12B` at the `1-seed` canary (`6.60 CU`, `5/36` `wrong_part_refusals` in `talk`). (via: `experiments/colab-golden-path/data/units-ledger.md`, 2026-12-09)
 - [verified] [c-d2130f2d] `google-colab-cli 0.8.0` failed to open `G4` instances because it sent `shape=hm` to single-shape `G4` (`0.00 CU`), while a third concurrent `T4` returned `HTTP 412 "Allocation refused (precondition failed)"` (`0.00 CU`); moving multi-hour split-seed launchers into self-deleting Windows Task Scheduler tasks eliminated the host-restart losses (`26.15 CU` prior to `2026-12-09T05:53Z`). (via: `experiments/colab-golden-path/data/units-ledger.md`, 2026-12-09)
 
 ## Sources

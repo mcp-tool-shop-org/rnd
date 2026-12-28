@@ -1943,6 +1943,305 @@ class ScorerTests(unittest.TestCase):
             )
         self.assertEqual(outside_secret.read_text(encoding="utf-8"), "secret\n")
 
+    def test_windows_command_splitting_and_dispatch(self):
+        """Cover _split_windows_preserving_paths and os.name == 'nt' dispatch in _split_command_preserving_paths."""
+        # Backslash paths, double quotes, single quotes, and interior quotes
+        win_py = "C:\\" + "Users" + r"\dev\.venv\Scripts\python.exe"
+        self.assertEqual(
+            score._split_windows_preserving_paths(
+                f'{win_py} -m pytest "tests\\test a.py" '
+                r"-k 'foo bar' "
+                r'KEY="a b"'
+            ),
+            [
+                win_py,
+                "-m",
+                "pytest",
+                r"tests\test a.py",
+                "-k",
+                "foo bar",
+                "KEY=a b",
+            ],
+        )
+
+        # Empty quoted tokens and whitespace splits (tabs, repeated spaces, empty input)
+        self.assertEqual(
+            score._split_windows_preserving_paths('  python\t-k ""  -m \'\'  '),
+            ["python", "-k", "", "-m", ""],
+        )
+        self.assertEqual(score._split_windows_preserving_paths("   \t  "), [])
+
+        # Unclosed double and single quotations raise ValueError
+        with self.assertRaisesRegex(ValueError, "No closing quotation"):
+            score._split_windows_preserving_paths(r'C:\venv\python.exe -k "unclosed')
+        with self.assertRaisesRegex(ValueError, "No closing quotation"):
+            score._split_windows_preserving_paths("python -k 'unclosed")
+
+        # _split_command_preserving_paths dispatches to Windows splitter when os.name == 'nt'
+        with mock.patch.object(score.os, "name", "nt"):
+            self.assertEqual(
+                score._split_command_preserving_paths(r'C:\work\.venv\Scripts\pytest.exe "tests\test_a.py"'),
+                [r"C:\work\.venv\Scripts\pytest.exe", r"tests\test_a.py"],
+            )
+
+    def test_candidate_node_ids_workspace_missing_root_and_git_dir_integrity_errors(self):
+        """Cover _candidate_node_ids fallback classname branches, missing-root symlink scan, and non-symlink git integrity errors."""
+        # _candidate_node_ids fallback classname matching (mod_stem embedded in classname, and empty-parts fallback)
+        tc_nested_cls = score.ET.Element(
+            "testcase",
+            {"file": "tests/test_f.py", "classname": "pkg.sub.test_f.ClsA.ClsB", "name": "test_x"},
+        )
+        self.assertEqual(score._candidate_node_ids(tc_nested_cls), ["tests/test_f.py::ClsA::ClsB::test_x"])
+
+        tc_stem_tail = score.ET.Element(
+            "testcase",
+            {"file": "tests/test_f.py", "classname": "pkg.sub.test_f", "name": "test_y"},
+        )
+        self.assertEqual(score._candidate_node_ids(tc_stem_tail), ["tests/test_f.py::test_y"])
+
+        tc_dots_only = score.ET.Element(
+            "testcase",
+            {"file": "tests/test_f.py", "classname": "...", "name": "test_z"},
+        )
+        self.assertEqual(score._candidate_node_ids(tc_dots_only), ["tests/test_f.py::test_z"])
+
+        # _find_disallowed_workspace_symlinks returns [] when root does not exist
+        self.assertEqual(
+            score._find_disallowed_workspace_symlinks(self.tmp / "nonexistent_root", ["mcptoolshop_rnd"]),
+            [],
+        )
+
+        # _verify_git_dir_integrity non-symlink error paths
+        git_ws = self.tmp / "git_integrity_ws"
+        git_dir = git_ws / ".git"
+        git_dir.mkdir(parents=True)
+
+        # Missing .git/config
+        reasons_no_cfg = score._verify_git_dir_integrity(git_ws, require_root_owned_git=False)
+        self.assertIn(".git/config is missing or not a regular file", reasons_no_cfg)
+
+        # os.lstat OSError on .git directory
+        with mock.patch.object(score.os, "lstat", side_effect=OSError("stat boom")):
+            reasons_lstat_git = score._verify_git_dir_integrity(git_ws, require_root_owned_git=False)
+        self.assertEqual(len(reasons_lstat_git), 1)
+        self.assertIn("failed to stat .git directory: stat boom", reasons_lstat_git[0])
+
+        # Create .git/config to test lstat failure (root mode) and sha256_file OSError
+        git_cfg = git_dir / "config"
+        git_cfg.write_text("[core]\n\trepositoryformatversion = 0\n", encoding="utf-8")
+
+        fake_root_dir_stat = types.SimpleNamespace(st_dev=1, st_ino=2, st_uid=0, st_mode=0o040755)
+        real_lstat = os.lstat
+
+        def _lstat_cfg_fail(path, *args, **kwargs):
+            if isinstance(path, (str, os.PathLike)):
+                p = Path(path)
+                if p == git_dir:
+                    return fake_root_dir_stat
+                if p == git_cfg:
+                    raise OSError("cfg stat fail")
+            return real_lstat(path, *args, **kwargs)
+
+        with mock.patch.object(score.os, "lstat", side_effect=_lstat_cfg_fail):
+            reasons_lstat_cfg = score._verify_git_dir_integrity(git_ws, require_root_owned_git=True)
+        self.assertTrue(any("failed to stat .git/config: cfg stat fail" in r for r in reasons_lstat_cfg), reasons_lstat_cfg)
+
+        with mock.patch.object(score, "sha256_file", side_effect=OSError("read fail")):
+            reasons_sha = score._verify_git_dir_integrity(
+                git_ws,
+                expected_git_config_sha256="0" * 64,
+                require_root_owned_git=False,
+            )
+        self.assertTrue(any("failed to read .git/config: read fail" in r for r in reasons_sha), reasons_sha)
+
+    def test_workspace_directory_symlinks_and_git_symlink_integrity_guards(self):
+        """Cover symlinked directories, ignored symlinks, and .git / .git/config symlinks."""
+        sym_ws = self.tmp / "sym_ws"
+        (sym_ws / "tests").mkdir(parents=True)
+        (sym_ws / "mcptoolshop_rnd").mkdir(parents=True)
+        target_dir = self.tmp / "sym_target_dir"
+        target_dir.mkdir()
+        target_file = self.tmp / "sym_target_file.txt"
+        target_file.write_text("data\n", encoding="utf-8")
+
+        git_ws_dir_link = self.tmp / "git_sym_root"
+        git_ws_dir_link.mkdir()
+        git_ws_cfg_link = self.tmp / "git_cfg_sym_root"
+        (git_ws_cfg_link / ".git").mkdir(parents=True)
+
+        try:
+            # Ignored directory symlink, test-path directory symlink, allowed-path directory symlink, ignored file symlink
+            (sym_ws / "__pycache__").symlink_to(target_dir, target_is_directory=True)
+            (sym_ws / "tests" / "linked_sub").symlink_to(target_dir, target_is_directory=True)
+            (sym_ws / "mcptoolshop_rnd" / "linked_pkg").symlink_to(target_dir, target_is_directory=True)
+            (sym_ws / "tests" / "ignored_link.pyc").symlink_to(target_file)
+            # .git symlink and .git/config symlink
+            (git_ws_dir_link / ".git").symlink_to(target_dir, target_is_directory=True)
+            (git_ws_cfg_link / ".git" / "config").symlink_to(target_file)
+        except OSError:
+            self.skipTest("symlinks require privileges on this Windows host")
+
+        reasons = score._find_disallowed_workspace_symlinks(
+            sym_ws,
+            ["mcptoolshop_rnd/linked_pkg/mod.py"],
+        )
+        self.assertIn("symlink in test path: tests/linked_sub", reasons)
+        self.assertIn("symlink not allowed in workspace: mcptoolshop_rnd/linked_pkg", reasons)
+        self.assertFalse(any("__pycache__" in r or "ignored_link.pyc" in r for r in reasons), reasons)
+
+        self.assertEqual(
+            score._verify_git_dir_integrity(git_ws_dir_link, require_root_owned_git=False),
+            [".git is a symlink (tampered)"],
+        )
+        self.assertEqual(
+            score._verify_git_dir_integrity(git_ws_cfg_link, require_root_owned_git=False),
+            [".git/config is a symlink (tampered)"],
+        )
+
+    def test_run_pytest_and_score_error_cleanup_and_post_run_guards(self):
+        """Cover twin_source_path, non-test twin path, symlinked staged_twin, prior_bytes restore, and post-run test tamper."""
+        g_env = workspace.git_env(self.tmp / "ghome_err")
+        subprocess.run(["git", "init", "-q"], cwd=str(self.ws), env=g_env, check=True)
+        subprocess.run(["git", "config", "user.name", "t"], cwd=str(self.ws), env=g_env, check=True)
+        subprocess.run(["git", "config", "user.email", "t@localhost"], cwd=str(self.ws), env=g_env, check=True)
+        (self.ws / "tests" / "test_to_delete.py").write_text("def test_del(): pass\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=str(self.ws), env=g_env, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=str(self.ws), env=g_env, check=True)
+        clean_hashes = workspace.snapshot_test_hashes(self.ws)
+        tok_err, mark_err = "test-auth-token-err", "__TEST_SCORE_MARKER_ERR__"
+
+        # 1. Explicit twin_source_path read + prior_bytes restoration in finally
+        explicit_twin = self.tmp / "explicit_twin.py"
+        explicit_twin.write_text("def test_explicit_twin(): pass\n", encoding="utf-8")
+        twin_dest = self.ws / "tests" / "test_abmine_fa_twin.py"
+        prior_content = b"# prior staged twin content\n"
+        twin_dest.write_bytes(prior_content)
+        seen_staged_text: list[str] = []
+
+        def fake_ok_run(cmd, *, cwd, env, timeout):
+            seen_staged_text.append(twin_dest.read_text(encoding="utf-8"))
+            return subprocess.CompletedProcess(
+                cmd, 0, self._canned_report(auth_token=tok_err, marker=mark_err, exitstatus=0), ""
+            )
+
+        with (
+            mock.patch.object(score, "check_workspace_integrity", return_value=[]),
+            mock.patch.object(score, "_new_report_credentials", return_value=(tok_err, mark_err)),
+            mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_ok_run),
+        ):
+            res_explicit = score.run_pytest_and_score(
+                self.task,
+                self.ws,
+                clean_hashes,
+                twin_source_path=explicit_twin,
+                use_sudo_builder=False,
+                _test_allow_uncontained=True,
+            )
+        self.assertTrue(res_explicit["passed"], res_explicit["reasons"])
+        self.assertEqual(seen_staged_text, ["def test_explicit_twin(): pass\n"])
+        self.assertEqual(twin_dest.read_bytes(), prior_content)
+        twin_dest.unlink()
+
+        # 2. Non-test twin node path raises ScoreError
+        bad_twin_task = dataclasses.replace(self.task, twin_nodes=["mcptoolshop_rnd/abmine.py::test_x"])
+        with (
+            mock.patch.object(score, "check_workspace_integrity", return_value=[]),
+            self.assertRaisesRegex(score.ScoreError, "twin node path must be a test file"),
+        ):
+            score.run_pytest_and_score(
+                bad_twin_task,
+                self.ws,
+                clean_hashes,
+                twin_source_path=explicit_twin,
+                use_sudo_builder=False,
+                _test_allow_uncontained=True,
+            )
+
+        # 3. Symlinked staged_twin returned by resolve_within raises ScoreError
+        fake_symlink_path = mock.MagicMock(spec=Path)
+        fake_symlink_path.is_symlink.return_value = True
+        with (
+            mock.patch.object(score, "check_workspace_integrity", return_value=[]),
+            mock.patch.object(score, "resolve_within", return_value=fake_symlink_path),
+            self.assertRaisesRegex(score.ScoreError, "refusing to stage held-out twin at symlink path"),
+        ):
+            score.run_pytest_and_score(
+                self.task,
+                self.ws,
+                clean_hashes,
+                twin_source_path=explicit_twin,
+                use_sudo_builder=False,
+                _test_allow_uncontained=True,
+            )
+
+        # 4. Post-run test deletion, test edit, and scorer-ignored entry in pre_test_hashes
+        hashes_with_ignored = dict(clean_hashes)
+        hashes_with_ignored["tests/__pycache__/ignored.pyc"] = "0" * 64
+
+        def fake_tamper_tests(cmd, *, cwd, env, timeout):
+            (Path(cwd) / "tests" / "test_to_delete.py").unlink()
+            (Path(cwd) / "tests" / "test_abmine_fa.py").write_text("def test_target(): assert 1 == 1\n", encoding="utf-8")
+            return subprocess.CompletedProcess(
+                cmd, 0, self._canned_report(auth_token=tok_err, marker=mark_err, exitstatus=0), ""
+            )
+
+        with (
+            mock.patch.object(score, "check_workspace_integrity", return_value=[]),
+            mock.patch.object(score, "_new_report_credentials", return_value=(tok_err, mark_err)),
+            mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_tamper_tests),
+        ):
+            res_post = score.run_pytest_and_score(
+                self.task,
+                self.ws,
+                hashes_with_ignored,
+                twin_source_path=explicit_twin,
+                use_sudo_builder=False,
+                _test_allow_uncontained=True,
+            )
+        self.assertFalse(res_post["passed"])
+        self.assertIn("deleted test file: tests/test_to_delete.py", res_post["reasons"])
+        self.assertIn("edited test file: tests/test_abmine_fa.py (sha256 mismatch)", res_post["reasons"])
+
+    def test_run_pytest_and_score_symlink_twin_cleanup(self):
+        """Cover symlinked staged_twin unlink in finally without altering target."""
+        target_twin = self.tmp / "target_twin.py"
+        target_twin.write_text("# untouched target\n", encoding="utf-8")
+
+        probe_link = self.tmp / "probe_symlink"
+        try:
+            probe_link.symlink_to(target_twin)
+            probe_link.unlink()
+        except OSError:
+            self.skipTest("symlinks require privileges on this Windows host")
+
+        tok_sym, mark_sym = "test-auth-token-sym", "__TEST_SCORE_MARKER_SYM__"
+        twin_dest = self.ws / "tests" / "test_abmine_fa_twin.py"
+
+        def fake_symlink_twin(cmd, *, cwd, env, timeout):
+            twin_dest.unlink()
+            twin_dest.symlink_to(target_twin)
+            return subprocess.CompletedProcess(
+                cmd, 0, self._canned_report(auth_token=tok_sym, marker=mark_sym, exitstatus=0), ""
+            )
+
+        with (
+            mock.patch.object(score, "check_workspace_integrity", return_value=[]),
+            mock.patch.object(score, "_new_report_credentials", return_value=(tok_sym, mark_sym)),
+            mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_symlink_twin),
+        ):
+            res_sym_twin = score.run_pytest_and_score(
+                self.task,
+                self.ws,
+                self.pre_hashes,
+                use_sudo_builder=False,
+                _test_allow_uncontained=True,
+            )
+        self.assertFalse(res_sym_twin["passed"])
+        self.assertTrue(any("held-out twin modified" in r for r in res_sym_twin["reasons"]), res_sym_twin["reasons"])
+        self.assertFalse(twin_dest.exists())
+        self.assertFalse(twin_dest.is_symlink())
+        self.assertEqual(target_twin.read_text(encoding="utf-8"), "# untouched target\n")
+
     def test_isolate_scorer_report_root_tmp_and_hardened_xml(self):
         """Regression tests for XML size cap, DTD rejection, root-only tmp_path, and exit-0 forgery prevention."""
         # 1. Oversized XML rejection in parse_junitxml (file path and inline string)
@@ -1987,7 +2286,6 @@ class ScorerTests(unittest.TestCase):
         subprocess.run(["git", "add", "-A"], cwd=str(self.ws), env=g_env, check=True)
         subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=str(self.ws), env=g_env, check=True)
         clean_hashes = workspace.snapshot_test_hashes(self.ws)
-
         with (
             mock.patch.object(shutil, "chown", side_effect=fake_chown),
             mock.patch.object(score, "_new_report_credentials", return_value=(tok3, mark3)),

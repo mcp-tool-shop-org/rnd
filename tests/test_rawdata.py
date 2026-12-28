@@ -1219,12 +1219,13 @@ class CrossRepoHashGateTests(unittest.TestCase):
 
     def _seed_private(self):
         priv_src = self.base / "priv_src"
+        priv_src.mkdir(parents=True, exist_ok=True)
         secret_bytes = b'{"item": "sealed evaluation item text payload"}\n'
         note_bytes = b"# private researcher note long enough\n"
         tiny_bytes = b"{}"
-        write(priv_src, "sealed.jsonl", secret_bytes.decode("utf-8"))
-        write(priv_src, "note.md", note_bytes.decode("utf-8"))
-        write(priv_src, "tiny.json", tiny_bytes.decode("utf-8"))
+        (priv_src / "sealed.jsonl").write_bytes(secret_bytes)
+        (priv_src / "note.md").write_bytes(note_bytes)
+        (priv_src / "tiny.json").write_bytes(tiny_bytes)
         rawdata.ingest_private(priv_src, self.private, "seed", lambda _r: "item-text")
         pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
         by_path = {f["path"]: f for f in pm["files"]}
@@ -1296,7 +1297,8 @@ class CrossRepoHashGateTests(unittest.TestCase):
 
         # 1. Public file matching private sha256 is rejected before writing anything
         src1 = self.base / "src_collide_sha"
-        write(src1, "r1/outcome.json", secret_bytes.decode("utf-8"))
+        (src1 / "r1").mkdir(parents=True, exist_ok=True)
+        (src1 / "r1/outcome.json").write_bytes(secret_bytes)
         with self.assertRaises(rawdata.RawError) as ctx:
             rawdata.ingest_tree(src1, self.public, self.private, "c1", lambda _r: None)
         self.assertEqual(ctx.exception.code, "PRIVATE_HASH_COLLISION")
@@ -1305,7 +1307,8 @@ class CrossRepoHashGateTests(unittest.TestCase):
 
         # 2. Public file matching private source_sha256 (untagged original) is rejected
         src2 = self.base / "src_collide_src"
-        write(src2, "r1/note.md", note_bytes.decode("utf-8"))
+        (src2 / "r1").mkdir(parents=True, exist_ok=True)
+        (src2 / "r1/note.md").write_bytes(note_bytes)
         with self.assertRaises(rawdata.RawError) as ctx:
             rawdata.ingest_tree(src2, self.public, self.private, "c2", lambda _r: None)
         self.assertEqual(ctx.exception.code, "PRIVATE_HASH_COLLISION")
@@ -1325,7 +1328,8 @@ class CrossRepoHashGateTests(unittest.TestCase):
 
         # 4. Trivial (< 16 bytes) public file matching a trivial private entry is allowed
         src4 = self.base / "src_trivial"
-        write(src4, "r1/empty.json", tiny_bytes.decode("utf-8"))
+        (src4 / "r1").mkdir(parents=True, exist_ok=True)
+        (src4 / "r1/empty.json").write_bytes(tiny_bytes)
         st = rawdata.ingest_tree(src4, self.public, self.private, "c4", lambda _r: None)
         self.assertEqual(st["public"], 1)
 

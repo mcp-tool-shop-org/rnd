@@ -1,6 +1,6 @@
 # rnd: how it works
 
-Mapped at 2026-12-28 from commit e411bd2 by Atlas 1.28.0.
+Mapped at 2026-12-28 from commit e5d332e by Atlas 1.28.0.
 
 ## What this is
 
@@ -8,16 +8,17 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 
 18 parts, mostly Python (159 files), shell (30), TypeScript (9), Astro (6), JavaScript (5), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-28 (a35315d)
+## What changed since 2026-12-21 (09c79af)
 
-- Deploy site to GitHub Pages's pull request trigger now also names `catalogs/**`, `entries/**`, `experiments/**`, `instruments/**` and `mcptoolshop_rnd/**`.
-- Deploy site to GitHub Pages's push trigger now also names `catalogs/**`, `entries/**`, `experiments/**`, `instruments/**` and `mcptoolshop_rnd/**`.
-- Deploy site to GitHub Pages now also runs mcptoolshop_rnd/__main__.py and site/scripts/export-bench.mjs.
+- CI's pull request trigger now also names `.coveragerc`, `.gitattributes`, `.github/requirements-py310.txt`, `.github/workflows/**`, `atlas/**`, `catalogs/**`, `codecov.yml`, `entries/**`, `experiments/**`, `fuzz/**`, `instruments/**`, `licences/**`, `mcptoolshop_rnd/**`, `pyproject.toml`, `rnd.cmd`, `rnd.sh`, `rnd/**`, `scripts/**`, `site/public/charts/**`, `site/scripts/**`, `tests/**`, `uv.lock` and `verify.sh`.
+- CI's push trigger now also names `.gitattributes`, `.github/requirements-py310.txt` and `scripts/**`.
+- CI now also checks site/scripts/render_chart_pngs.py.
+- And 4 more changes to doors.
 - site/public/data is now written by site/scripts/export-bench.mjs.
 - site/public/data/bench.json is now written by site/scripts/export-bench.mjs.
 - site/src/generated is now written by site/scripts/export-bench.mjs.
-- And 6 more new writers and readers of places.
-- 6 files added and 7 changed content, across 5 parts.
+- And 14 more new writers and readers of places.
+- 38 files added and 95 changed content, across 9 parts.
 
 ## What comes in
 
@@ -37,7 +38,7 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 ## Who reads the results
 
 - **experiments/charts/** has no reader in this repository.
-- **site/public/charts/** is read by mcptoolshop_rnd/bench.py and site/scripts/verify-site.mjs, and by 1 test.
+- **site/public/charts/** is read by site/scripts/verify-site.mjs, and by 1 test.
 
 ## The other doors
 
@@ -60,23 +61,22 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 - **experiments** is imported only from tests, by 1 part (tests), and sits on the path of 1 door.
 - **fuzz** is imported only from tests, by 1 part (tests), and sits on the path of 1 door.
 - **experiments/natural-errors/data/** is written by experiments and read by experiments; a hand edit reaches every reader.
-- **site/public/charts/** is written by experiments and read by mcptoolshop_rnd and site, and by 1 test; a hand edit reaches every reader.
+- **experiments/e4b/results/** is written by experiments and read by experiments, and by 1 test; a hand edit reaches every reader.
 
 the repository root holds only shell files, which this map does not read, so what uses it cannot be seen.
 
 ## What tends to change together
 
 - **experiments/atlas-mcp-utility/run.py** and **tests/test_atlas_mcp_utility_run.py** changed together in 15 of 15 commits.
-- **mcptoolshop_rnd/localbuilders/contain.py** and **mcptoolshop_rnd/localbuilders/runner.py** changed together in 6 of 8 commits, inside the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/localbuilders/contain.py** and **mcptoolshop_rnd/localbuilders/score.py** changed together in 5 of 7 commits, inside the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/localbuilders/contain.py** and **tests/test_localbuilders.py** changed together in 7 of 12 commits, and the tests part imports the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/localbuilders/runner.py** and **tests/test_localbuilders.py** changed together in 7 of 12 commits, and the tests part imports the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/localbuilders/contain.py** and **tests/test_localbuilders.py** changed together in 5 of 6 commits, and the tests part imports the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/layout.py** and **tests/test_runs.py** changed together in 5 of 9 commits, and the tests part imports the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/localbuilders/proxy.py** and **tests/test_localbuilders.py** changed together in 4 of 8 commits, and the tests part imports the mcptoolshop_rnd part.
 
-6 files changed together with their own tests, as expected.
+2 files changed together with their own tests, as expected.
 
 Confidence is low: fewer than 25 source files reach 10 revisions in the window.
 
-Window: 180 days; a pair counts from 3 shared commits, since 9 source files reach 10 revisions; the floor rises to 10 when 25 do.
+Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do.
 
 ## What no test touches
 
@@ -134,9 +134,9 @@ Read those in order to follow one pull request end to end.
 ## What this map cannot see
 
 - 13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.
-- 34 writes and 43 reads use paths built at run time and are not named here.
+- 34 writes and 44 reads use paths built at run time and are not named here.
 - 10 writes go to places this repository does not track, so they are not listed as generated.
-- 39 writes and 169 reads go to a path their caller passes, not to this repository.
+- 39 writes and 170 reads go to a path their caller passes, not to this repository.
 - 23 reads go to the directory the command is run in, not to this repository.
 - 3 reads go to the directory the command is run in or a path their caller passes, not to this repository.
 - 2 reads go to the home directory (.claude/), not to this repository.

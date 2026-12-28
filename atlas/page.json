@@ -88,10 +88,9 @@
     {
       "kind": "place",
       "readers": [
-        "mcptoolshop_rnd",
-        "site"
+        "experiments"
       ],
-      "target": "site/public/charts/",
+      "target": "experiments/e4b/results/",
       "tests": 1,
       "writers": [
         "experiments"
@@ -100,37 +99,41 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 6,
+      "added": 38,
       "assigned": 0,
-      "changed": 7,
+      "changed": 95,
       "moved": 0,
-      "parts": 5,
+      "parts": 9,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
         "kind": "door",
-        "sentence": "Deploy site to GitHub Pages's pull request trigger now also names `catalogs/**`, `entries/**`, `experiments/**`, `instruments/**` and `mcptoolshop_rnd/**`.",
+        "sentence": "CI's pull request trigger now also names `.coveragerc`, `.gitattributes`, `.github/requirements-py310.txt`, `.github/workflows/**`, `atlas/**`, `catalogs/**`, `codecov.yml`, `entries/**`, `experiments/**`, `fuzz/**`, `instruments/**`, `licences/**`, `mcptoolshop_rnd/**`, `pyproject.toml`, `rnd.cmd`, `rnd.sh`, `rnd/**`, `scripts/**`, `site/public/charts/**`, `site/scripts/**`, `tests/**`, `uv.lock` and `verify.sh`.",
         "subjects": [
-          ".github/workflows/pages.yml"
+          ".github/workflows/ci.yml"
         ]
       },
       {
         "kind": "door",
-        "sentence": "Deploy site to GitHub Pages's push trigger now also names `catalogs/**`, `entries/**`, `experiments/**`, `instruments/**` and `mcptoolshop_rnd/**`.",
+        "sentence": "CI's push trigger now also names `.gitattributes`, `.github/requirements-py310.txt` and `scripts/**`.",
         "subjects": [
-          ".github/workflows/pages.yml"
+          ".github/workflows/ci.yml"
         ]
       },
       {
         "kind": "door",
-        "sentence": "Deploy site to GitHub Pages now also runs mcptoolshop_rnd/__main__.py and site/scripts/export-bench.mjs.",
+        "sentence": "CI now also checks site/scripts/render_chart_pngs.py.",
         "subjects": [
-          ".github/workflows/pages.yml",
-          "mcptoolshop_rnd/__main__.py",
-          "site/scripts/export-bench.mjs"
+          ".github/workflows/ci.yml",
+          "site/scripts/render_chart_pngs.py"
         ]
+      },
+      {
+        "kind": "door",
+        "sentence": "And 4 more changes to doors.",
+        "subjects": []
       },
       {
         "kind": "landing",
@@ -158,18 +161,18 @@
       },
       {
         "kind": "landing",
-        "sentence": "And 6 more new writers and readers of places.",
+        "sentence": "And 14 more new writers and readers of places.",
         "subjects": []
       },
       {
         "kind": "counts",
-        "sentence": "6 files added and 7 changed content, across 5 parts.",
+        "sentence": "38 files added and 95 changed content, across 9 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "a35315d2174d03755380d75ade7938046bab9ed1",
-      "generatedAt": "2026-12-28T08:03:18.316Z"
+      "commit": "09c79af9996ecfc04ee15146bb68cc874ba64e61",
+      "generatedAt": "2026-12-21T08:04:06.274Z"
     },
     "unchanged": false
   },
@@ -191,38 +194,23 @@
     },
     {
       "a": "mcptoolshop_rnd/localbuilders/contain.py",
-      "b": "mcptoolshop_rnd/localbuilders/runner.py",
-      "either": 8,
+      "b": "tests/test_localbuilders.py",
+      "either": 6,
       "partLabels": [
         "mcptoolshop_rnd",
-        "mcptoolshop_rnd"
+        "tests"
       ],
       "parts": [
         "mcptoolshop_rnd",
-        "mcptoolshop_rnd"
+        "tests"
       ],
-      "relation": "inside",
-      "shared": 6
-    },
-    {
-      "a": "mcptoolshop_rnd/localbuilders/contain.py",
-      "b": "mcptoolshop_rnd/localbuilders/score.py",
-      "either": 7,
-      "partLabels": [
-        "mcptoolshop_rnd",
-        "mcptoolshop_rnd"
-      ],
-      "parts": [
-        "mcptoolshop_rnd",
-        "mcptoolshop_rnd"
-      ],
-      "relation": "inside",
+      "relation": "b-imports-a",
       "shared": 5
     },
     {
-      "a": "mcptoolshop_rnd/localbuilders/contain.py",
-      "b": "tests/test_localbuilders.py",
-      "either": 12,
+      "a": "mcptoolshop_rnd/layout.py",
+      "b": "tests/test_runs.py",
+      "either": 9,
       "partLabels": [
         "mcptoolshop_rnd",
         "tests"
@@ -232,12 +220,12 @@
         "tests"
       ],
       "relation": "b-imports-a",
-      "shared": 7
+      "shared": 5
     },
     {
-      "a": "mcptoolshop_rnd/localbuilders/runner.py",
+      "a": "mcptoolshop_rnd/localbuilders/proxy.py",
       "b": "tests/test_localbuilders.py",
-      "either": 12,
+      "either": 8,
       "partLabels": [
         "mcptoolshop_rnd",
         "tests"
@@ -247,16 +235,16 @@
         "tests"
       ],
       "relation": "b-imports-a",
-      "shared": 7
+      "shared": 4
     }
   ],
   "changesTogetherNote": [
-    "6 files changed together with their own tests, as expected.",
+    "2 files changed together with their own tests, as expected.",
     "Confidence is low: fewer than 25 source files reach 10 revisions in the window.",
-    "Window: 180 days; a pair counts from 3 shared commits, since 9 source files reach 10 revisions; the floor rises to 10 when 25 do."
+    "Window: 180 days; a pair counts from 3 shared commits, since 5 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
-  "changesTogetherWithTests": 6,
-  "commit": "e411bd228df2fbcf747aafa162caf097dc67e105",
+  "changesTogetherWithTests": 2,
+  "commit": "e5d332e6dc63a1a0491d58d01b9cbe95be8f8f6c",
   "defaultBranch": "main",
   "derived": "18 parts, mostly Python (159 files), shell (30), TypeScript (9), Astro (6), JavaScript (5), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; the busiest is CI, which reaches 9 parts. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -678,12 +666,12 @@
       ]
     }
   ],
-  "generatedAt": "2026-12-28T18:48:17.432Z",
+  "generatedAt": "2026-12-28T19:08:24.165Z",
   "limits": [
     "13 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 10 more.",
-    "34 writes and 43 reads use paths built at run time and are not named here.",
+    "34 writes and 44 reads use paths built at run time and are not named here.",
     "10 writes go to places this repository does not track, so they are not listed as generated.",
-    "39 writes and 169 reads go to a path their caller passes, not to this repository.",
+    "39 writes and 170 reads go to a path their caller passes, not to this repository.",
     "23 reads go to the directory the command is run in, not to this repository.",
     "3 reads go to the directory the command is run in or a path their caller passes, not to this repository.",
     "2 reads go to the home directory (.claude/), not to this repository.",
@@ -719,7 +707,6 @@
     },
     {
       "readers": [
-        "mcptoolshop_rnd/bench.py",
         "site/scripts/verify-site.mjs"
       ],
       "target": "site/public/charts/",

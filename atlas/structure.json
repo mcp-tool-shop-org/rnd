@@ -6402,7 +6402,7 @@
       "unresolvedSites": 0
     },
     {
-      "dynamicReads": 21,
+      "dynamicReads": 22,
       "dynamicSpawns": 0,
       "dynamicSpawnsInTests": 0,
       "dynamicWrites": 21,
@@ -6712,15 +6712,15 @@
             {
               "in": "create_bench_server",
               "kind": "raise",
-              "line": 670
+              "line": 677
             },
             {
               "in": "do_GET",
               "kind": "except",
-              "line": 725
+              "line": 732
             }
           ],
-          "hash": "97638f11dd35fd9f2f07c5357a351e30dd23f63242c081d97859d0b6e93752f7",
+          "hash": "0036b0b7f8becf090abdcc9a456dfbe1544b52442fe50749e832806daf462064",
           "importsFiles": [
             "mcptoolshop_rnd/__init__.py",
             "mcptoolshop_rnd/model.py",
@@ -13572,7 +13572,7 @@
       "origin": "authored",
       "outsidePlaces": [
         {
-          "reads": 86,
+          "reads": 87,
           "where": [
             "caller"
           ],
@@ -13643,7 +13643,7 @@
           "writes": 0
         }
       ],
-      "outsideReads": 109,
+      "outsideReads": 110,
       "outsideWrites": 22,
       "role": "code",
       "testRunners": [
@@ -14895,11 +14895,15 @@
           "path": "site/src/content/docs/watch/2026-12-10.md"
         },
         {
+          "hash": "4a58d7b7417f2109bf05b44e790054e83a8fffa9acb2a44b42dda5647b712c73",
+          "path": "site/src/content/docs/watch/2026-12-21.md"
+        },
+        {
           "hash": "b078be38e7e78076d9481486e5713ace7717d2470ee5f5c66ebeb26889bc4772",
           "path": "site/src/content/docs/watch/2026-12-28.md"
         },
         {
-          "hash": "f3c360b85f6efe50343fa0ef8b8770f4b5b32bc1f93700d74b99515003e81800",
+          "hash": "4c12a67414fc2046c9caac65d641ebe7d155b31cc95d2db0307f99b23f3fa707",
           "path": "site/src/content/docs/watch/index.md"
         },
         {
@@ -16258,18 +16262,6 @@
       ],
       "readers": [
         {
-          "by": "mcptoolshop_rnd/bench.py",
-          "call": "literal",
-          "confidence": "ast",
-          "target": "site/public/charts"
-        },
-        {
-          "by": "mcptoolshop_rnd/bench.py",
-          "call": "read_bytes",
-          "confidence": "ast",
-          "target": "site/public/charts"
-        },
-        {
           "by": "site/public/charts/png-manifest.json",
           "call": "configuration",
           "confidence": "config",
@@ -17622,8 +17614,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "e411bd228df2fbcf747aafa162caf097dc67e105",
-    "tracked": 1323
+    "commit": "e5d332e6dc63a1a0491d58d01b9cbe95be8f8f6c",
+    "tracked": 1324
   },
   "landings": [
     {
@@ -21429,16 +21421,6 @@
         }
       ],
       "readers": [
-        {
-          "by": "mcptoolshop_rnd/bench.py",
-          "call": "literal",
-          "confidence": "ast"
-        },
-        {
-          "by": "mcptoolshop_rnd/bench.py",
-          "call": "read_bytes",
-          "confidence": "ast"
-        },
         {
           "by": "site/scripts/render_chart_pngs.py",
           "call": "glob",

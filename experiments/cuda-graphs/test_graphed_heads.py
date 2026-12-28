@@ -15,10 +15,19 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ASPIRE = Path(os.environ.get("ASPIRE_SI", "E:/AI/aspire-si"))
+if not ASPIRE.is_dir():
+    raise unittest.SkipTest(f"requires aspire-si checkout at {ASPIRE} (set ASPIRE_SI)")
+try:
+    import torch
+except ImportError as exc:
+    raise unittest.SkipTest("requires torch") from exc
+
 sys.path[:0] = [str(ASPIRE), str(ASPIRE / "examples" / "sft-experiment"), str(HERE)]
 
-import torch  # noqa: E402
-from critic_heads import HPARAMS, score_set, train_head  # noqa: E402
+try:
+    from critic_heads import HPARAMS, score_set, train_head  # noqa: E402
+except ImportError as exc:
+    raise unittest.SkipTest("requires aspire-si critic_heads") from exc
 
 from graphed_heads import batch_plan, score_set_fast, stack_features, train_head_fast  # noqa: E402
 

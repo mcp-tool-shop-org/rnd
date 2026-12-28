@@ -22,7 +22,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from diagnose import (  # noqa: E402
-    CANT,
     QUESTIONS,
     diagnose_from_events,
     diagnose_from_receipt,

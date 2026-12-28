@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -223,16 +224,47 @@ def fingerprint(root):
     if registry.exists():
         paths.append(registry)
     root_res = root_path.resolve()
+    root_res_str = os.fspath(root_res)
+    sep = os.sep
+    altsep = os.altsep
+    root_res_prefix = root_res_str if root_res_str.endswith(sep) else root_res_str + sep
+    root_str = os.fspath(root_path)
+    root_prefix = "" if root_str == "." else (root_str if root_str.endswith(sep) else root_str + sep)
     entries = []
     for p in paths:
         try:
-            st = p.stat()
+            st = os.lstat(p)
         except OSError:
             continue
-        try:
-            rel = p.resolve().relative_to(root_res).as_posix()
-        except ValueError:
-            rel = p.as_posix()
+        is_link = stat.S_ISLNK(st.st_mode)
+        if is_link:
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+        rel = None
+        if not is_link:
+            p_str = os.fspath(p)
+            if not (altsep and altsep in p_str):
+                if p_str.startswith(root_res_prefix):
+                    cand = p_str[len(root_res_prefix):]
+                elif root_prefix and p_str.startswith(root_prefix):
+                    cand = p_str[len(root_prefix):]
+                elif not root_prefix and not os.path.isabs(p_str) and p_str != ".":
+                    cand = p_str
+                else:
+                    cand = None
+                if cand and (".." not in cand or ".." not in cand.split(sep)):
+                    rel = cand if sep == "/" else cand.replace(sep, "/")
+        if rel is None:
+            resolved = os.path.realpath(p)
+            if resolved.startswith(root_res_prefix):
+                cand = resolved[len(root_res_prefix):]
+                rel = cand if sep == "/" else cand.replace(sep, "/")
+            elif resolved == root_res_str:
+                rel = "."
+            else:
+                rel = Path(p).as_posix()
         entries.append((rel, st.st_mtime_ns, st.st_size))
     h = hashlib.sha256()
     h.update(SCHEMA_ID.encode("ascii"))

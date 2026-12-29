@@ -1,23 +1,26 @@
-"""Numbers bound to experiments/<id>/results.json, sync/check, and unbound-number warnings.
+"""Numbers bound to experiment JSON artifacts, sync/check, and unbound-number warnings.
 
 Binding syntax (HTML comment immediately after the literal number):
-    84.2%<!-- rnd:experiments/e4b/results.json#accuracy:.1% -->
+    84.2%<!-- rnd:experiments/e4b/results/summary.json#accuracy:.1% -->
 
 The literal stays directly in raw Markdown (grep, FTS5 and raw readers see `84.2%`),
 GitHub strips the HTML comment, Starlight preserves it invisibly without a broken link,
-and `rnd sync` / `rnd check` format the value from `results.json` using the Python format spec.
+and `rnd sync` / `rnd check` format the value from experiment JSON artifacts using the Python format spec.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from . import layout, model, questions, release
 
 COMMENT_RE = re.compile(r"<!--\s*rnd:([\s\S]*?)-->")
-RESULTS_FILE_RE = re.compile(r"^experiments/([a-z0-9][a-z0-9._-]*)/results\.json$")
+RESULTS_FILE_RE = re.compile(
+    r"^experiments/([a-z0-9][a-z0-9._-]*)/"
+    r"(?:results\.json|(?:results|data)/(?:[A-Za-z0-9][A-Za-z0-9._-]*/)*[A-Za-z0-9][A-Za-z0-9._-]*\.json)\Z"
+)
 LITERAL_BEFORE_RE = re.compile(
     r"((?:(?:(?<=^)|(?<=[\s(\[{:;,=*~|\"']))[+\-\u2212])?(?<![0-9A-Za-z._])"
     r"\d(?:[\d,_]*\d)?(?:\.\d(?:[\d_]*\d)?)?(?:[eE][+\-]?\d+)?%?)\Z"
@@ -143,14 +146,17 @@ def _non_code_ranges(text: str) -> list[tuple[int, int]]:
 
 
 def parse_spec(raw_spec: str) -> tuple[str, str, str]:
-    """Parse 'experiments/<id>/results.json#<key>:<format>' -> (rel_file, key, fmt)."""
+    """Parse 'experiments/<id>/(results.json|results/<file>.json|data/<file>.json)#<key>:<format>'."""
     spec = raw_spec.strip()
     rel_file, sep, rest = spec.partition("#")
-    if not sep or not RESULTS_FILE_RE.match(rel_file):
+    parts = PurePosixPath(rel_file).parts
+    if not sep or not RESULTS_FILE_RE.match(rel_file) or ".." in parts or "staging" in parts:
         raise NumbersError(
             "BAD_BINDING",
             f"invalid binding target {spec!r}",
-            "use 'experiments/<id>/results.json#<key>:<format>'",
+            "use 'experiments/<id>/results.json#<key>:<format>', "
+            "'experiments/<id>/results/<file>.json#<key>:<format>', or "
+            "'experiments/<id>/data/<file>.json#<key>:<format>'",
         )
     key, sep2, fmt = rest.rpartition(":")
     if not sep2 or not key.strip() or not fmt or any(ch.isspace() for ch in fmt):
@@ -170,6 +176,12 @@ def _resolve_key(data: dict, key: str):
         for part in key.split("."):
             if isinstance(cur, dict) and part in cur:
                 cur = cur[part]
+            elif isinstance(cur, list) and part.isdigit():
+                idx = int(part)
+                if 0 <= idx < len(cur):
+                    cur = cur[idx]
+                else:
+                    raise KeyError(key)
             else:
                 raise KeyError(key)
         return cur
@@ -177,31 +189,51 @@ def _resolve_key(data: dict, key: str):
 
 
 def load_results_file(root: Path, rel_file: str, cache: dict | None = None) -> tuple[dict | None, str | None]:
-    """Load and public-guard validate one experiments/<id>/results.json file."""
+    """Load and public-guard validate one experiment JSON artifact."""
     if cache is not None and rel_file in cache:
         return cache[rel_file]
-    path = Path(root) / rel_file
-    if not path.is_file():
-        res = (None, f"missing bound results file {rel_file}")
+
+    def _finish(result: tuple[dict | None, str | None]) -> tuple[dict | None, str | None]:
         if cache is not None:
-            cache[rel_file] = res
-        return res
+            cache[rel_file] = result
+        return result
+
+    parts = PurePosixPath(rel_file).parts
+    match = RESULTS_FILE_RE.match(rel_file)
+    if (
+        "\\" in rel_file
+        or PurePosixPath(rel_file).is_absolute()
+        or Path(rel_file).is_absolute()
+        or ".." in parts
+        or "staging" in parts
+        or not match
+    ):
+        return _finish((None, f"invalid bound results path {rel_file}"))
+
+    exp_id = match.group(1)
+    root_res = Path(root).resolve()
+    try:
+        path = (root_res / rel_file).resolve()
+        exp_root = (root_res / "experiments" / exp_id).resolve()
+    except (OSError, RuntimeError) as exc:
+        return _finish((None, f"invalid bound results path {rel_file}: {exc}"))
+
+    if not path.is_relative_to(root_res) or not path.is_relative_to(exp_root):
+        return _finish((None, f"bound results path {rel_file} escapes experiment or library root"))
+    if "staging" in path.relative_to(root_res).parts:
+        return _finish((None, f"bound results path {rel_file} points inside staging/"))
+
+    if not path.is_file():
+        return _finish((None, f"missing bound results file {rel_file}"))
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        res = (None, f"unreadable {rel_file}: {exc}")
-        if cache is not None:
-            cache[rel_file] = res
-        return res
+        return _finish((None, f"unreadable {rel_file}: {exc}"))
     if not isinstance(data, dict):
-        res = (None, f"{rel_file} must be a JSON object")
-    elif layout._machine_paths(data):
-        res = (None, f"{rel_file} holds a machine path; results.json must be public-safe")
-    else:
-        res = (data, None)
-    if cache is not None:
-        cache[rel_file] = res
-    return res
+        return _finish((None, f"{rel_file} must be a JSON object"))
+    if layout._machine_paths(data):
+        return _finish((None, f"{rel_file} holds a machine path; bound JSON artifacts must be public-safe"))
+    return _finish((data, None))
 
 
 def format_bound_value(data: dict, rel_file: str, key: str, fmt: str, md_path: str | None = None) -> str:
@@ -331,7 +363,7 @@ def _resolve_sync_paths(root: Path, raw_paths: list[str] | None) -> list[Path]:
 
 
 def sync_files(root: Path, paths: list[str] | None = None, check: bool = False) -> dict:
-    """Recompute bound literals from experiments/<id>/results.json. If check=True, change nothing."""
+    """Recompute bound literals from experiment JSON artifacts. If check=True, change nothing."""
     root = Path(root)
     targets = _resolve_sync_paths(root, paths)
     cache: dict = {}
@@ -462,7 +494,7 @@ def _unbound_numbers(text: str, title: str = "", tags: tuple[str, ...] | list[st
 
 
 def check_all(root: Path, entries: list[model.Entry] | None = None) -> list[model.Problem]:
-    """Validate experiments/*/results.json, bound numbers, and unbound numbers in experiment-backed claims."""
+    """Validate experiment JSON artifacts, bound numbers, and unbound numbers in experiment-backed claims."""
     root = Path(root)
     problems: list[model.Problem] = []
     cache: dict = {}
@@ -529,5 +561,8 @@ def check_all(root: Path, entries: list[model.Entry] | None = None) -> list[mode
                     problems.append(model.Problem(
                         "warning", e.path,
                         f"[verified] claim via experiment {matched[0]!r} has unbound number(s) "
-                        f"({', '.join(nums[:3])}): {preview!r} — bind via <!-- rnd:experiments/<id>/results.json#<key>:<fmt> -->"))
+                        f"({', '.join(nums[:3])}): {preview!r} — bind via "
+                        f"<!-- rnd:experiments/<id>/results/<file>.json#<key>:<fmt> -->, "
+                        f"<!-- rnd:experiments/<id>/data/<file>.json#<key>:<fmt> -->, or "
+                        f"<!-- rnd:experiments/<id>/results.json#<key>:<fmt> -->"))
     return problems

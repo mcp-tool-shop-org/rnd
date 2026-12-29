@@ -511,6 +511,69 @@ class SimilarCommandTests(CliBase):
         cold_prov = similar._compute_provisional_ids(similar._load_entries(self.root))
         self.assertEqual(warm_prov, cold_prov)
 
+    def test_try_open_warm_db_skips_quick_check_and_falls_back_on_corruption_or_lock(self):
+        from mcptoolshop_rnd import similar
+
+        self._seed_claims_library()
+        expected = similar.find_similar(self.root, text="nvgraphlaunch streamcapture jitter", limit=5)
+        self.assertEqual(self.run_cli("build")[0], 0)
+        db_file = self.root / "rnd.db"
+        good_bytes = db_file.read_bytes()
+
+        # Warm open must not run PRAGMA quick_check.
+        traced_sql = []
+        real_connect = sqlite3.connect
+
+        def tracing_connect(*args, **kwargs):
+            con = real_connect(*args, **kwargs)
+            con.set_trace_callback(traced_sql.append)
+            return con
+
+        with mock.patch("mcptoolshop_rnd.similar.sqlite3.connect", side_effect=tracing_connect):
+            warm_con = similar._try_open_warm_db(self.root, db_path=db_file)
+        self.assertIsNotNone(warm_con)
+        warm_con.close()
+        self.assertFalse(any("quick_check" in sql.lower() for sql in traced_sql), traced_sql)
+
+        # Garbage bytes -> returns None and find_similar falls back to in-memory index.
+        db_file.write_bytes(b"corrupt-non-sqlite-bytes")
+        self.assertIsNone(similar._try_open_warm_db(self.root, db_path=db_file))
+        self.assertEqual(similar.find_similar(self.root, text="nvgraphlaunch streamcapture jitter", limit=5), expected)
+
+        # Truncated DB -> returns None and falls back.
+        db_file.write_bytes(good_bytes[:512])
+        self.assertIsNone(similar._try_open_warm_db(self.root, db_path=db_file))
+        self.assertEqual(similar.find_similar(self.root, text="nvgraphlaunch streamcapture jitter", limit=5), expected)
+
+        # Missing required table -> returns None and falls back.
+        db_file.write_bytes(good_bytes)
+        rw = sqlite3.connect(db_file)
+        rw.execute("DROP TABLE claims_fts")
+        rw.commit()
+        rw.close()
+        self.assertIsNone(similar._try_open_warm_db(self.root, db_path=db_file))
+        self.assertEqual(similar.find_similar(self.root, text="nvgraphlaunch streamcapture jitter", limit=5), expected)
+
+        # Locked DB (on connect or mid-probe) -> returns None and falls back cleanly.
+        db_file.write_bytes(good_bytes)
+        with mock.patch("mcptoolshop_rnd.similar.sqlite3.connect", side_effect=sqlite3.OperationalError("database is locked")):
+            self.assertIsNone(similar._try_open_warm_db(self.root, db_path=db_file))
+
+        closed = []
+
+        class LockedConn:
+            row_factory = None
+
+            def execute(self, *_args, **_kwargs):
+                raise sqlite3.OperationalError("database is locked")
+
+            def close(self):
+                closed.append(True)
+
+        with mock.patch("mcptoolshop_rnd.similar.sqlite3.connect", return_value=LockedConn()):
+            self.assertIsNone(similar._try_open_warm_db(self.root, db_path=db_file))
+        self.assertEqual(closed, [True])
+
 
 class DigestCommandTests(CliBase):
     def _git(self, *args, commit_date=None, cwd=None):

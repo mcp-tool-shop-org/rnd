@@ -566,18 +566,25 @@ def _count_tokens(
 
 
 def strip_for_aider(resp: dict) -> dict:
-    """Return a deep copy of `resp` with `logprobs` and `reasoning_content` removed (F5)."""
-    cleaned = copy.deepcopy(resp)
-    cleaned.pop("logprobs", None)
-    cleaned.pop("reasoning_content", None)
-    for choice in cleaned.get("choices") or []:
-        if isinstance(choice, dict):
-            choice.pop("logprobs", None)
-            choice.pop("reasoning_content", None)
-            msg = choice.get("message")
-            if isinstance(msg, dict):
-                msg.pop("reasoning_content", None)
-                msg.pop("logprobs", None)
+    """Return a shallow copy of `resp` with `logprobs` and `reasoning_content` removed (F5)."""
+    cleaned = {k: v for k, v in resp.items() if k not in ("logprobs", "reasoning_content")}
+    raw_choices = cleaned.get("choices")
+    if isinstance(raw_choices, list):
+        new_choices = []
+        for choice in raw_choices:
+            if isinstance(choice, dict):
+                new_choice = {
+                    k: v for k, v in choice.items() if k not in ("logprobs", "reasoning_content")
+                }
+                msg = new_choice.get("message")
+                if isinstance(msg, dict):
+                    new_choice["message"] = {
+                        k: v for k, v in msg.items() if k not in ("reasoning_content", "logprobs")
+                    }
+                new_choices.append(new_choice)
+            else:
+                new_choices.append(choice)
+        cleaned["choices"] = new_choices
     return cleaned
 
 
@@ -948,52 +955,52 @@ class ProxyState:
                 return self._record_upstream_error(prompt_idx, call_number, call_wall_s, str(exc))
 
         call_wall_s = self.clock() - call_t0
-        with self._lock:
-            try:
-                raw_choices = upstream_json.get("choices")
-                if raw_choices is not None and not isinstance(raw_choices, list):
-                    raise ValueError(f"upstream choices must be a list, got {type(raw_choices).__name__}")
-                choices = raw_choices or []
+        try:
+            raw_choices = upstream_json.get("choices")
+            if raw_choices is not None and not isinstance(raw_choices, list):
+                raise ValueError(f"upstream choices must be a list, got {type(raw_choices).__name__}")
+            choices = raw_choices or []
 
-                tokens, top = extract_abmine_logprobs(upstream_json)
-                content, reasoning_content = _extract_reasoning_and_content(upstream_json)
+            tokens, top = extract_abmine_logprobs(upstream_json)
+            content, reasoning_content = _extract_reasoning_and_content(upstream_json)
 
-                prompt_tokens, thinking_tokens, thinking_words_estimate, output_tokens = _count_tokens(
-                    upstream_json, tokens, reasoning_content
-                )
-                thinking_tokens_source = _thinking_count(
-                    upstream_json, tokens, reasoning_content, output_tokens
-                )[1]
-                finish_reason = (
-                    choices[0].get("finish_reason")
-                    if choices and isinstance(choices[0], dict)
-                    else upstream_json.get("done_reason")
-                )
-                truncated = finish_reason == "length"
+            prompt_tokens, thinking_tokens, thinking_words_estimate, output_tokens = _count_tokens(
+                upstream_json, tokens, reasoning_content
+            )
+            thinking_tokens_source = _thinking_count(
+                upstream_json, tokens, reasoning_content, output_tokens
+            )[1]
+            finish_reason = (
+                choices[0].get("finish_reason")
+                if choices and isinstance(choices[0], dict)
+                else upstream_json.get("done_reason")
+            )
+            truncated = finish_reason == "length"
 
-                timings = upstream_json.get("timings") if isinstance(upstream_json.get("timings"), dict) else {}
-                pred_ms = timings.get("predicted_ms")
-                prompt_ms = timings.get("prompt_ms")
-                if pred_ms is not None:
-                    if isinstance(pred_ms, bool):
-                        raise ValueError("timings.predicted_ms must be numeric, not bool")
-                    eval_duration_ns = int(float(pred_ms) * 1_000_000)
-                else:
-                    eval_duration_ns = upstream_json.get("eval_duration_ns")
-                if prompt_ms is not None:
-                    if isinstance(prompt_ms, bool):
-                        raise ValueError("timings.prompt_ms must be numeric, not bool")
-                    prompt_eval_duration_ns = int(float(prompt_ms) * 1_000_000)
-                else:
-                    prompt_eval_duration_ns = upstream_json.get("prompt_eval_duration_ns")
+            timings = upstream_json.get("timings") if isinstance(upstream_json.get("timings"), dict) else {}
+            pred_ms = timings.get("predicted_ms")
+            prompt_ms = timings.get("prompt_ms")
+            if pred_ms is not None:
+                if isinstance(pred_ms, bool):
+                    raise ValueError("timings.predicted_ms must be numeric, not bool")
+                eval_duration_ns = int(float(pred_ms) * 1_000_000)
+            else:
+                eval_duration_ns = upstream_json.get("eval_duration_ns")
+            if prompt_ms is not None:
+                if isinstance(prompt_ms, bool):
+                    raise ValueError("timings.prompt_ms must be numeric, not bool")
+                prompt_eval_duration_ns = int(float(prompt_ms) * 1_000_000)
+            else:
+                prompt_eval_duration_ns = upstream_json.get("prompt_eval_duration_ns")
 
-                raw_logprobs = (
-                    choices[0].get("logprobs")
-                    if choices and isinstance(choices[0], dict) and "logprobs" in choices[0]
-                    else upstream_json.get("logprobs")
-                )
-                aider_reply = strip_for_aider(upstream_json)
-            except (TypeError, ValueError, KeyError, IndexError, AttributeError) as exc:
+            raw_logprobs = (
+                choices[0].get("logprobs")
+                if choices and isinstance(choices[0], dict) and "logprobs" in choices[0]
+                else upstream_json.get("logprobs")
+            )
+            aider_reply = strip_for_aider(upstream_json)
+        except (TypeError, ValueError, KeyError, IndexError, AttributeError) as exc:
+            with self._lock:
                 if (self.clock() - self.start_time) >= self.wall_limit_s:
                     return self._record_wall_cap(prompt_idx, call_number, call_wall_s)
                 return self._record_upstream_error(
@@ -1003,6 +1010,7 @@ class ProxyState:
                     f"malformed upstream response: {exc}",
                 )
 
+        with self._lock:
             self.reattach_reattached_total += int(transform_stats.get("reattached", 0))
             self.reattach_synthetic_total += int(transform_stats.get("synthetic", 0))
             self.reattach_mismatch_total += int(transform_stats.get("mismatch", 0))

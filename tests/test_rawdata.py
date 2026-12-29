@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import tempfile
@@ -432,9 +433,14 @@ class PublicOnlyAndRelicenseTests(unittest.TestCase):
         self.assertIn("runs/receipts/manifest.json:1: a home-directory path", problems)
         self.assertNotIn("SECURITY.md", problems)
 
-    def test_one_run_skips_the_tree_rules(self):
+    def test_one_run_scopes_the_tree_rules_to_that_run(self):
         write(self.public, "runs/receipts/files/stray.txt", "x\n")
-        self.assertEqual(self.verify(run="receipts")[0], [])
+        write(self.public, "runs/receipts--colab/files/other_stray.txt", "x\n")
+        write(self.public, "site/sealed_answers.json", "{}")
+        probs = self.verify(run="receipts")[0]
+        self.assertEqual(len(probs), 1)
+        self.assertEqual(getattr(probs[0], "rule", ""), "UNNAMED_FILE")
+        self.assertIn("runs/receipts/files/stray.txt", probs[0])
 
     def test_relicense_changes_only_the_licence_field(self):
         before = {p: p.read_bytes() for p in (self.public / "runs").rglob("*") if p.is_file()}
@@ -493,6 +499,9 @@ class RawPublicOnlyCommandTests(CliBase):
         self.assertEqual(code, 0, err)
         self.assertIn("verified rnd-data, public only (copies skipped: 2 in store d): 0 problems", out)
         self.assertEqual(self.run_cli("raw", "verify", "--public-only", "--deep")[0], 2)
+        code, _, err = self.run_cli("raw", "verify", "--public-only", "--require-private")
+        self.assertEqual(code, 2)
+        self.assertIn("RAW_USAGE", err)
         code, out, err = self.run_cli("raw", "relicense", "--rules", str(RULES), "--prefix", "receipts", "--dry-run")
         self.assertEqual(code, 0, err)
         self.assertIn("would relicense: manifests 6", out)
@@ -501,6 +510,34 @@ class RawPublicOnlyCommandTests(CliBase):
         self.assertIn("relicensed: manifests 6", out)
         self.assertEqual(self.run_cli("raw", "relicense", "--prefix", "receipts")[0], 2)
         self.assertEqual(self.run_cli("raw", "relicense", "--rules", str(RULES), "--prefix", "none")[0], 1)
+
+    def test_verify_run_flag_catches_privacy_defect_and_exits_one(self):
+        run_id = "receipts--colab--window1-20261016"
+        p = self.public / f"runs/{run_id}/files/job.log"
+        p.write_text("ok\ncd /home/secretuser/work\n", encoding="utf-8")
+        mp = self.public / f"runs/{run_id}/manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        sha = rawdata.sha256_file(p)
+        for f in m["files"]:
+            if f["path"] == "job.log":
+                f["sha256"], f["bytes"] = sha, p.stat().st_size
+        for c in m["copies"]:
+            if c["location"] == f"runs/{run_id}/files/job.log":
+                c["sha256"] = sha
+        mp.write_text(json.dumps(m), encoding="utf-8")
+
+        with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)}):
+            code, out, err = self.run_cli("raw", "verify", "--run", run_id, "--json")
+        self.assertEqual(code, 1)
+        data = json.loads(out)
+        self.assertEqual(data["schema"], "rnd-data-verify/v1")
+        self.assertIn("HOME_PATH", {item["rule"] for item in data["problems"]})
+        self.assertNotIn("secretuser", out + err)
+
+        code_pub, out_pub, err_pub = self.run_cli("raw", "verify", "--public-only", "--run", run_id)
+        self.assertEqual(code_pub, 1)
+        self.assertIn("a home-directory path", err_pub)
+        self.assertNotIn("secretuser", out_pub + err_pub)
 
 
 class RawWithoutLibraryTests(unittest.TestCase):
@@ -551,6 +588,59 @@ class RawWithoutLibraryTests(unittest.TestCase):
         code, out, err = self.main("raw", "verify", env=env)              # beside the store: not there now
         self.assertEqual(code, 0, err)
         self.assertIn("verified rnd-data: 0 problems", out)
+
+    def test_explicit_or_required_private_fails_closed(self):
+        moved = self.base / "elsewhere" / "rnd-data-private"
+        shutil.move(str(self.private), str(moved))
+        missing = self.base / "does-not-exist"
+        env = {"RND_DATA": str(self.public), "RND_DATA_STORE_D": str(self.blobs)}
+
+        # --private pointing to a missing path fails closed (text and --json)
+        code, out, err = self.main("raw", "verify", "--private", str(missing), env=env)
+        self.assertEqual(code, 1)
+        self.assertIn("is missing", err)
+        code, out, _ = self.main("raw", "verify", "--private", str(missing), "--json", env=env)
+        self.assertEqual(code, 1)
+        d = json.loads(out)
+        self.assertEqual(d["schema"], "rnd-data-verify/v1")
+        self.assertFalse(d["ok"])
+        self.assertEqual(d["problems"], [{"rule": "MISSING_PRIVATE", "where": "private"}])
+
+        # $RND_DATA_PRIVATE pointing to a missing path fails closed
+        code, out, _ = self.main("raw", "verify", "--json", env={**env, "RND_DATA_PRIVATE": str(missing)})
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["problems"], [{"rule": "MISSING_PRIVATE", "where": "private"}])
+
+        # --require-private fails when sibling rnd-data-private is absent
+        code, out, _ = self.main("raw", "verify", "--require-private", "--json", env=env)
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["problems"], [{"rule": "MISSING_PRIVATE", "where": "private"}])
+
+        # --private or --require-private fails when manifest.json is missing inside an otherwise valid private dir
+        no_manifest = self.base / "private-no-manifest"
+        write(no_manifest, "README.md", "# private\n")
+        code, out, _ = self.main("raw", "verify", "--private", str(no_manifest), "--json", env=env)
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["problems"], [{"rule": "MISSING_PRIVATE_MANIFEST", "where": "private"}])
+        code, out, _ = self.main("raw", "verify", "--require-private", "--private", str(no_manifest), "--json", env=env)
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["problems"], [{"rule": "MISSING_PRIVATE_MANIFEST", "where": "private"}])
+
+        # --require-private succeeds when companion and manifest.json exist
+        code, out, err = self.main("raw", "verify", "--require-private", "--private", str(moved), env=env)
+        self.assertEqual(code, 0, err)
+        self.assertIn("verified rnd-data and rnd-data-private: 0 problems", out)
+
+        # Corrupt private manifest.json fails closed with BAD_MANIFEST
+        (moved / "manifest.json").write_text("{broken", encoding="utf-8")
+        code, out, _ = self.main("raw", "verify", "--require-private", "--private", str(moved), "--json", env=env)
+        self.assertEqual(code, 1)
+        self.assertIn("BAD_MANIFEST", {p["rule"] for p in json.loads(out)["problems"]})
+
+        # --public-only + --require-private exits with usage code 2
+        code, _, err = self.main("raw", "verify", "--public-only", "--require-private", env=env)
+        self.assertEqual(code, 2)
+        self.assertIn("RAW_USAGE", err)
 
     def test_without_a_named_store_it_still_needs_a_library(self):
         code, _, err = self.main("raw", "verify", "--public-only")
@@ -661,6 +751,31 @@ class ProtectionRoundOneTests(unittest.TestCase):
 
     def test_an_unreadable_file_has_no_lines(self):
         self.assertEqual(rawdata._lines_matching(self.base / "gone.log", layout.HOME_PATH_RE), [])
+
+    def test_all_seven_public_tree_rules_fail_in_both_public_only_and_full_verify(self):
+        self.plant_named("home.log", "cd /home/alice/project\n")
+        self.plant_named("tagged.txt", "<!-- " + TAG + " -->\n")
+        self.plant_named("marker.log", "CALL_CHECKPOINT H4sIAAAA\n")
+        self.plant_named("oversize.bin", b"x" * (rawdata.SMALL_LIMIT + 1))
+        write(self.public, "runs/receipts/files/stray.txt", "unnamed\n")
+        write(self.public, "site/sealed_answers.json", "{}")
+        write(self.public, "site/src/content/docs/handbook/path.md", "see E:/AI/rnd-data\n")
+
+        expected = {"HOME_PATH", "PRIVATE_TAG", "CONTENT_MARKER", "PRIVATE_NAME",
+                    "MACHINE_PATH", "OVERSIZE_GIT_FILE", "UNNAMED_FILE"}
+
+        with mock.patch.dict(os.environ, {}):
+            os.environ.pop("RND_DATA_STORE_D", None)
+            pub_probs = rawdata.verify(self.public, self.private, public_only=True)
+        pub_rules = {getattr(p, "rule", "") for p in pub_probs}
+        self.assertTrue(expected <= pub_rules, pub_rules)
+        self.assertNotIn("alice", " | ".join(pub_probs))
+
+        with mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)}):
+            full_probs = rawdata.verify(self.public, self.private, public_only=False)
+        full_rules = {getattr(p, "rule", "") for p in full_probs}
+        self.assertTrue(expected <= full_rules, full_rules)
+        self.assertNotIn("alice", " | ".join(full_probs))
 
 
 class VerifyJsonTests(CliBase):
@@ -1244,6 +1359,335 @@ class HardeningTests(unittest.TestCase):
             self.assertEqual(ctx.exception.code, "UNREADABLE_FILE")
             self.assertIn("permissions", ctx.exception.hint)
 
+    def test_copy_checked_readonly_replace_and_tmp_cleanup(self):
+        src = write(self.base, "copy_src.txt", "fresh payload\n")
+        dst = write(self.base, "copy_dst.txt", "old payload\n")
+        sha = rawdata.sha256_file(src)
+
+        # Replacing an existing read-only target succeeds and leaves no .tmp artifact.
+        os.chmod(dst, stat.S_IREAD)
+        rawdata._copy_checked(src, dst, sha)
+        self.assertEqual(dst.read_text(encoding="utf-8"), "fresh payload\n")
+        self.assertFalse(dst.with_name(dst.name + ".tmp").exists())
+
+        # If os.replace fails, the staged .tmp file is cleaned up in finally.
+        dst2 = self.base / "copy_dst2.txt"
+        with mock.patch.object(rawdata.os, "replace", side_effect=OSError("replace failed")):
+            with self.assertRaises(OSError):
+                rawdata._copy_checked(src, dst2, sha)
+        self.assertFalse(dst2.with_name(dst2.name + ".tmp").exists())
+
+    def test_safe_private_run_path_guards(self):
+        private_res = self.private.resolve()
+        private_runs_res = (self.private / "runs").resolve()
+        run_priv_res = (self.private / "runs" / "r1").resolve()
+
+        # Unsafe relative paths are rejected immediately.
+        for bad_rel in ("../escape.txt", "/abs/path.txt", "runs/../escape.txt"):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata._safe_private_run_path(self.private, private_res, private_runs_res, run_priv_res, bad_rel)
+            self.assertEqual(ctx.exception.code, "BAD_PATH")
+
+        # Valid path within run_priv_res succeeds.
+        ok = rawdata._safe_private_run_path(
+            self.private, private_res, private_runs_res, run_priv_res, "runs/r1/file.txt"
+        )
+        self.assertEqual(ok, self.private / "runs/r1/file.txt")
+
+        # Path resolving outside run_priv_res (another run directory) is rejected.
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata._safe_private_run_path(
+                self.private, private_res, private_runs_res, run_priv_res, "runs/other/file.txt"
+            )
+        self.assertEqual(ctx.exception.code, "BAD_PATH")
+        self.assertIn("escapes private runs directory", str(ctx.exception))
+
+        # Intermediate symlink raising OSError on resolve() raises BAD_PATH.
+        orig_is_symlink = Path.is_symlink
+        orig_resolve = Path.resolve
+        target_dir = self.private / "runs" / "r1"
+
+        def fake_is_symlink(p):
+            if p == target_dir:
+                return True
+            return orig_is_symlink(p)
+
+        def fail_dir_resolve(p, *args, **kwargs):
+            if p == target_dir:
+                raise OSError("symlink loop")
+            return orig_resolve(p, *args, **kwargs)
+
+        with mock.patch.object(Path, "is_symlink", fake_is_symlink), \
+                mock.patch.object(Path, "resolve", fail_dir_resolve):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata._safe_private_run_path(
+                    self.private, private_res, private_runs_res, run_priv_res, "runs/r1/file.txt"
+                )
+        self.assertEqual(ctx.exception.code, "BAD_PATH")
+        self.assertIn("unresolvable private path", str(ctx.exception))
+
+        # Intermediate symlink resolving outside private_runs_res raises BAD_PATH.
+        outside_dir = (self.base / "outside_dir").resolve()
+
+        def escape_dir_resolve(p, *args, **kwargs):
+            if p == target_dir:
+                return outside_dir
+            return orig_resolve(p, *args, **kwargs)
+
+        with mock.patch.object(Path, "is_symlink", fake_is_symlink), \
+                mock.patch.object(Path, "resolve", escape_dir_resolve):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata._safe_private_run_path(
+                    self.private, private_res, private_runs_res, run_priv_res, "runs/r1/file.txt"
+                )
+        self.assertEqual(ctx.exception.code, "BAD_PATH")
+        self.assertIn("traverses symlink outside private store", str(ctx.exception))
+
+        # Final file path raising OSError on resolve() raises BAD_PATH.
+        target_file = self.private / "runs/r1/file.txt"
+
+        def fail_file_resolve(p, *args, **kwargs):
+            if p == target_file:
+                raise OSError("broken final symlink")
+            return orig_resolve(p, *args, **kwargs)
+
+        with mock.patch.object(Path, "resolve", fail_file_resolve):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata._safe_private_run_path(
+                    self.private, private_res, private_runs_res, run_priv_res, "runs/r1/file.txt"
+                )
+        self.assertEqual(ctx.exception.code, "BAD_PATH")
+        self.assertIn("unresolvable private path", str(ctx.exception))
+
+    def test_verify_malformed_manifests_escape_and_stat_errors(self):
+        # 1. Invalid JSON manifest under public_only=True hits the manifest-load skip and reports BAD_MANIFEST.
+        bad_json_mp = write(self.public, "runs/bad-json/manifest.json", "{corrupt")
+        probs = rawdata.verify(self.public, public_only=True)
+        self.assertIn("BAD_MANIFEST", {getattr(p, "rule", "") for p in probs})
+        bad_json_mp.unlink()
+        bad_json_mp.parent.rmdir()
+
+        # 2. Non-dict manifest, non-list/non-dict files, non-list/non-dict copies, and invalid store name.
+        mp = write(self.public, "runs/shape/manifest.json", "[]")
+        probs = rawdata.verify(self.public, self.private)
+        self.assertTrue(any(getattr(p, "rule", "") == "BAD_MANIFEST" and "JSON object" in p for p in probs))
+
+        mp.write_text(json.dumps({"id": "shape", "files": "nope", "copies": "nope"}), encoding="utf-8")
+        probs = rawdata.verify(self.public, self.private)
+        self.assertTrue(any(getattr(p, "rule", "") == "BAD_MANIFEST" and "files: expected array" in p for p in probs), probs)
+        self.assertTrue(any(getattr(p, "rule", "") == "BAD_MANIFEST" and "copies: expected array" in p for p in probs), probs)
+
+        mp.write_text(
+            json.dumps({
+                "id": "shape",
+                "files": ["not-a-dict"],
+                "copies": [
+                    "not-a-dict",
+                    {"store": "..", "location": "runs/shape/files/a.txt", "sha256": "a" * 64},
+                ],
+            }),
+            encoding="utf-8",
+        )
+        probs = rawdata.verify(self.public, self.private)
+        self.assertTrue(any(getattr(p, "rule", "") == "BAD_MANIFEST" and "files[0]: expected object" in p for p in probs), probs)
+        self.assertTrue(any(getattr(p, "rule", "") == "BAD_MANIFEST" and "copies[0]" in p for p in probs), probs)
+        self.assertTrue(any(getattr(p, "rule", "") == "BAD_PATH" and "invalid store" in p for p in probs), probs)
+        mp.unlink()
+        mp.parent.rmdir()
+
+        # 3. Git copy and blob copy path resolution OSError, PATH_ESCAPE, and blob stat OSError.
+        src = self.base / "src_ver_err"
+        write(src, "r1/outcome.json", '{"v": 1}\n')
+        (src / "r1" / "big.bin").write_bytes(b"z" * (rawdata.SMALL_LIMIT + 1))
+        rawdata.ingest_tree(
+            src,
+            self.public,
+            self.private,
+            "verr",
+            lambda r: None,
+            commit=TEST_COMMIT,
+            licence_for=DEFAULT_LICENCE,
+        )
+
+        git_file = self.public / "runs/verr--r1/files/outcome.json"
+        blob_sha = rawdata.sha256_file(src / "r1/big.bin")
+        blob_file = self.blobs / rawdata.blob_rel(blob_sha)
+        outside = (self.base / "outside.bin").resolve()
+
+        orig_resolve = Path.resolve
+        orig_stat = Path.stat
+
+        # Path resolution OSError on both git copy and blob copy -> BAD_PATH.
+        def fail_resolve(p, *args, **kwargs):
+            if p in (git_file, blob_file):
+                raise OSError("resolve failed")
+            return orig_resolve(p, *args, **kwargs)
+
+        with mock.patch.object(Path, "resolve", fail_resolve):
+            probs = rawdata.verify(self.public, self.private)
+        bad_paths = [p for p in probs if getattr(p, "rule", "") == "BAD_PATH"]
+        self.assertEqual(len(bad_paths), 2)
+
+        # Resolved path outside store root on both git copy and blob copy -> PATH_ESCAPE.
+        def escape_resolve(p, *args, **kwargs):
+            if p in (git_file, blob_file):
+                return outside
+            return orig_resolve(p, *args, **kwargs)
+
+        with mock.patch.object(Path, "resolve", escape_resolve):
+            probs = rawdata.verify(self.public, self.private)
+        escapes = [p for p in probs if getattr(p, "rule", "") == "PATH_ESCAPE"]
+        self.assertEqual(len(escapes), 2)
+
+        # Blob stat() raising OSError after is_file() succeeds -> BLOB_MISSING.
+        blob_res = blob_file.resolve()
+        orig_is_file = Path.is_file
+
+        def fake_is_file(p, *args, **kwargs):
+            if p == blob_res:
+                return True
+            return orig_is_file(p, *args, **kwargs)
+
+        def fail_blob_stat(p, *args, **kwargs):
+            if p == blob_res:
+                raise OSError("stat failed")
+            return orig_stat(p, *args, **kwargs)
+
+        with mock.patch.object(Path, "is_file", fake_is_file), \
+                mock.patch.object(Path, "stat", fail_blob_stat):
+            probs = rawdata.verify(self.public, self.private)
+        self.assertTrue(any(getattr(p, "rule", "") == "BLOB_MISSING" and "stat failed" in p for p in probs))
+
+        # Missing git copy and missing blob copy -> MISSING and BLOB_MISSING.
+        git_file.unlink()
+        os.chmod(blob_file, stat.S_IWRITE)
+        blob_file.unlink()
+        probs = rawdata.verify(self.public, self.private)
+        rules_seen = {getattr(p, "rule", "") for p in probs}
+        self.assertIn("MISSING", rules_seen)
+        self.assertIn("BLOB_MISSING", rules_seen)
+
+    def test_single_pass_public_tree_scan_preserves_order_lines_and_single_open(self):
+        # Built in parts so this file carries no home path or private tag for the identity scan to flag.
+        u = "Users"
+        src = self.base / "src_single_pass"
+        write(src, "r1/outcome.json", '{"v": 1}\n')
+        rawdata.ingest_tree(src, self.public, self.private, "sp", lambda r: None,
+                            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
+
+        # Plant a raw run file carrying private tag, content marker, mixed-case home paths, and non-UTF-8 bytes.
+        raw_rel = "runs/sp--r1/files/mixed.log"
+        raw_path = self.public / raw_rel
+        raw_bytes = (
+            b"ok\r\n"
+            + b"\xffC:\\" + u.encode() + b"\\Alice\\x\r\n"
+            + b"prefix " + TAG.encode() + b" suffix\n"
+            + b"mid CALL_CHECKPOINT H4sI\r"
+            + b"/" + b"HOME/bob/run\n"
+            + b"/mnt/c/" + u.encode() + b"/carol/z"
+        )
+        raw_path.write_bytes(raw_bytes)
+        mp = self.public / "runs/sp--r1/manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        sha = rawdata.sha256_file(raw_path)
+        m["files"].append({"path": "mixed.log", "sha256": sha, "bytes": len(raw_bytes), "tier": "T4",
+                           "licence": "CC-BY-4.0", "visibility": "public"})
+        m["copies"].append({"sha256": sha, "store": "rnd-data", "location": raw_rel})
+        mp.write_text(json.dumps(m), encoding="utf-8")
+
+        # Plant a doc file carrying private tag, home path, and machine path on distinct lines.
+        doc_rel = "site/src/content/docs/handbook/mixed.md"
+        doc_path = write(self.public, doc_rel, "")
+        doc_path.write_bytes(
+            b"# doc\r\n"
+            + b"see E:/AI/rnd-data\n"
+            + b"tag " + TAG.encode() + b"\r\n"
+            + b"cd /" + b"home/alice/x\n"
+        )
+
+        # Force tiny chunks so markers and CRLF straddle chunk boundaries, and count opens per file.
+        real_open = open
+        open_counts: dict[Path, int] = {}
+
+        def counting_open(file, *args, **kwargs):
+            p = Path(file)
+            open_counts[p] = open_counts.get(p, 0) + 1
+            return real_open(file, *args, **kwargs)
+
+        with mock.patch.object(layout, "SCAN_CHUNK_BYTES", 11), mock.patch("builtins.open", side_effect=counting_open):
+            probs = rawdata._public_tree_problems(self.public, [m])
+
+        self.assertEqual(open_counts.get(raw_path), 1)
+        self.assertEqual(open_counts.get(doc_path), 1)
+
+        raw_probs = [(p.rule, p.where) for p in probs if p.where == raw_rel or p.where.startswith(raw_rel + ":")]
+        self.assertEqual(raw_probs, [
+            ("PRIVATE_TAG", raw_rel),
+            ("CONTENT_MARKER", raw_rel),
+            ("HOME_PATH", f"{raw_rel}:2"),
+            ("HOME_PATH", f"{raw_rel}:5"),
+            ("HOME_PATH", f"{raw_rel}:6"),
+        ])
+
+        doc_probs = [(p.rule, p.where) for p in probs if p.where == doc_rel or p.where.startswith(doc_rel + ":")]
+        self.assertEqual(doc_probs, [
+            ("PRIVATE_TAG", doc_rel),
+            ("HOME_PATH", f"{doc_rel}:4"),
+            ("MACHINE_PATH", f"{doc_rel}:2"),
+            ("MACHINE_PATH", f"{doc_rel}:4"),
+        ])
+
+        # Exercise 1-byte chunk boundaries: split UTF-8 multibyte, split CRLF, and truncated UTF-8 at EOF.
+        edge_path = self.base / "edge_utf8_crlf.txt"
+        edge_path.write_bytes("café\r\nE:/AI/rnd\r\n".encode("utf-8") + b"\xc3")
+        with mock.patch.object(layout, "SCAN_CHUNK_BYTES", 1):
+            found_tag, found_markers, home_hits, machine_hits = rawdata._scan_public_file(
+                edge_path, tag=None, markers=[], check_machine=True,
+            )
+        self.assertFalse(found_tag)
+        self.assertEqual(found_markers, [])
+        self.assertEqual(home_hits, [])
+        self.assertEqual(machine_hits, [2])
+
+        # Exercise _lines_matching dispatch for HOME_PATH_RE, MACHINE_PATH_RE, and a custom regex.
+        self.assertEqual(rawdata._lines_matching(doc_path, layout.HOME_PATH_RE), [4])
+        self.assertEqual(rawdata._lines_matching(doc_path, layout.MACHINE_PATH_RE), [2, 4])
+        self.assertEqual(rawdata._lines_matching(doc_path, re.compile(r"^# doc$")), [1])
+
+    def test_verify_hoists_invariant_base_path_resolves(self):
+        src = self.base / "src_hoist"
+        for i in range(4):
+            write(src, f"r1/small_{i}.txt", f"small {i}\n")
+        for i in range(2):
+            write(src, f"r1/secret_{i}.txt", f"secret {i}\n")
+        for i in range(3):
+            (src / "r1" / f"big_{i}.bin").write_bytes(bytes([i + 1]) * (rawdata.SMALL_LIMIT + 1))
+        rawdata.ingest_tree(
+            src,
+            self.public,
+            self.private,
+            "hoist",
+            lambda r: "blind" if Path(r).name.startswith("secret_") else None,
+            commit=TEST_COMMIT,
+            licence_for=DEFAULT_LICENCE,
+        )
+
+        real_resolve = Path.resolve
+        base_resolve_counts: dict[Path, int] = {}
+        tracked = {self.public, self.private, self.blobs}
+
+        def counting_resolve(path_self, *args, **kwargs):
+            if path_self in tracked:
+                base_resolve_counts[path_self] = base_resolve_counts.get(path_self, 0) + 1
+            return real_resolve(path_self, *args, **kwargs)
+
+        with mock.patch.object(Path, "resolve", autospec=True, side_effect=counting_resolve):
+            probs = rawdata.verify(self.public, self.private)
+        self.assertEqual(probs, [])
+        self.assertEqual(base_resolve_counts.get(self.public), 1)
+        self.assertEqual(base_resolve_counts.get(self.private), 1)
+        self.assertEqual(base_resolve_counts.get(self.blobs), 1)
+
 
 class CrossRepoAndOfflineManifestTests(unittest.TestCase):
     """Offline private manifest checks, cross-repo hash-leak verification, parity, redaction, and copy deduplication."""
@@ -1666,4 +2110,3 @@ class ContractParityTests(unittest.TestCase):
         with self.assertRaises(rawdata.RawError) as ctx:
             rawdata.relicense(self.public, empty_rules, "rel")
         self.assertEqual(ctx.exception.code, "MISSING_LICENCE")
-

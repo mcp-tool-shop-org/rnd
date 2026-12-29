@@ -18,17 +18,30 @@ Responsibilities:
 from __future__ import annotations
 
 import fnmatch
+import hashlib
+import hmac
+import json
 import os
+import secrets
 import shlex
 import shutil
 import stat
 import subprocess
 import tempfile
+import threading
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
+from xml.parsers import expat
 
-from .contain import BUILDER_USER, builder_env, run_bounded_subprocess, wrap_as_builder
+from .contain import (
+    BUILDER_USER,
+    _normalize_windows_shebang_cmd,
+    builder_env,
+    kill_process_group,
+    run_bounded_subprocess,
+    wrap_as_builder,
+)
 from .workspace import (
     TaskSpec,
     WorkspaceError,
@@ -44,6 +57,12 @@ from .workspace import (
 )
 
 DEFAULT_SCORE_TIMEOUT_S = 300
+MAX_JUNIT_XML_BYTES = 16 * 1024 * 1024
+MAX_REPORT_STREAM_BYTES = 16 * 1024 * 1024
+MAX_STDERR_BYTES = 4 * 1024 * 1024
+SCORER_PLUGIN_MODULE = "_mcptoolshop_score_plugin"
+SCORER_MARKER_ENV = "MCPTOOLSHOP_SCORE_MARKER"
+_DEFAULT_RUN_BOUNDED_SUBPROCESS = run_bounded_subprocess
 
 
 class ScoreError(Exception):
@@ -157,26 +176,83 @@ def _classify_testcase(testcase: ET.Element) -> str:
     return "passed"
 
 
+def _read_junit_xml_file(path: Path) -> str:
+    """Read a JUnit XML file with a strict byte-size cap before decoding."""
+    try:
+        with path.open("rb") as fh:
+            st = os.fstat(fh.fileno())
+            if st.st_size > MAX_JUNIT_XML_BYTES:
+                raise ScoreError(f"JUnit XML exceeds maximum allowed size of {MAX_JUNIT_XML_BYTES} bytes")
+            raw = fh.read(MAX_JUNIT_XML_BYTES + 1)
+    except OSError as exc:
+        raise ScoreError(f"Failed to read JUnit XML file {path}: {exc}") from exc
+    if len(raw) > MAX_JUNIT_XML_BYTES:
+        raise ScoreError(f"JUnit XML exceeds maximum allowed size of {MAX_JUNIT_XML_BYTES} bytes")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ScoreError(f"Invalid UTF-8 in JUnit XML: {exc}") from exc
+
+
+def _parse_safe_xml(text: str) -> ET.Element:
+    """Parse XML with expat while enforcing a byte cap and forbidding DTD/entity declarations."""
+    if len(text) > MAX_JUNIT_XML_BYTES or len(text.encode("utf-8", errors="replace")) > MAX_JUNIT_XML_BYTES:
+        raise ScoreError(f"JUnit XML exceeds maximum allowed size of {MAX_JUNIT_XML_BYTES} bytes")
+    parser = expat.ParserCreate(None, "}")
+    parser.buffer_text = True
+    parser.ordered_attributes = True
+    builder = ET.TreeBuilder()
+    names: dict[str, str] = {}
+
+    def _fix(name: str) -> str:
+        fixed = names.get(name)
+        if fixed is None:
+            fixed = ("{" + name) if "}" in name else name
+            names[name] = fixed
+        return fixed
+
+    def _start(tag: str, attrs: list[str]) -> None:
+        attrib = {_fix(attrs[i]): attrs[i + 1] for i in range(0, len(attrs), 2)} if attrs else {}
+        builder.start(_fix(tag), attrib)
+
+    def _end(tag: str) -> None:
+        builder.end(_fix(tag))
+
+    def _forbid(*_args) -> None:
+        raise ScoreError("XML DTD and entity declarations are not allowed in JUnit XML")
+
+    parser.StartElementHandler = _start
+    parser.EndElementHandler = _end
+    parser.CharacterDataHandler = builder.data
+    parser.StartDoctypeDeclHandler = _forbid
+    parser.EntityDeclHandler = _forbid
+    parser.UnparsedEntityDeclHandler = _forbid
+    parser.ExternalEntityRefHandler = _forbid
+    try:
+        parser.Parse(text, True)
+    except expat.ExpatError as exc:
+        raise ScoreError(f"Invalid JUnit XML: {exc}") from exc
+    return builder.close()
+
+
 def parse_junitxml(xml_source: str | Path) -> JUnitSummary:
     """Parse a JUnit XML string or file path into a `JUnitSummary`."""
     text: str
     if isinstance(xml_source, Path):
-        text = xml_source.read_text(encoding="utf-8")
+        text = _read_junit_xml_file(xml_source)
     else:
-        s = str(xml_source).strip()
+        raw_str = str(xml_source)
+        s = raw_str.strip()
         if s.startswith("<"):
             text = s
         else:
             p = Path(s)
             if p.is_file():
-                text = p.read_text(encoding="utf-8")
+                text = _read_junit_xml_file(p)
             else:
                 raise ScoreError(f"JUnit XML source is neither XML text nor an existing file: {xml_source}")
 
-    try:
-        root = ET.fromstring(text)
-    except ET.ParseError as exc:
-        raise ScoreError(f"Invalid JUnit XML: {exc}") from exc
+    root = _parse_safe_xml(text)
     if root.tag not in ("testsuite", "testsuites"):
         raise ScoreError(f"Unexpected JUnit XML root tag: {root.tag!r}")
 
@@ -791,14 +867,438 @@ def _split_command_preserving_paths(cmd_str: str) -> list[str]:
     return _split_windows_preserving_paths(cmd_str)
 
 
+_SCORER_PLUGIN_SOURCE = """\"\"\"Root-owned pytest scorer plugin emitting HMAC-authenticated test events.\"\"\"
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+
+import pytest
+
+
+def _read_token_and_close_stdin() -> bytes:
+    buf = bytearray()
+    while len(buf) < 4096:
+        try:
+            ch = os.read(0, 1)
+        except OSError:
+            break
+        if not ch or ch == b"\\n":
+            break
+        buf.extend(ch)
+    try:
+        devnull = os.open(os.devnull, os.O_RDONLY)
+        try:
+            os.dup2(devnull, 0)
+        finally:
+            os.close(devnull)
+    except OSError:
+        pass
+    return bytes(buf).strip()
+
+
+def _write_all(fd: int, data: bytes) -> None:
+    view = memoryview(data)
+    while view:
+        written = os.write(fd, view)
+        if written <= 0:
+            break
+        view = view[written:]
+
+
+def _build_hooks():
+    marker = os.environ.get("MCPTOOLSHOP_SCORE_MARKER", "").strip()
+    token_bytes = _read_token_and_close_stdin()
+    report_fd = os.dup(1)
+    try:
+        os.set_inheritable(report_fd, False)
+    except OSError:
+        pass
+    state = {"seq": 0, "closed": False}
+
+    def emit(event_type: str, payload: dict) -> None:
+        if state["closed"] or not marker or not token_bytes:
+            return
+        state["seq"] += 1
+        record = {"seq": state["seq"], "type": event_type, **payload}
+        body = json.dumps(record, sort_keys=True, separators=(",", ":"))
+        mac = hmac.new(token_bytes, body.encode("utf-8"), hashlib.sha256).hexdigest()
+        line = f"\\n{marker} {mac} {body}\\n".encode("utf-8")
+        try:
+            _write_all(report_fd, line)
+        except OSError:
+            pass
+
+    def close_fd() -> None:
+        if not state["closed"]:
+            state["closed"] = True
+            try:
+                os.close(report_fd)
+            except OSError:
+                pass
+
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_sessionstart(session) -> None:
+        emit("session_start", {})
+
+    @pytest.hookimpl(trylast=True)
+    def pytest_collection_finish(session) -> None:
+        collected = [str(item.nodeid) for item in getattr(session, "items", [])]
+        emit("collection_finish", {"collected": collected, "count": len(collected)})
+
+    @pytest.hookimpl(trylast=True)
+    def pytest_runtest_logreport(report) -> None:
+        emit(
+            "test_phase",
+            {
+                "nodeid": str(report.nodeid),
+                "when": str(report.when),
+                "outcome": str(report.outcome),
+                "wasxfail": bool(getattr(report, "wasxfail", False)),
+            },
+        )
+
+    @pytest.hookimpl(trylast=True)
+    def pytest_sessionfinish(session, exitstatus) -> None:
+        emit(
+            "session_finish",
+            {
+                "exitstatus": int(exitstatus),
+                "testscollected": int(getattr(session, "testscollected", 0)),
+                "testsfailed": int(getattr(session, "testsfailed", 0)),
+            },
+        )
+        close_fd()
+
+    return (
+        pytest_sessionstart,
+        pytest_collection_finish,
+        pytest_runtest_logreport,
+        pytest_sessionfinish,
+    )
+
+
+(
+    pytest_sessionstart,
+    pytest_collection_finish,
+    pytest_runtest_logreport,
+    pytest_sessionfinish,
+) = _build_hooks()
+del _build_hooks
+"""
+
+
+def format_scorer_event(
+    event_type: str,
+    payload: dict,
+    *,
+    auth_token: str,
+    marker: str,
+    seq: int,
+) -> str:
+    """Format a single HMAC-SHA256 authenticated scorer event line."""
+    record = {"seq": int(seq), "type": event_type, **payload}
+    body = json.dumps(record, sort_keys=True, separators=(",", ":"))
+    mac = hmac.new(auth_token.encode("utf-8"), body.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{marker} {mac} {body}"
+
+
+def _new_report_credentials() -> tuple[str, str]:
+    """Return a fresh `(auth_token, marker)` pair for a scoring run."""
+    return secrets.token_hex(32), f"__MCPTOOLSHOP_SCORE_EVENT_{secrets.token_hex(8)}__"
+
+
+def _classify_node_phases(phases: dict[str, tuple[str, bool]]) -> str:
+    """Collapse a node's `(setup, call, teardown)` phase outcomes into a single status."""
+    setup = phases.get("setup")
+    call = phases.get("call")
+    teardown = phases.get("teardown")
+    if setup is not None:
+        if setup[0] == "failed":
+            return "error"
+        if setup[0] == "skipped":
+            return "xfail" if setup[1] else "skipped"
+    if teardown is not None and teardown[0] == "failed":
+        return "error"
+    if call is None:
+        return "error"
+    if call[0] == "failed":
+        return "failure"
+    if call[0] == "skipped":
+        return "xfail" if call[1] else "skipped"
+    if call[0] == "passed":
+        return "passed"
+    return "error"
+
+
+def parse_scorer_report(
+    stdout_text: str,
+    *,
+    auth_token: str,
+    marker: str,
+) -> tuple[JUnitSummary | None, list[str], dict | None]:
+    """Verify HMAC-authenticated structured scorer events and build a `JUnitSummary`.
+
+    Returns `(summary, report_reasons, meta)`. `summary` is `None` when no valid events
+    were emitted at all (caller should raise `ScoreError`).
+    """
+    prefix = f"{marker} "
+    token_bytes = auth_token.encode("utf-8")
+    events: list[dict] = []
+    reasons: list[str] = []
+    expected_seq = 1
+    saw_any_marker = False
+
+    for line in stdout_text.splitlines():
+        if not line.startswith(prefix):
+            continue
+        saw_any_marker = True
+        rest = line[len(prefix) :]
+        if " " not in rest:
+            reasons.append("forged or malformed scorer event detected")
+            continue
+        got_mac, body = rest.split(" ", 1)
+        expected_mac = hmac.new(token_bytes, body.encode("utf-8"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected_mac, got_mac):
+            reasons.append("forged or tampered scorer event detected (invalid MAC)")
+            continue
+        try:
+            event = json.loads(body)
+        except json.JSONDecodeError:
+            reasons.append("malformed JSON in scorer event")
+            continue
+        if not isinstance(event, dict) or event.get("seq") != expected_seq:
+            reasons.append("out-of-order or replayed scorer event detected")
+            continue
+        expected_seq += 1
+        events.append(event)
+
+    if not events:
+        if saw_any_marker:
+            return (
+                JUnitSummary(passed=0, failed=0, errors=0, skipped=0, xfail=0, node_outcomes={}),
+                reasons,
+                None,
+            )
+        return None, reasons, None
+
+    saw_start = False
+    collected_nodes: list[str] | None = None
+    session_finish: dict | None = None
+    node_phases: dict[str, dict[str, tuple[str, bool]]] = {}
+
+    for ev in events:
+        ev_type = ev.get("type")
+        if ev_type == "session_start":
+            saw_start = True
+        elif ev_type == "collection_finish":
+            raw_col = ev.get("collected")
+            if isinstance(raw_col, list):
+                collected_nodes = [normal_rel_path(str(n)) for n in raw_col]
+        elif ev_type == "test_phase":
+            nid = normal_rel_path(str(ev.get("nodeid", "")))
+            when = str(ev.get("when", ""))
+            outcome = str(ev.get("outcome", ""))
+            wasxfail = bool(ev.get("wasxfail", False))
+            if nid and when in ("setup", "call", "teardown"):
+                node_phases.setdefault(nid, {})[when] = (outcome, wasxfail)
+        elif ev_type == "session_finish":
+            session_finish = ev
+
+    if not saw_start:
+        reasons.append("scorer report missing session_start event")
+    if session_finish is None:
+        reasons.append("pytest exited without completing session_finish (possible premature exit or report forgery)")
+
+    passed = failed = errors = skipped = xfail = 0
+    outcomes: dict[str, str] = {}
+    for nid, phases in node_phases.items():
+        status = _classify_node_phases(phases)
+        if status == "passed":
+            passed += 1
+        elif status == "failure":
+            failed += 1
+        elif status == "error":
+            errors += 1
+        elif status == "xfail":
+            xfail += 1
+        elif status == "skipped":
+            skipped += 1
+        outcomes[nid] = status
+
+    summary = JUnitSummary(
+        passed=passed,
+        failed=failed,
+        errors=errors,
+        skipped=skipped,
+        xfail=xfail,
+        node_outcomes=outcomes,
+    )
+    meta = {
+        "collected_nodes": collected_nodes,
+        "session_finish": session_finish,
+        "reported_nodes": list(node_phases.keys()),
+    }
+    return summary, reasons, meta
+
+
+def _inject_scorer_plugin(
+    tokens: list[str],
+    plugin_dir: Path,
+    run_env: dict[str, str],
+) -> list[str]:
+    """Prepend root-owned `plugin_dir` to PYTHONPATH and pass `-p _mcptoolshop_score_plugin`."""
+    pdir = str(plugin_dir.resolve())
+    existing_pp = run_env.get("PYTHONPATH", "")
+    run_env["PYTHONPATH"] = f"{pdir}{os.pathsep}{existing_pp}" if existing_pp else pdir
+
+    updated = list(tokens)
+    if updated and updated[0] == "env":
+        idx = 1
+        while idx < len(updated) and updated[idx].startswith("-"):
+            if updated[idx] == "--":
+                idx += 1
+                break
+            idx += 1
+        while idx < len(updated) and "=" in updated[idx] and not updated[idx].startswith("-"):
+            key, val = updated[idx].split("=", 1)
+            if key == "PYTHONPATH":
+                updated[idx] = f"PYTHONPATH={pdir}{os.pathsep}{val}" if val else f"PYTHONPATH={pdir}"
+            idx += 1
+
+    plugin_args = ["-p", SCORER_PLUGIN_MODULE]
+    if "--" in updated:
+        dash_idx = updated.index("--")
+        return [*updated[:dash_idx], *plugin_args, *updated[dash_idx:]]
+    return [*updated, *plugin_args]
+
+
+def _drain_pipe_bounded(pipe, max_bytes: int) -> tuple[bytes, bool]:
+    """Read from `pipe` until EOF, retaining at most `max_bytes` while draining excess to avoid deadlocks."""
+    buf = bytearray()
+    truncated = False
+    try:
+        while True:
+            chunk = pipe.read(65536)
+            if not chunk:
+                break
+            if len(buf) < max_bytes:
+                remaining = max_bytes - len(buf)
+                if len(chunk) <= remaining:
+                    buf.extend(chunk)
+                else:
+                    buf.extend(chunk[:remaining])
+                    truncated = True
+            else:
+                truncated = True
+    finally:
+        try:
+            pipe.close()
+        except OSError:
+            pass
+    return bytes(buf), truncated
+
+
+def _run_scoring_subprocess(
+    cmd: list[str],
+    *,
+    cwd: Path,
+    env: dict[str, str],
+    timeout: float,
+    auth_token: str,
+) -> tuple[subprocess.CompletedProcess, bool]:
+    """Execute scoring subprocess with stdin token delivery, bounded pipe reads, and process-group timeout."""
+    if run_bounded_subprocess is not _DEFAULT_RUN_BOUNDED_SUBPROCESS:
+        proc = run_bounded_subprocess(cmd, cwd=cwd, env=env, timeout=timeout)
+        return proc, False
+
+    exec_cmd = list(cmd)
+    exec_env: dict[str, str] | None = env
+    if os.name == "nt":  # pragma: no cover (Windows env & shebang compatibility)
+        if exec_cmd and exec_cmd[0] == "env":
+            idx = 1
+            clear_env = False
+            while idx < len(exec_cmd) and exec_cmd[idx].startswith("-"):
+                flag = exec_cmd[idx]
+                if flag == "--":
+                    idx += 1
+                    break
+                if flag in ("-", "-i", "--ignore-environment"):
+                    clear_env = True
+                idx += 1
+            exec_env = {} if clear_env else dict(env if env is not None else os.environ)
+            while idx < len(exec_cmd) and "=" in exec_cmd[idx] and not exec_cmd[idx].startswith("-"):
+                k, v = exec_cmd[idx].split("=", 1)
+                exec_env[k] = v
+                idx += 1
+            exec_cmd = exec_cmd[idx:]
+        exec_cmd = _normalize_windows_shebang_cmd(exec_cmd)
+
+    popen_kwargs: dict = {
+        "cwd": str(cwd),
+        "env": exec_env,
+        "stdin": subprocess.PIPE,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+    }
+    if os.name != "nt":  # pragma: no cover (POSIX process group session)
+        popen_kwargs["start_new_session"] = True
+    elif hasattr(subprocess, "CREATE_NEW_PROCESS_GROUP"):  # pragma: no cover
+        popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+
+    out_holder: list[tuple[bytes, bool]] = []
+    err_holder: list[tuple[bytes, bool]] = []
+
+    with subprocess.Popen(exec_cmd, **popen_kwargs) as proc:
+        t_out = threading.Thread(
+            target=lambda: out_holder.append(_drain_pipe_bounded(proc.stdout, MAX_REPORT_STREAM_BYTES)),
+            daemon=True,
+        )
+        t_err = threading.Thread(
+            target=lambda: err_holder.append(_drain_pipe_bounded(proc.stderr, MAX_STDERR_BYTES)),
+            daemon=True,
+        )
+        t_out.start()
+        t_err.start()
+        if proc.stdin is not None:
+            try:
+                proc.stdin.write((auth_token + "\n").encode("utf-8"))
+                proc.stdin.flush()
+            except OSError:
+                pass
+            finally:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+        try:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            kill_process_group(proc)
+            t_out.join(timeout=2.0)
+            t_err.join(timeout=2.0)
+            raise
+        t_out.join()
+        t_err.join()
+        rc = proc.returncode
+
+    out_bytes, out_trunc = out_holder[0] if out_holder else (b"", False)
+    err_bytes, _ = err_holder[0] if err_holder else (b"", False)
+    stdout_text = out_bytes.decode("utf-8", errors="replace")
+    stderr_text = err_bytes.decode("utf-8", errors="replace")
+    return subprocess.CompletedProcess(cmd, rc, stdout_text, stderr_text), out_trunc
+
+
 def build_suite_command(
     task_or_cmd: TaskSpec | str | list[str],
-    junitxml_path: str | Path,
+    junitxml_path: str | Path | None = None,
     *,
     venv_dir: str | Path | None = None,
     bank_dir: str | Path | None = None,
 ) -> list[str]:
-    """Tokenize `suite_cmd`, fill `{venv}` and `{bank}` per token, and append `--junitxml=<junitxml_path>`."""
+    """Tokenize `suite_cmd`, fill `{venv}` and `{bank}` per token, and optionally append `--junitxml=<junitxml_path>`."""
     if isinstance(task_or_cmd, list):
         if not task_or_cmd:
             raise ScoreError("suite_cmd must not be empty")
@@ -811,7 +1311,9 @@ def build_suite_command(
             ]
         except WorkspaceError as exc:
             raise ScoreError(str(exc)) from exc
-        return [*tokens, f"--junitxml={junitxml_path}"]
+        if junitxml_path is not None:
+            return [*tokens, f"--junitxml={junitxml_path}"]
+        return tokens
 
     if isinstance(task_or_cmd, TaskSpec):
         raw_suite = task_or_cmd.suite_cmd
@@ -834,7 +1336,9 @@ def build_suite_command(
         ]
     except WorkspaceError as exc:
         raise ScoreError(str(exc)) from exc
-    return [*tokens, f"--junitxml={junitxml_path}"]
+    if junitxml_path is not None:
+        return [*tokens, f"--junitxml={junitxml_path}"]
+    return tokens
 
 
 build_score_command = build_suite_command
@@ -914,21 +1418,34 @@ def run_pytest_and_score(
     prior_bytes = staged_twin.read_bytes() if staged_twin.exists() else None
 
     post_run_reasons: list[str] = []
-    with tempfile.TemporaryDirectory() as tmp:
+    with (
+        tempfile.TemporaryDirectory(prefix="score-root-") as tmp,
+        tempfile.TemporaryDirectory(prefix="score-home-") as home_tmp,
+        tempfile.TemporaryDirectory(prefix="score-plugin-") as plugin_tmp,
+    ):
+        # Keep tmp_path owned by root:root (0700) so untrusted builder code can never modify it.
         tmp_path = Path(tmp)
         os.chmod(tmp_path, 0o700)
-        score_home = tmp_path / "score-home"
-        score_home.mkdir(parents=True, exist_ok=True)
+        # Keep score_home in a separate directory chowned only to builder_user (0700).
+        score_home = Path(home_tmp)
         os.chmod(score_home, 0o700)
+        # Root-owned read-only plugin directory (0755 dir, 0644 file) importable but unmodifiable by builder_user.
+        plugin_dir = Path(plugin_tmp)
+        os.chmod(plugin_dir, 0o755)
+        plugin_file = plugin_dir / f"{SCORER_PLUGIN_MODULE}.py"
+        plugin_file.write_text(_SCORER_PLUGIN_SOURCE, encoding="utf-8", newline="\n")
+        os.chmod(plugin_file, 0o644)
+
         if use_sudo_builder:
-            for owned_dir in (tmp_path, score_home):
-                try:
-                    shutil.chown(owned_dir, user=builder_user)
-                except (LookupError, PermissionError, AttributeError, NotImplementedError, OSError) as exc:
-                    if not _test_allow_uncontained and hasattr(os, "geteuid") and os.geteuid() == 0:
-                        raise ScoreError(
-                            f"failed to chown scoring temp dir {owned_dir} to {builder_user!r}: {exc}"
-                        ) from exc
+            try:
+                shutil.chown(score_home, user=builder_user)
+            except (LookupError, PermissionError, AttributeError, NotImplementedError, OSError) as exc:
+                if not _test_allow_uncontained and hasattr(os, "geteuid") and os.geteuid() == 0:
+                    raise ScoreError(
+                        f"failed to chown scoring home dir {score_home} to {builder_user!r}: {exc}"
+                    ) from exc
+
+        auth_token, marker = _new_report_credentials()
         if env is not None and "PIP_NO_INDEX" in env:
             run_env = dict(env)
             home_str = str(score_home.resolve())
@@ -954,17 +1471,19 @@ def run_pytest_and_score(
             run_env["XDG_CONFIG_HOME"] = str(score_home.resolve() / ".config")
             run_env["XDG_CACHE_HOME"] = str(score_home.resolve() / ".cache")
             run_env["CUDA_VISIBLE_DEVICES"] = ""
-        xml_path = tmp_path / "junit.xml"
+        run_env[SCORER_MARKER_ENV] = marker
+
         try:
             staged_twin.write_text(twin_text, encoding="utf-8", newline="\n")
             os.chmod(staged_twin, 0o644)
             expected_twin_sha = sha256_file(staged_twin)
-            raw_cmd = build_suite_command(
+            base_cmd = build_suite_command(
                 pytest_cmd if pytest_cmd is not None else spec,
-                xml_path,
+                None,
                 venv_dir=eff_venv_dir,
                 bank_dir=eff_bank_dir,
             )
+            raw_cmd = _inject_scorer_plugin(base_cmd, plugin_dir, run_env)
             full_cmd = wrap_as_builder(
                 raw_cmd,
                 env=run_env,
@@ -972,11 +1491,12 @@ def run_pytest_and_score(
                 use_sudo=use_sudo_builder,
             )
             try:
-                proc = run_bounded_subprocess(
+                proc, stdout_truncated = _run_scoring_subprocess(
                     full_cmd,
                     cwd=root,
                     env=run_env,
                     timeout=timeout,
+                    auth_token=auth_token,
                 )
             except subprocess.TimeoutExpired:
                 reasons = [*integrity_reasons, "score_timeout"]
@@ -996,21 +1516,58 @@ def run_pytest_and_score(
                 post_run_reasons.append(f"held-out twin modified during scoring: {norm_twin_rel}")
 
             rc = int(proc.returncode) if proc is not None else 0
-            err_tail = ((proc.stderr or "") or (proc.stdout or ""))[-2000:].strip() if proc is not None else ""
-            if xml_path.is_symlink():
-                raise ScoreError("pytest --junitxml output path was replaced with a symlink")
-            if not xml_path.is_file() or xml_path.stat().st_size == 0:
+            stdout_text = (proc.stdout or "") if proc is not None else ""
+            err_tail = ((proc.stderr or "") or stdout_text)[-2000:].strip() if proc is not None else ""
+            if stdout_truncated:
+                raise ScoreError(
+                    f"pytest output exceeded maximum allowed size of {MAX_REPORT_STREAM_BYTES} bytes"
+                )
+
+            summary, report_reasons, report_meta = parse_scorer_report(
+                stdout_text,
+                auth_token=auth_token,
+                marker=marker,
+            )
+            if summary is None:
                 diag = f": {err_tail}" if err_tail else ""
-                raise ScoreError(f"pytest (exit {rc}) did not produce a valid --junitxml report{diag}")
-            summary = parse_junitxml(xml_path)
+                raise ScoreError(f"pytest (exit {rc}) did not produce a valid structured test report{diag}")
+
+            post_run_reasons.extend(report_reasons)
+            session_finish = report_meta.get("session_finish") if report_meta else None
+            collected_nodes = report_meta.get("collected_nodes") if report_meta else None
+            reported_nodes = report_meta.get("reported_nodes") if report_meta else []
+
             if rc not in (0, 1):
                 diag = f": {err_tail}" if err_tail else ""
                 post_run_reasons.append(f"pytest exited abnormally (code {rc}){diag}")
             elif rc == 1 and summary.failed == 0 and summary.errors == 0:
                 diag = f": {err_tail}" if err_tail else ""
                 post_run_reasons.append(
-                    f"pytest exited with code 1 despite 0 failures and 0 errors in junit.xml{diag}"
+                    f"pytest exited with code 1 despite 0 failures and 0 errors in test report{diag}"
                 )
+            elif rc == 0 and (summary.failed > 0 or summary.errors > 0):
+                post_run_reasons.append(
+                    f"pytest exited with code 0 despite {summary.failed} failures and {summary.errors} errors"
+                )
+
+            if session_finish is not None:
+                reported_rc = int(session_finish.get("exitstatus", -1))
+                if reported_rc != rc:
+                    post_run_reasons.append(
+                        f"pytest exit code ({rc}) does not match reported session exitstatus ({reported_rc})"
+                    )
+                if rc == 0 and int(session_finish.get("testsfailed", 0)) != 0:
+                    post_run_reasons.append(
+                        f"pytest exited with code 0 despite reported testsfailed={session_finish.get('testsfailed')}"
+                    )
+
+            if collected_nodes is not None and rc == 0:
+                if len(reported_nodes) != len(collected_nodes) or not set(collected_nodes).issubset(
+                    set(reported_nodes)
+                ):
+                    post_run_reasons.append(
+                        f"observed test execution count ({len(reported_nodes)}) does not match collected count ({len(collected_nodes)})"
+                    )
         finally:
             if staged_twin.is_symlink():
                 staged_twin.unlink()

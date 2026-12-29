@@ -1,6 +1,6 @@
 import type { CollectionEntry } from 'astro:content';
-import { config } from '../site-config';
-import { parseHighlight, type HighlightNode } from './highlight';
+import { config } from '../site-config.ts';
+import { parseHighlight, type HighlightNode } from './highlight.ts';
 
 export type DocsEntry = CollectionEntry<'docs'>;
 export type FeedKind = 'watch' | 'brief';
@@ -191,7 +191,7 @@ export function buildFeedData(
   items: FeedEntry[];
 } {
   const origin = (site?.toString() ?? DEFAULT_SITE).replace(/\/$/, '');
-  const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
+  const basePath = (import.meta.env?.BASE_URL ?? '/rnd').replace(/\/$/, '');
   const baseUrl = `${origin}${basePath}`;
   const homeUrl = `${baseUrl}/`;
   const selfPath = options?.selfPath ?? '/rss.xml';

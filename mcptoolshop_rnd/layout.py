@@ -83,6 +83,17 @@ MACHINE_PATH_RE = re.compile(
     r"(?i)(?:^|[\s\"'(=])(?:[a-z]:[\\/]|(?:/mnt)?/[a-z]/|\\\\[\w.$-]+\\|/home/|/users/|~[\\/])")
 
 
+def has_home_path(text: str) -> bool:
+    """Return True if `text` matches HOME_PATH_RE, using a fast literal prefilter."""
+    folded = text.casefold()
+    return ("users" in folded or "home" in folded) and bool(HOME_PATH_RE.search(text))
+
+
+def has_machine_path(text: str) -> bool:
+    """Return True if `text` matches MACHINE_PATH_RE, using a fast literal prefilter."""
+    return (":" in text or "/" in text or "\\" in text or "~" in text) and bool(MACHINE_PATH_RE.search(text))
+
+
 def _walk_library_files(root: Path) -> list[str]:
     def _keep(p: str) -> bool:
         return p != "rnd.db" and not p.endswith((".db.tmp", ".misses.jsonl"))
@@ -126,8 +137,9 @@ def library_files(root: Path) -> list[str]:
             raise LayoutError(f"git ls-files failed: {stderr_msg or exc}") from exc
         if isinstance(exc, subprocess.CalledProcessError):
             stderr_msg = (exc.stderr or b"").decode("utf-8", "replace").strip()
-            in_ancestor_git = any((p / ".git").exists() for p in root_path.resolve().parents)
-            if in_ancestor_git and "not a git repository" not in stderr_msg.lower():
+            if "not a git repository" not in stderr_msg.lower() and any(
+                (p / ".git").exists() for p in root_path.resolve().parents
+            ):
                 raise LayoutError(f"git ls-files failed: {stderr_msg or exc}") from exc
         return _walk_library_files(root_path)
 
@@ -266,11 +278,13 @@ def private_root(root: Path) -> Path:
     return Path(os.environ["RND_DATA_PRIVATE"]) if os.environ.get("RND_DATA_PRIVATE") else Path(root).resolve().parent / "rnd-data-private"
 
 
-def private_manifest(root: Path) -> tuple[set[str], str | None]:
+def private_manifest(root: Path, *, require_private: bool = False) -> tuple[set[str], str | None]:
     """SHA-256s from rnd-data-private's manifest, when a checkout is present. A tagged file's source_sha256 (the
     original's hash) is included, since a leak of the untagged original would match it."""
     p = private_root(root) / "manifest.json"
     if not p.exists():
+        if require_private:
+            return set(), f"rnd-data-private's manifest missing ({p}); the exact private check did not run"
         return set(), None
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
@@ -289,7 +303,8 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def check(root: Path, files: list[str] | None = None, registry_ids: set[str] | None = None) -> list[tuple[str, str, str]]:
+def check(root: Path, files: list[str] | None = None, registry_ids: set[str] | None = None,
+          *, require_private: bool = False) -> list[tuple[str, str, str]]:
     """Every layout problem as (level, where, message)."""
     if files is None:
         try:
@@ -298,9 +313,9 @@ def check(root: Path, files: list[str] | None = None, registry_ids: set[str] | N
             return [("error", "git", str(exc))]
     base, base_problems = load_baseline(root)
     out = [("error", BASELINE, m) for m in base_problems]
-    hashes, manifest_problem = private_manifest(root)
+    hashes, manifest_problem = private_manifest(root, require_private=require_private)
     if manifest_problem:
-        out.append(("warning", "rnd-data", manifest_problem))
+        out.append(("error", "rnd-data", manifest_problem))
     tag = PRIVATE_TAG.encode()
     sizes = {}
     unreadable = set()
@@ -387,7 +402,7 @@ def check(root: Path, files: list[str] | None = None, registry_ids: set[str] | N
 
 def _machine_paths(value, where=""):
     if isinstance(value, str):
-        return [where] if MACHINE_PATH_RE.search(value) else []
+        return [where] if has_machine_path(value) else []
     if isinstance(value, dict):
         return [w for k, v in value.items() for w in _machine_paths(v, f"{where}.{k}" if where else k)]
     if isinstance(value, list):

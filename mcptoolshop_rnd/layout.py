@@ -96,7 +96,7 @@ def has_machine_path(text: str) -> bool:
 
 def _walk_library_files(root: Path) -> list[str]:
     def _keep(p: str) -> bool:
-        return p != "rnd.db" and not p.endswith((".db.tmp", ".misses.jsonl"))
+        return p not in ("rnd.db", "store.local.json") and not p.endswith((".db.tmp", ".misses.jsonl"))
 
     found = []
     for d, dirs, names in os.walk(root):

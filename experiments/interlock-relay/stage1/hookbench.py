@@ -4,7 +4,6 @@ import io
 import json
 import pstats
 import statistics as st
-import sys
 import tempfile
 import time
 from pathlib import Path

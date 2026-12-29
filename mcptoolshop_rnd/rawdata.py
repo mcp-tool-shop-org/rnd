@@ -23,6 +23,7 @@ bytes under a second name, never counted as a second copy, and marked read-only 
 A live tree (the Publisher's working receipts) is always copied: an append to a linked log would change the blob.
 """
 
+import codecs
 import fnmatch
 import functools
 import hashlib
@@ -1201,11 +1202,17 @@ DOC_SUFFIXES = (".md", ".mdx", ".txt", ".yml", ".yaml", ".toml", ".ts", ".mjs", 
 
 def _lines_matching(path: Path, pattern, *, raise_on_error: bool = False) -> list[int]:
     """Line numbers where `pattern` matches. Only the numbers are reported, never the text: it may be the leak."""
+    if pattern is layout.HOME_PATH_RE:
+        matcher = layout.has_home_path
+    elif pattern is layout.MACHINE_PATH_RE:
+        matcher = layout.has_machine_path
+    else:
+        matcher = pattern.search
     hits = []
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             for i, line in enumerate(f, 1):
-                if pattern.search(line.rstrip("\r\n")):
+                if matcher(line.rstrip("\r\n")):
                     hits.append(i)
     except OSError:
         if raise_on_error:
@@ -1214,11 +1221,99 @@ def _lines_matching(path: Path, pattern, *, raise_on_error: bool = False) -> lis
     return hits
 
 
-def _public_tree_problems(public: Path, manifests: list[dict]) -> list[str]:
+def _scan_public_file(
+    path: Path,
+    *,
+    tag: bytes | None,
+    markers: list[tuple[bytes, str]],
+    check_machine: bool,
+) -> tuple[bool, list[str], list[int], list[int]]:
+    """Scan `path` once in binary chunks for exact byte markers and prefiltered line regex matches."""
+    check_tag = bool(tag)
+    pending_markers = [(mk, name) for mk, name in markers if mk]
+    marker_lens = [len(mk) for mk, _ in pending_markers]
+    if check_tag:
+        marker_lens.append(len(tag))
+    keep_tail = max(max(marker_lens, default=0) - 1, 0)
+    tail = b""
+    found_tag = False
+    found_marker_names: set[str] = set()
+    home_hits: list[int] = []
+    machine_hits: list[int] = []
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
+    pending = ""
+    prev_cr = False
+    line_no = 0
+    chunk_bytes = layout.SCAN_CHUNK_BYTES
+
+    def _scan_lines(block: str, lines: list[str]) -> None:
+        nonlocal line_no
+        if not lines:
+            return
+        folded = block.casefold()
+        block_has_home = "users" in folded or "home" in folded
+        if not block_has_home and not check_machine:
+            line_no += len(lines)
+            return
+        for line in lines:
+            line_no += 1
+            if block_has_home and layout.has_home_path(line):
+                home_hits.append(line_no)
+            if check_machine and layout.has_machine_path(line):
+                machine_hits.append(line_no)
+
+    def _feed_text(text: str) -> None:
+        nonlocal pending, prev_cr
+        if not text:
+            return
+        if prev_cr and text.startswith("\n"):
+            text = text[1:]
+            prev_cr = False
+            if not text:
+                return
+        prev_cr = text.endswith("\r")
+        norm = text.replace("\r\n", "\n").replace("\r", "\n")
+        block = pending + norm
+        parts = block.split("\n")
+        pending = parts.pop()
+        _scan_lines(block, parts)
+
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(chunk_bytes), b""):
+            if (check_tag and not found_tag) or pending_markers:
+                window = tail + chunk
+                if check_tag and not found_tag and tag in window:
+                    found_tag = True
+                if pending_markers:
+                    remaining = []
+                    for mk, name in pending_markers:
+                        if mk in window:
+                            found_marker_names.add(name)
+                        else:
+                            remaining.append((mk, name))
+                    pending_markers = remaining
+                if ((check_tag and not found_tag) or pending_markers) and keep_tail:
+                    tail = window[-keep_tail:]
+                else:
+                    tail = b""
+
+            _feed_text(decoder.decode(chunk, final=False))
+
+    _feed_text(decoder.decode(b"", final=True))
+    if pending:
+        _scan_lines(pending, [pending])
+
+    ordered_markers = [name for _, name in markers if name in found_marker_names]
+    return found_tag, ordered_markers, home_hits, machine_hits
+
+
+def _public_tree_problems(public: Path, manifests: list[dict], *, run: str | None = None) -> list[str]:
     """What only the public tree can show (rnd-data protection, Argon round 1, F1-F4):
     - under runs/: a file no manifest names, a git file over SMALL_LIMIT, a content marker;
     - anywhere: the private tag (except the pages that explain it), a private-looking name, a home-directory path;
     - outside raw run files: a drive or mount path, in manifests, store.json, the docs and the workflows.
+
+    When `run` is given, scans only files under `runs/<run>/`.
 
     Raw run files (logs, scripts) may carry drive and WSL mount paths (`/mnt/e/...`): they show a folder layout, not a
     person, and the receipts rules publish them. A home-directory path names a person, so it fails everywhere.
@@ -1232,8 +1327,11 @@ def _public_tree_problems(public: Path, manifests: list[dict]) -> list[str]:
     }
     named |= {f"runs/{m.get('id')}/manifest.json" for m in manifests if isinstance(m, dict)}
     tag = layout.PRIVATE_TAG.encode()
-    markers = [x.encode() for x in layout.CONTENT_MARKERS]
+    markers = [(x.encode(), x) for x in layout.CONTENT_MARKERS]
+    run_prefix = f"runs/{run}/" if run else None
     for rel in layout.library_files(public):
+        if run_prefix and not rel.startswith(run_prefix):
+            continue
         p = public / rel
         in_runs = rel.startswith("runs/")
         unreadable_reported = False
@@ -1252,19 +1350,25 @@ def _public_tree_problems(public: Path, manifests: list[dict]) -> list[str]:
                                     f"{rel}: the name looks private (blind, sealed, gold key, item text, review items)"))
         if unreadable_reported:
             continue
+        raw_run_file = in_runs and not rel.endswith("/manifest.json")
+        check_machine = not raw_run_file and (
+            rel == "store.json" or rel.endswith("/manifest.json") or rel.endswith(DOC_SUFFIXES)
+        )
         try:
-            if rel not in TAG_DOCS and _has_marker(p, tag, raise_on_error=True):
+            found_tag, found_markers, home_hits, machine_hits = _scan_public_file(
+                p,
+                tag=None if rel in TAG_DOCS else tag,
+                markers=markers if in_runs else [],
+                check_machine=check_machine,
+            )
+            if found_tag:
                 problems.append(Problem("PRIVATE_TAG", rel, f"{rel}: carries the private tag"))
-            if in_runs:
-                for mk, name in zip(markers, layout.CONTENT_MARKERS):
-                    if _has_marker(p, mk, raise_on_error=True):
-                        problems.append(Problem("CONTENT_MARKER", rel, f"{rel}: carries a content marker ({name})"))
-            for n in _lines_matching(p, layout.HOME_PATH_RE, raise_on_error=True):
+            for name in found_markers:
+                problems.append(Problem("CONTENT_MARKER", rel, f"{rel}: carries a content marker ({name})"))
+            for n in home_hits:
                 problems.append(Problem("HOME_PATH", f"{rel}:{n}", f"{rel}:{n}: a home-directory path"))
-            raw_run_file = in_runs and not rel.endswith("/manifest.json")
-            if not raw_run_file and (rel == "store.json" or rel.endswith("/manifest.json") or rel.endswith(DOC_SUFFIXES)):
-                for n in _lines_matching(p, layout.MACHINE_PATH_RE, raise_on_error=True):
-                    problems.append(Problem("MACHINE_PATH", f"{rel}:{n}", f"{rel}:{n}: a drive or machine path"))
+            for n in machine_hits:
+                problems.append(Problem("MACHINE_PATH", f"{rel}:{n}", f"{rel}:{n}: a drive or machine path"))
         except OSError as exc:
             problems.append(Problem("UNREADABLE_FILE", rel, f"{rel}: cannot read file ({exc})"))
     return problems
@@ -1300,12 +1404,14 @@ def _public_copy_problems(m: dict) -> list[str]:
 
 
 def verify(public: Path, private: Path | None = None, *, deep: bool = False, run: str | None = None,
-           public_only: bool = False, skipped: dict | None = None, report: dict | None = None) -> list[str]:
+           public_only: bool = False, require_private: bool = False, skipped: dict | None = None,
+           report: dict | None = None) -> list[str]:
     """Problems with the stores. Every git copy is re-hashed; a blob is checked by size, and re-hashed with `deep`.
 
+    The public tree's own rules (see `_public_tree_problems`) always run, scoped to `runs/<run>/` when `run` is given.
     With `public_only` (what a public clone such as CI can check), the blob store and the private companion are
-    skipped, and counted per store into `skipped`; the public tree's own rules are checked instead (see
-    _public_tree_problems).
+    skipped, and counted per store into `skipped`. With `require_private`, a missing private companion directory or
+    missing `manifest.json` fails closed.
 
     With `report`, the dict is filled with what was checked: counts (manifests, public git files, declared blobs
     checked) and the sorted list of public git files re-hashed. That, with the problems' rule codes, is `--json`'s
@@ -1317,9 +1423,17 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
     if not (public / "store.json").is_file():
         report.update(_report(n_manifests, checked, blobs_checked))
         return [Problem("NOT_A_STORE", "public", f"{public} is not an rnd-data checkout (no store.json)")]
-    if private is not None and not public_only and not (private / "README.md").is_file():
-        report.update(_report(n_manifests, checked, blobs_checked))
-        return [Problem("NOT_A_STORE", "private", f"{private} is not an rnd-data-private checkout (no README.md)")]
+    if not public_only:
+        if require_private and (private is None or not private.is_dir()):
+            report.update(_report(n_manifests, checked, blobs_checked))
+            where_priv = str(private) if private is not None else "rnd-data-private"
+            return [Problem("MISSING_PRIVATE", "private", f"{where_priv} is missing (rnd-data-private checkout required)")]
+        if private is not None and not (private / "README.md").is_file():
+            report.update(_report(n_manifests, checked, blobs_checked))
+            return [Problem("NOT_A_STORE", "private", f"{private} is not an rnd-data-private checkout (no README.md)")]
+        if require_private and private is not None and not (private / "manifest.json").is_file():
+            report.update(_report(n_manifests, checked, blobs_checked))
+            return [Problem("MISSING_PRIVATE_MANIFEST", "private", f"{private / 'manifest.json'} is missing")]
     targets = []
     manifests = sorted((public / "runs").glob("*/manifest.json")) if (public / "runs").is_dir() else []
     if run:
@@ -1330,14 +1444,13 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
     targets += [(m, public) for m in manifests]
     if public_only:
         private = None
-        loaded = []
-        for mpath in manifests:
-            try:
-                loaded.append(json.loads(mpath.read_text(encoding="utf-8")))
-            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-                pass  # reported below, with the other manifest problems
-        if not run:
-            problems += _public_tree_problems(public, loaded)
+    loaded = []
+    for mpath in manifests:
+        try:
+            loaded.append(json.loads(mpath.read_text(encoding="utf-8")))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            pass  # reported below, with the other manifest problems
+    problems += _public_tree_problems(public, loaded, run=run)
     private_hashes: set[str] = set()
     if private is not None and not public_only and (private / "manifest.json").exists():
         try:
@@ -1349,6 +1462,14 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                 problems.append(Problem("BAD_MANIFEST", "private", f"manifest.json: not valid JSON ({exc})"))
     if private is not None and not run and (private / "manifest.json").exists():
         targets.append((private / "manifest.json", private))
+    resolved_bases: dict[Path, Path] = {}
+
+    def _resolve_base(base_path: Path) -> Path:
+        cached = resolved_bases.get(base_path)
+        if cached is None:
+            cached = base_path.resolve()
+            resolved_bases[base_path] = cached
+        return cached
     for mpath, base in targets:
         try:
             m = json.loads(mpath.read_text(encoding="utf-8"))
@@ -1433,7 +1554,7 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                 p = target_base / loc
                 try:
                     p_res = p.resolve()
-                    base_res = target_base.resolve()
+                    base_res = _resolve_base(target_base)
                 except OSError as exc:
                     problems.append(Problem("BAD_PATH", f"{mid}/copies[{i}]", f"{where}: {exc}"))
                     continue
@@ -1457,17 +1578,18 @@ def verify(public: Path, private: Path | None = None, *, deep: bool = False, run
                 continue
             if store_name not in roots:
                 try:
-                    roots[store_name] = store_root(public, store_name)
+                    root_path = store_root(public, store_name)
                 except RawError as exc:
                     missing_stores.add(store_name)
                     msg = f"{exc} (hint: {exc.hint})" if exc.hint else str(exc)
                     problems.append(Problem(exc.code, store_name, msg))
                     continue
+                roots[store_name] = root_path
             target_base = roots[store_name]
             p = target_base / loc
             try:
                 p_res = p.resolve()
-                base_res = target_base.resolve()
+                base_res = _resolve_base(target_base)
             except OSError as exc:
                 problems.append(Problem("BAD_PATH", f"{mid}/copies[{i}]", f"{where}: {exc}"))
                 continue

@@ -241,8 +241,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   codecov:
-    needs: ci
-    if: ${{ !cancelled() && needs.ci.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    needs: [ci, windows-smoke]
+    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.windows-smoke.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -258,6 +258,11 @@ jobs:
         with:
           name: coverage-xml
 
+      - name: Download Windows coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-windows-xml
+
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
@@ -265,7 +270,7 @@ jobs:
           use_oidc: true
           fail_ci_if_error: false
           disable_search: true
-          files: coverage.xml
+          files: coverage.xml,coverage-windows.xml
 
   windows-smoke:
     runs-on: windows-latest
@@ -293,12 +298,23 @@ jobs:
         id: unit
         shell: pwsh
         run: |
-          uv run --no-sync pytest -W error
+          uv run --no-sync coverage run -m pytest -W error
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run --no-sync coverage xml -o coverage-windows.xml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv run --no-sync python -m mcptoolshop_rnd check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv run --no-sync cmd /c rnd.cmd --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Save Windows coverage for Codecov
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-windows-xml
+          path: coverage-windows.xml
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
 
       - name: Wheel and shadowed-shim smoke
         id: wheel

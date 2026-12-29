@@ -194,7 +194,23 @@ class PrivateTests(LayoutBase):
             self.assertIn(("entries/copied.json", "matches a file in rnd-data-private's manifest"), self.errors())
             self.assertNotIn("entries/empty.json", [w for w, _ in self.errors()])  # too short to mean anything
             write(companion, "manifest.json", "{broken")
-            self.assertTrue(any(l == "warning" and "did not run" in m for l, _, m in self.problems()))
+            self.assertTrue(any(l == "error" and "did not run" in m for l, _, m in self.problems()))
+
+    def test_require_private_fails_when_private_manifest_is_missing(self):
+        missing = self.root / "no-such-private"
+        with mock.patch.dict(os.environ, {"RND_DATA_PRIVATE": str(missing)}):
+            # Without require_private, absent companion is silently skipped
+            hashes, msg = layout.private_manifest(self.root)
+            self.assertEqual((hashes, msg), (set(), None))
+            self.assertEqual(self.errors(), [])
+
+            # With require_private=True, absent companion is reported as an error
+            hashes_req, msg_req = layout.private_manifest(self.root, require_private=True)
+            self.assertEqual(hashes_req, set())
+            self.assertIsNotNone(msg_req)
+            self.assertIn("missing", msg_req)
+            probs = layout.check(self.root, require_private=True)
+            self.assertTrue(any(l == "error" and "missing" in m for l, _, m in probs))
 
     def test_private_manifest_filters_trivial_entries(self):
         companion = self.root / "rnd-data-private"
@@ -348,6 +364,41 @@ class RecordTests(LayoutBase):
                    "https://github.com/a/b/c"):
             self.experiment("demo", record("demo", runs=[{**RUN, "pins": {"where": ok}}]))
             self.assertEqual(self.errors(), [], ok)
+
+    def test_path_prefilters_match_regex_exactness_and_mixed_case(self):
+        # Built in parts so this file carries no home path for the identity scan to flag.
+        u = "Users"
+        home_samples = [
+            "C:\\" + u + "\\Alice\\x",
+            "c:/" + u.lower() + "/bob/y",
+            "/mnt/c/" + u + "/carol/z",
+            "/" + "HOME/bob/run",
+            "/" + "home/alice/x",
+            "/" + u.upper() + "/dave/x",
+            "/u\u017fers/longs",
+            "plain line without keywords",
+            "https://github.com/" + "users/bob",
+            "see /" + "home/ alone",
+            "/root/workspace/out",
+        ]
+        for s in home_samples:
+            self.assertEqual(layout.has_home_path(s), bool(layout.HOME_PATH_RE.search(s)), s)
+
+        machine_samples = [
+            "E:/AI/rnd-local/x",
+            "D:\\backup\\y",
+            "see /" + "home/me/z",
+            "~/notes",
+            "\\\\server\\share\\f",
+            "/c/" + u + "/someone/run.sh",
+            "/mnt/c/" + u + "/someone/x",
+            "plain text without path delimiters",
+            "just words 12345",
+            "https://github.com/a/b/c",
+            "/root/llama.cpp/build",
+        ]
+        for s in machine_samples:
+            self.assertEqual(layout.has_machine_path(s), bool(layout.MACHINE_PATH_RE.search(s)), s)
 
     def test_registry_ids_are_read_from_the_library(self):
         self.assertIsNone(layout.registry_ids(self.root))

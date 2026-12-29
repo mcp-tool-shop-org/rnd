@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -107,28 +108,40 @@ def probe_fts5():
         return False
 
 
-def _probe_db(db_path):
-    """Open `db_path` read-only and verify integrity, required tables, FTS5 vtables, and fingerprint."""
+def _open_probed_db(db_path):
+    """Open `db_path` read-only and verify required tables, FTS5 vtables, and fingerprint."""
     if not db_path.is_file():
-        return False, None
+        return False, None, None
+    con = None
     try:
-        with contextlib.closing(sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)) as con:
-            qc = con.execute("PRAGMA quick_check(1)").fetchone()
-            if not qc or qc[0] != "ok":
-                return False, None
-            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if not REQUIRED_TABLES <= tables:
-                return False, None
-            for fts in FTS_TABLES:
-                con.execute(f"SELECT 1 FROM {fts} LIMIT 1").fetchone()
-            row = con.execute("SELECT value FROM meta WHERE key='fingerprint'").fetchone()
-            return True, (row[0] if row else None)
+        con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
+        con.execute("PRAGMA query_only = ON")
+        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if not REQUIRED_TABLES <= tables:
+            return False, None, None
+        for fts in FTS_TABLES:
+            con.execute(f"SELECT 1 FROM {fts} LIMIT 1").fetchone()
+        row = con.execute("SELECT value FROM meta WHERE key='fingerprint'").fetchone()
+        ret = con
+        con = None
+        return True, (row[0] if row else None), ret
     except sqlite3.OperationalError as exc:
         if is_locked_error(exc):
             raise
-        return False, None
+        return False, None, None
     except sqlite3.DatabaseError:
-        return False, None
+        return False, None, None
+    finally:
+        if con is not None:
+            con.close()
+
+
+def _probe_db(db_path):
+    """Open `db_path` read-only and verify required tables, FTS5 vtables, and fingerprint."""
+    valid, fp, con = _open_probed_db(db_path)
+    if con is not None:
+        con.close()
+    return valid, fp
 
 
 _FINGERPRINT_RE = re.compile(r"[0-9a-f]{12}:(?:[0-9a-f]{24}|\d+:\d+)")
@@ -223,16 +236,47 @@ def fingerprint(root):
     if registry.exists():
         paths.append(registry)
     root_res = root_path.resolve()
+    root_res_str = os.fspath(root_res)
+    sep = os.sep
+    altsep = os.altsep
+    root_res_prefix = root_res_str if root_res_str.endswith(sep) else root_res_str + sep
+    root_str = os.fspath(root_path)
+    root_prefix = "" if root_str == "." else (root_str if root_str.endswith(sep) else root_str + sep)
     entries = []
     for p in paths:
         try:
-            st = p.stat()
+            st = os.lstat(p)
         except OSError:
             continue
-        try:
-            rel = p.resolve().relative_to(root_res).as_posix()
-        except ValueError:
-            rel = p.as_posix()
+        is_link = stat.S_ISLNK(st.st_mode)
+        if is_link:
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+        rel = None
+        if not is_link:
+            p_str = os.fspath(p)
+            if not (altsep and altsep in p_str):
+                if p_str.startswith(root_res_prefix):
+                    cand = p_str[len(root_res_prefix):]
+                elif root_prefix and p_str.startswith(root_prefix):
+                    cand = p_str[len(root_prefix):]
+                elif not root_prefix and not os.path.isabs(p_str) and p_str != ".":
+                    cand = p_str
+                else:
+                    cand = None
+                if cand and (".." not in cand or ".." not in cand.split(sep)):
+                    rel = cand if sep == "/" else cand.replace(sep, "/")
+        if rel is None:
+            resolved = os.path.realpath(p)
+            if resolved.startswith(root_res_prefix):
+                cand = resolved[len(root_res_prefix):]
+                rel = cand if sep == "/" else cand.replace(sep, "/")
+            elif resolved == root_res_str:
+                rel = "."
+            else:
+                rel = Path(p).as_posix()
         entries.append((rel, st.st_mtime_ns, st.st_size))
     h = hashlib.sha256()
     h.update(SCHEMA_ID.encode("ascii"))
@@ -344,6 +388,40 @@ def build(root, db_path=None):
             "files": len(record_rows["files"])}, problems
 
 
+_READONLY_AUTHORIZER_OPCODES = frozenset({
+    sqlite3.SQLITE_SELECT,
+    sqlite3.SQLITE_READ,
+    sqlite3.SQLITE_FUNCTION,
+    getattr(sqlite3, "SQLITE_RECURSIVE", 33),
+})
+
+
+def install_readonly_authorizer(con):
+    """Restrict a SQLite connection to read-only SELECT queries via set_authorizer."""
+    saw_select = False
+
+    def _authorizer(action, arg1, arg2, dbname, _source):
+        nonlocal saw_select
+        if action == sqlite3.SQLITE_SELECT:
+            saw_select = True
+            return sqlite3.SQLITE_OK
+        if action in _READONLY_AUTHORIZER_OPCODES:
+            return sqlite3.SQLITE_OK
+        # FTS5 virtual tables internally execute `PRAGMA main.data_version` on first query.
+        if (
+            saw_select
+            and action == sqlite3.SQLITE_PRAGMA
+            and arg1 == "data_version"
+            and arg2 is None
+            and dbname == "main"
+        ):
+            return sqlite3.SQLITE_OK
+        return sqlite3.SQLITE_DENY
+
+    if hasattr(con, "set_authorizer"):
+        con.set_authorizer(_authorizer)
+
+
 def connect(root, db_path=None, rebuild=True):
     """Open the index, rebuilding first when any source file changed or the DB is invalid."""
     db_path = Path(db_path or default_db(root))
@@ -352,14 +430,24 @@ def connect(root, db_path=None, rebuild=True):
         raise IsADirectoryError(errno.EISDIR, "index path is a directory", str(db_path))
     problems = []
     if rebuild:
-        valid_existing, existing_fp = _probe_db(db_path)
-        stale = not valid_existing or existing_fp != fingerprint(root)
-        if stale:
-            counts, problems = build(root, db_path)
-            if counts is None and not valid_existing:
-                return None, problems
+        valid_existing, existing_fp, probed_con = _open_probed_db(db_path)
+        try:
+            stale = not valid_existing or existing_fp != fingerprint(root)
+            if not stale and probed_con is not None:
+                probed_con.execute("PRAGMA query_only = ON")
+                probed_con.row_factory = sqlite3.Row
+                ret = probed_con
+                probed_con = None
+                return ret, problems
+        finally:
+            if probed_con is not None:
+                probed_con.close()
+        counts, problems = build(root, db_path)
+        if counts is None and not valid_existing:
+            return None, problems
     con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     try:
+        con.execute("PRAGMA query_only = ON")
         con.row_factory = sqlite3.Row
         return con, problems
     except BaseException:

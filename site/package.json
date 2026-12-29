@@ -9,7 +9,7 @@
     "build": "node scripts/export-bench.mjs && astro build",
     "preview": "astro preview",
     "check": "node scripts/export-bench.mjs && astro sync && tsc --noEmit",
-    "test": "node --test scripts/highlight.test.mjs",
+    "test": "node --test scripts/*.test.mjs",
     "verify": "node scripts/verify-site.mjs"
   },
   "dependencies": {

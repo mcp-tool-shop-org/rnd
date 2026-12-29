@@ -172,7 +172,7 @@ def _compute_provisional_ids_from_db(con: sqlite3.Connection) -> dict[tuple[str,
 
 
 def _try_open_warm_db(root: Path, db_path=None) -> sqlite3.Connection | None:
-    """Open rnd.db read-only if intact and matching the current library fingerprint, else None."""
+    """Open rnd.db read-only if schema-valid and matching the current library fingerprint, else None."""
     cand_db = Path(db_path or store.default_db(root))
     if not cand_db.is_file():
         return None
@@ -180,10 +180,8 @@ def _try_open_warm_db(root: Path, db_path=None) -> sqlite3.Connection | None:
     try:
         con = sqlite3.connect(f"{cand_db.resolve().as_uri()}?mode=ro", uri=True)
         con.row_factory = sqlite3.Row
-        qc = con.execute("PRAGMA quick_check(1)").fetchone()
         tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        has_tables = {"entries", "entry_fields", "claims", "claims_fts", "meta"} <= tables
-        if qc and qc[0] == "ok" and has_tables:
+        if {"entries", "entry_fields", "claims", "claims_fts", "meta"} <= tables:
             for tbl in ("claims_fts", "claims", "entries", "entry_fields"):
                 con.execute(f"SELECT 1 FROM {tbl} LIMIT 1").fetchone()
             fp = con.execute("SELECT value FROM meta WHERE key='fingerprint'").fetchone()

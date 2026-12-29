@@ -1352,6 +1352,214 @@ class HardeningTests(unittest.TestCase):
             self.assertEqual(ctx.exception.code, "UNREADABLE_FILE")
             self.assertIn("permissions", ctx.exception.hint)
 
+    def test_copy_checked_readonly_replace_and_tmp_cleanup(self):
+        src = write(self.base, "copy_src.txt", "fresh payload\n")
+        dst = write(self.base, "copy_dst.txt", "old payload\n")
+        sha = rawdata.sha256_file(src)
+
+        # Replacing an existing read-only target succeeds and leaves no .tmp artifact.
+        os.chmod(dst, stat.S_IREAD)
+        rawdata._copy_checked(src, dst, sha)
+        self.assertEqual(dst.read_text(encoding="utf-8"), "fresh payload\n")
+        self.assertFalse(dst.with_name(dst.name + ".tmp").exists())
+
+        # If os.replace fails, the staged .tmp file is cleaned up in finally.
+        dst2 = self.base / "copy_dst2.txt"
+        with mock.patch.object(rawdata.os, "replace", side_effect=OSError("replace failed")):
+            with self.assertRaises(OSError):
+                rawdata._copy_checked(src, dst2, sha)
+        self.assertFalse(dst2.with_name(dst2.name + ".tmp").exists())
+
+    def test_safe_private_run_path_guards(self):
+        private_res = self.private.resolve()
+        private_runs_res = (self.private / "runs").resolve()
+        run_priv_res = (self.private / "runs" / "r1").resolve()
+
+        # Unsafe relative paths are rejected immediately.
+        for bad_rel in ("../escape.txt", "/abs/path.txt", "runs/../escape.txt"):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata._safe_private_run_path(self.private, private_res, private_runs_res, run_priv_res, bad_rel)
+            self.assertEqual(ctx.exception.code, "BAD_PATH")
+
+        # Valid path within run_priv_res succeeds.
+        ok = rawdata._safe_private_run_path(
+            self.private, private_res, private_runs_res, run_priv_res, "runs/r1/file.txt"
+        )
+        self.assertEqual(ok, self.private / "runs/r1/file.txt")
+
+        # Path resolving outside run_priv_res (another run directory) is rejected.
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata._safe_private_run_path(
+                self.private, private_res, private_runs_res, run_priv_res, "runs/other/file.txt"
+            )
+        self.assertEqual(ctx.exception.code, "BAD_PATH")
+        self.assertIn("escapes private runs directory", str(ctx.exception))
+
+        # Intermediate symlink raising OSError on resolve() raises BAD_PATH.
+        orig_is_symlink = Path.is_symlink
+        orig_resolve = Path.resolve
+        target_dir = self.private / "runs" / "r1"
+
+        def fake_is_symlink(p):
+            if p == target_dir:
+                return True
+            return orig_is_symlink(p)
+
+        def fail_dir_resolve(p, *args, **kwargs):
+            if p == target_dir:
+                raise OSError("symlink loop")
+            return orig_resolve(p, *args, **kwargs)
+
+        with mock.patch.object(Path, "is_symlink", fake_is_symlink), \
+                mock.patch.object(Path, "resolve", fail_dir_resolve):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata._safe_private_run_path(
+                    self.private, private_res, private_runs_res, run_priv_res, "runs/r1/file.txt"
+                )
+        self.assertEqual(ctx.exception.code, "BAD_PATH")
+        self.assertIn("unresolvable private path", str(ctx.exception))
+
+        # Intermediate symlink resolving outside private_runs_res raises BAD_PATH.
+        outside_dir = (self.base / "outside_dir").resolve()
+
+        def escape_dir_resolve(p, *args, **kwargs):
+            if p == target_dir:
+                return outside_dir
+            return orig_resolve(p, *args, **kwargs)
+
+        with mock.patch.object(Path, "is_symlink", fake_is_symlink), \
+                mock.patch.object(Path, "resolve", escape_dir_resolve):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata._safe_private_run_path(
+                    self.private, private_res, private_runs_res, run_priv_res, "runs/r1/file.txt"
+                )
+        self.assertEqual(ctx.exception.code, "BAD_PATH")
+        self.assertIn("traverses symlink outside private store", str(ctx.exception))
+
+        # Final file path raising OSError on resolve() raises BAD_PATH.
+        target_file = self.private / "runs/r1/file.txt"
+
+        def fail_file_resolve(p, *args, **kwargs):
+            if p == target_file:
+                raise OSError("broken final symlink")
+            return orig_resolve(p, *args, **kwargs)
+
+        with mock.patch.object(Path, "resolve", fail_file_resolve):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata._safe_private_run_path(
+                    self.private, private_res, private_runs_res, run_priv_res, "runs/r1/file.txt"
+                )
+        self.assertEqual(ctx.exception.code, "BAD_PATH")
+        self.assertIn("unresolvable private path", str(ctx.exception))
+
+    def test_verify_malformed_manifests_escape_and_stat_errors(self):
+        # 1. Invalid JSON manifest under public_only=True hits the manifest-load skip and reports BAD_MANIFEST.
+        bad_json_mp = write(self.public, "runs/bad-json/manifest.json", "{corrupt")
+        probs = rawdata.verify(self.public, public_only=True)
+        self.assertIn("BAD_MANIFEST", {getattr(p, "rule", "") for p in probs})
+        bad_json_mp.unlink()
+        bad_json_mp.parent.rmdir()
+
+        # 2. Non-dict manifest, non-list/non-dict files, non-list/non-dict copies, and invalid store name.
+        mp = write(self.public, "runs/shape/manifest.json", "[]")
+        probs = rawdata.verify(self.public, self.private)
+        self.assertTrue(any(getattr(p, "rule", "") == "BAD_MANIFEST" and "JSON object" in p for p in probs))
+
+        mp.write_text(json.dumps({"id": "shape", "files": "nope", "copies": "nope"}), encoding="utf-8")
+        probs = rawdata.verify(self.public, self.private)
+        self.assertTrue(any(getattr(p, "rule", "") == "BAD_MANIFEST" and "files: expected array" in p for p in probs), probs)
+        self.assertTrue(any(getattr(p, "rule", "") == "BAD_MANIFEST" and "copies: expected array" in p for p in probs), probs)
+
+        mp.write_text(
+            json.dumps({
+                "id": "shape",
+                "files": ["not-a-dict"],
+                "copies": [
+                    "not-a-dict",
+                    {"store": "..", "location": "runs/shape/files/a.txt", "sha256": "a" * 64},
+                ],
+            }),
+            encoding="utf-8",
+        )
+        probs = rawdata.verify(self.public, self.private)
+        self.assertTrue(any(getattr(p, "rule", "") == "BAD_MANIFEST" and "files[0]: expected object" in p for p in probs), probs)
+        self.assertTrue(any(getattr(p, "rule", "") == "BAD_MANIFEST" and "copies[0]" in p for p in probs), probs)
+        self.assertTrue(any(getattr(p, "rule", "") == "BAD_PATH" and "invalid store" in p for p in probs), probs)
+        mp.unlink()
+        mp.parent.rmdir()
+
+        # 3. Git copy and blob copy path resolution OSError, PATH_ESCAPE, and blob stat OSError.
+        src = self.base / "src_ver_err"
+        write(src, "r1/outcome.json", '{"v": 1}\n')
+        (src / "r1" / "big.bin").write_bytes(b"z" * (rawdata.SMALL_LIMIT + 1))
+        rawdata.ingest_tree(
+            src,
+            self.public,
+            self.private,
+            "verr",
+            lambda r: None,
+            commit=TEST_COMMIT,
+            licence_for=DEFAULT_LICENCE,
+        )
+
+        git_file = self.public / "runs/verr--r1/files/outcome.json"
+        blob_sha = rawdata.sha256_file(src / "r1/big.bin")
+        blob_file = self.blobs / rawdata.blob_rel(blob_sha)
+        outside = (self.base / "outside.bin").resolve()
+
+        orig_resolve = Path.resolve
+        orig_stat = Path.stat
+
+        # Path resolution OSError on both git copy and blob copy -> BAD_PATH.
+        def fail_resolve(p, *args, **kwargs):
+            if p in (git_file, blob_file):
+                raise OSError("resolve failed")
+            return orig_resolve(p, *args, **kwargs)
+
+        with mock.patch.object(Path, "resolve", fail_resolve):
+            probs = rawdata.verify(self.public, self.private)
+        bad_paths = [p for p in probs if getattr(p, "rule", "") == "BAD_PATH"]
+        self.assertEqual(len(bad_paths), 2)
+
+        # Resolved path outside store root on both git copy and blob copy -> PATH_ESCAPE.
+        def escape_resolve(p, *args, **kwargs):
+            if p in (git_file, blob_file):
+                return outside
+            return orig_resolve(p, *args, **kwargs)
+
+        with mock.patch.object(Path, "resolve", escape_resolve):
+            probs = rawdata.verify(self.public, self.private)
+        escapes = [p for p in probs if getattr(p, "rule", "") == "PATH_ESCAPE"]
+        self.assertEqual(len(escapes), 2)
+
+        # Blob stat() raising OSError after is_file() succeeds -> BLOB_MISSING.
+        blob_res = blob_file.resolve()
+        orig_is_file = Path.is_file
+
+        def fake_is_file(p, *args, **kwargs):
+            if p == blob_res:
+                return True
+            return orig_is_file(p, *args, **kwargs)
+
+        def fail_blob_stat(p, *args, **kwargs):
+            if p == blob_res:
+                raise OSError("stat failed")
+            return orig_stat(p, *args, **kwargs)
+
+        with mock.patch.object(Path, "is_file", fake_is_file), \
+                mock.patch.object(Path, "stat", fail_blob_stat):
+            probs = rawdata.verify(self.public, self.private)
+        self.assertTrue(any(getattr(p, "rule", "") == "BLOB_MISSING" and "stat failed" in p for p in probs))
+
+        # Missing git copy and missing blob copy -> MISSING and BLOB_MISSING.
+        git_file.unlink()
+        os.chmod(blob_file, stat.S_IWRITE)
+        blob_file.unlink()
+        probs = rawdata.verify(self.public, self.private)
+        rules_seen = {getattr(p, "rule", "") for p in probs}
+        self.assertIn("MISSING", rules_seen)
+        self.assertIn("BLOB_MISSING", rules_seen)
+
     def test_single_pass_public_tree_scan_preserves_order_lines_and_single_open(self):
         # Built in parts so this file carries no home path or private tag for the identity scan to flag.
         u = "Users"
@@ -1690,4 +1898,3 @@ class ContractParityTests(unittest.TestCase):
         with self.assertRaises(rawdata.RawError) as ctx:
             rawdata.relicense(self.public, empty_rules, "rel")
         self.assertEqual(ctx.exception.code, "MISSING_LICENCE")
-

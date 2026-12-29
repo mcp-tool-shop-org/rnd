@@ -277,7 +277,7 @@ class PrivateTests(LayoutBase):
         trunc.parent.mkdir(parents=True, exist_ok=True)
         trunc.write_bytes(b"ref=" + sealed_sha.encode("ascii") + b"\n\xc3")
         _, _, _, hash_lines = layout._scan_file(trunc, private_hashes={sealed_sha})
-        self.assertEqual(hash_lines, [])
+        self.assertEqual(hash_lines, [1])
 
 
 class RecordTests(LayoutBase):
@@ -628,3 +628,29 @@ class CommandTests(LayoutBase):
         self.assertIn("runs[0].date must be a valid YYYY-MM-DD calendar date", msgs)
         self.assertIn("runs[0].projected_cost must be a number, 0 or more, or null", msgs)
         self.assertIn("phases[0].from must be a valid YYYY-MM-DD calendar date", msgs)
+
+    def test_private_hash_uppercase_non_utf8_and_nul_binary_handling(self):
+        secret_sha = "abcdef0123456789" * 4
+        companion = self.root / "rnd-data-private"
+        companion.mkdir(parents=True, exist_ok=True)
+        (companion / "manifest.json").write_text(
+            json.dumps({"files": [{"path": "runs/r1/x.jsonl", "sha256": secret_sha, "bytes": 64}]}),
+            encoding="utf-8",
+        )
+        # 1. Uppercase 64-hex token in text is caught
+        write(self.root, "entries/upper.md", f"line 1\nref={secret_sha.upper()}\n")
+        # 2. Invalid UTF-8 byte (0xff) without NUL byte does NOT skip hash detection
+        non_utf8 = self.root / "entries/non_utf8.log"
+        non_utf8.write_bytes(b"bad \xff prefix\ntoken=" + secret_sha.upper().encode("ascii") + b"\n")
+        # 3. Binary file containing NUL byte (0x00) is skipped by text hash scanning
+        nul_bin = self.root / "entries/binary.bin"
+        nul_bin.write_bytes(b"header\x00\n" + secret_sha.encode("ascii") + b"\n")
+
+        with mock.patch.dict(os.environ, {"RND_DATA_PRIVATE": str(companion)}):
+            probs = layout.check(self.root, files=["entries/upper.md", "entries/non_utf8.log", "entries/binary.bin"])
+
+        where_set = {w for lvl, w, _m in probs if lvl == "error"}
+        self.assertIn("entries/upper.md:2", where_set)
+        self.assertIn("entries/non_utf8.log:2", where_set)
+        self.assertNotIn("entries/binary.bin:2", where_set)
+        self.assertFalse(any(secret_sha in m.lower() for _l, _w, m in probs))

@@ -34,12 +34,27 @@
    "why": "lesson plans carry the slots' item specs"
   },
   {
-   "path": "*rescore*",
+   "name": "*.jsonl.sha256",
    "reason": "item-text",
-   "why": "rescore inputs, outputs and logs carry items and critic replies"
+   "why": "hashes of private item, draft, and generation JSONL files"
   },
   {
-   "path": "*critic-eval*.json*",
+   "path": "*/out/rescore/*",
+   "reason": "item-text",
+   "why": "rescore outputs and logs carry items and critic replies"
+  },
+  {
+   "name": "*rescore*",
+   "reason": "item-text",
+   "why": "rescore input/output archives, reports and logs carry items and critic replies"
+  },
+  {
+   "path": "*/out/critic-eval/*",
+   "reason": "item-text",
+   "why": "critic-eval outputs and logs carry items, replies and item-file hashes"
+  },
+  {
+   "name": "*critic-eval*.json*",
    "reason": "item-text",
    "why": "critic-eval inputs and outputs carry items and replies"
   }

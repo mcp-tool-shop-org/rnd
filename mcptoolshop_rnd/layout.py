@@ -36,7 +36,7 @@ SCAN_CHUNK_BYTES = 65536
 # The exact private match skips files shorter than this: an empty file, `[]` or `{}` hashes the same everywhere, so
 # a match says nothing about where it came from (measured 2026-10-19: 3 such false hits, all 0 or 2 bytes).
 MIN_PRIVATE_MATCH_BYTES = 16
-SHA256_HEX_RE = re.compile(r"(?<![0-9a-fA-F])[0-9a-f]{64}(?![0-9a-fA-F])")
+SHA256_HEX_RE = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])")
 
 
 class LayoutError(RuntimeError):
@@ -98,7 +98,7 @@ def has_machine_path(text: str) -> bool:
 
 def _walk_library_files(root: Path) -> list[str]:
     def _keep(p: str) -> bool:
-        return p != "rnd.db" and not p.endswith((".db.tmp", ".misses.jsonl"))
+        return p not in ("rnd.db", "store.local.json") and not p.endswith((".db.tmp", ".misses.jsonl"))
 
     found = []
     for d, dirs, names in os.walk(root):
@@ -166,7 +166,8 @@ def _scan_file(
     tail = b""
     keep_tail = max(len(tag) - 1, 0)
     total = 0
-    decoder = codecs.getincrementaldecoder("utf-8")(errors="strict") if scan_text else None
+    priv_set = {h.lower() for h in private_hashes} if scan_text else None
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace") if scan_text else None
     line_buf = ""
     line_no = 0
     hash_lines: list[int] = []
@@ -187,13 +188,12 @@ def _scan_file(
                 elif keep_tail:
                     tail = window[-keep_tail:]
             if decoder is not None:
-                try:
-                    decoded = decoder.decode(chunk, final=False)
-                except UnicodeDecodeError:
+                if b"\x00" in chunk:
                     decoder = None
                     line_buf = ""
                     hash_lines = []
                 else:
+                    decoded = decoder.decode(chunk, final=False)
                     if decoded:
                         line_buf += decoded
                         if "\n" in line_buf:
@@ -202,20 +202,16 @@ def _scan_file(
                             for raw_line in parts:
                                 line_no += 1
                                 line = raw_line.rstrip("\r")
-                                if any(m.group(0) in private_hashes for m in SHA256_HEX_RE.finditer(line)):
+                                if any(m.group(0).lower() in priv_set for m in SHA256_HEX_RE.finditer(line)):
                                     hash_lines.append(line_no)
     if decoder is not None:
-        try:
-            final_text = decoder.decode(b"", final=True)
-        except UnicodeDecodeError:
-            hash_lines = []
-        else:
-            line_buf += final_text
-            if line_buf:
-                line_no += 1
-                line = line_buf.rstrip("\r")
-                if any(m.group(0) in private_hashes for m in SHA256_HEX_RE.finditer(line)):
-                    hash_lines.append(line_no)
+        final_text = decoder.decode(b"", final=True)
+        line_buf += final_text
+        if line_buf:
+            line_no += 1
+            line = line_buf.rstrip("\r")
+            if any(m.group(0).lower() in priv_set for m in SHA256_HEX_RE.finditer(line)):
+                hash_lines.append(line_no)
     if total > TAG_SCAN_LIMIT:
         return total, has_tag, (h.hexdigest() if h is not None else None), hash_lines
     return total - crlf, has_tag, (h.hexdigest() if h is not None else None), hash_lines
@@ -327,7 +323,7 @@ def private_hashes_from_manifest(data: dict) -> set[str]:
             continue
         for h in (f["sha256"], f.get("source_sha256")):
             if isinstance(h, str) and h:
-                hashes.add(h)
+                hashes.add(h.lower())
     return hashes
 
 

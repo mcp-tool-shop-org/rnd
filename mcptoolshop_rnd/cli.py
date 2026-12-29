@@ -1795,7 +1795,7 @@ def cmd_raw(args):
                             "rnd raw private <folder> --as <name>")
             st = rawdata.ingest_private(source, private, args.name, _classifier(reasons, True),
                                         pinned_text=_pinned_text(), exclude=tuple(args.exclude or ()),
-                                        dry_run=args.dry_run)
+                                        dry_run=args.dry_run, public=public)
     except rawdata.RawError as exc:
         return fail(exc.code, str(exc), exc.hint, 1)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:

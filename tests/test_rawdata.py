@@ -1352,6 +1352,171 @@ class HardeningTests(unittest.TestCase):
             self.assertEqual(ctx.exception.code, "UNREADABLE_FILE")
             self.assertIn("permissions", ctx.exception.hint)
 
+    def test_ingest_private_routes_oversize_files_to_blob_store_d(self):
+        # Data file > SMALL_LIMIT and a .md file that crosses SMALL_LIMIT only after tagging both route to store 'd'.
+        src = self.base / "priv_big"
+        big_data = b"d" * (rawdata.SMALL_LIMIT + 50)
+        (src / "sub").mkdir(parents=True)
+        (src / "sub/big.jsonl").write_bytes(big_data)
+        tag_prefix = f"<!-- {TAG} -->\n".encode()
+        borderline_md = b"m" * (rawdata.SMALL_LIMIT - len(tag_prefix) + 1)
+        self.assertLessEqual(len(borderline_md), rawdata.SMALL_LIMIT)
+        self.assertGreater(len(tag_prefix) + len(borderline_md), rawdata.SMALL_LIMIT)
+        (src / "sub/borderline.md").write_bytes(borderline_md)
+        write(src, "sub/small.txt", "tiny\n")
+
+        # Dry-run succeeds even without store 'd' configured
+        with mock.patch.dict(os.environ, {}, clear=True):
+            st_dry = rawdata.ingest_private(src, self.private, "bigsrc", lambda r: "item-text", dry_run=True)
+        self.assertEqual(st_dry["private"], 3)
+        self.assertFalse((self.private / "manifest.json").exists())
+
+        # Without store 'd' configured and public=None, fails atomically before writing small.txt
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(rawdata.RawError) as ctx:
+                rawdata.ingest_private(src, self.private, "bigsrc", lambda r: "item-text")
+            self.assertEqual(ctx.exception.code, "NO_STORE_ROOT")
+        self.assertFalse((self.private / "private/bigsrc/sub/small.txt").exists())
+
+        # Using store.local.json via public=self.public works even when RND_DATA_STORE_D is unset
+        write(self.public, "store.local.json", json.dumps({"d": str(self.blobs)}))
+        with mock.patch.dict(os.environ, {}, clear=True):
+            st = rawdata.ingest_private(src, self.private, "bigsrc", lambda r: "item-text", public=self.public)
+        self.assertEqual(st["private"], 3)
+
+        pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
+        files_by_path = {f["path"]: f for f in pm["files"]}
+        copies_by_sha = {c["sha256"]: c for c in pm["copies"]}
+
+        # big.jsonl routed to store 'd', not written into git tree
+        big_entry = files_by_path["private/bigsrc/sub/big.jsonl"]
+        self.assertEqual(copies_by_sha[big_entry["sha256"]], {
+            "sha256": big_entry["sha256"],
+            "store": "d",
+            "location": rawdata.blob_rel(big_entry["sha256"]),
+        })
+        self.assertFalse((self.private / "private/bigsrc/sub/big.jsonl").exists())
+        big_blob = self.blobs / rawdata.blob_rel(big_entry["sha256"])
+        self.assertTrue(big_blob.is_file())
+        self.assertEqual(big_blob.read_bytes(), big_data)
+
+        # borderline.md crossed SMALL_LIMIT after tagging -> routed to store 'd' with tagged bytes
+        md_entry = files_by_path["private/bigsrc/sub/borderline.md"]
+        self.assertTrue(md_entry["tagged"])
+        self.assertEqual(copies_by_sha[md_entry["sha256"]]["store"], "d")
+        self.assertFalse((self.private / "private/bigsrc/sub/borderline.md").exists())
+        md_blob = self.blobs / rawdata.blob_rel(md_entry["sha256"])
+        self.assertEqual(md_blob.read_bytes(), tag_prefix + borderline_md)
+
+        # small.txt stayed in rnd-data-private git tree
+        small_entry = files_by_path["private/bigsrc/sub/small.txt"]
+        self.assertEqual(copies_by_sha[small_entry["sha256"]]["store"], "rnd-data-private")
+        self.assertTrue((self.private / "private/bigsrc/sub/small.txt").is_file())
+
+        # Full deep verify passes
+        self.assertEqual(rawdata.verify(self.public, self.private, deep=True), [])
+
+        # Small-only ingest without public or RND_DATA_STORE_D still succeeds
+        src_small = self.base / "priv_small_only"
+        write(src_small, "note.txt", "ok\n")
+        with mock.patch.dict(os.environ, {}, clear=True):
+            st_small = rawdata.ingest_private(src_small, self.private, "smallonly", lambda r: "item-text")
+        self.assertEqual(st_small["private"], 1)
+
+    def test_private_copies_deduplicated_across_ingests_and_update_pruning(self):
+        # Two runs share the exact same oversize private blob -> only one copy row in pm["copies"]
+        payload = b"q" * (rawdata.SMALL_LIMIT + 100)
+        src = self.base / "dedup_runs"
+        write(src, "r1/outcome.json", '{"v": 1}\n')
+        (src / "r1/shared_blind.bin").write_bytes(payload)
+        write(src, "r2/outcome.json", '{"v": 1}\n')
+        (src / "r2/shared_blind.bin").write_bytes(payload)
+
+        def classify(rel):
+            return "blind" if rel.endswith("shared_blind.bin") else None
+
+        rawdata.ingest_tree(src, self.public, self.private, "dd", classify,
+                            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
+        pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(pm["files"]), 2)
+        self.assertEqual(len(pm["copies"]), 1)
+        self.assertEqual(pm["copies"][0]["store"], "d")
+        self.assertEqual(rawdata.verify(self.public, self.private, deep=True), [])
+
+        # Also ingest the same payload via ingest_private -> still one copy row
+        src_priv = self.base / "dedup_priv"
+        src_priv.mkdir()
+        (src_priv / "copy1.bin").write_bytes(payload)
+        (src_priv / "copy2.bin").write_bytes(payload)
+        rawdata.ingest_private(src_priv, self.private, "ddpriv", lambda r: "item-text", public=self.public)
+        pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(pm["files"]), 4)
+        self.assertEqual(len(pm["copies"]), 1)
+        self.assertEqual(rawdata.verify(self.public, self.private, deep=True), [])
+
+        # Remove shared_blind.bin from r1 with update=True -> remaining_refs > 0, so copy stays
+        (src / "r1/shared_blind.bin").unlink()
+        write(src, "r1/outcome.json", '{"v": 2}\n')
+        rawdata.ingest_tree(src, self.public, self.private, "dd", classify, update=True,
+                            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
+        pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(pm["files"]), 3)
+        self.assertEqual(len(pm["copies"]), 1)
+        self.assertEqual(rawdata.verify(self.public, self.private, deep=True), [])
+
+        # Now test remaining_refs == 0 removes the deduplicated copy
+        src_one = self.base / "dedup_single"
+        write(src_one, "s1/outcome.json", '{"v": 1}\n')
+        unique_payload = b"u" * (rawdata.SMALL_LIMIT + 7)
+        (src_one / "s1/a_blind.bin").write_bytes(unique_payload)
+        (src_one / "s1/b_blind.bin").write_bytes(unique_payload)
+        rawdata.ingest_tree(src_one, self.public, self.private, "u1", lambda r: "blind" if "blind" in r else None,
+                            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
+        pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
+        u_sha = rawdata.sha256_file(src_one / "s1/a_blind.bin")
+        self.assertEqual(sum(1 for c in pm["copies"] if c["sha256"] == u_sha), 1)
+        (src_one / "s1/a_blind.bin").unlink()
+        (src_one / "s1/b_blind.bin").unlink()
+        write(src_one, "s1/outcome.json", '{"v": 2}\n')
+        rawdata.ingest_tree(src_one, self.public, self.private, "u1", lambda r: "blind" if "blind" in r else None,
+                            update=True, commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE)
+        pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(sum(1 for c in pm["copies"] if c["sha256"] == u_sha), 0)
+        self.assertEqual(rawdata.verify(self.public, self.private, deep=True), [])
+
+    def test_verify_reports_orphan_duplicate_and_oversize_private_copies(self):
+        src = self.base / "priv_verify"
+        write(src, "ok.txt", "hello\n")
+        rawdata.ingest_private(src, self.private, "pv", lambda r: "item-text", public=self.public)
+
+        pm_path = self.private / "manifest.json"
+        pm = json.loads(pm_path.read_text(encoding="utf-8"))
+
+        # 1. Duplicate copy tuple
+        pm["copies"].append(dict(pm["copies"][0]))
+        # 2. Orphan copy whose sha256 is absent from files[]
+        orphan_sha = "a" * 64
+        pm["copies"].append({"sha256": orphan_sha, "store": "d", "location": rawdata.blob_rel(orphan_sha)})
+        # 3. Oversize file tracked directly in rnd-data-private git
+        oversize_rel = "private/pv/oversize.bin"
+        oversize_path = self.private / oversize_rel
+        oversize_bytes = b"z" * (rawdata.SMALL_LIMIT + 1)
+        oversize_path.write_bytes(oversize_bytes)
+        oversize_sha = rawdata.sha256_file(oversize_path)
+        pm["files"].append({"path": oversize_rel, "sha256": oversize_sha, "bytes": len(oversize_bytes),
+                            "reason": "item-text", "tagged": False})
+        pm["copies"].append({"sha256": oversize_sha, "store": "rnd-data-private", "location": oversize_rel})
+        pm_path.write_text(json.dumps(pm), encoding="utf-8")
+
+        probs = rawdata.verify(self.public, self.private)
+        rules = {getattr(p, "rule", "") for p in probs}
+        self.assertIn("DUPLICATE_COPY", rules)
+        self.assertIn("ORPHAN_COPY", rules)
+        self.assertIn("OVERSIZE_GIT_FILE", rules)
+        joined = " | ".join(probs)
+        self.assertIn("over 256 KB in git", joined)
+        self.assertNotIn(orphan_sha, joined)
+
     def test_copy_checked_readonly_replace_and_tmp_cleanup(self):
         src = write(self.base, "copy_src.txt", "fresh payload\n")
         dst = write(self.base, "copy_dst.txt", "old payload\n")

@@ -139,7 +139,7 @@
        "out_dir": "w0",
        "wave": "write",
        "drafts": "wave-drafts.jsonl",
-       "drafts_sha256": "4e69c04ef99230e8cdb18a57478a53ffadc4df3fc49b5c0d4d10f4e57f1d14c7",
+       "drafts_sha256": "<redacted-private-sha256>",
        "states": {
         "awaiting_critique": 6,
         "needs_rewrite": 0,
@@ -215,7 +215,7 @@
        "out_dir": "w0",
        "wave": "write",
        "drafts": "wave-drafts.jsonl",
-       "drafts_sha256": "01dbd3f5027fd1e2bcd9d743317f1876d13833cedb56ddfe11e533f738e79c25",
+       "drafts_sha256": "<redacted-private-sha256>",
        "states": {
         "awaiting_critique": 8,
         "needs_rewrite": 0,

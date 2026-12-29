@@ -302,6 +302,13 @@ class ReceiptRulesTests(unittest.TestCase):
             f"{w}/out/pilot/lesson-T02-plan.json": "item-text",
             "colab/window13t-rescore-20261018/out/rescore/rescore.log": "item-text",
             "colab/window13t-rescore-20261018/rescore-out.tar": "item-text",
+            "colab/window13t-rescore-20261018/card-values.json": None,
+            "colab/window13t-rescore-20261018/vm_gate.py": None,
+            "colab/window13t-rescore-20261018/smoke_window.sh": None,
+            "colab/window13t-rescore-20261018/upload/llama-server.gz.part00": None,
+            "colab/window13v-rung-critic-eval-a-20261019/card-values.json": None,
+            "colab/window13v-rung-critic-eval-a-20261019/out/critic-eval/s0/critic-eval.log": "item-text",
+            "colab/window12g-20261017/resume/pilot-w0/granite-4.2-30b.jsonl.sha256": "item-text",
             f"{w}/critic-eval-out.json": "item-text",
             f"{w}/job-with-checkpoints.log": "item-text",
             # public by the Director's ruling (2026-10-19): R&D's benchmark data; held-out there is a calibration split
@@ -1845,6 +1852,251 @@ class HardeningTests(unittest.TestCase):
         self.assertEqual(base_resolve_counts.get(self.public), 1)
         self.assertEqual(base_resolve_counts.get(self.private), 1)
         self.assertEqual(base_resolve_counts.get(self.blobs), 1)
+
+
+class CrossRepoHashGateTests(unittest.TestCase):
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp())
+        self.addCleanup(rmtree_force, self.base)
+        self.public, self.private, self.blobs = make_stores(self.base)
+        env = mock.patch.dict(os.environ, {"RND_DATA_STORE_D": str(self.blobs)})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def _seed_private(self):
+        priv_src = self.base / "priv_src"
+        priv_src.mkdir(parents=True, exist_ok=True)
+        sealed_bytes = b'{"item": "sealed evaluation item text payload"}\n'
+        note_bytes = b"# private researcher note long enough\n"
+        tiny_bytes = b"{}"
+        (priv_src / "sealed.jsonl").write_bytes(sealed_bytes)
+        (priv_src / "note.md").write_bytes(note_bytes)
+        (priv_src / "tiny.json").write_bytes(tiny_bytes)
+        rawdata.ingest_private(priv_src, self.private, "seed", lambda _r: "item-text")
+        pm = json.loads((self.private / "manifest.json").read_text(encoding="utf-8"))
+        by_path = {f["path"]: f for f in pm["files"]}
+        return (
+            sealed_bytes,
+            note_bytes,
+            tiny_bytes,
+            by_path["private/seed/sealed.jsonl"]["sha256"],
+            by_path["private/seed/note.md"]["source_sha256"],
+            by_path["private/seed/tiny.json"]["sha256"],
+        )
+
+    def test_verify_detects_cross_repo_manifest_copy_whole_file_and_text_collisions(self):
+        sealed_bytes, _note_bytes, tiny_bytes, sealed_sha, source_sha, tiny_sha = self._seed_private()
+        pub_src = self.base / "pub_src"
+        write(pub_src, "run1/outcome.json", '{"ok": true, "note": "clean public outcome"}\n')
+        rawdata.ingest_tree(
+            pub_src, self.public, self.private, "p", lambda _r: None,
+            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE,
+        )
+
+        # 1. Inject whole-file overlap + manifest files[] and copies[] collision
+        (self.public / "runs/p--run1/files/leaked.jsonl").write_bytes(sealed_bytes)
+        mp = self.public / "runs/p--run1/manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        m["files"].append({
+            "path": "leaked.jsonl",
+            "sha256": sealed_sha,
+            "bytes": len(sealed_bytes),
+            "tier": "T4",
+            "licence": "CC-BY-4.0",
+            "visibility": "public",
+        })
+        m["copies"].append({
+            "sha256": sealed_sha,
+            "store": "rnd-data",
+            "location": "runs/p--run1/files/leaked.jsonl",
+        })
+        mp.write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
+
+        # 2. Inject embedded 64-hex text leak (both sha256 and source_sha256), plus trivial hash and binary file
+        write(self.public, "docs/report.txt", f"ok\nref={sealed_sha}\nok\norig={source_sha}\ntiny={tiny_sha}\n")
+        (self.public / "docs/blob.bin").write_bytes(b"\xff\xfe\x00" + sealed_sha.encode("ascii"))
+        write(self.public, "docs/empty-obj.json", tiny_bytes.decode("utf-8"))
+
+        report, skipped = {}, {}
+        problems = rawdata.verify(self.public, self.private, skipped=skipped, report=report)
+        rules = {(p.rule, p.where) for p in problems}
+        self.assertIn(("PRIVATE_HASH_IN_MANIFEST", "p--run1/files[1]"), rules)
+        self.assertIn(("PRIVATE_HASH_IN_COPY", "p--run1/copies[1]"), rules)
+        self.assertIn(("PRIVATE_FILE_IN_PUBLIC", "runs/p--run1/files/leaked.jsonl"), rules)
+        self.assertIn(("PRIVATE_HASH_IN_TEXT", "docs/report.txt:2"), rules)
+        self.assertIn(("PRIVATE_HASH_IN_TEXT", "docs/report.txt:4"), rules)
+        # Trivial hash line 5, trivial whole file, and binary file must not be flagged
+        self.assertNotIn(("PRIVATE_HASH_IN_TEXT", "docs/report.txt:5"), rules)
+        self.assertNotIn(("PRIVATE_FILE_IN_PUBLIC", "docs/empty-obj.json"), rules)
+        self.assertFalse(any(p.where.startswith("docs/blob.bin") for p in problems))
+
+        # Raw private hashes must never appear in problem text, where, or --json output
+        payload = rawdata.as_json(problems, report, skipped, public_only=False)
+        serialized = json.dumps(payload) + "\n" + "\n".join(str(p) for p in problems)
+        self.assertNotIn(sealed_sha, serialized)
+        self.assertNotIn(source_sha, serialized)
+
+        # --public-only skips cross-repo checks so public CI passes without rnd-data-private
+        pub_only_problems = rawdata.verify(self.public, self.private, public_only=True)
+        cross_rules = {"PRIVATE_HASH_IN_MANIFEST", "PRIVATE_HASH_IN_COPY", "PRIVATE_FILE_IN_PUBLIC", "PRIVATE_HASH_IN_TEXT"}
+        self.assertFalse(any(p.rule in cross_rules for p in pub_only_problems))
+
+    def test_ingest_tree_rejects_public_file_matching_private_manifest(self):
+        sealed_bytes, note_bytes, tiny_bytes, sealed_sha, source_sha, _tiny_sha = self._seed_private()
+
+        # 1. Public file matching private sha256 is rejected before writing anything
+        src1 = self.base / "src_collide_sha"
+        (src1 / "r1").mkdir(parents=True, exist_ok=True)
+        (src1 / "r1/outcome.json").write_bytes(sealed_bytes)
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_tree(
+                src1, self.public, self.private, "c1", lambda _r: None,
+                commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE,
+            )
+        self.assertEqual(ctx.exception.code, "PRIVATE_HASH_COLLISION")
+        self.assertNotIn(sealed_sha, f"{ctx.exception} {ctx.exception.hint}")
+        self.assertFalse((self.public / "runs").exists())
+
+        # 2. Public file matching private source_sha256 (untagged original) is rejected
+        src2 = self.base / "src_collide_src"
+        (src2 / "r1").mkdir(parents=True, exist_ok=True)
+        (src2 / "r1/note.md").write_bytes(note_bytes)
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_tree(
+                src2, self.public, self.private, "c2", lambda _r: None,
+                commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE,
+            )
+        self.assertEqual(ctx.exception.code, "PRIVATE_HASH_COLLISION")
+        self.assertNotIn(source_sha, f"{ctx.exception} {ctx.exception.hint}")
+
+        # 3. Same-batch public/private collision is rejected
+        src3 = self.base / "src_same_batch"
+        shared = '{"shared": "non-trivial payload in same ingest"}\n'
+        write(src3, "r1/public.json", shared)
+        write(src3, "r1/blind_copy.json", shared)
+        with self.assertRaises(rawdata.RawError) as ctx:
+            rawdata.ingest_tree(
+                src3, self.public, self.private, "c3",
+                lambda r: "blind" if "blind" in r else None,
+                commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE,
+            )
+        self.assertEqual(ctx.exception.code, "PRIVATE_HASH_COLLISION")
+
+        # 4. Trivial (< 16 bytes) public file matching a trivial private entry is allowed
+        src4 = self.base / "src_trivial"
+        (src4 / "r1").mkdir(parents=True, exist_ok=True)
+        (src4 / "r1/empty.json").write_bytes(tiny_bytes)
+        st = rawdata.ingest_tree(
+            src4, self.public, self.private, "c4", lambda _r: None,
+            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE,
+        )
+        self.assertEqual(st["public"], 1)
+
+    def test_cross_repo_helpers_and_verify_edge_cases(self):
+        _sealed_bytes, _note_bytes, _tiny_bytes, sealed_sha, _source_sha, _tiny_sha = self._seed_private()
+
+        # _private_hashes_from_data skips non-list files and non-dict entries
+        self.assertEqual(rawdata._private_hashes_from_data({"files": "bad"}), set())
+        self.assertEqual(
+            rawdata._private_hashes_from_data({
+                "files": ["not-a-dict", {"sha256": sealed_sha, "bytes": 64}],
+            }),
+            {sealed_sha},
+        )
+
+        # _text_hash_lines handles empty hash set and OSError (both suppressed and re-raised)
+        missing = self.base / "does-not-exist.txt"
+        self.assertEqual(rawdata._text_hash_lines(missing, set()), [])
+        self.assertEqual(rawdata._text_hash_lines(missing, {sealed_sha}, raise_on_error=False), [])
+        with self.assertRaises(OSError):
+            rawdata._text_hash_lines(missing, {sealed_sha}, raise_on_error=True)
+
+        # verify(..., run=...) scopes public tree scan to runs/<run>/ and reports UNREADABLE_FILE on OSError
+        pub_src = self.base / "pub_scoped"
+        write(pub_src, "run1/outcome.json", '{"ok": true, "note": "clean public outcome"}\n')
+        rawdata.ingest_tree(
+            pub_src, self.public, self.private, "p", lambda _r: None,
+            commit=TEST_COMMIT, licence_for=DEFAULT_LICENCE,
+        )
+        write(self.public, "docs/outside.txt", f"ref={sealed_sha}\n")
+
+        scoped = rawdata.verify(self.public, self.private, run="p--run1")
+        self.assertFalse(any(p.where.startswith("docs/outside.txt") for p in scoped))
+
+        with mock.patch.object(rawdata, "_text_hash_lines", side_effect=OSError("locked")):
+            unreadable = rawdata.verify(self.public, self.private, run="p--run1")
+        self.assertTrue(any(p.rule == "UNREADABLE_FILE" for p in unreadable))
+
+        # Malformed private/manifest.json with run=... reports BAD_MANIFEST for private
+        (self.private / "manifest.json").write_text("{not-json", encoding="utf-8")
+        bad_priv = rawdata.verify(self.public, self.private, run="p--run1")
+        self.assertTrue(any(p.rule == "BAD_MANIFEST" and p.where == "private" for p in bad_priv))
+
+    def test_uppercase_hex_non_utf8_nul_binary_and_private_run_parity(self):
+        _sealed_bytes, _note_bytes, _tiny_bytes, sealed_sha, _source_sha, _tiny_sha = self._seed_private()
+
+        # 1. Uppercase 64-hex and non-UTF-8 (0xff) text leaks are caught, while NUL-byte (0x00) binary is skipped
+        upper_file = write(self.public, "docs/upper.txt", f"ok\nUPPER={sealed_sha.upper()}\n")
+        non_utf8_file = self.public / "docs/non_utf8.log"
+        non_utf8_file.write_bytes(b"prefix \xff line\nleak=" + sealed_sha.upper().encode("ascii") + b"\n")
+        nul_bin_file = self.public / "docs/binary.dat"
+        nul_bin_file.write_bytes(b"bin\x00header\n" + sealed_sha.encode("ascii") + b"\n")
+
+        self.assertEqual(rawdata._text_hash_lines(upper_file, {sealed_sha}), [2])
+        self.assertEqual(rawdata._text_hash_lines(non_utf8_file, {sealed_sha}), [2])
+        self.assertEqual(rawdata._text_hash_lines(nul_bin_file, {sealed_sha}), [])
+        upper_file.unlink()
+        non_utf8_file.unlink()
+        nul_bin_file.unlink()
+
+        # 2. Run-level parity: PRIVATE_LIST_MISMATCH, PRIVATE_COUNT_MISMATCH, and PRIVATE_ORPHAN_RUN
+        src = self.base / "src_parity"
+        write(src, "r1/outcome.json", '{"run": 1}\n')
+        write(src, "r1/launch.out", "C:/" + "Users/someone/launch\n")
+        write(src, "r1/secret_items.jsonl", '{"prompt": "synthetic private payload"}\n')
+        rawdata.ingest_tree(
+            src,
+            self.public,
+            self.private,
+            "par",
+            lambda rel: "identity" if rel.endswith("launch.out") else ("item-text" if rel.endswith(".jsonl") else None),
+            commit=TEST_COMMIT,
+            licence_for=DEFAULT_LICENCE,
+        )
+        self.assertEqual(rawdata.verify(self.public, self.private), [])
+
+        mp = self.public / "runs/par--r1/manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        m["private_files"]["item-text"] = 99
+        m["files"] = [f for f in m["files"] if f.get("visibility") != "private"]
+        mp.write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
+
+        pm_path = self.private / "manifest.json"
+        pm = json.loads(pm_path.read_text(encoding="utf-8"))
+        ghost_file = write(self.private, "runs/par--ghost/secret.txt", "synthetic ghost private data\n")
+        g_sha = rawdata.sha256_file(ghost_file)
+        pm["files"].append({
+            "path": "runs/par--ghost/secret.txt",
+            "sha256": g_sha,
+            "bytes": ghost_file.stat().st_size,
+            "reason": "item-text",
+            "tagged": False,
+        })
+        pm["copies"].append({
+            "sha256": g_sha,
+            "store": "rnd-data-private",
+            "location": "runs/par--ghost/secret.txt",
+        })
+        pm_path.write_text(json.dumps(pm, indent=1) + "\n", encoding="utf-8")
+
+        probs = rawdata.verify(self.public, self.private)
+        rules = {p.rule for p in probs}
+        self.assertIn("PRIVATE_LIST_MISMATCH", rules)
+        self.assertIn("PRIVATE_COUNT_MISMATCH", rules)
+        self.assertIn("PRIVATE_ORPHAN_RUN", rules)
+        rendered = "\n".join(str(p) for p in probs) + json.dumps(rawdata.as_json(probs, {}, {}, public_only=False))
+        self.assertNotIn(g_sha, rendered.lower())
+        self.assertNotIn("secret.txt", rendered)
 
 
 class ContractParityTests(unittest.TestCase):

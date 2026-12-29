@@ -204,7 +204,7 @@
        "thinking_tokens": 30424,
        "output_tokens": 30638,
        "wall_s": 923.4,
-       "sha256": "ef6f315133b425b0c390d8d1a9e5f2e958876adcdba286256de55429577d91a6"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,
@@ -265,14 +265,14 @@
        "thinking_tokens": 10227,
        "output_tokens": 11911,
        "wall_s": 464.9,
-       "sha256": "05296f503ff816082264ce90f432bb8ed32a59106e12b392af446a89d61b9344"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,
        "out_dir": "w0",
        "wave": "write",
        "drafts": "wave-drafts.jsonl",
-       "drafts_sha256": "be30e904a1f8bd6e726fc74332d3f9b8ca7909610fddfeb3d09d3ff47a7a04d0",
+       "drafts_sha256": "<redacted-private-sha256>",
        "states": {
         "awaiting_critique": 2,
         "needs_rewrite": 0,
@@ -313,7 +313,7 @@
        "thinking_tokens": 18214,
        "output_tokens": 18434,
        "wall_s": 556.4,
-       "sha256": "fbe4e71fa3677459c3999dda4d631a72e9c89fe4533fbff5a8e5e5e0df9c1939"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,
@@ -418,7 +418,7 @@
        "thinking_tokens": 11276,
        "output_tokens": 11387,
        "wall_s": 344.8,
-       "sha256": "a5d021097c10300e9b99a5a851f0be1793c78441c9a125403d1e8b177cbefb5d"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,
@@ -521,7 +521,7 @@
        "thinking_tokens": 14368,
        "output_tokens": 14465,
        "wall_s": 436.4,
-       "sha256": "83ac321e6d9e3883de8149a4c77666a9406f40f9e494cbd6d0e3fb134ce2910e"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,
@@ -630,7 +630,7 @@
        "thinking_tokens": 30147,
        "output_tokens": 30328,
        "wall_s": 916.1,
-       "sha256": "a539f9e4b89246a2344e2ec1fef856fa5aa877ba65d653da313b15ff88dc5d80"
+       "sha256": "<redacted-private-sha256>"
       },
       "result": {
        "exclusion_state": null,

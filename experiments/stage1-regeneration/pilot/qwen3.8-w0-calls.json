@@ -6,7 +6,7 @@
  "reply_budget_tokens": 16384,
  "source": {
   "file": "generations-w0.jsonl (Publisher receipts, window10d-20261017/midpoint)",
-  "sha256": "14aa34ad3332f0afbec345b6f813c442c5d9127cc9be763b1afe013cc87e5472"
+  "sha256": "<redacted-private-sha256>"
  },
  "calls": [
   {

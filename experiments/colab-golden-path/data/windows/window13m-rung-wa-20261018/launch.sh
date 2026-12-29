@@ -14,11 +14,11 @@ D=window13m-rung-wa-20261018
 cd "$D" || exit 2
 [ -n "${HF_TOKEN_GGUF_READ:-}" ] || { echo "REFUSED: HF_TOKEN_GGUF_READ didn't reach WSL"; exit 2; }
 check() { [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$2" ] || { echo "REFUSED: $1 is not $2" >&2; exit 2; }; }
-check resume.tar 3d8b7ed583a3d23ace92c9263a7d59e006f06dc246adabf27e5d66dbdd7f15c1
-check prior.tar ed8263776dc09b7e64688b37bcd097b415740895aafdc83beb2abc6bf23efc50
-check pack.tar aa11101c9d47e45f3d5626342906090f5360dc2809da80c8318e6bdc21f90fbb
+check resume.tar <redacted-private-sha256>
+check prior.tar <redacted-private-sha256>
+check pack.tar <redacted-private-sha256>
 check card-values.json 36cd89bbd95f2918528ae40b6ebfc1b91c3f17daccc0db708f36251b0bc9e207
-check pin_window.py 3b6dbb5b477fc48963bdbbb842b80ab68a1004c073ad6294bdb15be84ab738bc
+check pin_window.py <redacted-private-sha256>
 unset PIN_PILOT_TWINS PIN_ONLY PIN_PILOT_CRITIC_FOR HF_TOKEN HF_TOKEN_GGUF_WRITE
 export PIN_STUB=1 PIN_GPU=CPU PIN_HIGH_MEM=1 PIN_SESSION=pinw13m PIN_CAP_UNITS=1 PIN_WALL_S=7200
 export PIN_SKIP_BINARY=1 PIN_STALL_S=2400 PIN_GATE_MIN_RAM_GB=40

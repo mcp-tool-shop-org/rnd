@@ -11,6 +11,11 @@ NANO an ordinary library update (entries filed or revised, results added).
 
 ## [Unreleased]
 
+## [1.7.0.0.0] - 2026-12-28
+
+- Harden cross-repo privacy verification (`#435`, `#437`): enforce private `SMALL_LIMIT`, deduplicate `copies[]`, add `receipts.json` and `PRIVATE_LIST_MISMATCH` / `PRIVATE_COUNT_MISMATCH` / `PRIVATE_ORPHAN_RUN` run-parity checks with case-insensitive 64-hex scanning and NUL-safe decoding, and scrub leaked hashes
+- Harden SQLite read-only safety (`#424`), `serve` lifecycle, SQLite recovery, rawdata integrity, scorer, and chart/site generator test suites (`#429`, `#434`, `#436`) plus Waves 1–6 security, performance, accessibility, and CI/site fixes (`#416`–`#439`)
+
 ## [1.6.0.0.0] - 2026-12-28
 
 - Add zero-dependency Research Bench CLI commands: `rnd bench export [--out PATH] [--json]` and loopback-only `rnd serve [--host HOST] [--port PORT] [--no-open]` with live SQLite FTS5 `/api/search`, `/api/bench.json`, `/api/entry/<id>`, `/health`, and startup-enumerated `/charts/` serving

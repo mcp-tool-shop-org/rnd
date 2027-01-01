@@ -963,6 +963,10 @@
           "path": "entries/2027/2027-01-01-audit-reporting-and-state-boundaries.md"
         },
         {
+          "hash": "04f43704a92162618b7d3937f8c789195142debb8825d9067e6fe1a64f598e33",
+          "path": "entries/2027/2027-01-01-focus-and-literal-search.md"
+        },
+        {
           "hash": "ec4fa2e4f41eaadd682345410fdf187de227bd804ef88addbb5fc4a0d8457df3",
           "path": "entries/2027/2027-01-01-stitch-board-turnover-and-regressions.md"
         },
@@ -18802,8 +18806,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "d3637c1852bdd5e3c677dc7b6e6d0b453a856ffb",
-    "tracked": 1337
+    "commit": "28d2ab299b712efd3d7a70cf2cd9321dc7cf7094",
+    "tracked": 1338
   },
   "landings": [
     {

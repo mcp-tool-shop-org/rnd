@@ -41,10 +41,11 @@ All five art-craft repositories reached `0` open PRs with green `main` pipelines
   - `mcp-tool-shop-org/polyglot-mcp`: `#114`–`#116` (`main` green).
   - `mcp-tool-shop-org/forkctl`: `#30`–`#37` (`#37` `d659ad87` -> `d5156231`, aligning MCP input validation with published schemas for all 22 tools; post-merge `main` CI `53093840646` and Pages build `53093840822` green).
   - `mcp-tool-shop-org/.github`: `#68`–`#69` (`main` green).
-  - `mcp-tool-shop-org/sprite-foundry`: `#17`–`#18` (`#18` `78da2d59` merged; `#19` held).
-  - `mcp-tool-shop-org/sprite-motion`: `#5`–`#7` (`#5` `3af78e1a`, `#6` `dcaa6c5c`, `#7` `9e5d5122` merged sequentially; `#8` held in draft).
+  - `mcp-tool-shop-org/sprite-foundry`: `#17`–`#19` (`#18` `78da2d59`, `#19` `5983dfcc` merged).
+  - `mcp-tool-shop-org/sprite-motion`: `#5`–`#8` (`#5` `3af78e1a`, `#6` `dcaa6c5c`, `#7` `9e5d5122`, `#8` `87edf272` merged sequentially).
   - `mcp-tool-shop-org/sprite-foundry-2p5d`: `#8`–`#9` (`#8` `6e06b074`, `#9` `856beb39` merged sequentially; `#10` held as review-only draft).
-  - `mcp-tool-shop-org/sprite-motion-mcp`: `#20` (`55a2f404` merged).
+  - `mcp-tool-shop-org/sprite-motion-mcp`: `#20`–`#21` (`#20` `55a2f404`, `#21` `3a16e71a` merged).
+  - **Held Review-Only Drafts:** `polyglot-mcp #117`, `forkctl #38`, `sprite-foundry-2p5d #10`, and `sprite-foundry-packs #26`.
 
 ### 4. Operational Lessons
 

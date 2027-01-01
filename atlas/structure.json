@@ -987,6 +987,10 @@
           "path": "entries/2027/2027-01-01-ws11-ws19-ws20-fleet-hardening-and-oidc-parity.md"
         },
         {
+          "hash": "a27674d55d8e56563ceb2ea0e5fc0e7a2995241e32a295a916591b1c3609e874",
+          "path": "entries/2027/2027-01-01-ws20-accessibility-and-history.md"
+        },
+        {
           "hash": "db30b519986800741a2a98c91fc19246ee9fffb64e3b69e08bc907b102a06aaa",
           "path": "entries/_template.md"
         }
@@ -18810,8 +18814,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "4152e98ecc4b1e86c21890766be9391f979d313d",
-    "tracked": 1339
+    "commit": "7b09f674d8592a20bfce280146b2fcbf401c3f3f",
+    "tracked": 1340
   },
   "landings": [
     {

@@ -59,50 +59,30 @@ jobs:
         with:
           sarif_file: results.sarif
 
-      - name: Summarize scorecard result
-        if: always()
+  summarize:
+    name: Summarize scorecard result
+    needs: analysis
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Write job summary
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SECURITY_URL: ${{ github.server_url }}/${{ github.repository }}/security/code-scanning
-          HAS_SARIF: ${{ hashFiles('results.sarif') != '' }}
+          ANALYSIS_RESULT: ${{ needs.analysis.result }}
         run: |
           {
-            if [ "${HAS_SARIF}" = "true" ]; then
-              sarif_present="\`results.sarif\` generated"
-              if [ "${{ steps.artifact.outcome }}" = "success" ]; then
-                artifact_details="Artifact \`SARIF file\` uploaded ([workflow run](${RUN_URL}))"
-              else
-                artifact_details="\`results.sarif\` present; artifact upload ${{ steps.artifact.outcome }} ([workflow run](${RUN_URL}))"
-              fi
-              if [ "${{ steps.sarif.outcome }}" = "success" ]; then
-                sarif_details="\`results.sarif\` uploaded to [Code scanning](${SECURITY_URL})"
-              else
-                sarif_details="\`results.sarif\` present; code-scanning upload ${{ steps.sarif.outcome }} ([Code scanning](${SECURITY_URL}))"
-              fi
-            else
-              sarif_present="\`results.sarif\` not generated"
-              artifact_details="Skipped (\`results.sarif\` not generated)"
-              sarif_details="Skipped (\`results.sarif\` not generated)"
-            fi
-            echo "### OpenSSF Scorecard (${{ job.status }})"
+            echo "### OpenSSF Scorecard (${ANALYSIS_RESULT})"
             echo ""
-            echo "| Check | Status | Details |"
+            echo "| Job | Status | Details |"
             echo "| --- | --- | --- |"
-            echo "| Run analysis | ${{ steps.analysis.outcome }} | OpenSSF Scorecard SARIF audit (${sarif_present}) |"
-            echo "| Upload artifact | ${{ steps.artifact.outcome }} | ${artifact_details} |"
-            echo "| Upload SARIF | ${{ steps.sarif.outcome }} | ${sarif_details} |"
-            if [ "${{ job.status }}" = "success" ]; then
-              echo ""
-              if [ "${HAS_SARIF}" = "true" ] && [ "${{ steps.sarif.outcome }}" = "success" ]; then
-                echo "OpenSSF Scorecard completed; \`results.sarif\` uploaded as \`SARIF file\` on the [workflow run](${RUN_URL}) and to [Code scanning](${SECURITY_URL})."
-              else
-                echo "OpenSSF Scorecard completed (${sarif_present}); see the [workflow run](${RUN_URL}) and [Code scanning](${SECURITY_URL})."
-              fi
-            else
+            echo "| Scorecard analysis | ${ANALYSIS_RESULT} | [Workflow run](${RUN_URL}) · [Code scanning](${SECURITY_URL}) |"
+            if [ "${ANALYSIS_RESULT}" != "success" ]; then
               echo ""
               echo "Remediation:"
               echo "- Inspect the [workflow run](${RUN_URL}) and [Code scanning](${SECURITY_URL}) view for failure details."
-              echo "- If \`Run analysis\` failed, check \`ossf/scorecard-action\` logs, \`id-token: write\` / \`actions: read\` permissions, and \`publish_results\` errors."
-              echo "- If \`Upload artifact\` or \`Upload SARIF\` failed, verify \`results.sarif\` was produced and \`security-events: write\` permission is enabled on the default branch."
+              echo "- Check \`ossf/scorecard-action\` logs, \`id-token: write\` / \`actions: read\` permissions, and \`publish_results\` errors."
             fi
           } >> "$GITHUB_STEP_SUMMARY"

@@ -991,6 +991,10 @@
           "path": "entries/2027/2027-01-01-ws20-accessibility-and-history.md"
         },
         {
+          "hash": "bf45df75be0d7cc4b15d8cc85c60196441fcd2d356435dbd8443698eb401ca8b",
+          "path": "entries/2027/2027-01-01-ws20-performance-and-registry.md"
+        },
+        {
           "hash": "db30b519986800741a2a98c91fc19246ee9fffb64e3b69e08bc907b102a06aaa",
           "path": "entries/_template.md"
         }
@@ -18814,8 +18818,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "7b09f674d8592a20bfce280146b2fcbf401c3f3f",
-    "tracked": 1340
+    "commit": "9da530d5c2fa96a285435e6b4daed108d1ebf312",
+    "tracked": 1341
   },
   "landings": [
     {

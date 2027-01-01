@@ -52,7 +52,7 @@
           "path": ".github/workflows/release.yml"
         },
         {
-          "hash": "53742de58ad47e739207fb3407f87a4ef764be126b0c8ef22357fc9becf94c06",
+          "hash": "cebbaaf664b4f14a0939bf977c3ab4ae31be29ee71e51d5f0173508d4ee72cd3",
           "path": ".github/workflows/scorecard.yml"
         },
         {
@@ -961,6 +961,10 @@
         {
           "hash": "1d7e66844884ba30706ae6dcbb5f0eb16520977152bcd754b66f70c9873ca44b",
           "path": "entries/2027/2027-01-01-audit-reporting-and-state-boundaries.md"
+        },
+        {
+          "hash": "8a51f7307171f39a011e07b5d3f2697e973efd1c8438a7a28e384e7e67238c84",
+          "path": "entries/2027/2027-01-01-charter-worlds-releases-and-post-cutoff-merges.md"
         },
         {
           "hash": "14873124a2f65a781e3a60ed1ab225be860695b804773a2bc3cd860d070ade48",
@@ -16143,7 +16147,7 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "b6774a94ba13fc17a8dc06b8fcce90df4d00ff458b98a6932bf48735ddbfc545",
+          "hash": "e2a1943566fb2fe42c1da429306499d170462dee9ab5ad1b23883611582b51f0",
           "names": [
             "mcptoolshop_rnd/__init__.py",
             "rnd/__init__.py"
@@ -18486,11 +18490,11 @@
       "commands": [
         {
           "dir": "",
-          "job": "analysis",
+          "job": "summarize",
           "programs": [
             "echo"
           ],
-          "step": "Summarize scorecard result"
+          "step": "Write scorecard summary"
         }
       ],
       "elsewhere": [],
@@ -18499,6 +18503,22 @@
         {
           "basis": "declared",
           "name": "analysis",
+          "runsOn": [
+            {
+              "labels": [
+                "ubuntu-latest"
+              ],
+              "platform": {
+                "cpu": "x64",
+                "libc": "glibc",
+                "os": "linux"
+              }
+            }
+          ]
+        },
+        {
+          "basis": "declared",
+          "name": "summarize",
           "runsOn": [
             {
               "labels": [
@@ -18549,13 +18569,6 @@
         },
         {
           "event": "workflow_dispatch"
-        }
-      ],
-      "unresolvedExpressions": [
-        {
-          "adds": "words",
-          "job": "analysis",
-          "step": "Summarize scorecard result"
         }
       ],
       "uses": [
@@ -18818,8 +18831,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "9da530d5c2fa96a285435e6b4daed108d1ebf312",
-    "tracked": 1341
+    "commit": "e4f07944c81a720950b3f4f6db13f974f91ea5a2",
+    "tracked": 1342
   },
   "landings": [
     {

@@ -531,6 +531,8 @@ class PackagingAndCiContracts(unittest.TestCase):
         for step_id in ("analysis", "artifact", "sarif"):
             self.assertIn(f"id: {step_id}", scorecard)
             self.assertIn(f"steps.{step_id}.outcome", scorecard)
+        scorecard_analysis = scorecard.split("\n  analysis:\n", 1)[1].split("\n  summarize:\n", 1)[0]
+        self.assertNotIn("\n        run:", scorecard_analysis)
         self.assertIn("Summarize scorecard result", scorecard)
         self.assertIn("### OpenSSF Scorecard (${{ job.status }})", scorecard)
         self.assertIn("results.sarif", scorecard)

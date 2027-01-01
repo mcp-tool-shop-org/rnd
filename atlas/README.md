@@ -1,6 +1,6 @@
 # rnd: how it works
 
-Mapped at 2027-01-01 from commit c1e5be8 by Atlas 1.28.0.
+Mapped at 2027-01-01 from commit 4116177 by Atlas 1.28.0.
 
 ## What this is
 
@@ -8,17 +8,9 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 
 18 parts, mostly Python (164 files), shell (30), JavaScript (9), TypeScript (9), Astro (7), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; CI and Release each reach 9 parts, and CI is followed because a pull request goes through it. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2026-12-28 (1ce2b52)
+## What changed since 2027-01-01 (c1e5be8)
 
-- CI no longer runs experiments/cuda-graphs/test_graphed_heads.py, experiments/data-designer/tests/, experiments/interlock-relay/stage1/test_analyze.py and 36 more.
-- Release now also runs experiments/ and tests/.
-- Release now also checks mcptoolshop_rnd/.
-- And 2 more changes to doors.
-- LICENSE is now also read by pyproject.toml.
-- README.md is now also read by pyproject.toml.
-- instruments/ is now also read by tests/test_rnd.py.
-- And 1 more new writer or reader of a place.
-- 4 files added and 35 changed content, across 8 parts.
+Nothing structural changed since 2027-01-01; 1 file added.
 
 ## What comes in
 

@@ -963,6 +963,10 @@
           "path": "entries/2027/2027-01-01-stitch-board-turnover-and-regressions.md"
         },
         {
+          "hash": "fc69800b2af02a4700b8bcb5e5690357033fd75da16cd5fafb8fb2ec7f9b3958",
+          "path": "entries/2027/2027-01-01-stitch-performance-and-restored-state.md"
+        },
+        {
           "hash": "11b5bf7dc695bcdbf9d2b35117f234e26d866e1cf828aa1f01748da13b4ef75b",
           "path": "entries/2027/2027-01-01-stitch-verification-and-runtime-fixes.md"
         },
@@ -18794,8 +18798,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "41161775eb0737930aa134d693e8f971fa341139",
-    "tracked": 1335
+    "commit": "af75f7da38d0f27915dafcf3c0e50fec2a79f2e8",
+    "tracked": 1336
   },
   "landings": [
     {

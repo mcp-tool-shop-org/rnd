@@ -963,6 +963,10 @@
           "path": "entries/2027/2027-01-01-audit-reporting-and-state-boundaries.md"
         },
         {
+          "hash": "14873124a2f65a781e3a60ed1ab225be860695b804773a2bc3cd860d070ade48",
+          "path": "entries/2027/2027-01-01-delayed-actions-and-vector-replacement.md"
+        },
+        {
           "hash": "04f43704a92162618b7d3937f8c789195142debb8825d9067e6fe1a64f598e33",
           "path": "entries/2027/2027-01-01-focus-and-literal-search.md"
         },
@@ -18806,8 +18810,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "28d2ab299b712efd3d7a70cf2cd9321dc7cf7094",
-    "tracked": 1338
+    "commit": "4152e98ecc4b1e86c21890766be9391f979d313d",
+    "tracked": 1339
   },
   "landings": [
     {

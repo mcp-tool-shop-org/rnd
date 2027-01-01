@@ -33,8 +33,11 @@ These 14 pull requests merged independently of the WS10 reruns. Use the linked t
 | audiobooker [#82](https://github.com/mcp-tool-shop-org/audiobooker/pull/82) | Stereo output retains its duration when turns use different sample rates. |
 | vocal-synth-engine [#79](https://github.com/mcp-tool-shop-org/vocal-synth-engine/pull/79) | A failed server smoke scenario now fails the dogfood job. |
 
+The WS10 counts come from internal Stitch exports after accessibility run `ce4aedbc` and performance run `e688edf4` on 2027-01-01.
+
 ## Sources
 
-- [primary] WS10 complete Stitch exports after accessibility run `ce4aedbc` and performance run `e688edf4` on 2027-01-01. The exports are internal.
-- [primary] The merged pull requests linked in the table record the revisions and tests.
+- [primary] [World Forge editor and player start checks](https://github.com/mcp-tool-shop-org/world-forge/actions/runs/53097462221) and [Storyboard OS checks](https://github.com/mcp-tool-shop-org/storyboard-os/actions/runs/53098599587).
+- [primary] [RepoMesh ledger checks](https://github.com/mcp-tool-shop-org/repomesh/actions/runs/53097070474), [Attestia checks](https://github.com/mcp-tool-shop-org/attestia/actions/runs/53098293137) and [Cognate checks](https://github.com/mcp-tool-shop-org/cognate/actions/runs/53098592603).
+- [primary] [Audiobooker checks](https://github.com/mcp-tool-shop-org/audiobooker/actions/runs/53100247278) and [Vocal Synth Engine smoke scenario](https://github.com/mcp-tool-shop-org/vocal-synth-engine/actions/runs/53100277911).
 - [aggregator] [Earlier fleet results](https://github.com/mcp-tool-shop-org/rnd/pull/443) cover the initial WS10 work and related maintenance.

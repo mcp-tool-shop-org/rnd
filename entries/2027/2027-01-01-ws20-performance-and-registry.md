@@ -38,7 +38,7 @@ The original focus-management specification names six surfaces. [GlyphStudio #52
 
 ## Sources
 
-- [primary] Complete internal WS20 exports and the seven-execution register supplied the finding IDs and state transitions. The recovered accessibility specifications supplied the original scope.
+Complete internal WS20 exports and the seven-execution register supplied the finding IDs and state transitions. The recovered accessibility specifications supplied the original scope.
 - [primary] Main runs for [Chips CI](https://github.com/mcp-tool-shop-org/chips/actions/runs/53127602437) and [lifecycle enforcement](https://github.com/mcp-tool-shop-org/chips/actions/runs/53128277364).
 - [primary] Main CI for [Home and Edit reflow](https://github.com/mcp-tool-shop-org/glyphstudio/actions/runs/53127564972) and [workspace landmarks](https://github.com/mcp-tool-shop-org/glyphstudio/actions/runs/53128315130).
 - [aggregator] [Previous archive through 10:43:39 UTC](https://github.com/mcp-tool-shop-org/rnd/pull/450).

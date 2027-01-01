@@ -959,6 +959,10 @@
           "path": "entries/2026/embeddinggemma-2.md"
         },
         {
+          "hash": "1d7e66844884ba30706ae6dcbb5f0eb16520977152bcd754b66f70c9873ca44b",
+          "path": "entries/2027/2027-01-01-audit-reporting-and-state-boundaries.md"
+        },
+        {
           "hash": "ec4fa2e4f41eaadd682345410fdf187de227bd804ef88addbb5fc4a0d8457df3",
           "path": "entries/2027/2027-01-01-stitch-board-turnover-and-regressions.md"
         },
@@ -18798,8 +18802,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "af75f7da38d0f27915dafcf3c0e50fec2a79f2e8",
-    "tracked": 1336
+    "commit": "d3637c1852bdd5e3c677dc7b6e6d0b453a856ffb",
+    "tracked": 1337
   },
   "landings": [
     {

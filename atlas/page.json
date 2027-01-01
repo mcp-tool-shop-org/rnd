@@ -104,123 +104,26 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 4,
+      "added": 1,
       "assigned": 0,
-      "changed": 35,
+      "changed": 0,
       "moved": 0,
-      "parts": 8,
+      "parts": 1,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
-        "kind": "door",
-        "sentence": "CI no longer runs experiments/cuda-graphs/test_graphed_heads.py, experiments/data-designer/tests/, experiments/interlock-relay/stage1/test_analyze.py and 36 more.",
-        "subjects": [
-          ".github/workflows/ci.yml",
-          "experiments/cuda-graphs/test_graphed_heads.py",
-          "experiments/data-designer/tests/",
-          "experiments/interlock-relay/stage1/test_analyze.py",
-          "experiments/ollama-cuda-backend/diag/",
-          "tests/fixtures/",
-          "tests/test_abmine.py",
-          "tests/test_agent_ab_harness_grade.py",
-          "tests/test_agent_ab_harness_run.py",
-          "tests/test_bench.py",
-          "tests/test_cli.py",
-          "tests/test_colab_drift_compare.py",
-          "tests/test_collect.py",
-          "tests/test_datapack.py",
-          "tests/test_distill_step0_properties.py",
-          "tests/test_e4b_charts.py",
-          "tests/test_embeddinggemma2_harness.py",
-          "tests/test_fuzz_corpus.py",
-          "tests/test_layout.py",
-          "tests/test_licence_registry.py",
-          "tests/test_licence_snapshot_manual.py",
-          "tests/test_localbuilders.py",
-          "tests/test_make_charts.py",
-          "tests/test_math_ladder_properties.py",
-          "tests/test_natural_errors_harness.py",
-          "tests/test_numbers_artifacts.py",
-          "tests/test_packaging.py",
-          "tests/test_packaging_wheel.py",
-          "tests/test_probe.py",
-          "tests/test_rawdata.py",
-          "tests/test_render_chart_pngs.py",
-          "tests/test_rnd.py",
-          "tests/test_rnd_1_2.py",
-          "tests/test_rnd_1_3_a.py",
-          "tests/test_runs.py",
-          "tests/test_similar_digest.py",
-          "tests/test_thinking_count.py",
-          "tests/test_verifier_gold_harness.py",
-          "tests/test_watch.py",
-          "tests/test_weekly_watch_scout.py"
-        ]
-      },
-      {
-        "kind": "door",
-        "sentence": "Release now also runs experiments/ and tests/.",
-        "subjects": [
-          ".github/workflows/release.yml",
-          "experiments/",
-          "tests/"
-        ]
-      },
-      {
-        "kind": "door",
-        "sentence": "Release now also checks mcptoolshop_rnd/.",
-        "subjects": [
-          ".github/workflows/release.yml",
-          "mcptoolshop_rnd/"
-        ]
-      },
-      {
-        "kind": "door",
-        "sentence": "And 2 more changes to doors.",
-        "subjects": []
-      },
-      {
-        "kind": "landing",
-        "sentence": "LICENSE is now also read by pyproject.toml.",
-        "subjects": [
-          "LICENSE",
-          "pyproject.toml"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "README.md is now also read by pyproject.toml.",
-        "subjects": [
-          "README.md",
-          "pyproject.toml"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "instruments/ is now also read by tests/test_rnd.py.",
-        "subjects": [
-          "instruments/",
-          "tests/test_rnd.py"
-        ]
-      },
-      {
-        "kind": "landing",
-        "sentence": "And 1 more new writer or reader of a place.",
-        "subjects": []
-      },
-      {
         "kind": "counts",
-        "sentence": "4 files added and 35 changed content, across 8 parts.",
+        "sentence": "Nothing structural changed since 2027-01-01; 1 file added.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "1ce2b528434f9df04a4e58dea8902b660c52ab74",
-      "generatedAt": "2026-12-28T23:44:03.547Z"
+      "commit": "c1e5be84577e435aa9b9e09bad5f24a1675dee13",
+      "generatedAt": "2027-01-01T07:21:04.117Z"
     },
-    "unchanged": false
+    "unchanged": true
   },
   "changesTogether": [
     {
@@ -305,7 +208,7 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 12 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 7,
-  "commit": "c1e5be84577e435aa9b9e09bad5f24a1675dee13",
+  "commit": "41161775eb0737930aa134d693e8f971fa341139",
   "defaultBranch": "main",
   "derived": "18 parts, mostly Python (164 files), shell (30), JavaScript (9), TypeScript (9), Astro (7), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; CI and Release each reach 9 parts, and CI is followed because a pull request goes through it. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -785,7 +688,7 @@
       ]
     }
   ],
-  "generatedAt": "2027-01-01T07:21:04.117Z",
+  "generatedAt": "2027-01-01T09:25:59.668Z",
   "limits": [
     "16 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 13 more.",
     "32 writes and 43 reads use paths built at run time and are not named here.",

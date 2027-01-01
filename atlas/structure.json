@@ -959,6 +959,10 @@
           "path": "entries/2026/embeddinggemma-2.md"
         },
         {
+          "hash": "ec4fa2e4f41eaadd682345410fdf187de227bd804ef88addbb5fc4a0d8457df3",
+          "path": "entries/2027/2027-01-01-stitch-board-turnover-and-regressions.md"
+        },
+        {
           "hash": "11b5bf7dc695bcdbf9d2b35117f234e26d866e1cf828aa1f01748da13b4ef75b",
           "path": "entries/2027/2027-01-01-stitch-verification-and-runtime-fixes.md"
         },
@@ -18790,8 +18794,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "c1e5be84577e435aa9b9e09bad5f24a1675dee13",
-    "tracked": 1334
+    "commit": "41161775eb0737930aa134d693e8f971fa341139",
+    "tracked": 1335
   },
   "landings": [
     {

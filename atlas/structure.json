@@ -52,7 +52,7 @@
           "path": ".github/workflows/release.yml"
         },
         {
-          "hash": "d3e84f4588829287660a43c17cbce516c91a9915d28b5a29de81f95eb36fb1b1",
+          "hash": "cebbaaf664b4f14a0939bf977c3ab4ae31be29ee71e51d5f0173508d4ee72cd3",
           "path": ".github/workflows/scorecard.yml"
         },
         {
@@ -16147,7 +16147,7 @@
           "testFramework": "unittest"
         },
         {
-          "hash": "b6774a94ba13fc17a8dc06b8fcce90df4d00ff458b98a6932bf48735ddbfc545",
+          "hash": "e2a1943566fb2fe42c1da429306499d170462dee9ab5ad1b23883611582b51f0",
           "names": [
             "mcptoolshop_rnd/__init__.py",
             "rnd/__init__.py"
@@ -18494,7 +18494,7 @@
           "programs": [
             "echo"
           ],
-          "step": "Write job summary"
+          "step": "Write scorecard summary"
         }
       ],
       "elsewhere": [],
@@ -18831,7 +18831,7 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "c3153af45d57a6f8ee02ba207b2be2616de9c33f",
+    "commit": "e4f07944c81a720950b3f4f6db13f974f91ea5a2",
     "tracked": 1342
   },
   "landings": [

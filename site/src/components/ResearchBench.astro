@@ -460,6 +460,17 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
   const esc = (s: unknown): string =>
     String(s ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch] ?? ch));
 
+  const safeHref = (raw: unknown): string => {
+    const trimmed = String(raw ?? '').trim();
+    if (!trimmed) return '';
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? trimmed : '';
+    } catch {
+      return '';
+    }
+  };
+
   document.querySelectorAll<HTMLElement>('[data-rb-root][data-rb-mode="full"]').forEach((root) => {
     if (root.dataset.rbBound === '1') return;
     root.dataset.rbBound = '1';
@@ -573,14 +584,14 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
         : '<p class="rb-muted">No structured claims listed on this entry.</p>';
       const sourcesHtml = e.sources.length
         ? `<ul class="rb-dlg-list">${e.sources
-            .map(
-              (s) =>
-                `<li><span class="rb-pill rb-tier-${esc(s.tier)}">${esc(s.tier)}</span> ${
-                  s.url
-                    ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.label || s.url)}</a>`
-                    : `<span>${esc(s.label)}</span>`
-                }</li>`,
-            )
+            .map((s) => {
+              const href = safeHref(s.url);
+              return `<li><span class="rb-pill rb-tier-${esc(s.tier)}">${esc(s.tier)}</span> ${
+                href
+                  ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(s.label || href)}</a>`
+                  : `<span>${esc(s.label || s.url)}</span>`
+              }</li>`;
+            })
             .join('')}</ul>`
         : '<p class="rb-muted">No external source URLs listed.</p>';
       const backlinksHtml = e.backlinks.length
@@ -840,11 +851,12 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
                 <h3 class="rb-card-title">${esc(c.name)}</h3>
                 <p class="rb-card-desc">${esc(c.description || c.note)}</p>
                 <div class="rb-tags">${c.lanes.slice(0, 3).map((l) => `<span class="rb-tag">${esc(l)}</span>`).join('')}</div>
-                ${
-                  c.url
-                    ? `<div class="rb-card-actions"><span class="rb-counts">${esc(c.license)}</span><a class="rb-inline-link" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">Upstream ↗</a></div>`
-                    : ''
-                }
+                ${(() => {
+                  const href = safeHref(c.url);
+                  return href
+                    ? `<div class="rb-card-actions"><span class="rb-counts">${esc(c.license)}</span><a class="rb-inline-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Upstream ↗</a></div>`
+                    : '';
+                })()}
               </article>`,
               )
               .join('')
@@ -971,6 +983,8 @@ const uid = mode === 'full' ? 'rb-full' : 'rb-home';
       claimState = '';
       syncTabs();
       render();
+      // SC 2.4.3 Focus Order: restore keyboard focus when Reset hides itself.
+      searchEl?.focus();
     });
 
     moreEntriesBtn?.addEventListener('click', () => {

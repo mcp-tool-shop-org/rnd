@@ -2242,6 +2242,138 @@ class ScorerTests(unittest.TestCase):
         self.assertFalse(twin_dest.is_symlink())
         self.assertEqual(target_twin.read_text(encoding="utf-8"), "# untouched target\n")
 
+    def test_snapshot_test_hashes_ignores_symlinks_non_regular_and_ignored_entries(self):
+        """Cover non-following os.walk + lstat S_ISREG hardening in snapshot_test_hashes."""
+        self.assertEqual(workspace.snapshot_test_hashes(self.tmp / "does-not-exist"), {})
+
+        ws = self.tmp / "snap_ws"
+        (ws / "tests" / "__pycache__").mkdir(parents=True)
+        (ws / "tests" / "linkdir").mkdir(parents=True)
+        (ws / ".git").mkdir(parents=True)
+        (ws / "src").mkdir(parents=True)
+        ok_test = ws / "tests" / "test_ok.py"
+        ok_test.write_text("def test_ok(): assert True\n", encoding="utf-8")
+        (ws / "tests" / "__pycache__" / "test_cached.py").write_text("x = 1\n", encoding="utf-8")
+        (ws / "tests" / "test_compiled.pyc").write_bytes(b"\x00\x01")
+        (ws / "tests" / "linkdir" / "test_inside_linkdir.py").write_text("x = 2\n", encoding="utf-8")
+        (ws / ".git" / "test_in_git.py").write_text("x = 3\n", encoding="utf-8")
+        (ws / "src" / "app.py").write_text("x = 4\n", encoding="utf-8")
+        fifo_like = ws / "tests" / "test_fifo.py"
+        fifo_like.write_text("should never be read\n", encoding="utf-8")
+        vanished = ws / "tests" / "test_vanished.py"
+        vanished.write_text("vanished\n", encoding="utf-8")
+
+        real_lstat = os.lstat
+        real_is_symlink = Path.is_symlink
+
+        def fake_lstat(p, *args, **kwargs):
+            pp = Path(p)
+            if pp == vanished:
+                raise OSError("vanished during walk")
+            if pp == fifo_like:
+                return types.SimpleNamespace(st_mode=stat.S_IFIFO | 0o600)
+            return real_lstat(p, *args, **kwargs)
+
+        def fake_is_symlink(p):
+            if p == ws / "tests" / "linkdir":
+                return True
+            return real_is_symlink(p)
+
+        hashed_paths: list[Path] = []
+        real_sha = workspace.sha256_file
+
+        def spy_sha(p):
+            hashed_paths.append(Path(p))
+            return real_sha(p)
+
+        with (
+            mock.patch.object(os, "lstat", side_effect=fake_lstat),
+            mock.patch.object(Path, "is_symlink", autospec=True, side_effect=fake_is_symlink),
+            mock.patch.object(workspace, "sha256_file", side_effect=spy_sha),
+        ):
+            hashes = workspace.snapshot_test_hashes(ws)
+
+        self.assertEqual(list(hashes.keys()), ["tests/test_ok.py"])
+        self.assertEqual(hashed_paths, [ok_test])
+
+        # Also exercise real filesystem symlinks when supported by the OS.
+        outside_file = self.tmp / "outside_secret.py"
+        outside_file.write_text("secret = True\n", encoding="utf-8")
+        outside_dir = self.tmp / "outside_dir"
+        outside_dir.mkdir()
+        (outside_dir / "test_outside.py").write_text("secret = True\n", encoding="utf-8")
+        real_link = ws / "tests" / "test_real_link.py"
+        real_dir_link = ws / "tests" / "real_dir_link"
+        try:
+            real_link.symlink_to(outside_file)
+            real_dir_link.symlink_to(outside_dir, target_is_directory=True)
+        except OSError:
+            return
+        hashes_real = workspace.snapshot_test_hashes(ws)
+        self.assertNotIn("tests/test_real_link.py", hashes_real)
+        self.assertNotIn("tests/real_dir_link/test_outside.py", hashes_real)
+        self.assertIn("tests/test_ok.py", hashes_real)
+
+    def test_check_workspace_integrity_scans_symlinks_before_hashing_and_post_run_guard(self):
+        """Ensure disallowed symlink scanning executes before snapshot_test_hashes both pre-run and post-run."""
+        order: list[str] = []
+
+        def spy_sym(root, allowed):
+            order.append("symlinks")
+            return ["symlink in test path: tests/test_evil.py"]
+
+        def spy_hash(root):
+            order.append("hashes")
+            return dict(self.pre_hashes)
+
+        with (
+            mock.patch.object(score, "_find_disallowed_workspace_symlinks", side_effect=spy_sym),
+            mock.patch.object(score, "snapshot_test_hashes", side_effect=spy_hash),
+        ):
+            reasons = score.check_workspace_integrity(
+                self.ws,
+                self.pre_hashes,
+                self.task.allowed_paths,
+                git_status_output="",
+            )
+        self.assertEqual(order, ["symlinks", "hashes"])
+        self.assertIn("symlink in test path: tests/test_evil.py", reasons)
+
+        # Post-run inside run_pytest_and_score: symlink check runs before post-run snapshot_test_hashes.
+        post_order: list[str] = []
+        tok_ord, mark_ord = "test-auth-token-ord", "__TEST_SCORE_MARKER_ORD__"
+
+        def fake_ok(cmd, *, cwd, env, timeout):
+            return subprocess.CompletedProcess(
+                cmd, 0, self._canned_report(auth_token=tok_ord, marker=mark_ord, exitstatus=0), ""
+            )
+
+        def post_sym(root, allowed):
+            post_order.append("post_symlinks")
+            return ["symlink in test path: tests/test_post_evil.py"]
+
+        def post_hash(root):
+            post_order.append("post_hashes")
+            return dict(self.pre_hashes)
+
+        with (
+            mock.patch.object(score, "check_workspace_integrity", return_value=[]),
+            mock.patch.object(score, "_new_report_credentials", return_value=(tok_ord, mark_ord)),
+            mock.patch.object(score, "run_bounded_subprocess", side_effect=fake_ok),
+            mock.patch.object(score, "_find_disallowed_workspace_symlinks", side_effect=post_sym),
+            mock.patch.object(score, "snapshot_test_hashes", side_effect=post_hash),
+        ):
+            res = score.run_pytest_and_score(
+                self.task,
+                self.ws,
+                self.pre_hashes,
+                use_sudo_builder=False,
+                _test_allow_uncontained=True,
+            )
+        self.assertFalse(res["passed"])
+        self.assertEqual(post_order, ["post_symlinks", "post_hashes"])
+        self.assertIn("symlink in test path: tests/test_post_evil.py", res["reasons"])
+
     def test_isolate_scorer_report_root_tmp_and_hardened_xml(self):
         """Regression tests for XML size cap, DTD rejection, root-only tmp_path, and exit-0 forgery prevention."""
         # 1. Oversized XML rejection in parse_junitxml (file path and inline string)

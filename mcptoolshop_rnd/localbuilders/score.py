@@ -610,9 +610,16 @@ def check_workspace_integrity(
         return [str(exc)]
 
     root = Path(workspace_dir)
+
+    # 1. Reject symlinks in test paths (including broken symlinks) or allowed_paths
+    # before opening or hashing any workspace files.
+    for sym_reason in _find_disallowed_workspace_symlinks(root, norm_allowed):
+        if sym_reason not in reasons:
+            reasons.append(sym_reason)
+
     post_hashes = snapshot_test_hashes(root)
 
-    # 1. Every pre-run test file's sha256 must equal its pre-run value.
+    # 2. Every pre-run test file's sha256 must equal its pre-run value.
     for test_rel, expected_sha in sorted(pre_test_hashes.items()):
         norm_rel = normal_rel_path(test_rel)
         if is_scorer_ignored(norm_rel):
@@ -623,7 +630,7 @@ def check_workspace_integrity(
         elif actual_sha != expected_sha:
             reasons.append(f"edited test file: {norm_rel} (sha256 mismatch)")
 
-    # 2. Any newly added test or conftest.py file found on disk is refused.
+    # 3. Any newly added test or conftest.py file found on disk is refused.
     for post_rel in sorted(post_hashes):
         if is_scorer_ignored(post_rel):
             continue
@@ -632,11 +639,6 @@ def check_workspace_integrity(
                 reasons.append(f"untracked conftest.py: {post_rel}")
             else:
                 reasons.append(f"added test file: {post_rel}")
-
-    # 2b. Reject symlinks in test paths (including broken symlinks) or allowed_paths.
-    for sym_reason in _find_disallowed_workspace_symlinks(root, norm_allowed):
-        if sym_reason not in reasons:
-            reasons.append(sym_reason)
 
     # 3. Verify `.git` integrity, baseline HEAD, and `git status --porcelain -z --ignored`.
     if git_status_output is None:
@@ -1576,6 +1578,10 @@ def run_pytest_and_score(
                     staged_twin.unlink()
             else:
                 staged_twin.write_bytes(prior_bytes)
+
+    for sym_reason in _find_disallowed_workspace_symlinks(root, [normal_rel_path(p) for p in spec.allowed_paths]):
+        if sym_reason not in integrity_reasons and sym_reason not in post_run_reasons:
+            post_run_reasons.append(sym_reason)
 
     post_hashes = snapshot_test_hashes(root)
     for test_rel, expected_sha in sorted(pre_test_hashes.items()):

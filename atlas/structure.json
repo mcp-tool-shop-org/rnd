@@ -959,6 +959,10 @@
           "path": "entries/2026/embeddinggemma-2.md"
         },
         {
+          "hash": "55a838a1938f4ca036a06892dcb63925e08326595b56c8a5330eb5dd5724ae06",
+          "path": "entries/2027/2027-01-01-antigravity-stitch-wave-a-gg1-and-review-gates.md"
+        },
+        {
           "hash": "1d7e66844884ba30706ae6dcbb5f0eb16520977152bcd754b66f70c9873ca44b",
           "path": "entries/2027/2027-01-01-audit-reporting-and-state-boundaries.md"
         },
@@ -18831,8 +18835,8 @@
   ],
   "engine": "1.28.0",
   "generatedFrom": {
-    "commit": "e4f07944c81a720950b3f4f6db13f974f91ea5a2",
-    "tracked": 1342
+    "commit": "aa22dbd8a4a90b26fd2143e59dc48002702b92b8",
+    "tracked": 1343
   },
   "landings": [
     {

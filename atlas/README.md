@@ -1,6 +1,6 @@
 # rnd: how it works
 
-Mapped at 2027-01-02 from commit 13085aa by Atlas 1.28.0.
+Mapped at 2027-01-02 from commit 90a2d59 by Atlas 1.28.0.
 
 ## What this is
 
@@ -8,13 +8,15 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 
 18 parts, mostly Python (164 files), shell (30), JavaScript (9), TypeScript (9), Astro (7), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; CI and Release each reach 9 parts, and CI is followed because a pull request goes through it. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2027-01-02 (aaba26f)
+## What changed since 2027-01-02 (13085aa)
 
-Nothing structural changed since 2027-01-02; 1 file added.
+- CI's pull request trigger now also names `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE`, `README.md`, `SECURITY.md`, `briefs/**`, `changes/**`, `datapacks/**`, `docs/**`, `questions/**`, `site/astro.config.mjs`, `site/package-lock.json`, `site/package.json` and `site/src/**`.
+- CI's push trigger now also names `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE`, `README.md`, `SECURITY.md`, `briefs/**`, `changes/**`, `datapacks/**`, `docs/**`, `questions/**`, `site/astro.config.mjs`, `site/package-lock.json`, `site/package.json` and `site/src/**`.
+- 11 files changed content, across 5 parts.
 
 ## What comes in
 
-1. **CI.** On a pull request to main touching 23 paths; on a push to main touching 23 paths; or by hand. Runs mcptoolshop_rnd/__main__.py, verify.sh, experiments/ and 39 more; checks mcptoolshop_rnd/, fuzz/, licences/ and 6 more.
+1. **CI.** On a pull request to main touching 37 paths; on a push to main touching 37 paths; or by hand. Runs mcptoolshop_rnd/__main__.py, verify.sh, experiments/ and 39 more; checks mcptoolshop_rnd/, fuzz/, licences/ and 6 more.
 2. **Release.** When a tag matching `v*` is pushed; or by hand. Runs mcptoolshop_rnd/__init__.py, verify.sh, experiments/ and 39 more; checks mcptoolshop_rnd/.
 3. **Deploy site to GitHub Pages.** On a pull request to main touching 7 paths; on a push to main touching 7 paths; or by hand. Runs mcptoolshop_rnd/__main__.py, site/scripts/export-bench.mjs, site/scripts/verify-site.mjs and 15 more.
 4. **Weekly Watch Scout.** On a schedule (`0 6 * * 1`), Monday at 06:00 UTC; or by hand. Runs scripts/weekly_watch_scout.py.
@@ -130,7 +132,7 @@ Read those in order to follow one pull request end to end.
 - 16 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 13 more.
 - 32 writes and 43 reads use paths built at run time and are not named here.
 - 10 writes go to places this repository does not track, so they are not listed as generated.
-- 48 writes and 180 reads go to a path their caller passes, not to this repository.
+- 48 writes and 179 reads go to a path their caller passes, not to this repository.
 - 23 reads go to the directory the command is run in, not to this repository.
 - 3 reads go to the directory the command is run in or a path their caller passes, not to this repository.
 - 2 reads go to the home directory (.claude/), not to this repository.

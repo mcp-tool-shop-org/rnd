@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tarfile
 from dataclasses import dataclass, field
@@ -179,17 +180,39 @@ def sha256_file(path: str | Path) -> str:
 
 
 def snapshot_test_hashes(workspace_dir: str | Path) -> dict[str, str]:
-    """Return `{rel_path: sha256}` for every test and conftest file in `workspace_dir`."""
+    """Return `{rel_path: sha256}` for regular test and conftest files without following symlinks."""
     root = Path(workspace_dir)
+    if not root.exists():
+        return {}
     hashes: dict[str, str] = {}
-    for file_path in sorted(root.rglob("*")):
-        if not file_path.is_file():
-            continue
-        rel = normal_rel_path(file_path.relative_to(root))
-        if rel.startswith(".git/") or rel == ".git" or is_scorer_ignored(rel):
-            continue
-        if is_test_path(rel):
-            hashes[rel] = sha256_file(file_path)
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        cur_dir = Path(dirpath)
+        kept_dirs: list[str] = []
+        for dname in sorted(dirnames):
+            if dname == ".git":
+                continue
+            dp = cur_dir / dname
+            if dp.is_symlink():
+                continue
+            rel_dir = normal_rel_path(dp.relative_to(root))
+            if is_scorer_ignored(rel_dir):
+                continue
+            kept_dirs.append(dname)
+        dirnames[:] = kept_dirs
+
+        for fname in sorted(filenames):
+            file_path = cur_dir / fname
+            try:
+                st = os.lstat(file_path)
+            except OSError:
+                continue
+            if not stat.S_ISREG(st.st_mode):
+                continue
+            rel = normal_rel_path(file_path.relative_to(root))
+            if rel.startswith(".git/") or rel == ".git" or is_scorer_ignored(rel):
+                continue
+            if is_test_path(rel):
+                hashes[rel] = sha256_file(file_path)
     return hashes
 
 

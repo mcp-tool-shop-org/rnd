@@ -173,4 +173,32 @@ const useIt = config.sections.find((s) => s.id === 'use-it');
       <CodeCardGrid cards={useIt.cards} />
     </Section>
   )}
+
+  <script is:inline>
+    (() => {
+      // WCAG 2.2 SC 2.1.1 Keyboard: make horizontally scrollable landing code blocks focusable.
+      const makeScrollablesFocusable = () => {
+        document.querySelectorAll('.overflow-x-auto, pre').forEach((el) => {
+          if (!el.hasAttribute('tabindex')) {
+            el.setAttribute('tabindex', '0');
+            if (!el.hasAttribute('role')) el.setAttribute('role', 'region');
+            if (!el.hasAttribute('aria-label')) {
+              const heading = el.closest('section, .rounded-2xl')?.querySelector('h2, h3');
+              el.setAttribute(
+                'aria-label',
+                heading?.textContent?.trim()
+                  ? `${heading.textContent.trim()} scrollable code`
+                  : 'Scrollable code example',
+              );
+            }
+          }
+        });
+      };
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', makeScrollablesFocusable, { once: true });
+      } else {
+        makeScrollablesFocusable();
+      }
+    })();
+  </script>
 </BaseLayout>

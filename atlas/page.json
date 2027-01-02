@@ -104,26 +104,40 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 1,
+      "added": 0,
       "assigned": 0,
-      "changed": 0,
+      "changed": 11,
       "moved": 0,
-      "parts": 1,
+      "parts": 5,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
+        "kind": "door",
+        "sentence": "CI's pull request trigger now also names `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE`, `README.md`, `SECURITY.md`, `briefs/**`, `changes/**`, `datapacks/**`, `docs/**`, `questions/**`, `site/astro.config.mjs`, `site/package-lock.json`, `site/package.json` and `site/src/**`.",
+        "subjects": [
+          ".github/workflows/ci.yml"
+        ]
+      },
+      {
+        "kind": "door",
+        "sentence": "CI's push trigger now also names `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE`, `README.md`, `SECURITY.md`, `briefs/**`, `changes/**`, `datapacks/**`, `docs/**`, `questions/**`, `site/astro.config.mjs`, `site/package-lock.json`, `site/package.json` and `site/src/**`.",
+        "subjects": [
+          ".github/workflows/ci.yml"
+        ]
+      },
+      {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2027-01-02; 1 file added.",
+        "sentence": "11 files changed content, across 5 parts.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "aaba26fc9d18927b9a5f5d142ed96132e454fe16",
-      "generatedAt": "2027-01-02T09:47:16.826Z"
+      "commit": "13085aa5b35b699edc2e6641fc2ea318e04d8d80",
+      "generatedAt": "2027-01-02T11:37:07.458Z"
     },
-    "unchanged": true
+    "unchanged": false
   },
   "changesTogether": [
     {
@@ -208,7 +222,7 @@
     "Window: 180 days; a pair counts from 3 shared commits, since 13 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 7,
-  "commit": "13085aa5b35b699edc2e6641fc2ea318e04d8d80",
+  "commit": "90a2d59c1fdf6d7b27f74178e8fc5663b9657092",
   "defaultBranch": "main",
   "derived": "18 parts, mostly Python (164 files), shell (30), JavaScript (9), TypeScript (9), Astro (7), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; CI and Release each reach 9 parts, and CI is followed because a pull request goes through it. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -297,8 +311,8 @@
       ],
       "stages": [],
       "triggers": [
-        "on a pull request to main touching 23 paths",
-        "on a push to main touching 23 paths",
+        "on a pull request to main touching 37 paths",
+        "on a push to main touching 37 paths",
         "or by hand"
       ],
       "untracked": "experiments/agent-ab-harness/results/, experiments/data-designer/runs/phase0-smoke.json, experiments/ollama-cuda-backend/diag-analysis.json and 1 more place, which are not tracked"
@@ -688,12 +702,12 @@
       ]
     }
   ],
-  "generatedAt": "2027-01-02T11:37:07.458Z",
+  "generatedAt": "2027-01-02T12:02:53.494Z",
   "limits": [
     "16 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 13 more.",
     "32 writes and 43 reads use paths built at run time and are not named here.",
     "10 writes go to places this repository does not track, so they are not listed as generated.",
-    "48 writes and 180 reads go to a path their caller passes, not to this repository.",
+    "48 writes and 179 reads go to a path their caller passes, not to this repository.",
     "23 reads go to the directory the command is run in, not to this repository.",
     "3 reads go to the directory the command is run in or a path their caller passes, not to this repository.",
     "2 reads go to the home directory (.claude/), not to this repository.",

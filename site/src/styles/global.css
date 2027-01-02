@@ -6,3 +6,5 @@
 @theme {
   --color-accent: #7ba8e5;
 }
+
+.grid > .rounded-2xl { min-width: 0; }

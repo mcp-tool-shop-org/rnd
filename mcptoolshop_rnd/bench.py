@@ -58,6 +58,22 @@ def sanitize_public_text(text: str | None) -> str:
     return _HOME_PATH_RE.sub("<HOME>", s)
 
 
+def sanitize_public_url(url: str | None) -> str:
+    """Allow only absolute http/https URLs with a non-empty network location."""
+    if not url:
+        return ""
+    raw = str(url).strip()
+    if not raw:
+        return ""
+    try:
+        parsed = urllib.parse.urlsplit(raw)
+    except ValueError:
+        return ""
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        return ""
+    return raw
+
+
 def is_loopback_host(host: str) -> bool:
     """True only for local loopback interfaces."""
     return (host or "").strip().lower() in LOOPBACK_HOSTS
@@ -257,7 +273,7 @@ def export_bench_data(root: Path, con) -> dict:
         sources_by_entry.setdefault(r["entry_id"], []).append(
             {
                 "tier": tier,
-                "url": r["url"] or "",
+                "url": sanitize_public_url(r["url"]),
                 "label": sanitize_public_text(r["label"] or ""),
             }
         )
@@ -406,7 +422,7 @@ def export_bench_data(root: Path, con) -> dict:
             "license": r["license"] or "",
             "description": sanitize_public_text(r["description"] or ""),
             "note": sanitize_public_text(r["note"] or r["family_note"] or ""),
-            "url": r["url"] or "",
+            "url": sanitize_public_url(r["url"]),
         }
         for r in con.execute(
             "SELECT catalog, name, family, lanes, fit, license, description, note, family_note, url "
@@ -494,7 +510,7 @@ def search_bench(con, query: str, limit: int = 25) -> dict:
             "family": r["family"] or "",
             "fit": r["fit"] or "-",
             "description": sanitize_public_text(r["description"] or ""),
-            "url": r["url"] or "",
+            "url": sanitize_public_url(r["url"]),
         }
         for r in con.execute(
             "SELECT ci.catalog, ci.name, ci.family, ci.fit, ci.description, ci.url "
@@ -530,7 +546,7 @@ def get_entry_detail(con, entry_id: str) -> dict | None:
         )
     ]
     sources = [
-        {"tier": r["tier"] or "primary", "url": r["url"] or "", "label": sanitize_public_text(r["label"] or "")}
+        {"tier": r["tier"] or "primary", "url": sanitize_public_url(r["url"]), "label": sanitize_public_text(r["label"] or "")}
         for r in con.execute("SELECT tier, url, label FROM sources WHERE entry_id=? ORDER BY ord", (entry_id,))
     ]
     links = [r["dst"] for r in con.execute("SELECT dst FROM links WHERE src=? ORDER BY dst", (entry_id,))]

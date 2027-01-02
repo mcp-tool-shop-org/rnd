@@ -16,12 +16,15 @@ clause, and --write leaves the entry untouched.
 
 from __future__ import annotations
 
+import contextlib
 import gzip
 import hashlib
 import http.cookiejar
 import json
+import os
 import re
 import sys
+import tempfile
 import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
@@ -124,6 +127,22 @@ def check_manual(e: dict, root: Path) -> int:
     return 0 if same and not missing and clauses else 1
 
 
+def _atomic_write_json(path: Path, data: dict) -> None:
+    """Atomically replace `path` with formatted JSON so interrupted writes never corrupt the registry."""
+    payload = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(payload)
+            fh.flush()
+        os.replace(tmp_path, path)
+    except Exception:
+        with contextlib.suppress(OSError):
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def main(argv: list[str]) -> int:
     if not argv:
         print(__doc__)
@@ -133,6 +152,7 @@ def main(argv: list[str]) -> int:
     reg = json.loads(REGISTRY.read_text(encoding="utf-8"))
     out_dir.mkdir(parents=True, exist_ok=True)
     bad = 0
+    modified = False
     for e in reg["entries"]:
         if e.get("read_method") == "manual":
             bad += check_manual(e, out_dir.parent)
@@ -147,18 +167,28 @@ def main(argv: list[str]) -> int:
         name = f"{e['id']}.txt"
         (out_dir / name).write_text(e["url"] + "\n\n" + text, encoding="utf-8")
         body = norm(text)
-        missing = [c for c in e.get("clauses", []) if norm(c) not in body]
+        clauses = e.get("clauses") or []
+        missing = [c for c in clauses if norm(c) not in body]
         arch = wayback(e["url"])
-        print(f"{e['id']}: {len(text)} chars sha256 {digest[:12]} clauses {len(e.get('clauses', [])) - len(missing)}/{len(e.get('clauses', []))}"
-              f"{' MISSING: ' + '; '.join(m[:60] for m in missing) if missing else ''} archive {'yes' if arch else 'none'}")
-        if missing:
+        clause_note = (
+            " NO CLAUSES"
+            if not clauses
+            else (f" MISSING: {'; '.join(m[:60] for m in missing)}" if missing else "")
+        )
+        print(
+            f"{e['id']}: {len(text)} chars sha256 {digest[:12]} clauses {len(clauses) - len(missing)}/{len(clauses)}"
+            f"{clause_note} archive {'yes' if arch else 'none'}"
+        )
+        if not clauses or missing:
             bad += 1
+            continue
         if write:
             e["snapshot_sha256"] = digest
             e["snapshot_file"] = f"{out_dir.name}/{name}"
             e["archive_url"] = arch or e.get("archive_url")  # the archive API is flaky: never drop a copy already found
-    if write:
-        REGISTRY.write_text(json.dumps(reg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            modified = True
+    if write and modified:
+        _atomic_write_json(REGISTRY, reg)
     return 1 if bad else 0
 
 

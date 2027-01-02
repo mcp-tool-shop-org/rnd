@@ -2,10 +2,12 @@
 
 import contextlib
 import json
+import sqlite3
 import threading
 import unittest.mock
 import urllib.error
 import urllib.request
+from pathlib import Path
 from unittest import mock
 
 from mcptoolshop_rnd import bench, store
@@ -433,3 +435,86 @@ class BenchTests(CliBase):
                 with contextlib.suppress(OSError):
                     server.server_close()
                 thread.join(timeout=5)
+
+    def test_sanitize_public_url_and_bench_url_sinks(self):
+        self.assertEqual(bench.sanitize_public_url(None), "")
+        self.assertEqual(bench.sanitize_public_url(""), "")
+        self.assertEqual(bench.sanitize_public_url("   "), "")
+        self.assertEqual(bench.sanitize_public_url("http://[::1"), "")
+        for bad in (
+            "javascript:alert(1)",
+            "JAVASCRIPT:alert(1)",
+            "data:text/html,<script>alert(1)</script>",
+            "vbscript:msgbox(1)",
+            "file:///etc/passwd",
+            "/relative/path",
+            "https://",
+        ):
+            self.assertEqual(bench.sanitize_public_url(bad), "", bad)
+        self.assertEqual(bench.sanitize_public_url("http://example.org/spec"), "http://example.org/spec")
+        self.assertEqual(
+            bench.sanitize_public_url("  https://example.com/a?x=1#y  "),
+            "https://example.com/a?x=1#y",
+        )
+
+        # Inject a javascript: URL directly into the SQLite index to verify every bench sink strips it.
+        db_path = self.root / "rnd.db"
+        counts, problems = store.build(self.root, db_path)
+        self.assertIsNotNone(counts, problems)
+        with contextlib.closing(sqlite3.connect(db_path)) as rw:
+            rw.execute(
+                "INSERT INTO sources (entry_id, ord, tier, url, label) VALUES (?, ?, ?, ?, ?)",
+                ("2026-01-02-sample", 99, "primary", "javascript:alert(1)", "Bad JS Source"),
+            )
+            rw.execute(
+                "UPDATE catalog_items SET url = ? WHERE rowid = (SELECT MIN(rowid) FROM catalog_items)",
+                ("javascript:alert(2)",),
+            )
+            rw.commit()
+
+        con, problems = store.connect(self.root, db_path, rebuild=False)
+        self.assertIsNotNone(con, problems)
+        with contextlib.closing(con):
+            exported = bench.export_bench_data(self.root, con)
+            sample_entry = next(e for e in exported["entries"] if e["id"] == "2026-01-02-sample")
+            bad_src = next(s for s in sample_entry["sources"] if s["label"] == "Bad JS Source")
+            self.assertEqual(bad_src["url"], "")
+            self.assertTrue(any(s["url"].startswith("https://") for s in sample_entry["sources"]))
+            self.assertTrue(all(not item["url"].lower().startswith("javascript:") for item in exported["catalog"]["items"]))
+
+            detail = bench.get_entry_detail(con, "2026-01-02-sample")
+            assert detail is not None
+            bad_detail_src = next(s for s in detail["sources"] if s["label"] == "Bad JS Source")
+            self.assertEqual(bad_detail_src["url"], "")
+
+            first_cat_name = exported["catalog"]["items"][0]["name"]
+            search_res = bench.search_bench(con, first_cat_name)
+            self.assertTrue(all(not hit["url"].lower().startswith("javascript:") for hit in search_res["catalog"]))
+
+    def test_site_and_ci_round2_hardening_contracts(self):
+        repo_root = Path(__file__).resolve().parents[1]
+        rb_text = (repo_root / "site" / "src" / "components" / "ResearchBench.astro").read_text(encoding="utf-8")
+        self.assertIn("const safeHref =", rb_text)
+        self.assertIn("safeHref(s.url)", rb_text)
+        self.assertIn("safeHref(c.url)", rb_text)
+        self.assertIn("searchEl?.focus()", rb_text)
+
+        index_text = (repo_root / "site" / "src" / "pages" / "index.astro").read_text(encoding="utf-8")
+        self.assertIn("querySelectorAll('.overflow-x-auto, pre')", index_text)
+        self.assertIn("setAttribute('tabindex', '0')", index_text)
+
+        css_text = (repo_root / "site" / "src" / "styles" / "global.css").read_text(encoding="utf-8")
+        self.assertIn(".grid > .rounded-2xl { min-width: 0; }", css_text)
+
+        ci_text = (repo_root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        for expected in (
+            '"docs/**"',
+            '"datapacks/**"',
+            '"questions/**"',
+            '"changes/**"',
+            '"briefs/**"',
+            '"site/src/**"',
+            '"README.md"',
+            "cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}",
+        ):
+            self.assertIn(expected, ci_text)

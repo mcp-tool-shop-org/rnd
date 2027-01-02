@@ -1,6 +1,6 @@
 # rnd: how it works
 
-Mapped at 2027-01-02 from commit 90a2d59 by Atlas 1.28.0.
+Mapped at 2027-01-02 from commit 732e218 by Atlas 1.28.0.
 
 ## What this is
 
@@ -8,11 +8,9 @@ The studio research bench: Markdown entries with tiered sources and checked clai
 
 18 parts, mostly Python (164 files), shell (30), JavaScript (9), TypeScript (9), Astro (7), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; CI and Release each reach 9 parts, and CI is followed because a pull request goes through it. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.
 
-## What changed since 2027-01-02 (13085aa)
+## What changed since 2027-01-02 (90a2d59)
 
-- CI's pull request trigger now also names `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE`, `README.md`, `SECURITY.md`, `briefs/**`, `changes/**`, `datapacks/**`, `docs/**`, `questions/**`, `site/astro.config.mjs`, `site/package-lock.json`, `site/package.json` and `site/src/**`.
-- CI's push trigger now also names `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE`, `README.md`, `SECURITY.md`, `briefs/**`, `changes/**`, `datapacks/**`, `docs/**`, `questions/**`, `site/astro.config.mjs`, `site/package-lock.json`, `site/package.json` and `site/src/**`.
-- 11 files changed content, across 5 parts.
+Nothing structural changed since 2027-01-02; 1 file added.
 
 ## What comes in
 
@@ -65,8 +63,8 @@ the repository root holds only shell files, which this map does not read, so wha
 - **experiments/atlas-mcp-utility/run.py** and **tests/test_atlas_mcp_utility_run.py** changed together in 15 of 15 commits.
 - **mcptoolshop_rnd/localbuilders/contain.py** and **mcptoolshop_rnd/localbuilders/runner.py** changed together in 6 of 9 commits, inside the mcptoolshop_rnd part.
 - **mcptoolshop_rnd/numbers.py** and **tests/test_rnd_1_2.py** changed together in 4 of 7 commits, and the tests part imports the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/localbuilders/contain.py** and **mcptoolshop_rnd/localbuilders/score.py** changed together in 5 of 9 commits, inside the mcptoolshop_rnd part.
-- **mcptoolshop_rnd/localbuilders/contain.py** and **tests/test_localbuilders.py** changed together in 8 of 16 commits, and the tests part imports the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/localbuilders/contain.py** and **mcptoolshop_rnd/localbuilders/score.py** changed together in 5 of 10 commits, inside the mcptoolshop_rnd part.
+- **mcptoolshop_rnd/watch.py** and **tests/test_probe.py** changed together in 5 of 10 commits, and the tests part imports the mcptoolshop_rnd part.
 
 7 files changed together with their own tests, as expected.
 

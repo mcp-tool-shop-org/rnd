@@ -312,7 +312,7 @@
       "confidence": "full",
       "highWater": null,
       "name": "tests",
-      "qualifyingSourceCommits": 97,
+      "qualifyingSourceCommits": 98,
       "rebaseline": null
     }
   ],
@@ -366,7 +366,7 @@
       },
       {
         "commits": 7,
-        "lines": 272,
+        "lines": 276,
         "path": ".github/workflows/scorecard.yml"
       },
       {
@@ -556,17 +556,17 @@
       },
       {
         "commits": 114,
-        "lines": 7529,
+        "lines": 7531,
         "path": "atlas/page.json"
       },
       {
         "commits": 114,
-        "lines": 26630,
+        "lines": 26637,
         "path": "atlas/statistics.json"
       },
       {
         "commits": 114,
-        "lines": 63002,
+        "lines": 63004,
         "path": "atlas/structure.json"
       },
       {
@@ -7920,8 +7920,8 @@
         "path": "tests/test_packaging.py"
       },
       {
-        "commits": 18,
-        "lines": 1079,
+        "commits": 19,
+        "lines": 1081,
         "path": "tests/test_packaging_wheel.py"
       },
       {
@@ -8000,9 +8000,9 @@
     "level": "low",
     "reason": "fewer than 25 source files reach 10 revisions in the window"
   },
-  "generatedAt": "2027-01-01T23:21:38.889Z",
+  "generatedAt": "2027-01-02T00:05:14.408Z",
   "generatedFrom": {
-    "commit": "e4f07944c81a720950b3f4f6db13f974f91ea5a2"
+    "commit": "aa22dbd8a4a90b26fd2143e59dc48002702b92b8"
   },
   "packageImports": {
     "filesWithLeftOutImports": 0,
@@ -8353,8 +8353,8 @@
     "floor": "fallen",
     "floorHeld": false,
     "floorTrigger": "revision-depth",
-    "headDate": "2027-01-01T18:19:00-05:00",
-    "inScopeFiles": 1347,
+    "headDate": "2027-01-01T18:26:59-05:00",
+    "inScopeFiles": 1348,
     "pinnedStart": null,
     "priorFloor": "fallen",
     "qualifyingCommits": 853,
@@ -8362,7 +8362,7 @@
     "revisions": 5,
     "shared": 10,
     "sharedFloorUsed": 3,
-    "since": "2026-07-05T23:19:00.000Z",
+    "since": "2026-07-05T23:26:59.000Z",
     "sourceExtensions": [
       ".js",
       ".mjs",
@@ -8378,7 +8378,7 @@
     ],
     "sourceFileReach": 20,
     "sourceFileRise": 25,
-    "sourceFilesReachingStrongFloor": 12,
+    "sourceFilesReachingStrongFloor": 13,
     "strength": 0.5,
     "windowDays": 180
   },

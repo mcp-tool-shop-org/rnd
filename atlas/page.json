@@ -104,24 +104,24 @@
   ],
   "changes": {
     "fileCounts": {
-      "added": 0,
+      "added": 1,
       "assigned": 0,
-      "changed": 2,
+      "changed": 0,
       "moved": 0,
-      "parts": 2,
+      "parts": 1,
       "removed": 0,
       "unassigned": 0
     },
     "items": [
       {
         "kind": "counts",
-        "sentence": "Nothing structural changed since 2027-01-01; 2 files changed content.",
+        "sentence": "Nothing structural changed since 2027-01-01; 1 file added.",
         "subjects": []
       }
     ],
     "since": {
-      "commit": "c3153af45d57a6f8ee02ba207b2be2616de9c33f",
-      "generatedAt": "2027-01-01T23:18:55.113Z"
+      "commit": "e4f07944c81a720950b3f4f6db13f974f91ea5a2",
+      "generatedAt": "2027-01-01T23:21:38.889Z"
     },
     "unchanged": true
   },
@@ -205,10 +205,10 @@
   "changesTogetherNote": [
     "7 files changed together with their own tests, as expected.",
     "Confidence is low: fewer than 25 source files reach 10 revisions in the window.",
-    "Window: 180 days; a pair counts from 3 shared commits, since 12 source files reach 10 revisions; the floor rises to 10 when 25 do."
+    "Window: 180 days; a pair counts from 3 shared commits, since 13 source files reach 10 revisions; the floor rises to 10 when 25 do."
   ],
   "changesTogetherWithTests": 7,
-  "commit": "e4f07944c81a720950b3f4f6db13f974f91ea5a2",
+  "commit": "aa22dbd8a4a90b26fd2143e59dc48002702b92b8",
   "defaultBranch": "main",
   "derived": "18 parts, mostly Python (164 files), shell (30), JavaScript (9), TypeScript (9), Astro (7), CSS (2), HTML (2) and PowerShell (1). Work enters through 6 doors; CI and Release each reach 9 parts, and CI is followed because a pull request goes through it. It publishes to PyPI. It deploys a site to GitHub Pages. People run rnd.",
   "doors": [
@@ -688,7 +688,7 @@
       ]
     }
   ],
-  "generatedAt": "2027-01-01T23:21:38.889Z",
+  "generatedAt": "2027-01-02T00:05:14.408Z",
   "limits": [
     "16 imports could not be resolved: `experiments/data-designer/tests/test_lockdown.py` imports `egress`, which is no module on its import path and no declared dependency; `experiments/data-designer/tests/test_lockdown.py` imports `studio_lock`, which is no module on its import path and no declared dependency; `experiments/distill-ladder/make_ladder_v2.py` imports a path built at run time; and 13 more.",
     "32 writes and 43 reads use paths built at run time and are not named here.",

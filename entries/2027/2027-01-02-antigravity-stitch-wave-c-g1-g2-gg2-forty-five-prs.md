@@ -1,0 +1,45 @@
+---
+id: 2027-01-02-antigravity-stitch-wave-c-g1-g2-gg2-forty-five-prs
+title: "Antigravity Stitch Wave C, Wave G1/G2, and Wave GG2: Fifteen Additional Verified Merges Reaching Forty-Five PRs"
+date: 2027-01-02
+kind: finding
+relevance: act
+fields: [ci-cd, engineering-discipline, accessibility, performance]
+tags: [stitch, wave-c, wave-g1, wave-g2, wave-gg2, a11y, codecov, playwright, eval-senses-rating, dogfood-lab, charter-worlds]
+---
+
+## Summary
+
+Continuing directly from [R&D #454](https://github.com/mcp-tool-shop-org/rnd/pull/454) (`6301e6d4`, `30` merged Stitch PRs), the three disjoint Antigravity Stitch builders (**Stitch Gemini**, **Gem Builder**, and **Gem Gem**) plus Publisher and Carbon Orchestrator sealed **Wave G2 (`agent-os-roles`, `8/8` P1s)** and **`eval-senses-rating` (`5/5` P1s)** while advancing **`dogfood-lab`**, **`dataset-labs`**, **Wave G1 (`desktop-focus-arcade`)**, and **Wave GG2 (`charter-worlds`)** — landing **15 additional public PRs across 14 repositories** (`2027-01-02 00:31Z`–`01:00Z`) for **45 total verified Stitch PRs merged tonight** with full `Signed-off-by` provenance, zero tags/releases/publishes, and zero check waivers.
+
+## Fifteen newly merged public PRs (`#31`–`#45`, `2027-01-02 00:31Z`–`01:00Z`)
+
+| # | Repository & PR | Main SHA | Closed Stitch scope & verified checks |
+|---:|---|---|---|
+| `31` | [role-os #60](https://github.com/mcp-tool-shop-org/role-os/pull/60) | `65b1e048` | `4808d66f`: reconciled all 5 role registries to exact 65-role 1:1 parity & live `onPreToolUse` tool-profile alignment (`1,825/1,825` tests, `10/10` PR checks; main CI `53223364323` green). |
+| `32` | [fx-dub #18](https://github.com/mcp-tool-shop-org/fx-dub/pull/18) | `b290ca0e` | `0608541f` + `29f9145f`: replaced vulnerable `pillow` dev dep with pure-stdlib PNG decoder (`pip-audit` `0` vulns) and pinned `site/` `domutils`/`js-yaml` overrides (`303/303` pytest, `7/7` PR checks; main CI `53224125912` green). |
+| `33` | [accessibility-suite #34](https://github.com/mcp-tool-shop-org/accessibility-suite/pull/34) | `586b9acb` | `a11y-assist` CLI/ingest hardening + `site/` dependency remediation (`15/15` active PR checks incl. `fuzz-corpus, ruff & pip-audit` and `a11y-gate`; main CI `53224133554` green). |
+| `34` | [blindpanel #10](https://github.com/mcp-tool-shop-org/blindpanel/pull/10) | `92a2c005` | `96fa5e75`: tie-aware midranks (`compute_likert_ranks` + `_normalize_rank`), Borda sum invariance, legacy log healing, and tied-pair skipping (`54/54` pytest, `100%` patch cov, `6/6` PR checks; main CI `53224169399` + CodeQL `53224167939` green). |
+| `35` | [taste-engine #20](https://github.com/mcp-tool-shop-org/taste-engine/pull/20) | `925f5492` | `c02d697b` + `29f9145f` (**seals `eval-senses-rating` `5/5`**): `migrations/007_snapshot_membership.sql` cumulative snapshot join tables, `freezeSnapshot`/`buildCanonPacket` draft isolation, and `site/` `js-yaml` override (`475/475` Vitest, `7/7` PR checks; main CI `53224548712` green). |
+| `36` | [dogfood-vocals #83](https://github.com/dogfood-lab/dogfood-vocals/pull/83) | `81a5014d` | `02ffdf7b` + `846824e1`: ScoreScope Web Worker DSP offload + `7.1x` vectorized `audit_vocal_glitches` speedup + regenerated `atlas/` (`6/6` PR checks incl. Cross-Runtime Node 22 + Python 3.12 & WCAG2AA a11y; main CI `53224643950` green). |
+| `37` | [lokey-typer #27](https://github.com/mcp-tool-shop-org/lokey-typer/pull/27) | `b3f2b14c` | `0c0f9598`: WCAG 2.2 SC 2.2.1 adjustable daily-set transition timer (`Pause/Resume`, `Extend +10s`, `Turn off`, screen-reader & `prefers-reduced-motion` auto-disable), lifted from `87.23%` to `100%` `codecov/patch` (`12/12` PR checks; main CI `53224795573` + CodeQL `53224794551` green). |
+| `38` | [stillpoint #60](https://github.com/mcp-tool-shop-org/stillpoint/pull/60) | `212d31d3` | `2f84c0f6`: WCAG 2.2 SC 2.1.4 configurable shortcuts (`Off | Alt+Shift | Single key`) + persistent Master Mute (`aria-pressed`) + workspace test suite (`7/7` PR checks incl. `Stillpoint Windows desktop and MSIX` & `codecov/patch`; main CI `53224901495` + CodeQL `53224901237` green). |
+| `39` | [multi-claude #39](https://github.com/mcp-tool-shop-org/multi-claude/pull/39) | `8720f541` | `e4722c18` (**seals Wave G2 `agent-os-roles` `8/8`**): unified `src/types/roles.ts` single source of truth across 12 core + 65 specialist roles wired into SQLite schema, tool profiles, and execution bridge (`81/81` test files, `8/8` PR checks; main CI `53225186363` green). |
+| `40` | [charter-worlds #88](https://github.com/charter-worlds/charter-worlds/pull/88) | `4bd885a7` | `4` P1s (`07a73129`, `d60babbe`, `b10919e3`, `7d53660e`): studio & player modal focus/keyboard/a11y hardening compacted to `27,451 B <= 27,500 B` `gz9` player JS ceiling with zero budget waivers (`10/10` active PR checks incl. Chromium/Firefox/WebKit E2E; main CI `53225268702` green). |
+| `41` | [style-dataset-lab #105](https://github.com/mcp-tool-shop-org/style-dataset-lab/pull/105) | `85ce7684` | `c1c45794` (`style-dataset-lab` portion): `site/package.json` `js-yaml` override + lockfile refresh (`0` vulns, `10/10` active PR checks; main CI `53225614787` green). |
+| `42` | [dogfood-jazz-sessions #29](https://github.com/dogfood-lab/dogfood-jazz-sessions/pull/29) | `7a3d7e9a` | `45475ace`: brushed-drum DSP optimization + regression invariants + regenerated `atlas/` (`142/142` pytest, `5/5` PR checks; main CI `53225650788` green). |
+| `43` | [repo-dataset #19](https://github.com/mcp-tool-shop-org/repo-dataset/pull/19) | `08f4c5d4` | Visual extractor/runner/scanner/split hardening + `site/` `js-yaml` override + regenerated `atlas/` (`7/7` PR checks; main CI `53226233147` green). |
+| `44` | [charter-worlds #90](https://github.com/charter-worlds/charter-worlds/pull/90) | `7f48ee06` | `3` P1s (`2b47ad7d`, `94ae3c37`, `a417f5cf`): `src/shared/town-audit.ts` combat & living-town soft-lock detection + `44/44` boundary tests (`10/10` active PR checks incl. Chromium/Firefox/WebKit E2E under `strict: true` branch protection). |
+| `45` | [role-set #151](https://github.com/mcp-tool-shop-org/role-set/pull/151) | `73583690` | `000475d0` + `c1c45794`: Colab window tar extraction hardening (`scripts/colab/{pin,preflight}_window.py`) + `site/` `js-yaml` override (`10/10` active PR checks incl. Python `3.12`/`3.13`/`3.14` & `codecov/patch`). |
+
+## Key engineering catches verified during `#31`–`#45`
+
+1. **Hard bundle budget honored by compaction (`charter-worlds #88`):** Compacting `src/player/main.ts` + `src/shared/player-state.ts` and keeping `src/client/foley-synth.ts` type-only brought `dist/player` main JS to `27,451 B` at `gzip -9` (`<= 27,500 B` ceiling) without weakening `test/e2e/studio-authoring.spec.ts:40`, passing all 3 Playwright browser suites.
+2. **Patch coverage lifted to `100%` without waivers (`lokey-typer #27`):** Adding 2–3 targeted RTL assertions (idle auto-advance checkbox, `Pause/Resume`, `prefers-reduced-motion`, `localStorage` fallbacks) lifted `DailySetPage.tsx` from `87.23%` to `100%` `codecov/patch`.
+3. **Strict branch protection & overlap sequencing (`charter-worlds #88`–`#94`):** Confirming `strict: true` on `charter-worlds/charter-worlds` prevented redundant parallel rebases, while holding `#94` behind `#93` protects shared `src/server/tar-bundle.ts` edits so async bundle verification inherits `#93`'s missing-asset checks.
+4. **Flake isolation vs. real audit holds (`role-set #151` vs. `testing-os #238`):** Re-running the single unrelated `test-py314` concurrency flake on `role-set #151` passed cleanly (`4m16s`) without altering audited code, while `dogfood-lab/testing-os #238` remains strictly held for a non-breaking root `glob` override (`c8 -> test-exclude`).
+
+## Sources
+
+- [primary] Merged PRs `#31`–`#45`: [role-os #60](https://github.com/mcp-tool-shop-org/role-os/pull/60), [fx-dub #18](https://github.com/mcp-tool-shop-org/fx-dub/pull/18), [accessibility-suite #34](https://github.com/mcp-tool-shop-org/accessibility-suite/pull/34), [blindpanel #10](https://github.com/mcp-tool-shop-org/blindpanel/pull/10), [taste-engine #20](https://github.com/mcp-tool-shop-org/taste-engine/pull/20), [dogfood-vocals #83](https://github.com/dogfood-lab/dogfood-vocals/pull/83), [lokey-typer #27](https://github.com/mcp-tool-shop-org/lokey-typer/pull/27), [stillpoint #60](https://github.com/mcp-tool-shop-org/stillpoint/pull/60), [multi-claude #39](https://github.com/mcp-tool-shop-org/multi-claude/pull/39), [charter-worlds #88](https://github.com/charter-worlds/charter-worlds/pull/88), [style-dataset-lab #105](https://github.com/mcp-tool-shop-org/style-dataset-lab/pull/105), [dogfood-jazz-sessions #29](https://github.com/dogfood-lab/dogfood-jazz-sessions/pull/29), [repo-dataset #19](https://github.com/mcp-tool-shop-org/repo-dataset/pull/19), [charter-worlds #90](https://github.com/charter-worlds/charter-worlds/pull/90), [role-set #151](https://github.com/mcp-tool-shop-org/role-set/pull/151).
+- [aggregator] Prior sprint archive [R&D #454](https://github.com/mcp-tool-shop-org/rnd/pull/454) (`6301e6d4`).
